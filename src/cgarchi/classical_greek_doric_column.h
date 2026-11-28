@@ -19,7 +19,7 @@ namespace classical
 // ============================================================================
 //
 // Famille distincte des cinq ordres de Vignole (D3-2) : ses reglages ne lisent
-// aucune donnee de cinq_ordres.json. Unites : celles de l'appelant, toutes les
+// aucune donnee de vignole_cinq_ordres.json. Unites : celles de l'appelant, toutes les
 // longueurs en valeur absolue. Repere du tour : axe Z, pied du fut sur le
 // stylobate en z = 0, sommet de l'abaque en z = height.
 //

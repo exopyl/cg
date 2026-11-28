@@ -1,15 +1,18 @@
-// cgarchi-cli : acces en ligne de commande aux colonnes des cinq ordres de
-// Vignole (cgarchi) et a leurs donnees embarquees.
+// cgarchi-cli : acces en ligne de commande aux colonnes des cinq ordres
+// (cgarchi), d'apres Vignole ou un autre auteur, et a leurs donnees embarquees.
 //
-//   cgarchi-cli column    --settings <fichier|-> --out <chemin.obj|.glb|.stl>
+//   cgarchi-cli column    --settings <fichier|-> --out <chemin.obj|.glb|.stl> [--grammar <fichier>] [--trace]
 //   cgarchi-cli colonnade --settings <fichier|-> --out <chemin> [--columns N] [--no-ornaments]
-//   cgarchi-cli levels    --settings <fichier|->
-//   cgarchi-cli defaults  [--order toscan|dorique|ionique|corinthien|composite]
-//   cgarchi-cli data      orders|hephaistos
+//   cgarchi-cli levels    --settings <fichier|-> [--grammar <fichier>]
+//   cgarchi-cli defaults  [--order <ordre>] [--source <source>]
+//   cgarchi-cli data      orders [--source <source>] | hephaistos | grammar
 //
 // Les reglages sont un document "classical-column/v1"
 // (src/cgarchi/schemas/classical-column-v1.schema), lu par
-// LoadClassicalColumnFromJson. Toute sortie est un JSON sur stdout :
+// LoadClassicalColumnFromJson ; son champ facultatif `source` choisit les
+// donnees (vignole par defaut). Une configuration absente des donnees de la
+// source est un refus (code 1) qui la nomme. `--grammar` est valide contre les
+// donnees de la source des reglages. Toute sortie est un JSON sur stdout :
 // {"ok": true, ...} ou {"ok": false, "error": ..., "report": ...} ; code de
 // retour 0 en succes, 1 sur refus ou echec, 2 sur ligne de commande invalide.
 // `data` ecrit le JSON embarque tel quel.
@@ -19,6 +22,9 @@
 #include <cgarchi/architecture_gothic.h>
 #include <cgarchi/classical_monument_data.h>
 #include <cgarchi/classical_orders_data.h>
+#include <cgarchi/classical_grammar.h>
+#include <cgarchi/classical_grammar_column.h>
+#include <cgarchi/classical_grammar_data.h>
 #include <cgarchi/parameterized_classical.h>
 #include <cgarchi/parameterized_classical_json.h>
 
@@ -38,6 +44,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -52,11 +59,12 @@ namespace
 
 constexpr const char *kUsage =
 	"usage:\n"
-	"  cgarchi-cli column    --settings <file|-> --out <path.obj|.glb|.stl>\n"
+	"  cgarchi-cli column    --settings <file|-> --out <path.obj|.glb|.stl> [--grammar <file>] [--trace]\n"
 	"  cgarchi-cli colonnade --settings <file|-> --out <path> [--columns N] [--no-ornaments]\n"
-	"  cgarchi-cli levels    --settings <file|->\n"
+	"  cgarchi-cli levels    --settings <file|-> [--grammar <file>]\n"
 	"  cgarchi-cli defaults  [--order toscan|dorique|ionique|corinthien|composite]\n"
-	"  cgarchi-cli data      orders|hephaistos\n";
+	"                        [--source vignole|vitruve|serlio|palladio|scamozzi]\n"
+	"  cgarchi-cli data      orders [--source vignole|vitruve|serlio|palladio|scamozzi] | hephaistos | grammar\n";
 
 // Cles des ordres, dans l'ordre de classical::Order (schema classical-column/v1).
 const std::vector<std::string> kOrderKeys = {"toscan", "dorique", "ionique", "corinthien", "composite"};
@@ -138,6 +146,36 @@ cgarchi::ClassicalColumnSettings LoadSettings (const std::string &path)
 	return *s;
 }
 
+// Source de cle `key` ; CliError 2 si la cle est inconnue.
+cgarchi::classical::OrderSource SourceOption (const std::string &key)
+{
+	const std::optional<cgarchi::classical::OrderSource> source = cgarchi::classical::OrderSourceFromKey (key);
+	if (!source)
+		throw CliError {2, "source inconnue : " + key};
+	return *source;
+}
+
+// Grammaire du fichier, validee contre les donnees de la source des reglages.
+cgarchi::classical::grammar::Grammar LoadGrammar (const std::string &path, const cgarchi::ClassicalColumnSettings &s)
+{
+	const std::string text = ReadText (path);
+	cgarchi::GothicBuildReport report;
+	auto grammar = cgarchi::classical::grammar::LoadGrammarFromJson (
+	    text, cgarchi::classical::ClassicalOrders (static_cast<cgarchi::classical::OrderSource> (s.source)), &report);
+	if (!grammar)
+		throw CliError {1, "grammaire refusee (" + path + ")\n" + cgarchi::GothicBuildReportToJson (report)};
+	return std::move (*grammar);
+}
+
+json TraceJson (const cgarchi::classical::grammar::Derivation &derivation)
+{
+	json trace = json::array ();
+	for (const auto &step : derivation.trace)
+		trace.push_back ({{"rule", step.rule}, {"address", step.address}, {"block", step.block},
+		                  {"member", step.member}, {"y0", step.y0}, {"y1", step.y1}});
+	return trace;
+}
+
 std::string Extension (const std::string &path)
 {
 	const std::size_t dot = path.find_last_of ('.');
@@ -183,12 +221,22 @@ json LevelsJson (const cgarchi::ClassicalColumnLevels &l)
 
 int CmdColumn (const std::vector<std::string> &args)
 {
-	auto opts = ParseOptions (args, 2, {});
-	CheckKnown (opts, {"--settings", "--out"});
+	auto opts = ParseOptions (args, 2, {"--trace"});
+	CheckKnown (opts, {"--settings", "--out", "--grammar", "--trace"});
 	const cgarchi::ClassicalColumnSettings s = LoadSettings (Require (opts, "--settings"));
 	const std::string out = Require (opts, "--out");
 	std::vector<cgarchi::classical::PlanConflict> conflicts;
-	std::unique_ptr<Mesh> mesh = cgarchi::BuildClassicalColumnMesh (s, nullptr, &conflicts);
+	cgarchi::classical::grammar::Derivation derivation;
+	std::optional<cgarchi::classical::grammar::Grammar> grammar;
+	if (opts.count ("--grammar")) grammar = LoadGrammar (opts.at ("--grammar"), s);
+	std::unique_ptr<Mesh> mesh;
+	if (grammar || opts.count ("--trace"))
+		mesh = cgarchi::BuildClassicalColumnMeshFromGrammar (
+		    grammar ? *grammar
+		            : cgarchi::classical::grammar::ColumnGrammar (static_cast<cgarchi::classical::OrderSource> (s.source)),
+		    s, nullptr, &conflicts, opts.count ("--trace") ? &derivation : nullptr);
+	else
+		mesh = cgarchi::BuildClassicalColumnMesh (s, nullptr, &conflicts);
 	if (!mesh || mesh->GetNFaces () == 0)
 		return Fail ("maillage vide");
 	WriteMesh (*mesh, out);
@@ -197,6 +245,7 @@ int CmdColumn (const std::vector<std::string> &args)
 	j["settings"] = json::parse (cgarchi::ExportClassicalColumnJson (s));
 	j["levels"] = LevelsJson (cgarchi::ComputeClassicalColumnLevels (s));
 	j["planConflicts"] = conflicts.size ();
+	if (opts.count ("--trace")) j["trace"] = TraceJson (derivation);
 	return Emit (j, 0);
 }
 
@@ -207,7 +256,8 @@ void ApplyColonnadeSettings (cgarchi::ParameterizedClassicalColonnade &c, const 
 	for (Parameter &p : c.GetParameters ())
 	{
 		const std::string &id = p.Id ();
-		if (id == "Order") p.SetInt (s.order);
+		if (id == "Source") p.SetInt (s.source);
+		else if (id == "Order") p.SetInt (s.order);
 		else if (id == "Module") p.SetFloat (s.module);
 		else if (id == "Columns") p.SetInt (columns);
 		else if (id == "Pedestal") p.SetBool (s.pedestal);
@@ -215,6 +265,7 @@ void ApplyColonnadeSettings (cgarchi::ParameterizedClassicalColonnade &c, const 
 		else if (id == "Ornaments") p.SetBool (ornaments);
 		else if (id == "Ornament envelope") p.SetBool (s.envelope);
 		else if (id == "Volutes") p.SetBool (s.volutes);
+		else if (id == "Capital ornaments") p.SetInt (s.capitalOrnaments);
 		else if (id == "Flutes") p.SetBool (s.flutes);
 		else if (id == "Doric flutes") p.SetInt (s.doricFlutes);
 		else if (id == "Radial segments") p.SetInt (s.radialSegments);
@@ -261,8 +312,14 @@ int CmdColonnade (const std::vector<std::string> &args)
 int CmdLevels (const std::vector<std::string> &args)
 {
 	auto opts = ParseOptions (args, 2, {});
-	CheckKnown (opts, {"--settings"});
+	CheckKnown (opts, {"--settings", "--grammar"});
 	const cgarchi::ClassicalColumnSettings s = LoadSettings (Require (opts, "--settings"));
+	if (opts.count ("--grammar"))
+	{
+		const auto grammar = LoadGrammar (opts.at ("--grammar"), s);
+		return Emit ({{"ok", true}, {"settings", json::parse (cgarchi::ExportClassicalColumnJson (s))},
+		              {"levels", LevelsJson (cgarchi::ComputeClassicalColumnLevelsFromGrammar (grammar, s))}}, 0);
+	}
 	return Emit ({{"ok", true},
 	              {"settings", json::parse (cgarchi::ExportClassicalColumnJson (s))},
 	              {"levels", LevelsJson (cgarchi::ComputeClassicalColumnLevels (s))}},
@@ -272,8 +329,10 @@ int CmdLevels (const std::vector<std::string> &args)
 int CmdDefaults (const std::vector<std::string> &args)
 {
 	auto opts = ParseOptions (args, 2, {});
-	CheckKnown (opts, {"--order"});
+	CheckKnown (opts, {"--order", "--source"});
 	cgarchi::ClassicalColumnSettings s;
+	if (opts.count ("--source"))
+		s.source = static_cast<int> (SourceOption (opts["--source"]));
 	if (opts.count ("--order"))
 	{
 		auto it = std::find (kOrderKeys.begin (), kOrderKeys.end (), opts["--order"]);
@@ -287,12 +346,17 @@ int CmdDefaults (const std::vector<std::string> &args)
 
 int CmdData (const std::vector<std::string> &args)
 {
-	if (args.size () != 3)
-		throw CliError {2, "usage : cgarchi-cli data orders|hephaistos"};
+	if (args.size () < 3)
+		throw CliError {2, "usage : cgarchi-cli data orders [--source <source>] | hephaistos | grammar"};
+	const auto opts = ParseOptions (args, 3, {});
+	CheckKnown (opts, args[2] == "orders" ? std::vector<std::string> {"--source"} : std::vector<std::string> {});
 	if (args[2] == "orders")
-		std::cout << cgarchi::ClassicalOrdersJson ();
+		std::cout << cgarchi::ClassicalOrdersJson (opts.count ("--source") ? SourceOption (opts.at ("--source"))
+		                                                                 : cgarchi::classical::OrderSource::Vignole);
 	else if (args[2] == "hephaistos")
 		std::cout << cgarchi::TempleHephaistosJson ();
+	else if (args[2] == "grammar")
+		std::cout << cgarchi::VignoleColumnGrammarJson ();
 	else
 		throw CliError {2, "jeu de donnees inconnu : " + args[2]};
 	return 0;

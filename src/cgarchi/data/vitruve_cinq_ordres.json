@@ -1,0 +1,3265 @@
+{
+ "titre": "Les ordres d'après Vitruve, De architectura (trad. Jean Martin, 1547) : données de génération",
+ "version": "2026-11-29.1",
+ "source_document": "Antique/Ordres/releve_vitruve.md ; données saisies dans Antique/Ordres/outils/profils_vitruve.py",
+ "temoins": [
+  {
+   "edition": "Architecture ou Art de bien bastir, trad. Jean Martin, Paris, 1547",
+   "fichier": "Antique/Ordres/Vitruve - Architecture, ou Art de bien bastir de Marc Vitruve Pollion.pdf",
+   "role": "texte qui fait foi ; gravures mesurées"
+  },
+  {
+   "edition": "texte latin, LacusCurtius (Thayer) et Wikisource",
+   "fichier": "Antique/Ordres/sources/vitruve/",
+   "role": "collation ; valeurs latines données en note quand elles diffèrent"
+  }
+ ],
+ "remarque": "Colonne de référence de 15 à 20 pieds (haut du fût 11/13 du bas, architrave ionique H/13). Pas de piédestal d'ordre ; pas d'ordre composite.",
+ "conventions": {
+  "unites": "hauteurs et saillies dans les parties propres à l'ordre (champ « unite ») : parties_par_D parties = 1 diamètre inférieur du fût",
+  "valeurs": "chaque nombre est donné en décimal (v) et en fraction exacte (f) ; f = null pour une valeur irrationnelle donnée en décimal",
+  "ordre_des_membres": "de haut en bas",
+  "saillies": "comptées horizontalement depuis la face de référence du bloc (champ « reference »), vers l'extérieur",
+  "statuts": {
+   "lu": "écrit dans le texte ou gravé sur la planche",
+   "déduit": "calculé à partir de valeurs lues ou d'une règle de l'auteur",
+   "mesuré": "pris sur la gravure à l'échelle",
+   "convention": "complété faute de donnée, selon la règle du manuel de Vignole (section 7.2)",
+   "null": "absent de la source ou non relevé : voir « manques » et la note du membre ou du bloc"
+  },
+  "formes": "mêmes conventions de tracé que vignole_cinq_ordres.json (conventions.formes) : listel/face/ornement = rectangle ; ove, cavet = quart d'ellipse dans la boîte [s_bas, s_haut] × h ; doucine, talon = deux arcs de 60° ; tore = demi-cercle (attache, s_max) ; scotie = (s_haut, fond, s_bas), fond à 3h/5 ; conge = quart de cercle",
+  "hors_module": "membres d'un bloc listés dans « hors_module » : dessinés mais non comptés dans hauteur_totale (par ex. listel du pied du fût compté dans le fût)",
+  "complet": "bloc dont tous les membres ont hauteur et saillies, et dont la distance à l'axe est connue : traçable sans rien générer ; sinon le bloc est dans « blocs_incomplets » de l'ordre",
+  "distance_axe": "distance de la face de référence du bloc à l'axe de la colonne, en parties ; statut lu (rayon écrit dans la référence), déduit (rayon du haut du fût, plinthe de la base, face de la frise) ou null"
+ },
+ "ordres": {
+  "toscan": {
+   "unite": {
+    "parties_par_module": 252,
+    "module": "D",
+    "parties_par_D": 252
+   },
+   "blocs_complets": [
+    "chapiteau",
+    "base"
+   ],
+   "blocs_incomplets": [
+    "corniche",
+    "frise",
+    "architrave",
+    "fut_haut",
+    "piedestal"
+   ],
+   "general": {
+    "unite": "D = 252 parties",
+    "colonne_D": "7",
+    "colonne_sans_base_chapiteau_D": "6",
+    "base_D": "1/2",
+    "chapiteau_D": "1/2",
+    "fut_D": "6",
+    "colonne_statut": "lu (Martin 136 « vne septieme partition de leur haulteur ») ; base et chapiteau compris (déduit)",
+    "hauteur_absolue": "H = ⅓ de la largeur du temple (lu) : dépend de la taille du bâtiment",
+    "diminution": "3/4",
+    "diminution_note": "¼ du diamètre, fixe (lu, Martin 136) ; ne suit pas le barème de III",
+    "cannelures": null,
+    "cannelures_note": "absent de la source",
+    "entrecolonnement": {
+     "axe_central_D": "42/5",
+     "axe_lateral_D": "63/10",
+     "vide_central_D": "37/5",
+     "vide_lateral_D": "53/10",
+     "statut": "déduit",
+     "note": "largeur en 10 (Martin 136 ; latin X, Wikisource) : 3 + 4 + 3 ; colonnes dans l'axe des murs ; H = W/3 et D = H/7 → W = 21 D ; axes supposés sur les lignes de partage"
+    },
+    "piedestal_parties": null,
+    "piedestal_D": null,
+    "entablement_parties": null,
+    "entablement_D": null,
+    "architrave_D": null,
+    "frise_D": null,
+    "corniche_D": null,
+    "entablement_note": "absent : sommiers selon la charge ; mutules saillants de ¼ D (Martin) ou ¼ H (latin)"
+   },
+   "ordre_des_blocs_de_haut_en_bas": [
+    "corniche",
+    "frise",
+    "architrave",
+    "chapiteau",
+    "fut_haut",
+    "base",
+    "piedestal"
+   ],
+   "blocs": {
+    "piedestal": null,
+    "base": {
+     "reference": "vif du fût (rayon 126)",
+     "source": "Martin IV ch. 7, 136-137 (f. 63 v°-64) ; latin IV.7.3",
+     "note": "« Leurs bases ayent de haulteur la moytie de ceste mesure, dont le Plinthe soit si bien mesuré au compas, qu'il arriue a la moytié d'icelle base : & pardessus ce Plinthe soit assis le Bozel auec son quarré : montans eux deux ensemble a egale haulteur de ce Plinthe » ; plinthe ronde (« au compas », latin « ad circinum »)",
+     "hauteur_totale": {
+      "v": 126.0,
+      "f": "126"
+     },
+     "distance_axe": {
+      "v": 126.0,
+      "f": "126",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "listel (« quarré », apophyge)",
+       "forme": "listel",
+       "h": {
+        "v": 25.2,
+        "f": "126/5"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 20.0,
+         "f": "20"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "tore + quarré = 63 (lu) ; partage 3 : 2 mesuré sur la gravure 137 ; saillie mesurée (gravure 137, 0,08 D)"
+      },
+      {
+       "nom": "tore (« Bozel »)",
+       "forme": "tore",
+       "h": {
+        "v": 37.8,
+        "f": "189/5"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "attache": {
+         "v": 29.1,
+         "f": "291/10"
+        },
+        "s_max": {
+         "v": 48.0,
+         "f": "48"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "mesuré"
+       },
+       "note": "idem ; saillie mesurée ≈ 0,19 D (gravure 137)"
+      },
+      {
+       "nom": "plinthe ronde",
+       "forme": "face",
+       "h": {
+        "v": 63.0,
+        "f": "63"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 48.0,
+         "f": "48"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "½ de la base (lu) ; diamètre absent du texte : ≈ 1,38 D mesuré sur la gravure 137"
+      }
+     ],
+     "complet": true
+    },
+    "fut_haut": {
+     "reference": "nu supérieur du fût (rayon 189/2)",
+     "source": "—",
+     "note": "Vitruve met l'astragale (« petit collier ») dans le tiers inférieur du chapiteau : voir chapiteau",
+     "hauteur_totale": null,
+     "distance_axe": {
+      "v": 94.5,
+      "f": "189/2",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [],
+     "complet": false
+    },
+    "chapiteau": {
+     "reference": "nu supérieur du fût (rayon 189/2 : diminution ¼, Martin 136)",
+     "source": "Martin IV ch. 7, 137 (f. 64) ; latin IV.7.3",
+     "note": "« La haulteur du chapiteau … autant que la moytié de son diametre par embas : & la largeur de son tailloer … aussi grande comme est ledict diametre tout entier. Icelle haulteur de chapiteau soit diuisee en trois parties : l'vne … au tailloer, l'autre a l'echine, & la tierce a la frizé auec son petit collier ou gorgerin »",
+     "hauteur_totale": {
+      "v": 126.0,
+      "f": "126"
+     },
+     "distance_axe": {
+      "v": 94.5,
+      "f": "189/2",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "abaque (« tailloer »)",
+       "forme": "face",
+       "h": {
+        "v": 42.0,
+        "f": "42"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 31.5,
+         "f": "63/2"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "⅓ (lu) ; abaque carré de D (lu) : 126 − 189/2"
+      },
+      {
+       "nom": "échine",
+       "forme": "ove",
+       "h": {
+        "v": 42.0,
+        "f": "42"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_haut": {
+         "v": 31.5,
+         "f": "63/2"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "mesuré"
+       },
+       "note": "⅓ (lu) ; profil absent du texte, haut de l'échine ≈ face de l'abaque sur la gravure 137"
+      },
+      {
+       "nom": "frise du chapiteau (gorgerin, hypotrachelion)",
+       "forme": "face",
+       "h": {
+        "v": 33.0,
+        "f": "33"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "⅓ avec le collier (lu) ; partage 33 + 9 mesuré sur la gravure 137 ; nu = haut du fût (latin « hypotrachelio cum apophysi »)"
+      },
+      {
+       "nom": "petit collier (astragale)",
+       "forme": "tore",
+       "h": {
+        "v": 9.0,
+        "f": "9"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "attache": {
+         "v": 4.5,
+         "f": "9/2"
+        },
+        "s_max": {
+         "v": 9.0,
+         "f": "9"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "compris dans le tiers inférieur (lu) ; hauteur mesurée"
+      }
+     ],
+     "complet": true
+    },
+    "architrave": {
+     "reference": "nu supérieur du fût",
+     "source": "Martin 138 (f. 64 v°) ; latin IV.7.3",
+     "note": "sommiers de bois assemblés ; épaisseur « que la grandeur de la charge requerra » : absente de la source (dépend de l'ouvrage) ; largeur = haut du fût (lu)",
+     "hauteur_totale": null,
+     "distance_axe": {
+      "v": 94.5,
+      "f": "189/2",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [
+      {
+       "nom": "sommiers (trabes compactiles)",
+       "forme": "face",
+       "h": null,
+       "statut_h": null,
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "hauteur absente de la source ; jeu de deux doigts entre les deux pièces (latin IV.7.3)"
+      }
+     ],
+     "complet": false
+    },
+    "frise": null,
+    "corniche": {
+     "reference": "nu des sommiers",
+     "source": "Martin 138 (f. 64 v°) ; latin IV.7.4",
+     "note": "pas de corniche maçonnée : saillie des mutules (bouts de poutres) au-dessus des sommiers et des murs, planches (antepagmenta) clouées sur leurs fronts, puis le tympan",
+     "hauteur_totale": null,
+     "saillie_totale": {
+      "v": 63.0,
+      "f": "63"
+     },
+     "distance_axe": null,
+     "membres": [
+      {
+       "nom": "mutules (traiecturae mutulorum)",
+       "forme": "ornement",
+       "h": null,
+       "statut_h": null,
+       "saillie": {
+        "s": {
+         "v": 63.0,
+         "f": "63"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "hauteur absente ; saillie ¼ D chez Martin (lu, « la quarte partie de la largeur du diametre d'vne colonne ») ; latin ¼ de la hauteur de la colonne = 441 parties (D14)"
+      }
+     ],
+     "complet": false
+    }
+   },
+   "blocs_variantes": {},
+   "ornements": {
+    "mutules": {
+     "saillie_martin": "63",
+     "saillie_latin": "441",
+     "statut": "lu",
+     "note": "D14"
+    }
+   }
+  },
+  "dorique": {
+   "unite": {
+    "parties_par_module": 42,
+    "module": "D/2",
+    "parties_par_D": 84
+   },
+   "blocs_complets": [
+    "corniche",
+    "architrave",
+    "chapiteau",
+    "fut_haut"
+   ],
+   "blocs_incomplets": [
+    "frise",
+    "base",
+    "piedestal"
+   ],
+   "general": {
+    "unite": "module = D/2 = 42 parties",
+    "colonne_M": "14",
+    "colonne_D": "7",
+    "colonne_sans_base_chapiteau_M": "13",
+    "colonne_sans_base_chapiteau_D": "13/2",
+    "base_M": null,
+    "base_note": "pas de base (absent du texte) ; base attique facultative (gravure 117) : +1 M si on l'ajoute",
+    "chapiteau_M": "1",
+    "fut_M": "13",
+    "colonne_statut": "lu (Martin 116 : « sa haulteur, y cóprenant son chapiteau, en ayt quatorze »)",
+    "diminution": "11/13",
+    "diminution_note": "comme l'ionique (latin IV.3.4 « uti in tertio libro de ionicis ») : barème de III, colonne de 15-20 pieds",
+    "cannelures": 20,
+    "entrecolonnement_retenu": "systyle monotriglyphe (Martin 122, 126-127) : vide 3/2 D, travée centrale 11/4 D ; voir ORNEMENTS.dorique",
+    "piedestal_parties": null,
+    "piedestal_D": null,
+    "entablement_parties": "126",
+    "entablement_M": "3",
+    "entablement_D": "3/2",
+    "architrave_D": "1/2",
+    "frise_D": "3/4",
+    "corniche_D": "1/4",
+    "corniche_saillie_D": "1/3"
+   },
+   "ordre_des_blocs_de_haut_en_bas": [
+    "corniche",
+    "frise",
+    "architrave",
+    "chapiteau",
+    "fut_haut",
+    "base",
+    "piedestal"
+   ],
+   "blocs": {
+    "piedestal": null,
+    "base": null,
+    "fut_haut": {
+     "reference": "nu supérieur du fût (rayon 462/13)",
+     "source": "gravure Martin 117 (f. 54)",
+     "note": "absent du texte ; mesuré sur la gravure, sous le gorgerin",
+     "hauteur_totale": null,
+     "distance_axe": {
+      "v": 35.5385,
+      "f": "462/13",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "astragale",
+       "forme": "tore",
+       "h": {
+        "v": 6.0,
+        "f": "6"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "attache": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_max": {
+         "v": 3.0,
+         "f": "3"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       }
+      },
+      {
+       "nom": "listel",
+       "forme": "listel",
+       "h": {
+        "v": 2.0,
+        "f": "2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 1.5,
+         "f": "3/2"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       }
+      }
+     ],
+     "complet": true
+    },
+    "chapiteau": {
+     "reference": "nu supérieur du fût (rayon 462/13, colonne de 15-20 pieds)",
+     "source": "Martin IV ch. 3, 116 (f. 53 v°) ; latin IV.3.4 ; gravure 117 (f. 54)",
+     "note": "« La haulteur de ce chapiteau monte iusques a vn module … l'estendue de sa largeur soit de deux, & vne sixieme d'auantage. La dicte haulteur … en trois parties : l'vne sera pour le tailloer auec sa cymaise, la seconde pour l'eschine auec ses trois anneaux ou carquans, & la troysieme pour la frize » ; partage interne de chaque tiers absent du texte : mesuré sur la gravure 117",
+     "hauteur_totale": {
+      "v": 42.0,
+      "f": "42"
+     },
+     "distance_axe": {
+      "v": 35.5385,
+      "f": "462/13",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "cymaise de l'abaque, listel",
+       "forme": "listel",
+       "h": {
+        "v": 2.0,
+        "f": "2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 9.9615,
+         "f": "259/26"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "tiers supérieur = 14 (lu) ; largeur 2⅙ M (lu) : 91/2 − 462/13"
+      },
+      {
+       "nom": "cymaise de l'abaque, talon",
+       "forme": "talon",
+       "h": {
+        "v": 5.0,
+        "f": "5"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 6.9615,
+         "f": "181/26"
+        },
+        "s_haut": {
+         "v": 9.9615,
+         "f": "259/26"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "convention"
+       }
+      },
+      {
+       "nom": "abaque (« plinthus », tailloer)",
+       "forme": "face",
+       "h": {
+        "v": 7.0,
+        "f": "7"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 6.9615,
+         "f": "181/26"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       }
+      },
+      {
+       "nom": "échine",
+       "forme": "ove",
+       "h": {
+        "v": 9.3333,
+        "f": "28/3"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 1.5,
+         "f": "3/2"
+        },
+        "s_haut": {
+         "v": 6.9615,
+         "f": "181/26"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "convention"
+       },
+       "note": "tiers moyen = 14 (lu)"
+      },
+      {
+       "nom": "anneau 1",
+       "forme": "listel",
+       "h": {
+        "v": 1.5556,
+        "f": "14/9"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 1.5,
+         "f": "3/2"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "« ses trois anneaux » (lu, nombre) ; hauteurs mesurées"
+      },
+      {
+       "nom": "anneau 2",
+       "forme": "listel",
+       "h": {
+        "v": 1.5556,
+        "f": "14/9"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 1.0,
+         "f": "1"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       }
+      },
+      {
+       "nom": "anneau 3",
+       "forme": "listel",
+       "h": {
+        "v": 1.5556,
+        "f": "14/9"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 0.5,
+         "f": "1/2"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       }
+      },
+      {
+       "nom": "frise du chapiteau (hypotrachelion, gorgerin)",
+       "forme": "face",
+       "h": {
+        "v": 14.0,
+        "f": "14"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "tiers inférieur (lu) ; « iustement egalee au restrecissement du bout d'enhault de la colonne » (lu)"
+      }
+     ],
+     "complet": true
+    },
+    "architrave": {
+     "reference": "nu supérieur du fût",
+     "source": "Martin 122 (f. 56 v°) ; latin IV.3.4",
+     "note": "1 module FIXE, ne dépend pas de la hauteur de la colonne",
+     "hauteur_totale": {
+      "v": 42.0,
+      "f": "42"
+     },
+     "distance_axe": {
+      "v": 35.5385,
+      "f": "462/13",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [
+      {
+       "nom": "plattebande (taenia)",
+       "forme": "listel",
+       "h": {
+        "v": 6.0,
+        "f": "6"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 6.0,
+         "f": "6"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "« vne septieme partie de l'Architraue » (lu) ; saillie absente"
+      },
+      {
+       "nom": "face (gouttes et tringle comprises sous les triglyphes)",
+       "forme": "face",
+       "h": {
+        "v": 36.0,
+        "f": "36"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "gouttes avec leur tringle = 1/6 M = 7 sous la plattebande, dans la face (Martin : « sans icelle tringle vne sixieme » ; latin : « cum regula parte sexta ») ; voir ORNEMENTS"
+      }
+     ],
+     "complet": true
+    },
+    "frise": {
+     "reference": "nu supérieur du fût",
+     "source": "Martin 122, 124 (f. 56 v°, 57 v°) ; latin IV.3.4-6",
+     "note": "triglyphes hauts d'1½ M, larges d'1 M ; métopes carrées ; chapiteau du triglyphe compris dans la hauteur (déduit)",
+     "hauteur_totale": {
+      "v": 63.0,
+      "f": "63"
+     },
+     "distance_axe": {
+      "v": 35.5385,
+      "f": "462/13",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [
+      {
+       "nom": "chapiteau des triglyphes",
+       "forme": "listel",
+       "h": {
+        "v": 7.0,
+        "f": "7"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "« de la sixieme partie d'vn module » (lu) ; saillie absente"
+      },
+      {
+       "nom": "triglyphes et métopes",
+       "forme": "face",
+       "h": {
+        "v": 56.0,
+        "f": "56"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "voir ORNEMENTS.dorique"
+      }
+     ],
+     "complet": false
+    },
+    "corniche": {
+     "reference": "nu de la frise (face des triglyphes)",
+     "source": "Martin 124 (f. 57 v°) ; latin IV.3.6",
+     "note": "« la Cornice, qui doyt auoir de saillye la moytie auec vne sixieme d'icelluy module. Sur elle doit regner vne Cymaise ou goule renuersee Dorique, & autant par enhault, telement qu'icelle Cornice auec ses Cymaises emporte la moytié de la largeur du module » ; partage entre les trois membres absent de la source",
+     "hauteur_totale": {
+      "v": 21.0,
+      "f": "21"
+     },
+     "saillie_totale": {
+      "v": 28.0,
+      "f": "28"
+     },
+     "distance_axe": {
+      "v": 35.5385,
+      "f": "462/13",
+      "statut": "convention",
+      "source": "face des triglyphes prise à l'aplomb du haut du fût (comme chez Vignole) : non coté par l'auteur"
+     },
+     "membres": [
+      {
+       "nom": "cymaise supérieure (goule renversée dorique)",
+       "forme": "talon",
+       "h": {
+        "v": 3.0,
+        "f": "3"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s_bas": {
+         "v": 25.0,
+         "f": "25"
+        },
+        "s_haut": {
+         "v": 28.0,
+         "f": "28"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "lu"
+       },
+       "note": "hauteur absente"
+      },
+      {
+       "nom": "larmier (corona)",
+       "forme": "face",
+       "h": {
+        "v": 15.0,
+        "f": "15"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s": {
+         "v": 25.0,
+         "f": "25"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "gouttes 6 × 3 au plafond, à l'aplomb des triglyphes et des milieux des métopes ; scotie (canal) au menton (latin IV.3.6)"
+      },
+      {
+       "nom": "cymaise inférieure (goule renversée dorique)",
+       "forme": "talon",
+       "h": {
+        "v": 3.0,
+        "f": "3"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s_bas": {
+         "v": 2.0,
+         "f": "2"
+        },
+        "s_haut": {
+         "v": 5.0,
+         "f": "5"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "convention"
+       },
+       "note": "hauteur absente"
+      }
+     ],
+     "complet": true
+    }
+   },
+   "blocs_variantes": {
+    "base_facultative": {
+     "reference": "vif du fût (rayon 42)",
+     "source": "Martin III ch. 3, 081-082 (f. 36-36 v°) ; latin III.5.1-2",
+     "note": "ABSENTE DU TEXTE : Vitruve ne donne pas de base dorique (H = 14 modules « y comprenant son chapiteau », sans base). La gravure de Martin f. 54 (vitruve-117) pose le chapiteau dorique sur une base attique : bloc fourni à titre facultatif, valeurs de la base attique (III.5.2) converties en modules ; elle n'entre pas dans la hauteur de 14 modules.",
+     "hauteur_totale": {
+      "v": 42.0,
+      "f": "42"
+     },
+     "distance_axe": {
+      "v": 42.0,
+      "f": "42",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "tore supérieur (« Bozel de dessus »)",
+       "forme": "tore",
+       "h": {
+        "v": 7.0,
+        "f": "7"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 7.0,
+         "f": "7"
+        },
+        "s_max": {
+         "v": 10.5,
+         "f": "21/2"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "¼ de la partie haute (lu) ; saillie absente de la source"
+      },
+      {
+       "nom": "listel (quarré) de la scotie",
+       "forme": "listel",
+       "h": {
+        "v": 1.5,
+        "f": "3/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 7.0,
+         "f": "7"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "« auec ses petiz quarrez » sans mesure ; ≈ 1/7 de la moitié du reste sur la gravure 082"
+      },
+      {
+       "nom": "scotie (« Nasselle », trochilos)",
+       "forme": "scotie",
+       "h": {
+        "v": 7.5,
+        "f": "15/2"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s_haut": {
+         "v": 7.0,
+         "f": "7"
+        },
+        "fond": {
+         "v": 5.25,
+         "f": "21/4"
+        },
+        "s_bas": {
+         "v": 15.75,
+         "f": "63/4"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "convention",
+        "fond": "convention",
+        "s_bas": "convention"
+       },
+       "note": "la moitié des ¾ restants avec ses listels (latin « aequaliter dividantur » ; Martin « egalement compassees »), moins les listels"
+      },
+      {
+       "nom": "listel (quarré) de la scotie",
+       "forme": "listel",
+       "h": {
+        "v": 1.5,
+        "f": "3/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 15.75,
+         "f": "63/4"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "idem"
+      },
+      {
+       "nom": "tore inférieur (« Bozel d'embas »)",
+       "forme": "tore",
+       "h": {
+        "v": 10.5,
+        "f": "21/2"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 15.75,
+         "f": "63/4"
+        },
+        "s_max": {
+         "v": 21.0,
+         "f": "21"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "l'autre moitié des ¾ restants (lu) ; affleure la plinthe (convention)"
+      },
+      {
+       "nom": "plinthe",
+       "forme": "face",
+       "h": {
+        "v": 14.0,
+        "f": "14"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 21.0,
+         "f": "21"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "1/6 D (déduit) ; carré de 1½ D de côté (lu, Martin 082 « vn diametre & demy » ; latin III.5.1) ; projectura : D16"
+      }
+     ],
+     "complet": true
+    },
+    "sima_rampant": {
+     "reference": "dessus du larmier rampant",
+     "source": "renvoi à l'ionique (latin IV.3.6) ; Martin 090",
+     "note": "hors entablement horizontal ; 1/8 de la corniche (Martin, épitithide) ; latin 9/8 = 189/8 (D20)",
+     "hauteur_totale": {
+      "v": 1.3125,
+      "f": "21/16"
+     },
+     "distance_axe": null,
+     "membres": [
+      {
+       "nom": "épitithide",
+       "forme": "listel",
+       "h": {
+        "v": 1.3125,
+        "f": "21/16"
+       },
+       "statut_h": "déduit",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "saillie absente"
+      }
+     ],
+     "complet": false
+    }
+   },
+   "ornements": {
+    "triglyphe": {
+     "largeur": "42",
+     "hauteur": "56",
+     "chapiteau_h": "7",
+     "partage_largeur": "6 parties : 5 au milieu (deux canaux entiers, glyphes), ½ + ½ aux bords (demi-canaux) ; canaux tracés à l'équerre",
+     "statut": "lu",
+     "source": "Martin 124 (f. 57 v°) ; latin IV.3.5"
+    },
+    "metope": {
+     "largeur": "63",
+     "hauteur": "63",
+     "statut": "déduit",
+     "note": "« quarrees, c'estadire aussi larges comme haultes » (lu) : 63 × 63, hauteur de la frise (chapiteau du triglyphe compris), ce qui donne l'entraxe de 2½ M des comptes de façade (19½, 27, 42 M)",
+     "source": "Martin 124 ; latin IV.3.5"
+    },
+    "demi_metope_angle": {
+     "largeur_martin": "63/2",
+     "largeur_latin": "21",
+     "statut": "lu",
+     "note": "Martin : « les deux demy Metopes facent ensemble la largeur d'vne entiere » ; latin IV.3.5 : semimetopia « dimidia moduli latitudine » (D21)"
+    },
+    "gouttes_architrave": {
+     "hauteur_avec_tringle": "7",
+     "nombre": null,
+     "statut": "lu",
+     "note": "nombre absent de la source ; longueur 1/6 M"
+    },
+    "gouttes_corniche": {
+     "longueur": 6,
+     "largeur": 3,
+     "statut": "lu",
+     "source": "Martin 124 « la longueur de six Larmes contre bas, en face iustement troys de large » ; latin IV.3.6"
+    },
+    "mutules": {
+     "hauteur": null,
+     "note": "absent du texte de IV.3 (mutules seulement décrits historiquement en IV.2)"
+    },
+    "entrecolonnement_monotriglyphe": {
+     "axe_courant_M": "5",
+     "axe_central_M": "15/2",
+     "vide_courant_D": "3/2",
+     "vide_central_D": "11/4",
+     "statut": "déduit",
+     "note": "systyle monotriglyphe : façade 19½ M (tétrastyle), Martin 126, latin IV.3.7-8 ; comptes de métopes de Martin 122 = ce cas (D12)"
+    },
+    "entrecolonnement_diastyle": {
+     "axe_courant_M": "15/2",
+     "axe_central_M": "10",
+     "vide_courant_D": "11/4",
+     "vide_central_D": "4",
+     "statut": "déduit",
+     "note": "deux triglyphes intermédiaires (latin IV.3.4 « bini ») ; façade 27 M (tétrastyle) ; Martin 126 : « trois de leurs grosseurs »"
+    },
+    "cannelures": {
+     "nombre": 20,
+     "statut": "lu",
+     "profil": "creux tracé sur un carré de côté = largeur de la cannelure ; flèche = écart entre l'arc et le carré",
+     "note": "Martin 128 : « vingt pour le moins » pour les arêtes plates ; latin IV.3.9 : XX cannelures, ou XX angles si plates (D13)"
+    }
+   }
+  },
+  "ionique": {
+   "unite": {
+    "parties_par_module": 252,
+    "module": "D",
+    "parties_par_D": 252
+   },
+   "blocs_complets": [
+    "corniche",
+    "frise",
+    "architrave",
+    "chapiteau",
+    "fut_haut",
+    "base"
+   ],
+   "blocs_incomplets": [
+    "piedestal"
+   ],
+   "general": {
+    "unite": "D = 252 parties",
+    "colonne_D": "17/2",
+    "colonne_sans_base_chapiteau_D": "23/3",
+    "base_D": "1/2",
+    "chapiteau_D": "1/3",
+    "fut_D": "23/3",
+    "volute_D": "10/19",
+    "colonne_statut": "lu (Martin 076 eustyle et 106 « a l'Ionique huict & demie ») ; latin 9½ (III.3.7, III.3.10 : D15) et 9 (IV.1.8 : D9)",
+    "colonne_variantes_D": {
+     "latin_eustyle_III.3": "19/2",
+     "latin_IV.1.8": "9",
+     "areostyle": "8",
+     "diastyle": "17/2",
+     "systyle": "19/2",
+     "pycnostyle": "10"
+    },
+    "diminution": "11/13",
+    "diminution_note": "colonne de 15-20 pieds (barème Martin 077) ; autres tranches : README § 2",
+    "cannelures": 24,
+    "entrecolonnement": {
+     "espece": "eustyle",
+     "vide_D": "9/4",
+     "vide_central_D": "3",
+     "statut": "lu",
+     "source": "Martin 075 (f. 33) ; latin III.3.6"
+    },
+    "piedestal_parties": null,
+    "piedestal_D": null,
+    "piedestal_scene_variante_D": "17/6",
+    "reference_hauteur": "colonne de 15 à 20 pieds : architrave H/13",
+    "entablement_parties": "10149/26",
+    "entablement_D": "3383/2184",
+    "architrave_D": "17/26",
+    "frise_D": "51/104",
+    "corniche_D": "17/42",
+    "frise_sculptee_D": "85/104",
+    "entablement_12_15_pieds_D": "199/168"
+   },
+   "ordre_des_blocs_de_haut_en_bas": [
+    "corniche",
+    "frise",
+    "architrave",
+    "chapiteau",
+    "fut_haut",
+    "base",
+    "piedestal"
+   ],
+   "blocs": {
+    "piedestal": null,
+    "base": {
+     "reference": "vif du fût (rayon 126)",
+     "source": "Martin III ch. 3, 082-083 (f. 36 v°-37) ; latin III.5.3",
+     "note": "hauteur et plinthe comme l'attique (lu) ; reste D/3 en 7 parties (lu) ; partage des 4 parties inférieures selon le latin (D18)",
+     "hauteur_totale": {
+      "v": 126.0,
+      "f": "126"
+     },
+     "distance_axe": {
+      "v": 126.0,
+      "f": "126",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "tore supérieur",
+       "forme": "tore",
+       "h": {
+        "v": 36.0,
+        "f": "36"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_max": {
+         "v": 18.0,
+         "f": "18"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "3 parties sur 7 (lu) ; saillie absente"
+      },
+      {
+       "nom": "listel (supercilium)",
+       "forme": "listel",
+       "h": {
+        "v": 1.5,
+        "f": "3/2"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s": {
+         "v": 10.5,
+         "f": "21/2"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "« auec leurs petiz quarrez » sans mesure"
+      },
+      {
+       "nom": "scotie supérieure",
+       "forme": "scotie",
+       "h": {
+        "v": 15.0,
+        "f": "15"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s_haut": {
+         "v": 10.5,
+         "f": "21/2"
+        },
+        "fond": {
+         "v": 6.0,
+         "f": "6"
+        },
+        "s_bas": {
+         "v": 12.0,
+         "f": "12"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "convention",
+        "fond": "convention",
+        "s_bas": "convention"
+       },
+       "note": "moitié supérieure des 4 parties (latin) avec astragales et listels ; Martin : 1 partie (D18)"
+      },
+      {
+       "nom": "listel",
+       "forme": "listel",
+       "h": {
+        "v": 1.5,
+        "f": "3/2"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s": {
+         "v": 12.0,
+         "f": "12"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       }
+      },
+      {
+       "nom": "astragale 1",
+       "forme": "tore",
+       "h": {
+        "v": 3.0,
+        "f": "3"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "attache": {
+         "v": 12.0,
+         "f": "12"
+        },
+        "s_max": {
+         "v": 13.5,
+         "f": "27/2"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "1/8 du trochilus (lu : « d'vne huitieme partie de la nasselle »)"
+      },
+      {
+       "nom": "astragale 2",
+       "forme": "tore",
+       "h": {
+        "v": 3.0,
+        "f": "3"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "attache": {
+         "v": 12.0,
+         "f": "12"
+        },
+        "s_max": {
+         "v": 13.5,
+         "f": "27/2"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "idem"
+      },
+      {
+       "nom": "listel",
+       "forme": "listel",
+       "h": {
+        "v": 1.5,
+        "f": "3/2"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s": {
+         "v": 12.0,
+         "f": "12"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       }
+      },
+      {
+       "nom": "scotie inférieure",
+       "forme": "scotie",
+       "h": {
+        "v": 21.0,
+        "f": "21"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s_haut": {
+         "v": 12.0,
+         "f": "12"
+        },
+        "fond": {
+         "v": 9.0,
+         "f": "9"
+        },
+        "s_bas": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "convention",
+        "fond": "convention",
+        "s_bas": "déduit"
+       },
+       "note": "moitié inférieure (latin) ; « se monstrera plus grande … pour amour qu'elle aura sa saillye amortissante sur l'extremité du plinthe » (lu)"
+      },
+      {
+       "nom": "listel",
+       "forme": "listel",
+       "h": {
+        "v": 1.5,
+        "f": "3/2"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       }
+      },
+      {
+       "nom": "plinthe",
+       "forme": "face",
+       "h": {
+        "v": 42.0,
+        "f": "42"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 31.5,
+         "f": "63/2"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "comme l'attique, 1/6 D ; largeur D + ¼ D (Martin 082) et saillie 1/8 D (Martin 083) ; latin 1⅜ D (D17) ; gravure 083 ≈ 1,35 D"
+      }
+     ],
+     "complet": true
+    },
+    "fut_haut": {
+     "reference": "nu supérieur du fût (rayon 1386/13)",
+     "source": "Martin 084, 086 ; latin III.5.7",
+     "note": "« l'Astragale ou membre rond estant en la gorge de la colonne » ; hauteur non écrite",
+     "hauteur_totale": null,
+     "distance_axe": {
+      "v": 106.6154,
+      "f": "1386/13",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "astragale du haut du fût",
+       "forme": "tore",
+       "h": {
+        "v": 6.9806,
+        "f": "2520/361"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "attache": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_max": {
+         "v": 3.4903,
+         "f": "1260/361"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "½ partie de 9½ : 9½ − 6 (au-dessus du bas de l'échine) − 3 (sous l'astragale, latin III.5.7) ; ≈ 0,6 partie mesuré sur la gravure 084"
+      }
+     ],
+     "complet": true
+    },
+    "chapiteau": {
+     "reference": "nu supérieur du fût (rayon 1386/13, colonne de 15-20 pieds)",
+     "source": "Martin III ch. 3, 084-086 (f. 37 v°-38 v°) et IV ch. 1, 096 (f. 43 v°) ; latin III.5.5-7, IV.1.1",
+     "note": "hauteur sur l'axe = D/3 (Martin 096 « porte la tierce partie du diametre de sa colonne », latin IV.1.1) ; volute haute de la moitié de l'abaque = 10/19 D (lu), en 9½ parties dont 1½ d'abaque et 8 sous l'abaque ; partie = 20/361 D (Martin) ou D/18 (latin)",
+     "hauteur_totale": {
+      "v": 84.0,
+      "f": "84"
+     },
+     "distance_axe": {
+      "v": 106.6154,
+      "f": "1386/13",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "abaque, plate",
+       "forme": "face",
+       "h": {
+        "v": 6.9806,
+        "f": "2520/361"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 26.0162,
+         "f": "6426/247"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "abaque = 1½ partie (lu) ; partage plate / cymaise 1 : 2 mesuré sur la gravure 084 ; largeur D + D/19 (lu, Martin 084 ; latin 1/18 : D3)"
+      },
+      {
+       "nom": "abaque, cymaise",
+       "forme": "talon",
+       "h": {
+        "v": 13.9612,
+        "f": "5040/361"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 19.0356,
+         "f": "89334/4693"
+        },
+        "s_haut": {
+         "v": 26.0162,
+         "f": "6426/247"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "déduit"
+       }
+      },
+      {
+       "nom": "canal de la volute",
+       "forme": "face",
+       "h": {
+        "v": 31.5291,
+        "f": "11382/361"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 19.0356,
+         "f": "89334/4693"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "canal + échine = 6 − 1½ = 4½ parties (déduit de D/3) ; partage égal mesuré sur la gravure 084 (2 + 2 parties) ; hauteur absente du texte"
+      },
+      {
+       "nom": "échine (« cymaise », ove)",
+       "forme": "ove",
+       "h": {
+        "v": 31.5291,
+        "f": "11382/361"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s_bas": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_haut": {
+         "v": 32.9968,
+         "f": "154854/4693"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "lu"
+       },
+       "note": "saillie hors du carré de l'abaque = demi-diamètre de l'œil (lu, Martin 086) ; latin : l'œil entier (D19)"
+      }
+     ],
+     "complet": true
+    },
+    "architrave": {
+     "reference": "nu supérieur du fût (rayon 1386/13)",
+     "source": "Martin 086 (f. 38 v°) hauteur ; 088 (f. 39 v°) partage ; latin III.5.8-10",
+     "note": "colonne de 15 à 20 pieds : H/13 (lu) ; 12-15 pieds : ½ D ; 20-25 : H/12½ ; 25-30 : H/12 ; au-delà : absent chez Martin",
+     "hauteur_totale": {
+      "v": 164.7692,
+      "f": "2142/13"
+     },
+     "distance_axe": {
+      "v": 106.6154,
+      "f": "1386/13",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "cymaise (« goule renuersee »)",
+       "forme": "talon",
+       "h": {
+        "v": 23.5385,
+        "f": "306/13"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 19.3846,
+         "f": "252/13"
+        },
+        "s_haut": {
+         "v": 42.9231,
+         "f": "558/13"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "lu"
+       },
+       "note": "1/7 de l'architrave, « & porter autant de saillye » (lu, Martin 088)"
+      },
+      {
+       "nom": "fasce supérieure (3e filière)",
+       "forme": "face",
+       "h": {
+        "v": 58.8462,
+        "f": "765/13"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 19.3846,
+         "f": "252/13"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "5/12 du reste (lu) ; haut de l'architrave = diamètre du bas du fût (lu, Martin 088 « sa partie de dessus corresponde au diametre de la dicte colonne par embas »)"
+      },
+      {
+       "nom": "fasce moyenne (2e filière)",
+       "forme": "face",
+       "h": {
+        "v": 47.0769,
+        "f": "612/13"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 9.6923,
+         "f": "126/13"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "4/12 (lu) ; saillie : moitié du retrait (convention)"
+      },
+      {
+       "nom": "fasce inférieure (1re filière)",
+       "forme": "face",
+       "h": {
+        "v": 35.3077,
+        "f": "459/13"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "3/12 (lu) ; « La largeur de l'Architraue par le costé … de mesme estendue que celle de la gorge de la colonne » (lu)"
+      }
+     ],
+     "complet": true
+    },
+    "frise": {
+     "reference": "nu supérieur du fût (rayon 1386/13)",
+     "source": "Martin 088 (f. 39 v°) ; latin III.5.10",
+     "note": "frise lisse = ¾ de l'architrave (lu) ; frise sculptée = 1¼ (variante, lu) : 5355/26 parties",
+     "hauteur_totale": {
+      "v": 123.5769,
+      "f": "3213/26"
+     },
+     "distance_axe": {
+      "v": 106.6154,
+      "f": "1386/13",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "cymaise de la frise",
+       "forme": "talon",
+       "h": {
+        "v": 17.6538,
+        "f": "459/26"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 19.3846,
+         "f": "252/13"
+        },
+        "s_haut": {
+         "v": 37.0385,
+         "f": "963/26"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "lu"
+       },
+       "note": "« vne septieme portion de haulteur de la frize … & porter autant de saillye comme elle est haulte » (lu)"
+      },
+      {
+       "nom": "frise",
+       "forme": "face",
+       "h": {
+        "v": 105.9231,
+        "f": "1377/13"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 19.3846,
+         "f": "252/13"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "nu de la frise à l'aplomb de la fasce supérieure : position absente de la source (convention)"
+      }
+     ],
+     "complet": true
+    },
+    "corniche": {
+     "reference": "nu de la frise",
+     "source": "Martin 088 (f. 39 v°) ; latin III.5.11",
+     "note": "saillie du larmier avec les denticules = hauteur de la frise au sommet de la cymaise du larmier (lu) ; pas de sima sur la corniche horizontale de façade (latin III.5.12, 15) : voir le bloc sima_rampant",
+     "hauteur_totale": {
+      "v": 102.0,
+      "f": "102"
+     },
+     "saillie_totale": {
+      "v": 102.0,
+      "f": "102"
+     },
+     "distance_axe": {
+      "v": 126.0,
+      "f": "126",
+      "statut": "lu",
+      "source": "face de la frise (frise), sur la référence de la frise"
+     },
+     "membres": [
+      {
+       "nom": "cymaise du larmier",
+       "forme": "talon",
+       "h": {
+        "v": 7.8462,
+        "f": "102/13"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s_bas": {
+         "v": 94.1538,
+         "f": "1224/13"
+        },
+        "s_haut": {
+         "v": 102.0,
+         "f": "102"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "lu"
+       },
+       "note": "comprise dans « la Cornice auec aussi sa Cymaise … autant de hault que la susdicte seconde filiere » (lu) ; partage absent de la source : 1/6 par analogie"
+      },
+      {
+       "nom": "larmier (« Cornice »)",
+       "forme": "face",
+       "h": {
+        "v": 39.2308,
+        "f": "510/13"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 94.1538,
+         "f": "1224/13"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "fasce moyenne moins la cymaise"
+      },
+      {
+       "nom": "cymaise des denticules (« Doulcine »)",
+       "forme": "talon",
+       "h": {
+        "v": 7.8462,
+        "f": "102/13"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 47.0769,
+         "f": "612/13"
+        },
+        "s_haut": {
+         "v": 54.9231,
+         "f": "714/13"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "convention"
+       },
+       "note": "« vne sixieme partie de la dicte seconde filiere » (lu) ; posée au-dessus des denticules (déduit : D19 bis)"
+      },
+      {
+       "nom": "denticules (« Denteleure »)",
+       "forme": "ornement",
+       "h": {
+        "v": 47.0769,
+        "f": "612/13"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 47.0769,
+         "f": "612/13"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« aussi haulte que la seconde filiere de l'Architraue, & auoir autant de saillye que cela » (lu) ; voir ORNEMENTS"
+      }
+     ],
+     "complet": true
+    }
+   },
+   "blocs_variantes": {
+    "base_attique": {
+     "reference": "vif du fût (rayon 126)",
+     "source": "Martin III ch. 3, 081-082 (f. 36-36 v°) ; latin III.5.1-2",
+     "note": "hauteur ½ D plinthe comprise (lu) ; plinthe = ½ − ⅓ = 1/6 D (déduit) ; plinthe large de 1½ D (lu)",
+     "hauteur_totale": {
+      "v": 126.0,
+      "f": "126"
+     },
+     "distance_axe": {
+      "v": 126.0,
+      "f": "126",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "tore supérieur (« Bozel de dessus »)",
+       "forme": "tore",
+       "h": {
+        "v": 21.0,
+        "f": "21"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 21.0,
+         "f": "21"
+        },
+        "s_max": {
+         "v": 31.5,
+         "f": "63/2"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "¼ de la partie haute (lu) ; saillie absente de la source"
+      },
+      {
+       "nom": "listel (quarré) de la scotie",
+       "forme": "listel",
+       "h": {
+        "v": 4.5,
+        "f": "9/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 21.0,
+         "f": "21"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "« auec ses petiz quarrez » sans mesure ; ≈ 1/7 de la moitié du reste sur la gravure 082"
+      },
+      {
+       "nom": "scotie (« Nasselle », trochilos)",
+       "forme": "scotie",
+       "h": {
+        "v": 22.5,
+        "f": "45/2"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s_haut": {
+         "v": 21.0,
+         "f": "21"
+        },
+        "fond": {
+         "v": 15.75,
+         "f": "63/4"
+        },
+        "s_bas": {
+         "v": 47.25,
+         "f": "189/4"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "convention",
+        "fond": "convention",
+        "s_bas": "convention"
+       },
+       "note": "la moitié des ¾ restants avec ses listels (latin « aequaliter dividantur » ; Martin « egalement compassees »), moins les listels"
+      },
+      {
+       "nom": "listel (quarré) de la scotie",
+       "forme": "listel",
+       "h": {
+        "v": 4.5,
+        "f": "9/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 47.25,
+         "f": "189/4"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "idem"
+      },
+      {
+       "nom": "tore inférieur (« Bozel d'embas »)",
+       "forme": "tore",
+       "h": {
+        "v": 31.5,
+        "f": "63/2"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 47.25,
+         "f": "189/4"
+        },
+        "s_max": {
+         "v": 63.0,
+         "f": "63"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "l'autre moitié des ¾ restants (lu) ; affleure la plinthe (convention)"
+      },
+      {
+       "nom": "plinthe",
+       "forme": "face",
+       "h": {
+        "v": 42.0,
+        "f": "42"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 63.0,
+         "f": "63"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "1/6 D (déduit) ; carré de 1½ D de côté (lu, Martin 082 « vn diametre & demy » ; latin III.5.1) ; projectura : D16"
+      }
+     ],
+     "complet": true
+    },
+    "sima_rampant": {
+     "reference": "dessus du larmier rampant du fronton",
+     "source": "Martin 090 (f. 40 v°) ; latin III.5.12",
+     "note": "hors entablement horizontal.  Martin : « leurs petitz quarrez, que les grecz nomment Epitithides, auoir de hault vne huytieme partie d'icelles coronnes » ; latin : simae plus hautes d'1/8 que le larmier = 1377/26 parties (D20)",
+     "hauteur_totale": {
+      "v": 5.8846,
+      "f": "153/26"
+     },
+     "distance_axe": null,
+     "membres": [
+      {
+       "nom": "épitithide (« petit quarré »)",
+       "forme": "listel",
+       "h": {
+        "v": 5.8846,
+        "f": "153/26"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "saillie absente de la source"
+      }
+     ],
+     "complet": false
+    }
+   },
+   "ornements": {
+    "volute": {
+     "hauteur": "2520/19",
+     "sous_abaque": "40320/361",
+     "oeil_diametre": "5040/361",
+     "centre_oeil_sous_abaque": "22680/361",
+     "retrait_cathete": "1/18 + 1/36 de l'abaque depuis sa corne (lu, référent ambigu)",
+     "profondeur": "1/12 de la largeur (Martin) ; latin : de la hauteur",
+     "trace": "voir vignole_cinq_ordres.html, section 5 (volute de Vitruve)",
+     "statut": "lu",
+     "source": "Martin 084-086 ; latin III.5.5-7"
+    },
+    "coussinet": {
+     "note": "baudriers (baltei) : saillie telle qu'un compas centré au quart du chapiteau touche l'extrémité de la cymaise (latin III.5.7) ; non chiffré chez Martin",
+     "statut": null
+    },
+    "denticules": {
+     "hauteur": "612/13",
+     "largeur": "306/13",
+     "intervalle": "204/13",
+     "saillie": "612/13",
+     "statut": "lu",
+     "note": "« chacune des dentz ayt de front la moytié de sa haulteur : & le vuyde ou concaue, de trois pars les deux » (Martin 088) ; intervalle = ⅔ de la largeur"
+    },
+    "cannelures": {
+     "nombre": 24,
+     "statut": "lu",
+     "note": "creux tracé à l'équerre ; listels = renflement (Martin 094, f. 42 v° ; latin III.5.14)"
+    }
+   }
+  },
+  "corinthien": {
+   "unite": {
+    "parties_par_module": 252,
+    "module": "D",
+    "parties_par_D": 252
+   },
+   "blocs_complets": [
+    "corniche",
+    "frise",
+    "architrave",
+    "fut_haut",
+    "base"
+   ],
+   "blocs_incomplets": [
+    "chapiteau",
+    "piedestal"
+   ],
+   "general": {
+    "unite": "D = 252 parties",
+    "colonne_D": "55/6",
+    "colonne_sans_base_chapiteau_D": "23/3",
+    "base_D": "1/2",
+    "chapiteau_D": "1",
+    "fut_D": "23/3",
+    "colonne_statut": "déduit : colonne ionique (8½ D, Martin) + 2/3 D (IV.1.1, Martin 096-097) ; latin : 9 + 2/3 = 29/3 (IV.1.8) ou 9½ + 2/3",
+    "diminution": "11/13",
+    "cannelures": 24,
+    "entrecolonnement": {
+     "espece": "eustyle",
+     "vide_D": "9/4",
+     "vide_central_D": "3",
+     "statut": "déduit"
+    },
+    "piedestal_parties": null,
+    "piedestal_D": null,
+    "entablement_note": "« au choix » dorique ou ionique (Martin 099, f. 45 ; latin IV.1.2) : valeurs ioniques retenues, architrave H/13 avec H corinthien",
+    "entablement_parties": "10945/26",
+    "entablement_D": "10945/6552",
+    "architrave_D": "55/78",
+    "frise_D": "55/104",
+    "corniche_D": "55/126"
+   },
+   "ordre_des_blocs_de_haut_en_bas": [
+    "corniche",
+    "frise",
+    "architrave",
+    "chapiteau",
+    "fut_haut",
+    "base",
+    "piedestal"
+   ],
+   "blocs": {
+    "piedestal": null,
+    "base": {
+     "reference": "vif du fût (rayon 126)",
+     "source": "Martin III ch. 3, 082-083 (f. 36 v°-37) ; latin III.5.3",
+     "note": "« Les colonnes Corinthiennes ont toutes les symmetries pareilles aux Ioniques, excepté en leurs chapiteaux » (Martin 096, f. 43 v° ; latin IV.1.1) : base ionique (base attique admise de même)",
+     "hauteur_totale": {
+      "v": 126.0,
+      "f": "126"
+     },
+     "distance_axe": {
+      "v": 126.0,
+      "f": "126",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "tore supérieur",
+       "forme": "tore",
+       "h": {
+        "v": 36.0,
+        "f": "36"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_max": {
+         "v": 18.0,
+         "f": "18"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "3 parties sur 7 (lu) ; saillie absente"
+      },
+      {
+       "nom": "listel (supercilium)",
+       "forme": "listel",
+       "h": {
+        "v": 1.5,
+        "f": "3/2"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s": {
+         "v": 10.5,
+         "f": "21/2"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "« auec leurs petiz quarrez » sans mesure"
+      },
+      {
+       "nom": "scotie supérieure",
+       "forme": "scotie",
+       "h": {
+        "v": 15.0,
+        "f": "15"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s_haut": {
+         "v": 10.5,
+         "f": "21/2"
+        },
+        "fond": {
+         "v": 6.0,
+         "f": "6"
+        },
+        "s_bas": {
+         "v": 12.0,
+         "f": "12"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "convention",
+        "fond": "convention",
+        "s_bas": "convention"
+       },
+       "note": "moitié supérieure des 4 parties (latin) avec astragales et listels ; Martin : 1 partie (D18)"
+      },
+      {
+       "nom": "listel",
+       "forme": "listel",
+       "h": {
+        "v": 1.5,
+        "f": "3/2"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s": {
+         "v": 12.0,
+         "f": "12"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       }
+      },
+      {
+       "nom": "astragale 1",
+       "forme": "tore",
+       "h": {
+        "v": 3.0,
+        "f": "3"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "attache": {
+         "v": 12.0,
+         "f": "12"
+        },
+        "s_max": {
+         "v": 13.5,
+         "f": "27/2"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "1/8 du trochilus (lu : « d'vne huitieme partie de la nasselle »)"
+      },
+      {
+       "nom": "astragale 2",
+       "forme": "tore",
+       "h": {
+        "v": 3.0,
+        "f": "3"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "attache": {
+         "v": 12.0,
+         "f": "12"
+        },
+        "s_max": {
+         "v": 13.5,
+         "f": "27/2"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "idem"
+      },
+      {
+       "nom": "listel",
+       "forme": "listel",
+       "h": {
+        "v": 1.5,
+        "f": "3/2"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s": {
+         "v": 12.0,
+         "f": "12"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       }
+      },
+      {
+       "nom": "scotie inférieure",
+       "forme": "scotie",
+       "h": {
+        "v": 21.0,
+        "f": "21"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s_haut": {
+         "v": 12.0,
+         "f": "12"
+        },
+        "fond": {
+         "v": 9.0,
+         "f": "9"
+        },
+        "s_bas": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "convention",
+        "fond": "convention",
+        "s_bas": "déduit"
+       },
+       "note": "moitié inférieure (latin) ; « se monstrera plus grande … pour amour qu'elle aura sa saillye amortissante sur l'extremité du plinthe » (lu)"
+      },
+      {
+       "nom": "listel",
+       "forme": "listel",
+       "h": {
+        "v": 1.5,
+        "f": "3/2"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       }
+      },
+      {
+       "nom": "plinthe",
+       "forme": "face",
+       "h": {
+        "v": 42.0,
+        "f": "42"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 31.5,
+         "f": "63/2"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "comme l'attique, 1/6 D ; largeur D + ¼ D (Martin 082) et saillie 1/8 D (Martin 083) ; latin 1⅜ D (D17) ; gravure 083 ≈ 1,35 D"
+      }
+     ],
+     "complet": true
+    },
+    "fut_haut": {
+     "reference": "nu supérieur du fût (rayon 1386/13)",
+     "source": "Martin 111 (f. 51) ; latin IV.1.11",
+     "note": "« sans toutesfois y comprendre l'Apothese, gorgerin, ou petit membre rond » : astragale et apophyge appartiennent au fût ; hauteur reprise de l'ionique",
+     "hauteur_totale": null,
+     "distance_axe": {
+      "v": 106.6154,
+      "f": "1386/13",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "astragale du haut du fût",
+       "forme": "tore",
+       "h": {
+        "v": 6.9806,
+        "f": "2520/361"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "attache": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_max": {
+         "v": 3.4903,
+         "f": "1260/361"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "valeur ionique (symétries ioniques, IV.1.1)"
+      }
+     ],
+     "complet": true
+    },
+    "chapiteau": {
+     "reference": "nu supérieur du fût (rayon 1386/13)",
+     "source": "Martin IV ch. 1, 108 (f. 49 v°), 111 (f. 51) ; latin IV.1.11-12",
+     "note": "hauteur = D avec l'abaque (lu) ; abaque 1/7 (lu) ; reste en trois (lu) ; bas de la corbeille = haut du fût (lu) ; diagonale de l'abaque = 2 D (lu), côté = √2·D (irrationnel, non stocké) ; nombre et saillie des feuilles absents",
+     "hauteur_totale": {
+      "v": 252.0,
+      "f": "252"
+     },
+     "distance_axe": {
+      "v": 106.6154,
+      "f": "1386/13",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "abaque à faces creusées",
+       "forme": "face",
+       "h": {
+        "v": 36.0,
+        "f": "36"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "faces « cambrez en dedans », « coupes des angles » de 1/9 de la face (Martin) ; latin : flèche de la courbure = 1/9 (D10)"
+      },
+      {
+       "nom": "tiges et volutes (caulicoles, hélices)",
+       "forme": "ornement",
+       "h": {
+        "v": 72.0,
+        "f": "72"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "« la tierce a celles des costez d'ou naissent les volutes » (lu)"
+      },
+      {
+       "nom": "second rang de feuilles",
+       "forme": "ornement",
+       "h": {
+        "v": 72.0,
+        "f": "72"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null
+      },
+      {
+       "nom": "premier rang de feuilles",
+       "forme": "ornement",
+       "h": {
+        "v": 72.0,
+        "f": "72"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "corbeille au nu du haut du fût (lu)"
+      }
+     ],
+     "complet": false
+    },
+    "architrave": {
+     "reference": "nu supérieur du fût (rayon 1386/13)",
+     "source": "Martin 086 (f. 38 v°) hauteur ; 088 (f. 39 v°) partage ; latin III.5.8-10",
+     "note": "colonne de 15 à 20 pieds : H/13 (lu) ; 12-15 pieds : ½ D ; 20-25 : H/12½ ; 25-30 : H/12 ; au-delà : absent chez Martin",
+     "hauteur_totale": {
+      "v": 177.6923,
+      "f": "2310/13"
+     },
+     "distance_axe": {
+      "v": 106.6154,
+      "f": "1386/13",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "cymaise (« goule renuersee »)",
+       "forme": "talon",
+       "h": {
+        "v": 25.3846,
+        "f": "330/13"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 19.3846,
+         "f": "252/13"
+        },
+        "s_haut": {
+         "v": 44.7692,
+         "f": "582/13"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "lu"
+       },
+       "note": "1/7 de l'architrave, « & porter autant de saillye » (lu, Martin 088)"
+      },
+      {
+       "nom": "fasce supérieure (3e filière)",
+       "forme": "face",
+       "h": {
+        "v": 63.4615,
+        "f": "825/13"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 19.3846,
+         "f": "252/13"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "5/12 du reste (lu) ; haut de l'architrave = diamètre du bas du fût (lu, Martin 088 « sa partie de dessus corresponde au diametre de la dicte colonne par embas »)"
+      },
+      {
+       "nom": "fasce moyenne (2e filière)",
+       "forme": "face",
+       "h": {
+        "v": 50.7692,
+        "f": "660/13"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 9.6923,
+         "f": "126/13"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "4/12 (lu) ; saillie : moitié du retrait (convention)"
+      },
+      {
+       "nom": "fasce inférieure (1re filière)",
+       "forme": "face",
+       "h": {
+        "v": 38.0769,
+        "f": "495/13"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "3/12 (lu) ; « La largeur de l'Architraue par le costé … de mesme estendue que celle de la gorge de la colonne » (lu)"
+      }
+     ],
+     "complet": true
+    },
+    "frise": {
+     "reference": "nu supérieur du fût (rayon 1386/13)",
+     "source": "Martin 088 (f. 39 v°) ; latin III.5.10",
+     "note": "frise lisse = ¾ de l'architrave (lu) ; frise sculptée = 1¼ (variante, lu) : 5775/26 parties",
+     "hauteur_totale": {
+      "v": 133.2692,
+      "f": "3465/26"
+     },
+     "distance_axe": {
+      "v": 106.6154,
+      "f": "1386/13",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "cymaise de la frise",
+       "forme": "talon",
+       "h": {
+        "v": 19.0385,
+        "f": "495/26"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 19.3846,
+         "f": "252/13"
+        },
+        "s_haut": {
+         "v": 38.4231,
+         "f": "999/26"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "lu"
+       },
+       "note": "« vne septieme portion de haulteur de la frize … & porter autant de saillye comme elle est haulte » (lu)"
+      },
+      {
+       "nom": "frise",
+       "forme": "face",
+       "h": {
+        "v": 114.2308,
+        "f": "1485/13"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 19.3846,
+         "f": "252/13"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "nu de la frise à l'aplomb de la fasce supérieure : position absente de la source (convention)"
+      }
+     ],
+     "complet": true
+    },
+    "corniche": {
+     "reference": "nu de la frise",
+     "source": "Martin 088 (f. 39 v°) ; latin III.5.11",
+     "note": "saillie du larmier avec les denticules = hauteur de la frise au sommet de la cymaise du larmier (lu) ; pas de sima sur la corniche horizontale de façade (latin III.5.12, 15) : voir le bloc sima_rampant",
+     "hauteur_totale": {
+      "v": 110.0,
+      "f": "110"
+     },
+     "saillie_totale": {
+      "v": 110.0,
+      "f": "110"
+     },
+     "distance_axe": {
+      "v": 126.0,
+      "f": "126",
+      "statut": "lu",
+      "source": "face de la frise (frise), sur la référence de la frise"
+     },
+     "membres": [
+      {
+       "nom": "cymaise du larmier",
+       "forme": "talon",
+       "h": {
+        "v": 8.4615,
+        "f": "110/13"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s_bas": {
+         "v": 101.5385,
+         "f": "1320/13"
+        },
+        "s_haut": {
+         "v": 110.0,
+         "f": "110"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "lu"
+       },
+       "note": "comprise dans « la Cornice auec aussi sa Cymaise … autant de hault que la susdicte seconde filiere » (lu) ; partage absent de la source : 1/6 par analogie"
+      },
+      {
+       "nom": "larmier (« Cornice »)",
+       "forme": "face",
+       "h": {
+        "v": 42.3077,
+        "f": "550/13"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 101.5385,
+         "f": "1320/13"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "fasce moyenne moins la cymaise"
+      },
+      {
+       "nom": "cymaise des denticules (« Doulcine »)",
+       "forme": "talon",
+       "h": {
+        "v": 8.4615,
+        "f": "110/13"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 50.7692,
+         "f": "660/13"
+        },
+        "s_haut": {
+         "v": 59.2308,
+         "f": "770/13"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "convention"
+       },
+       "note": "« vne sixieme partie de la dicte seconde filiere » (lu) ; posée au-dessus des denticules (déduit : D19 bis)"
+      },
+      {
+       "nom": "denticules (« Denteleure »)",
+       "forme": "ornement",
+       "h": {
+        "v": 50.7692,
+        "f": "660/13"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 50.7692,
+         "f": "660/13"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« aussi haulte que la seconde filiere de l'Architraue, & auoir autant de saillye que cela » (lu) ; voir ORNEMENTS"
+      }
+     ],
+     "complet": true
+    }
+   },
+   "blocs_variantes": {
+    "base_attique": {
+     "reference": "vif du fût (rayon 126)",
+     "source": "Martin III ch. 3, 081-082 (f. 36-36 v°) ; latin III.5.1-2",
+     "note": "hauteur ½ D plinthe comprise (lu) ; plinthe = ½ − ⅓ = 1/6 D (déduit) ; plinthe large de 1½ D (lu)",
+     "hauteur_totale": {
+      "v": 126.0,
+      "f": "126"
+     },
+     "distance_axe": {
+      "v": 126.0,
+      "f": "126",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "tore supérieur (« Bozel de dessus »)",
+       "forme": "tore",
+       "h": {
+        "v": 21.0,
+        "f": "21"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 21.0,
+         "f": "21"
+        },
+        "s_max": {
+         "v": 31.5,
+         "f": "63/2"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "¼ de la partie haute (lu) ; saillie absente de la source"
+      },
+      {
+       "nom": "listel (quarré) de la scotie",
+       "forme": "listel",
+       "h": {
+        "v": 4.5,
+        "f": "9/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 21.0,
+         "f": "21"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "« auec ses petiz quarrez » sans mesure ; ≈ 1/7 de la moitié du reste sur la gravure 082"
+      },
+      {
+       "nom": "scotie (« Nasselle », trochilos)",
+       "forme": "scotie",
+       "h": {
+        "v": 22.5,
+        "f": "45/2"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s_haut": {
+         "v": 21.0,
+         "f": "21"
+        },
+        "fond": {
+         "v": 15.75,
+         "f": "63/4"
+        },
+        "s_bas": {
+         "v": 47.25,
+         "f": "189/4"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "convention",
+        "fond": "convention",
+        "s_bas": "convention"
+       },
+       "note": "la moitié des ¾ restants avec ses listels (latin « aequaliter dividantur » ; Martin « egalement compassees »), moins les listels"
+      },
+      {
+       "nom": "listel (quarré) de la scotie",
+       "forme": "listel",
+       "h": {
+        "v": 4.5,
+        "f": "9/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 47.25,
+         "f": "189/4"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "idem"
+      },
+      {
+       "nom": "tore inférieur (« Bozel d'embas »)",
+       "forme": "tore",
+       "h": {
+        "v": 31.5,
+        "f": "63/2"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 47.25,
+         "f": "189/4"
+        },
+        "s_max": {
+         "v": 63.0,
+         "f": "63"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "l'autre moitié des ¾ restants (lu) ; affleure la plinthe (convention)"
+      },
+      {
+       "nom": "plinthe",
+       "forme": "face",
+       "h": {
+        "v": 42.0,
+        "f": "42"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 63.0,
+         "f": "63"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "1/6 D (déduit) ; carré de 1½ D de côté (lu, Martin 082 « vn diametre & demy » ; latin III.5.1) ; projectura : D16"
+      }
+     ],
+     "complet": true
+    },
+    "sima_rampant": {
+     "reference": "dessus du larmier rampant du fronton",
+     "source": "Martin 090 (f. 40 v°) ; latin III.5.12",
+     "note": "hors entablement horizontal.  Martin : « leurs petitz quarrez, que les grecz nomment Epitithides, auoir de hault vne huytieme partie d'icelles coronnes » ; latin : simae plus hautes d'1/8 que le larmier = 1485/26 parties (D20)",
+     "hauteur_totale": {
+      "v": 6.3462,
+      "f": "165/26"
+     },
+     "distance_axe": null,
+     "membres": [
+      {
+       "nom": "épitithide (« petit quarré »)",
+       "forme": "listel",
+       "h": {
+        "v": 6.3462,
+        "f": "165/26"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "saillie absente de la source"
+      }
+     ],
+     "complet": false
+    }
+   },
+   "ornements": {
+    "abaque": {
+     "diagonale": "504",
+     "hauteur": "36",
+     "creusement_faces": "1/9 de la face",
+     "statut": "lu"
+    },
+    "fleuron": {
+     "hauteur": "36",
+     "statut": "lu",
+     "note": "« aussi grandes que l'espoisseur dudict tailloër »"
+    },
+    "denticules": {
+     "hauteur": "660/13",
+     "largeur": "330/13",
+     "intervalle": "220/13",
+     "statut": "déduit",
+     "note": "entablement ionique retenu"
+    },
+    "cannelures": {
+     "nombre": 24,
+     "statut": "déduit",
+     "note": "symétries ioniques"
+    }
+   }
+  },
+  "composite": null
+ },
+ "donnees_complementaires": {
+  "ABSENTS": {
+   "composite": "Absent de Vitruve : IV.1.12 (Martin 111, f. 51) nomme d'« autres chapiteaux … dont nous ne pouuons nommer les proprietez des symmetries ». Martin 1547 ajoute une gravure non textuelle « Difference des deux Cornices pour l'ordre Composé, ou Latin » (vitruve-128, f. 59 v°), sans cotes.",
+   "piedestal": "Aucun piédestal par ordre chez Vitruve. Stylobate (III.4.1-2, Martin 080-081) : murs de fondation « dimidio crassiores » que les colonnes, hauteur non chiffrée. Podium à trois côtés (III.4.5, Martin 081, f. 36) : moulures accordées au stylobate, sans cotes, figure renvoyée au dernier livre ; Martin omet le bombement par scamilli impares (D6). Seul podium chiffré : scène du théâtre, V ch. 7 Martin (vitruve-162, f. 76 v°) = latin V.6.6 : « Petit mur ou Piedestal continué … y comprenant sa Cornice auec sa Cymaise … vne douzieme partie » du diamètre de l'orchestre, colonnes « a compter leurs bases & chapiteaux » d'¼ du diamètre, donc podium = H/3 ; entablement = H/5. Non lié à un ordre : rangé dans GENERAL comme variante.",
+   "dorique_base": "Pas de base dorique dans le texte (IV.3.4) ; base attique facultative d'après la gravure 117.",
+   "toscan_entablement": "Hauteur des sommiers selon la charge ; frise et corniche non décrites ; seule la saillie des mutules est chiffrée.",
+   "apophyges": "Apophyges (congés du fût) nommées (III.5 ; IV.1.11 ; IV.7.3) mais jamais chiffrées.",
+   "entasis": "Renflement renvoyé au « dernier liure » (III.3.13, Martin 080) : figure absente."
+  },
+  "DIM_15_20": "11/13",
+  "H_CORINTHIEN_D": "55/6",
+  "H_DORIQUE_M": "14",
+  "H_IONIQUE_D": "17/2",
+  "H_TOSCAN_D": "7",
+  "PIEDESTAL_SCENE": {
+   "regle": "podium continu = 1/12 du diamètre de l'orchestre, colonnes (base et chapiteau compris) = ¼ → podium = H/3 ; entablement = H/5",
+   "source": "Martin V ch. 7, vitruve-162 (f. 76 v°) ; latin V.6.6",
+   "statut": "déduit"
+  },
+  "R_BAS": "126",
+  "R_HAUT": "1386/13"
+ },
+ "controles": [
+  {
+   "ordre": "toscan",
+   "bloc": "base",
+   "controle": "somme des hauteurs",
+   "attendu": "126",
+   "obtenu": "126",
+   "ok": true
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "chapiteau",
+   "controle": "somme des hauteurs",
+   "attendu": "126",
+   "obtenu": "126",
+   "ok": true
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "corniche",
+   "controle": "saillie maximale",
+   "attendu": "63",
+   "obtenu": "63",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "base_facultative",
+   "controle": "somme des hauteurs",
+   "attendu": "42",
+   "obtenu": "42",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "chapiteau",
+   "controle": "somme des hauteurs",
+   "attendu": "42",
+   "obtenu": "42",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "architrave",
+   "controle": "somme des hauteurs",
+   "attendu": "42",
+   "obtenu": "42",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "frise",
+   "controle": "somme des hauteurs",
+   "attendu": "63",
+   "obtenu": "63",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "corniche",
+   "controle": "somme des hauteurs",
+   "attendu": "21",
+   "obtenu": "21",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "corniche",
+   "controle": "saillie maximale",
+   "attendu": "28",
+   "obtenu": "28",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "sima_rampant",
+   "controle": "somme des hauteurs",
+   "attendu": "21/16",
+   "obtenu": "21/16",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "entablement",
+   "controle": "architrave + frise + corniche = entablement du résumé (en D)",
+   "attendu": "3/2",
+   "obtenu": "3/2",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "base",
+   "controle": "somme des hauteurs",
+   "attendu": "126",
+   "obtenu": "126",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "base_attique",
+   "controle": "somme des hauteurs",
+   "attendu": "126",
+   "obtenu": "126",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "chapiteau",
+   "controle": "somme des hauteurs",
+   "attendu": "84",
+   "obtenu": "84",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "architrave",
+   "controle": "somme des hauteurs",
+   "attendu": "2142/13",
+   "obtenu": "2142/13",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "frise",
+   "controle": "somme des hauteurs",
+   "attendu": "3213/26",
+   "obtenu": "3213/26",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "corniche",
+   "controle": "somme des hauteurs",
+   "attendu": "102",
+   "obtenu": "102",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "corniche",
+   "controle": "saillie maximale",
+   "attendu": "102",
+   "obtenu": "102",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "sima_rampant",
+   "controle": "somme des hauteurs",
+   "attendu": "153/26",
+   "obtenu": "153/26",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "entablement",
+   "controle": "architrave + frise + corniche = entablement du résumé (en D)",
+   "attendu": "3383/2184",
+   "obtenu": "3383/2184",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "base",
+   "controle": "somme des hauteurs",
+   "attendu": "126",
+   "obtenu": "126",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "base_attique",
+   "controle": "somme des hauteurs",
+   "attendu": "126",
+   "obtenu": "126",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "chapiteau",
+   "controle": "somme des hauteurs",
+   "attendu": "252",
+   "obtenu": "252",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "architrave",
+   "controle": "somme des hauteurs",
+   "attendu": "2310/13",
+   "obtenu": "2310/13",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "frise",
+   "controle": "somme des hauteurs",
+   "attendu": "3465/26",
+   "obtenu": "3465/26",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "corniche",
+   "controle": "somme des hauteurs",
+   "attendu": "110",
+   "obtenu": "110",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "corniche",
+   "controle": "saillie maximale",
+   "attendu": "110",
+   "obtenu": "110",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "sima_rampant",
+   "controle": "somme des hauteurs",
+   "attendu": "165/26",
+   "obtenu": "165/26",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "entablement",
+   "controle": "architrave + frise + corniche = entablement du résumé (en D)",
+   "attendu": "10945/6552",
+   "obtenu": "10945/6552",
+   "ok": true
+  }
+ ],
+ "manques": [
+  {
+   "ordre": "toscan",
+   "bloc": "piedestal",
+   "membre": null,
+   "champ": "bloc",
+   "note": "Aucun piédestal par ordre chez Vitruve. Stylobate (III.4.1-2, Martin 080-081) : murs de fondation « dimidio crassiores » que les colonnes, hauteur non chiffrée. Podium à trois côtés (III.4.5, Martin 081, f. 36) : moulures accordées au stylobate, sans cotes, figure renvoyée au dernier livre ; Martin omet le bombement par scamilli impares (D6). Seul podium chiffré : scène du théâtre, V ch. 7 Martin (vitruve-162, f. 76 v°) = latin V.6.6 : « Petit mur ou Piedestal continué … y comprenant sa Cornice auec sa Cymaise … vne douzieme partie » du diamètre de l'orchestre, colonnes « a compter leurs bases & chapiteaux » d'¼ du diamètre, donc podium = H/3 ; entablement = H/5. Non lié à un ordre : rangé dans GENERAL comme variante."
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "fut_haut",
+   "membre": null,
+   "champ": "membres",
+   "note": "Vitruve met l'astragale (« petit collier ») dans le tiers inférieur du chapiteau : voir chapiteau"
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "architrave",
+   "membre": "sommiers (trabes compactiles)",
+   "champ": "h"
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "frise",
+   "membre": null,
+   "champ": "bloc",
+   "note": "bloc absent de la source"
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "corniche",
+   "membre": "mutules (traiecturae mutulorum)",
+   "champ": "h"
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "piedestal",
+   "membre": null,
+   "champ": "bloc",
+   "note": "Aucun piédestal par ordre chez Vitruve. Stylobate (III.4.1-2, Martin 080-081) : murs de fondation « dimidio crassiores » que les colonnes, hauteur non chiffrée. Podium à trois côtés (III.4.5, Martin 081, f. 36) : moulures accordées au stylobate, sans cotes, figure renvoyée au dernier livre ; Martin omet le bombement par scamilli impares (D6). Seul podium chiffré : scène du théâtre, V ch. 7 Martin (vitruve-162, f. 76 v°) = latin V.6.6 : « Petit mur ou Piedestal continué … y comprenant sa Cornice auec sa Cymaise … vne douzieme partie » du diamètre de l'orchestre, colonnes « a compter leurs bases & chapiteaux » d'¼ du diamètre, donc podium = H/3 ; entablement = H/5. Non lié à un ordre : rangé dans GENERAL comme variante."
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "base",
+   "membre": null,
+   "champ": "bloc",
+   "note": "Pas de base dorique dans le texte (IV.3.4) ; base attique facultative d'après la gravure 117."
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "frise",
+   "membre": "chapiteau des triglyphes",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "sima_rampant",
+   "membre": "épitithide",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "piedestal",
+   "membre": null,
+   "champ": "bloc",
+   "note": "Aucun piédestal par ordre chez Vitruve. Stylobate (III.4.1-2, Martin 080-081) : murs de fondation « dimidio crassiores » que les colonnes, hauteur non chiffrée. Podium à trois côtés (III.4.5, Martin 081, f. 36) : moulures accordées au stylobate, sans cotes, figure renvoyée au dernier livre ; Martin omet le bombement par scamilli impares (D6). Seul podium chiffré : scène du théâtre, V ch. 7 Martin (vitruve-162, f. 76 v°) = latin V.6.6 : « Petit mur ou Piedestal continué … y comprenant sa Cornice auec sa Cymaise … vne douzieme partie » du diamètre de l'orchestre, colonnes « a compter leurs bases & chapiteaux » d'¼ du diamètre, donc podium = H/3 ; entablement = H/5. Non lié à un ordre : rangé dans GENERAL comme variante."
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "sima_rampant",
+   "membre": "épitithide (« petit quarré »)",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "piedestal",
+   "membre": null,
+   "champ": "bloc",
+   "note": "Aucun piédestal par ordre chez Vitruve. Stylobate (III.4.1-2, Martin 080-081) : murs de fondation « dimidio crassiores » que les colonnes, hauteur non chiffrée. Podium à trois côtés (III.4.5, Martin 081, f. 36) : moulures accordées au stylobate, sans cotes, figure renvoyée au dernier livre ; Martin omet le bombement par scamilli impares (D6). Seul podium chiffré : scène du théâtre, V ch. 7 Martin (vitruve-162, f. 76 v°) = latin V.6.6 : « Petit mur ou Piedestal continué … y comprenant sa Cornice auec sa Cymaise … vne douzieme partie » du diamètre de l'orchestre, colonnes « a compter leurs bases & chapiteaux » d'¼ du diamètre, donc podium = H/3 ; entablement = H/5. Non lié à un ordre : rangé dans GENERAL comme variante."
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "chapiteau",
+   "membre": "abaque à faces creusées",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "chapiteau",
+   "membre": "tiges et volutes (caulicoles, hélices)",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "chapiteau",
+   "membre": "second rang de feuilles",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "sima_rampant",
+   "membre": "épitithide (« petit quarré »)",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": null,
+   "membre": null,
+   "champ": "ordre",
+   "note": "Absent de Vitruve : IV.1.12 (Martin 111, f. 51) nomme d'« autres chapiteaux … dont nous ne pouuons nommer les proprietez des symmetries ». Martin 1547 ajoute une gravure non textuelle « Difference des deux Cornices pour l'ordre Composé, ou Latin » (vitruve-128, f. 59 v°), sans cotes."
+  }
+ ],
+ "manques_note": "liste mécanique des valeurs null ; leur nature (absent de la source, gravé non relevé, convention) est détaillée dans Antique/Ordres/README.md, section « Manques, par auteur, ordre et bloc »",
+ "avertissements": []
+}

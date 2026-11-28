@@ -15,9 +15,9 @@ namespace classical
 //  Les cinq ordres d'apres Vignole : modele type des donnees de generation
 // ============================================================================
 //
-// Source : src/cgarchi/data/cinq_ordres.json (copie a l'identique de
-// Architecture/Antique/cinq_ordres.json, documente en section 9.0 de
-// cinq_ordres.html). Unites : PARTIES de module (12 au module pour le toscan et
+// Source : src/cgarchi/data/vignole_cinq_ordres.json (copie a l'identique de
+// Architecture/Antique/Ordres/vignole_cinq_ordres.json, documente en section 9.0 de
+// vignole_cinq_ordres.html). Unites : PARTIES de module (12 au module pour le toscan et
 // le dorique, 18 pour les trois autres) ; le module est le demi-diametre
 // inferieur du fut.
 //
@@ -26,8 +26,26 @@ namespace classical
 //
 // Lecture stricte : une forme de moulure, une forme de plan ou un jeu de cles
 // de saillie hors de ceux enumeres ci-dessous fait echouer la lecture
-// (std::runtime_error nommant le chemin JSON). Une variante nouvelle des donnees
-// ne se perd donc pas en silence.
+// (std::runtime_error nommant le fichier et le chemin JSON). Une variante
+// nouvelle des donnees ne se perd donc pas en silence.
+//
+// Autres sources (ParseAuthorOrders) : src/cgarchi/data/<source>_cinq_ordres.json
+// pour Vitruve, Serlio, Palladio et Scamozzi, copies a l'identique de
+// Architecture/Antique/Ordres/ (README.md de ce repertoire, « Les JSON des
+// quatre auteurs »). Meme modele, avec ces regles :
+//  - unites : parties_par_D parties = 1 diametre inferieur, entier pair dans
+//    ]0, 100000] ; partsPerModule = parties_par_D / 2 (module D/2 comme chez
+//    Vignole), cotes non converties ;
+//  - nombres : « f » s'il est ecrit, sinon « v » (valeur irrationnelle
+//    decimale) ; une valeur ou un statut null est une lacune ;
+//  - un bloc est charge entier ou pas du tout : bloc null, sans membre, absent
+//    du fichier, ou portant une lacune (hauteur, saillie, distance_axe, statut
+//    null de hauteur_totale ou saillie_totale) va dans OrderData::gaps et non
+//    dans `blocks` ;
+//  - plans (absents de ces fichiers) : regle positionnelle PositionalMemberPlans ;
+//  - general : table de cles par auteur (classical_orders.cpp), diminution de
+//    Vignole par ordre (methode_1 au toscan et au dorique, methode_2 ailleurs) ;
+//  - ornements non lus ; ordre null = ordre absent (OrdersData::Find nul).
 
 enum class Order { Tuscan, Doric, Ionic, Corinthian, Composite };
 constexpr int kOrderCount = 5;
@@ -36,6 +54,21 @@ constexpr int kOrderCount = 5;
 // "composite" ; "" pour une valeur hors enumeration. Litteral statique, valide
 // pour la duree du programme.
 const char *OrderKey (Order order);
+
+// Auteur des donnees d'un ordre. Vignole = 0 : valeur par defaut partout.
+enum class OrderSource : int { Vignole, Vitruve, Serlio, Palladio, Scamozzi };
+constexpr int kOrderSourceCount = 5;
+
+// Cle de la source : "vignole", "vitruve", "serlio", "palladio", "scamozzi",
+// prefixe de son fichier de donnees ; "" hors enumeration. Litteral statique.
+const char *OrderSourceKey (OrderSource source);
+
+// Source de cle `key` (OrderSourceKey) ; std::nullopt pour une cle inconnue.
+std::optional<OrderSource> OrderSourceFromKey (std::string_view key);
+
+// « <source> <ordre> » pour les messages, l'ordre suivi de son nom propre a la
+// source s'il differe de la cle : « scamozzi composite (romano) ».
+std::string SourceOrderLabel (OrderSource source, Order order);
 
 // conventions.plans du JSON.
 enum class PlanForm
@@ -128,6 +161,12 @@ enum class DiminutionMethod
 	Conchoid   // methode_2 (ionique, corinthien, composite)
 };
 
+// Grandeurs generales d'un ordre, en modules (M = D/2) et en parties. Autres
+// sources : shaft_M, lowerDiameter_p, upperDiameter_p et diminution sont les
+// seuls champs requis (le fut) ; column_M est lu s'il est numerique ; base_M,
+// capital_M, entablature_M et pedestal_M sont les sommes des blocs charges ;
+// tout champ sans valeur (absent de la source, intervalle, bloc en lacune) vaut
+// NaN, intercolumniation_M compris (colonnade reservee a Vignole).
 struct OrderGeneral
 {
 	double column_M = 0.0;
@@ -170,7 +209,7 @@ enum class FluteSection
 	Segment60,    // dorique A : arc de 60 degres, rayon = corde, fleche 0,134 corde
 	Semicircle,   // dorique B, ionique, corinthien, composite : demi-cercle sur la corde
 	ThreeCentred  // dorique grec : "fausse ellipse" a trois centres (Stuart et Revett, pl. IX C),
-	              // profondeur / corde libre ; absente de cinq_ordres.json (classical_flutes.h)
+	              // profondeur / corde libre ; absente de vignole_cinq_ordres.json (classical_flutes.h)
 };
 
 // ornements.cannelures du JSON. Les regles textuelles (arc de 60 degres,
@@ -290,6 +329,41 @@ enum class EntablatureOrnament { Dentils, Mutules, Modillions, Blocks };
 struct OrderData;
 double AxisSpacing (const OrderData &order);
 
+// Bloc non charge d'un ordre (autres sources que Vignole) : cle du bloc, chemin
+// JSON de la premiere lacune, raison lisible (« membres vides », « saillie
+// null »...). La cle kShaftGapBlock designe le fut lui-meme (general ou congés).
+struct BlockGap
+{
+	std::string block;
+	std::string path;
+	std::string reason;
+};
+
+// Pseudo-bloc du fut (profile.shaft) : hauteur ou diametre du haut sans valeur
+// numerique dans `general` (statut null compris), fut_haut sans listel au bas,
+// ou haut de la base non circulaire ou sans ressaut sur le fut (congés du fut).
+constexpr const char *kShaftGapBlock = "fut";
+
+// Les cles de blocs dont l'absence fait une lacune (regle Q7) : celles de la
+// suite de Vignole, ses deux corniches doriques comptant pour « corniche ».
+constexpr std::array<const char *, 7> kAuthorBlockKeys {{"corniche", "frise", "architrave", "chapiteau", "fut_haut",
+	                                                     "base", "piedestal"}};
+
+// Regle positionnelle des plans des membres d'un bloc (autres sources),
+// `forms` de HAUT en BAS : piedestal carre ; base de revolution sauf son dernier
+// membre « face » (plinthe), carre ; chapiteau carre du haut jusqu'au premier
+// membre « face » inclus, de revolution au-dessous ; architrave, frise et
+// corniche lineaires ; tout autre bloc de revolution. Rend le plan du bloc et
+// celui de chaque membre ; `overridden[i]` vaut vrai quand le plan du membre
+// differe de celui du bloc.
+struct PositionalPlans
+{
+	PlanForm block = PlanForm::Revolution;
+	std::vector<PlanForm> members;
+	std::vector<bool> overridden;
+};
+PositionalPlans PositionalMemberPlans (std::string_view blockKey, const std::vector<MouldingForm> &forms);
+
 // Table du lien ornement -> membre ; nul si l'ordre n'a pas cet ornement. Le
 // pointeur designe une table statique : valide pour la duree du programme, a ne
 // pas liberer.
@@ -311,9 +385,19 @@ struct OrderData
 	std::optional<FluteData> flutes;            // ornements.cannelures, si present
 	EntablatureOrnaments entablatureOrnaments;
 
+	// Source des donnees ; les blocs en lacune (vide pour Vignole) : absents de
+	// `blocks`, un seul par cle de bloc.
+	OrderSource           source = OrderSource::Vignole;
+	std::vector<BlockGap> gaps;
+
 	// Nul si le bloc n'existe pas pour cet ordre. Pointeur sans propriete dans
 	// `blocks`, valide tant que l'OrderData vit et que `blocks` ne change pas.
 	const Block *FindBlock (std::string_view key) const;
+
+	// Lacune du bloc `key` (y compris kShaftGapBlock), nul sinon. Pointeur sans
+	// propriete dans `gaps`, valide tant que l'OrderData vit et que `gaps` ne
+	// change pas.
+	const BlockGap *FindGap (std::string_view key) const;
 };
 
 // Un element de la liste `controles` du JSON.
@@ -329,10 +413,13 @@ struct Control
 
 struct OrdersData
 {
+	OrderSource source = OrderSource::Vignole;
 	std::string version;
-	std::array<OrderData, kOrderCount> orders;
+	std::array<std::optional<OrderData>, kOrderCount> orders;   // std::nullopt : ordre absent de la source
 	std::vector<Control> controls;
 
+	// Les champs qui suivent ne sont lus que dans les donnees de Vignole.
+	//
 	// diminution.methode_2 : CD de la planche (en modules), et CD calcule par
 	// l'auteur des donnees pour les ordres ou il le donne.
 	double conchoidCDPlate_M = 0.0;
@@ -347,18 +434,32 @@ struct OrdersData
 	std::string symmetricEntablatureRule;
 	std::vector<std::pair<std::string, double>> conchoidCDComputed_M;
 
-	const OrderData &Get (Order order) const { return orders[static_cast<int> (order)]; }
+	// Nul si l'ordre est absent de la source. Pointeur sans propriete dans
+	// `orders`, valide tant que l'OrdersData vit.
+	const OrderData *Find (Order order) const;
+
+	// L'ordre ; leve std::invalid_argument s'il est absent de la source (message
+	// « <source> <ordre> : ordre absent de la source »).
+	const OrderData &Get (Order order) const;
 };
 
-// Lecture stricte d'un texte JSON au format de cinq_ordres.json ; resultat rendu
+// Lecture stricte d'un texte JSON au format de vignole_cinq_ordres.json ; resultat rendu
 // par valeur, longueurs en parties. Leve std::runtime_error (voir l'en-tete).
 OrdersData ParseClassicalOrders (std::string_view jsonText);
 
-// Les donnees embarquees, lues une fois. Une lecture en echec leve a chaque
-// appel. La reference designe un objet statique local : valide pour la duree du
-// programme, premiere lecture sure entre fils (initialisation d'une statique
-// locale).
-const OrdersData &ClassicalOrders ();
+// Lecture stricte d'un texte JSON au format des quatre autres auteurs (regles de
+// l'en-tete) ; resultat rendu par valeur, longueurs en parties, chaque ordre et
+// l'ensemble marques de `source`. Leve std::invalid_argument pour
+// OrderSource::Vignole (format different : ParseClassicalOrders), et
+// std::runtime_error « <source>_cinq_ordres.json <chemin> : <raison> » sur une
+// donnee illisible. Une lacune n'est pas une erreur : elle va dans les gaps.
+OrdersData ParseAuthorOrders (OrderSource source, std::string_view jsonText);
+
+// Les donnees embarquees de la source, lues une fois par source. Une lecture en
+// echec leve a chaque appel, sans effet sur les autres sources. La reference
+// designe un objet statique local : valide pour la duree du programme, premiere
+// lecture sure entre fils (initialisation d'une statique locale).
+const OrdersData &ClassicalOrders (OrderSource source = OrderSource::Vignole);
 
 // Valeur d'un nombre ecrit « a/b », « a » ou en decimal. Leve
 // std::invalid_argument sur un texte illisible.
@@ -377,7 +478,9 @@ struct ControlCheck
 // Trois familles de controles sont recalculables : « somme des hauteurs »
 // (membres hors module exclus), « saillie maximale » (plus grande saillie lue
 // sur les membres du bloc) et « largeur en plan : <membre> » (2 x (distance_axe
-// + s)). Les « mesure sur la gravure » ne le sont pas : computable = false.
+// + s)). Les autres libelles (« mesure sur la gravure », entablement du resume
+// des autres auteurs) et les controles d'un bloc absent de `blocks` (variante,
+// lacune) ne le sont pas : computable = false.
 // Leve std::invalid_argument si le champ « attendu » d'un controle
 // recalculable n'est pas un nombre (ParseExactNumber) : un controle illisible
 // n'est pas un controle passe. Chaque ControlCheck::control pointe dans

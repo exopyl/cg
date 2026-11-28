@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cctype>
+#include <cstdint>
 #include <locale>
 #include <sstream>
 #include <set>
@@ -10,6 +11,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cgarchi/classical_diminution.h>
 #include <cgarchi/classical_orders_data.h>
 
 namespace cgarchi
@@ -22,9 +24,11 @@ namespace
 
 using nlohmann::json;
 
+// Sans nom de fichier : chaque point d'entree (ParseClassicalOrders,
+// ParseAuthorOrders) le prefixe a l'erreur qu'il relance.
 [[noreturn]] void Fail (const std::string &path, const std::string &what)
 {
-	throw std::runtime_error ("cinq_ordres.json " + path + " : " + what);
+	throw std::runtime_error (path + " : " + what);
 }
 
 const json &At (const json &object, const char *key, const std::string &path)
@@ -670,6 +674,516 @@ double MaxProjection (const Member &m)
 	return s;
 }
 
+// ---------------------------------------------------------------------------
+//  Autres sources (ParseAuthorOrders)
+// ---------------------------------------------------------------------------
+
+// Nombre {v, f} d'un auteur : « f » s'il est ecrit, sinon « v » (valeur
+// irrationnelle donnee en decimal, conventions.valeurs des fichiers). La valeur
+// null, « f » et « v » null, ou « statut » null (StatusNull) : lacune. « f » et
+// « v » sont controles meme sous un statut null.
+bool StatusNull (const json &value);
+
+std::optional<double> AuthorNumber (const json &value, const std::string &path)
+{
+	if (value.is_null ())
+		return std::nullopt;
+	const json &f = At (value, "f", path);
+	const json &v = At (value, "v", path);
+	std::optional<double> result;
+	if (f.is_string ())
+	{
+		try
+		{
+			result = ParseExactNumber (f.get<std::string> ());
+		}
+		catch (const std::invalid_argument &)
+		{
+			Fail (path + "/f", "nombre illisible");
+		}
+	}
+	else if (!f.is_null ())
+		Fail (path + "/f", "chaine ou null attendu");
+	else if (!v.is_null ())
+	{
+		if (!v.is_number () || !std::isfinite (v.get<double> ()))
+			Fail (path + "/v", "nombre attendu");
+		result = v.get<double> ();
+	}
+	if (StatusNull (value))
+		return std::nullopt;
+	return result;
+}
+
+// Objet valeur dont la cle « statut » est presente et null (plan §1 : statut
+// null = lacune). Une cle absente n'est pas un statut null.
+bool StatusNull (const json &value)
+{
+	return value.is_object () && value.contains ("statut") && value.at ("statut").is_null ();
+}
+
+// Statut d'une valeur (statut_h, statut_saillie) : null, ou un objet de statuts
+// dont l'un est null, marque une lacune.
+bool StatusPresent (const json &status)
+{
+	if (status.is_null ())
+		return false;
+	if (status.is_object ())
+		return std::none_of (status.begin (), status.end (), [] (const json &s) { return s.is_null (); });
+	return true;
+}
+
+// Saillie d'un auteur : {s}, {s_bas, s_haut}, {attache, s_max} ou
+// {s_bas, fond, s_haut} ; tout autre jeu de cles fait echouer la lecture. La
+// saillie null, ou l'une de ses valeurs null : lacune.
+std::optional<Projection> AuthorProjection (const json &saillie, const std::string &path)
+{
+	if (saillie.is_null ())
+		return std::nullopt;
+	if (!saillie.is_object ())
+		Fail (path, "objet ou null attendu");
+	const std::set<std::string> keys = Keys (saillie);
+	ProjectionKind kind = ProjectionKind::Constant;
+	if (keys == std::set<std::string> {"s"})
+		kind = ProjectionKind::Constant;
+	else if (keys == std::set<std::string> {"s_bas", "s_haut"})
+		kind = ProjectionKind::Range;
+	else if (keys == std::set<std::string> {"attache", "s_max"})
+		kind = ProjectionKind::Torus;
+	else if (keys == std::set<std::string> {"s_bas", "fond", "s_haut"})
+		kind = ProjectionKind::Scotia;
+	else
+		Fail (path, "jeu de cles de saillie inconnu");
+	bool complete = true;
+	const auto read = [&] (const char *key) {
+		const std::optional<double> n = AuthorNumber (saillie.at (key), path + "/" + key);
+		complete = complete && n.has_value ();
+		return n.value_or (0.0);
+	};
+	Projection p;
+	p.kind = kind;
+	switch (kind)
+	{
+	case ProjectionKind::Constant:
+	{
+		const double s = read ("s");
+		p.main = {s, s};
+		break;
+	}
+	case ProjectionKind::Range:
+		p.main.bottom = read ("s_bas");
+		p.main.top = read ("s_haut");
+		break;
+	case ProjectionKind::Torus:
+	{
+		const double attach = read ("attache");
+		p.main = {attach, attach};
+		p.extremum = read ("s_max");
+		break;
+	}
+	case ProjectionKind::Scotia:
+		p.main.bottom = read ("s_bas");
+		p.main.top = read ("s_haut");
+		p.extremum = read ("fond");
+		break;
+	default:
+		break;
+	}
+	if (!complete)
+		return std::nullopt;
+	return p;
+}
+
+// Bloc d'un auteur : charge entier (block) ou lacune (gap, premiere lacune dans
+// l'ordre de lecture). Tout le bloc est lu dans les deux cas : une donnee
+// illisible echoue meme dans un bloc en lacune.
+struct AuthorBlock
+{
+	std::optional<Block>    block;
+	std::optional<BlockGap> gap;
+};
+
+AuthorBlock ParseAuthorBlock (const std::string &key, const json &b, const std::string &path)
+{
+	AuthorBlock result;
+	const auto lacuna = [&] (const std::string &at, const std::string &reason) {
+		if (!result.gap)
+			result.gap = BlockGap {key, at, reason};
+	};
+	if (b.is_null ())
+	{
+		lacuna (path, "bloc null");
+		return result;
+	}
+	if (!b.is_object ())
+		Fail (path, "objet ou null attendu");
+	const json &members = At (b, "membres", path);
+	if (!members.is_array ())
+		Fail (path + "/membres", "liste attendue");
+	if (members.empty ())
+		lacuna (path + "/membres", "membres vides");
+
+	Block block;
+	block.key = key;
+	const json &axisValue = At (b, "distance_axe", path);
+	const std::optional<double> axis = AuthorNumber (axisValue, path + "/distance_axe");
+	if (StatusNull (axisValue))
+		lacuna (path + "/distance_axe", "distance_axe : statut null");
+	else if (!axis)
+		lacuna (path + "/distance_axe", "distance_axe null");
+	block.axisDistance = axis.value_or (0.0);
+	// hauteur_totale et saillie_totale null : absentes (facultatives) ; une
+	// valeur ecrite sous un statut null : lacune.
+	const json &totalHeight = At (b, "hauteur_totale", path);
+	block.totalHeight = AuthorNumber (totalHeight, path + "/hauteur_totale");
+	if (StatusNull (totalHeight))
+		lacuna (path + "/hauteur_totale", "hauteur_totale : statut null");
+	if (b.contains ("saillie_totale"))
+	{
+		block.totalProjection = AuthorNumber (b.at ("saillie_totale"), path + "/saillie_totale");
+		if (StatusNull (b.at ("saillie_totale")))
+			lacuna (path + "/saillie_totale", "saillie_totale : statut null");
+	}
+	if (b.contains ("hors_module"))
+	{
+		const json &hm = b.at ("hors_module");
+		if (!hm.is_array ())
+			Fail (path + "/hors_module", "liste attendue");
+		for (const json &name : hm)
+			block.outsideModule.push_back (Text (name, path + "/hors_module"));
+	}
+	std::vector<MouldingForm> forms;
+	for (std::size_t i = 0; i < members.size (); ++i)
+	{
+		const std::string mp = path + "/membres[" + std::to_string (i) + "]";
+		const json &m = members[i];
+		Member member;
+		member.name = Text (At (m, "nom", mp), mp + "/nom");
+		member.form = ParseForm (Text (At (m, "forme", mp), mp + "/forme"), mp + "/forme");
+		const std::optional<double> h = AuthorNumber (At (m, "h", mp), mp + "/h");
+		if (!h || !StatusPresent (At (m, "statut_h", mp)))
+			lacuna (mp + "/h", "hauteur null");
+		else if (!(*h > 0.0))
+			Fail (mp + "/h", "hauteur non positive");
+		member.h = h.value_or (0.0);
+		const std::optional<Projection> projection = AuthorProjection (At (m, "saillie", mp), mp + "/saillie");
+		if (!projection || !StatusPresent (At (m, "statut_saillie", mp)))
+			lacuna (mp + "/saillie", "saillie null");
+		member.projection = projection.value_or (Projection {});
+		forms.push_back (member.form);
+		block.members.push_back (std::move (member));
+	}
+	for (const std::string &name : block.outsideModule)
+		if (std::none_of (block.members.begin (), block.members.end (), [&] (const Member &m) { return m.name == name; }))
+			Fail (path + "/hors_module", "membre inconnu \"" + name + "\"");
+
+	const PositionalPlans plans = PositionalMemberPlans (key, forms);
+	block.plan = plans.block;
+	for (std::size_t i = 0; i < block.members.size (); ++i)
+	{
+		block.members[i].plan = plans.members[i];
+		block.members[i].planOverridden = plans.overridden[i];
+	}
+	if (!result.gap)
+		result.block = std::move (block);
+	return result;
+}
+
+// Cle de `general` : valeur directe (`sub` nul) ou champ `sub` d'un objet.
+struct GeneralKey
+{
+	const char *key = nullptr;
+	const char *sub = nullptr;
+};
+
+// Unite du diametre du haut : en parties, ou en diametres inferieurs (fraction
+// de D, multipliee par parties_par_D).
+enum class DiameterUnit { Parts, Diameters };
+
+// Table des cles de `general` lues pour chaque auteur. Hauteurs en D. Un
+// diametre en parties lu sous une cle en minuti suppose parties_par_D = 60
+// (partsPerD, verifie a la lecture ; 0 : sans condition).
+struct AuthorGeneralKeys
+{
+	OrderSource  source;
+	GeneralKey   shaft_D;        // fut, base et chapiteau exclus (requis)
+	GeneralKey   column_D;       // colonne avec base et chapiteau (facultatif)
+	GeneralKey   upperDiameter;  // diametre du haut du fut (requis)
+	DiameterUnit upperUnit;
+	int          partsPerD;
+};
+
+constexpr AuthorGeneralKeys kAuthorGeneralKeys[] = {
+	{OrderSource::Vitruve, {"colonne_sans_base_chapiteau_D", nullptr}, {"colonne_D", nullptr}, {"diminution", nullptr},
+	 DiameterUnit::Diameters, 0},
+	{OrderSource::Serlio, {"fut_D", nullptr}, {"colonne_D", nullptr}, {"diam_sup_D", nullptr}, DiameterUnit::Diameters, 0},
+	{OrderSource::Palladio, {"colonne_sans_base_chapiteau_D", nullptr}, {"colonne_D", nullptr}, {"diam_sup_min", nullptr},
+	 DiameterUnit::Parts, 60},
+	{OrderSource::Scamozzi, {"fut_sans_base_ni_chapiteau", "D"}, {"colonne_avec_base_chapiteau", "D"},
+	 {"diminution", "diametre_sommet_min"}, DiameterUnit::Parts, 60},
+};
+
+const AuthorGeneralKeys &GeneralKeysOf (OrderSource source)
+{
+	for (const AuthorGeneralKeys &k : kAuthorGeneralKeys)
+		if (k.source == source)
+			return k;
+	throw std::invalid_argument (std::string ("ParseAuthorOrders : pas de table general pour ") + OrderSourceKey (source));
+}
+
+// Grandeur de `general` : chaine « a/b », « a » ou decimale. null, intervalle
+// « a à b » et champ d'un objet dont le « statut » est null sont des lacunes
+// (raison dans `reason`) ; tout autre texte fait echouer la lecture.
+struct GeneralValue
+{
+	std::optional<double> value;
+	std::string path;
+	std::string reason;
+};
+
+GeneralValue ReadGeneralValue (const json &general, const GeneralKey &key, const std::string &gp)
+{
+	GeneralValue result;
+	result.path = gp + "/" + key.key;
+	const json *node = &At (general, key.key, gp);
+	bool statusNull = false;
+	if (key.sub && !node->is_null ())
+	{
+		const std::string parent = result.path;
+		statusNull = StatusNull (*node);
+		result.path += std::string ("/") + key.sub;
+		node = &At (*node, key.sub, parent);
+	}
+	if (node->is_null ())
+	{
+		result.reason = "valeur null";
+		return result;
+	}
+	const std::string text = Text (*node, result.path);
+	if (text.find (" \xC3\xA0 ") != std::string::npos)
+	{
+		result.reason = "intervalle \"" + text + "\"";
+		return result;
+	}
+	try
+	{
+		result.value = ParseExactNumber (text);
+	}
+	catch (const std::invalid_argument &)
+	{
+		Fail (result.path, "nombre illisible \"" + text + "\"");
+	}
+	if (statusNull)
+	{
+		result.value.reset ();
+		result.reason = "statut null";
+	}
+	return result;
+}
+
+// Somme des hauteurs d'un bloc charge, hors membres hors module ; NaN si le
+// bloc n'est pas charge.
+double LoadedHeight (const OrderData &order, const char *key)
+{
+	const Block *block = order.FindBlock (key);
+	if (!block)
+		return std::nan ("");
+	double h = 0.0;
+	for (const Member &m : block->members)
+		if (!block->IsOutsideModule (m))
+			h += m.h;
+	return h;
+}
+
+// Borne de unite.parties_par_D : les donnees divisent D en 360 parties au plus
+// (Serlio) ; la borne garde une marge large sans approcher la limite de int.
+constexpr std::int64_t kMaxAuthorPartsPerD = 100000;
+
+// Conge du pied du fut, condition de detail::AppendShaft (classical_profile.cpp) :
+// le dernier sommet pose avant le fut est un cercle de rayon superieur a celui du
+// fut a sa cote. Ce sommet est le haut du dernier membre de la base empile : les
+// membres dans le module de bas en haut, puis ceux hors module, qui portent le fut
+// de leur hauteur (cote `start`). Les saillies d'auteur sont constantes, de
+// plage, de tore ou de scotie : le haut du trace est main.top (attache du tore,
+// main.bottom = main.top). Lacune du fut, sinon std::nullopt.
+std::optional<BlockGap> ShaftFootGap (const OrderData &data, const Block &base, const std::string &path)
+{
+	std::size_t last = 0;
+	double start = 0.0;
+	for (std::size_t i = base.members.size (); i-- > 0;)
+		if (base.IsOutsideModule (base.members[i]))
+		{
+			last = i;
+			start += base.members[i].h;
+		}
+	const Member &m = base.members[last];
+	const std::string mp = path + "/blocs/base/membres[" + std::to_string (last) + "]";
+	const bool circle = m.plan == PlanForm::Revolution ||
+	                    (m.plan == PlanForm::ConcaveSquare && m.projection.kind != ProjectionKind::TwoCuts);
+	if (!circle)
+		return BlockGap {kShaftGapBlock, mp, "listel du pied du fut non circulaire : conges du fut impossibles"};
+	const double top = m.form == MouldingForm::Torus ? m.projection.main.bottom : m.projection.main.top;
+	double shaftRadius = 0.0;
+	try
+	{
+		shaftRadius = ShaftProfile (data).Radius (start);
+	}
+	catch (const std::invalid_argument &error)
+	{
+		return BlockGap {kShaftGapBlock, path + "/general", std::string ("diminution impossible : ") + error.what ()};
+	}
+	if (!(base.axisDistance + top - shaftRadius > 0.0))
+		return BlockGap {kShaftGapBlock, mp, "pied du fut sans ressaut sur le haut de la base : conges du fut impossibles"};
+	return std::nullopt;
+}
+
+OrderData ParseAuthorOrder (OrderSource source, Order order, const json &o, const std::string &path)
+{
+	OrderData data;
+	data.order = order;
+	data.key = OrderKey (order);
+	data.source = source;
+	if (!o.is_object ())
+		Fail (path, "objet ou null attendu");
+
+	const std::string up = path + "/unite";
+	const json &ppd = At (At (o, "unite", path), "parties_par_D", up);
+	// Lu en 64 bits puis borne avant la conversion en int : un entier hors de
+	// int ne doit pas etre tronque en une valeur paire plausible. Un entier
+	// non signe au-dela de INT64_MAX se lit negatif et est refuse.
+	if (!ppd.is_number_integer ())
+		Fail (up + "/parties_par_D", "entier pair positif attendu");
+	const std::int64_t ppd64 = ppd.get<std::int64_t> ();
+	if (ppd64 <= 0 || ppd64 % 2 != 0)
+		Fail (up + "/parties_par_D", "entier pair positif attendu");
+	if (ppd64 > kMaxAuthorPartsPerD)
+		Fail (up + "/parties_par_D", "valeur " + std::to_string (ppd64) + " au-dela de " +
+		                             std::to_string (kMaxAuthorPartsPerD));
+	const int partsPerD = static_cast<int> (ppd64);
+	data.partsPerModule = partsPerD / 2;
+
+	const json &blocks = At (o, "blocs", path);
+	if (!blocks.is_object ())
+		Fail (path + "/blocs", "objet attendu");
+	const std::string op = path + "/ordre_des_blocs_de_haut_en_bas";
+	const json &sequence = At (o, "ordre_des_blocs_de_haut_en_bas", path);
+	if (!sequence.is_array () || sequence.size () != blocks.size ())
+		Fail (op, "liste des blocs attendue, un nom par bloc");
+	std::set<std::string> seen;
+	for (const json &name : sequence)
+	{
+		const std::string key = Text (name, op);
+		if (std::find_if (kAuthorBlockKeys.begin (), kAuthorBlockKeys.end (), [&] (const char *k) { return key == k; }) ==
+		    kAuthorBlockKeys.end ())
+			Fail (op, "bloc inconnu \"" + key + "\"");
+		if (!seen.insert (key).second)
+			Fail (op, "bloc cite deux fois \"" + key + "\"");
+		AuthorBlock read = ParseAuthorBlock (key, At (blocks, key.c_str (), path + "/blocs"), path + "/blocs/" + key);
+		if (read.block)
+			data.blocks.push_back (std::move (*read.block));
+		else
+			data.gaps.push_back (std::move (*read.gap));
+	}
+	for (const char *key : kAuthorBlockKeys)
+		if (!seen.count (key))
+			data.gaps.push_back ({key, path + "/blocs/" + key, "bloc absent du fichier"});
+
+	const std::string gp = path + "/general";
+	const json &g = At (o, "general", path);
+	if (!g.is_object ())
+		Fail (gp, "objet attendu");
+	const AuthorGeneralKeys &keys = GeneralKeysOf (source);
+	if (keys.partsPerD != 0 && partsPerD != keys.partsPerD)
+		Fail (up + "/parties_par_D", "valeur " + std::to_string (partsPerD) + " : la table general attend " +
+		                                 std::to_string (keys.partsPerD));
+	OrderGeneral &gen = data.general;
+	const double nan = std::nan ("");
+	const GeneralValue shaft = ReadGeneralValue (g, keys.shaft_D, gp);
+	const GeneralValue upper = ReadGeneralValue (g, keys.upperDiameter, gp);
+	const GeneralValue column = ReadGeneralValue (g, keys.column_D, gp);
+	gen.shaft_M = shaft.value ? 2.0 * *shaft.value : nan;
+	gen.lowerDiameter_p = partsPerD;
+	gen.upperDiameter_p = !upper.value ? nan : keys.upperUnit == DiameterUnit::Parts ? *upper.value : *upper.value * partsPerD;
+	gen.column_M = column.value ? 2.0 * *column.value : nan;
+	gen.diminution = order == Order::Tuscan || order == Order::Doric ? DiminutionMethod::Cosine : DiminutionMethod::Conchoid;
+	if (!shaft.value)
+		data.gaps.push_back ({kShaftGapBlock, shaft.path, "hauteur du fut : " + shaft.reason});
+	else if (!upper.value)
+		data.gaps.push_back ({kShaftGapBlock, upper.path, "diametre du haut du fut : " + upper.reason});
+	else if (const Block *top = data.FindBlock ("fut_haut"))
+	{
+		const Member &bottom = top->members.back ();
+		if (bottom.form != MouldingForm::Fillet || bottom.projection.kind != ProjectionKind::Constant)
+			data.gaps.push_back ({kShaftGapBlock,
+			                      path + "/blocs/fut_haut/membres[" + std::to_string (top->members.size () - 1) + "]",
+			                      "fut_haut sans listel au bas : conges du fut impossibles"});
+		else if (const Block *base = data.FindBlock ("base"))
+		{
+			if (std::optional<BlockGap> foot = ShaftFootGap (data, *base, path))
+				data.gaps.push_back (std::move (*foot));
+		}
+	}
+
+	const double P = data.partsPerModule;
+	gen.base_M = LoadedHeight (data, "base") / P;
+	gen.capital_M = LoadedHeight (data, "chapiteau") / P;
+	gen.entablature_M =
+		(LoadedHeight (data, "architrave") + LoadedHeight (data, "frise") + LoadedHeight (data, "corniche")) / P;
+	gen.pedestal_M = LoadedHeight (data, "piedestal") / P;
+	gen.totalWithoutPedestal_M = gen.column_M + gen.entablature_M;
+	gen.totalWithPedestal_M = gen.totalWithoutPedestal_M + gen.pedestal_M;
+	gen.intercolumniation_M = nan;
+	return data;
+}
+
+std::vector<Control> ParseAuthorControls (const json &root)
+{
+	const json &controls = At (root, "controles", "/");
+	if (!controls.is_array ())
+		Fail ("/controles", "liste attendue");
+	std::vector<Control> result;
+	for (std::size_t i = 0; i < controls.size (); ++i)
+	{
+		const std::string cp = "/controles[" + std::to_string (i) + "]";
+		const json &c = controls[i];
+		Control control;
+		control.order    = Text (At (c, "ordre", cp), cp + "/ordre");
+		control.block    = Text (At (c, "bloc", cp), cp + "/bloc");
+		control.label    = Text (At (c, "controle", cp), cp + "/controle");
+		control.expected = Text (At (c, "attendu", cp), cp + "/attendu");
+		control.obtained = Text (At (c, "obtenu", cp), cp + "/obtenu");
+		const json &ok = At (c, "ok", cp);
+		if (!ok.is_boolean ())
+			Fail (cp + "/ok", "booleen attendu");
+		control.ok = ok.get<bool> ();
+		result.push_back (std::move (control));
+	}
+	return result;
+}
+
+OrdersData ParseAuthorText (OrderSource source, std::string_view jsonText)
+{
+	const json root = json::parse (jsonText.begin (), jsonText.end (), nullptr, false);
+	if (root.is_discarded ())
+		Fail ("/", "JSON illisible");
+	OrdersData data;
+	data.source = source;
+	data.version = Text (At (root, "version", "/"), "/version");
+	const json &orders = At (root, "ordres", "/");
+	if (!orders.is_object ())
+		Fail ("/ordres", "objet attendu");
+	for (int i = 0; i < kOrderCount; ++i)
+	{
+		const Order order = static_cast<Order> (i);
+		const std::string key = OrderKey (order);
+		const json &o = At (orders, key.c_str (), "/ordres");
+		if (!o.is_null ())
+			data.orders[i] = ParseAuthorOrder (source, order, o, "/ordres/" + key);
+	}
+	data.controls = ParseAuthorControls (root);
+	return data;
+}
+
 } // namespace
 
 const OrnamentMember *EntablatureOrnamentMember (const std::string &orderKey, EntablatureOrnament ornament)
@@ -757,7 +1271,7 @@ double ParseExactNumber (std::string_view text)
 	return num / den;
 }
 
-OrdersData ParseClassicalOrders (std::string_view jsonText)
+static OrdersData ParseVignoleText (std::string_view jsonText)
 {
 	const json root = json::parse (jsonText.begin (), jsonText.end (), nullptr, false);
 	if (root.is_discarded ())
@@ -823,10 +1337,155 @@ OrdersData ParseClassicalOrders (std::string_view jsonText)
 	return data;
 }
 
-const OrdersData &ClassicalOrders ()
+OrdersData ParseClassicalOrders (std::string_view jsonText)
 {
-	static const OrdersData data = ParseClassicalOrders (ClassicalOrdersJson ());
-	return data;
+	try
+	{
+		return ParseVignoleText (jsonText);
+	}
+	catch (const std::runtime_error &error)
+	{
+		throw std::runtime_error (std::string ("vignole_cinq_ordres.json ") + error.what ());
+	}
+}
+
+OrdersData ParseAuthorOrders (OrderSource source, std::string_view jsonText)
+{
+	if (source == OrderSource::Vignole)
+		throw std::invalid_argument ("ParseAuthorOrders : les donnees de Vignole se lisent par ParseClassicalOrders");
+	if (OrderSourceKey (source)[0] == '\0')
+		throw std::invalid_argument ("ParseAuthorOrders : source hors enumeration");
+	try
+	{
+		return ParseAuthorText (source, jsonText);
+	}
+	catch (const std::runtime_error &error)
+	{
+		throw std::runtime_error (std::string (OrderSourceKey (source)) + "_cinq_ordres.json " + error.what ());
+	}
+}
+
+const OrdersData &ClassicalOrders (OrderSource source)
+{
+	// Une statique par source : la lecture d'un auteur en echec ne touche pas
+	// les autres.
+	switch (source)
+	{
+	case OrderSource::Vignole:
+	{
+		static const OrdersData data = ParseClassicalOrders (ClassicalOrdersJson (source));
+		return data;
+	}
+	case OrderSource::Vitruve:
+	{
+		static const OrdersData data = ParseAuthorOrders (source, ClassicalOrdersJson (source));
+		return data;
+	}
+	case OrderSource::Serlio:
+	{
+		static const OrdersData data = ParseAuthorOrders (source, ClassicalOrdersJson (source));
+		return data;
+	}
+	case OrderSource::Palladio:
+	{
+		static const OrdersData data = ParseAuthorOrders (source, ClassicalOrdersJson (source));
+		return data;
+	}
+	case OrderSource::Scamozzi:
+	{
+		static const OrdersData data = ParseAuthorOrders (source, ClassicalOrdersJson (source));
+		return data;
+	}
+	}
+	throw std::invalid_argument ("ClassicalOrders : source hors enumeration");
+}
+
+const char *OrderSourceKey (OrderSource source)
+{
+	switch (source)
+	{
+	case OrderSource::Vignole:  return "vignole";
+	case OrderSource::Vitruve:  return "vitruve";
+	case OrderSource::Serlio:   return "serlio";
+	case OrderSource::Palladio: return "palladio";
+	case OrderSource::Scamozzi: return "scamozzi";
+	}
+	return "";
+}
+
+std::optional<OrderSource> OrderSourceFromKey (std::string_view key)
+{
+	for (int i = 0; i < kOrderSourceCount; ++i)
+		if (key == OrderSourceKey (static_cast<OrderSource> (i)))
+			return static_cast<OrderSource> (i);
+	return std::nullopt;
+}
+
+std::string SourceOrderLabel (OrderSource source, Order order)
+{
+	std::string label = std::string (OrderSourceKey (source)) + " " + OrderKey (order);
+	// L'ordre « romano » de Scamozzi est range sous la cle composite.
+	if (source == OrderSource::Scamozzi && order == Order::Composite)
+		label += " (romano)";
+	return label;
+}
+
+const OrderData *OrdersData::Find (Order order) const
+{
+	const int i = static_cast<int> (order);
+	if (i < 0 || i >= kOrderCount || !orders[i])
+		return nullptr;
+	return &*orders[i];
+}
+
+const OrderData &OrdersData::Get (Order order) const
+{
+	const OrderData *found = Find (order);
+	if (!found)
+		throw std::invalid_argument (SourceOrderLabel (source, order) + " : ordre absent de la source");
+	return *found;
+}
+
+const BlockGap *OrderData::FindGap (std::string_view k) const
+{
+	for (const BlockGap &g : gaps)
+		if (g.block == k)
+			return &g;
+	return nullptr;
+}
+
+PositionalPlans PositionalMemberPlans (std::string_view blockKey, const std::vector<MouldingForm> &forms)
+{
+	PositionalPlans p;
+	if (blockKey == "piedestal")
+		p.block = PlanForm::Square;
+	else if (blockKey == "architrave" || blockKey == "frise" || blockKey.substr (0, 8) == "corniche")
+		p.block = PlanForm::Linear;
+	p.members.assign (forms.size (), p.block);
+	p.overridden.assign (forms.size (), false);
+	const auto square = [&] (std::size_t i) {
+		p.members[i] = PlanForm::Square;
+		p.overridden[i] = true;
+	};
+	if (blockKey == "base")
+	{
+		// Plinthe : le dernier membre « face », le plus bas.
+		for (std::size_t i = forms.size (); i-- > 0;)
+			if (forms[i] == MouldingForm::Face)
+			{
+				square (i);
+				break;
+			}
+	}
+	else if (blockKey == "chapiteau")
+	{
+		// Abaque et membres au-dessus : du haut jusqu'au premier « face ».
+		const auto face = std::find (forms.begin (), forms.end (), MouldingForm::Face);
+		if (face != forms.end ())
+			for (std::size_t i = 0; i <= static_cast<std::size_t> (face - forms.begin ()); ++i)
+				square (i);
+	}
+	return p;
 }
 
 std::vector<ControlCheck> RecomputeControls (const OrdersData &data)
@@ -843,9 +1502,9 @@ std::vector<ControlCheck> RecomputeControls (const OrdersData &data)
 		check.control = &control;
 
 		const OrderData *order = nullptr;
-		for (const OrderData &o : data.orders)
-			if (o.key == control.order)
-				order = &o;
+		for (const std::optional<OrderData> &o : data.orders)
+			if (o && o->key == control.order)
+				order = &*o;
 		const Block *block = order ? order->FindBlock (control.block) : nullptr;
 
 		if (block && control.label == kHeights)
@@ -883,4 +1542,21 @@ std::vector<ControlCheck> RecomputeControls (const OrdersData &data)
 }
 
 } // namespace classical
+
+// Argument par defaut de ClassicalOrdersJson (classical_orders_data.h).
+static_assert (classical::OrderSource {} == classical::OrderSource::Vignole, "OrderSource {} doit valoir Vignole");
+
+std::string_view ClassicalOrdersJson (classical::OrderSource source)
+{
+	switch (source)
+	{
+	case classical::OrderSource::Vignole:  return VignoleOrdersJson ();
+	case classical::OrderSource::Vitruve:  return VitruveOrdersJson ();
+	case classical::OrderSource::Serlio:   return SerlioOrdersJson ();
+	case classical::OrderSource::Palladio: return PalladioOrdersJson ();
+	case classical::OrderSource::Scamozzi: return ScamozziOrdersJson ();
+	}
+	throw std::invalid_argument ("ClassicalOrdersJson : source hors enumeration");
+}
+
 } // namespace cgarchi

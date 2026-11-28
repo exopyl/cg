@@ -3,9 +3,16 @@
 // Document JSON des reglages d'une colonne classique (ClassicalColumnSettings),
 // schema "classical-column/v1" : src/cgarchi/schemas/classical-column-v1.schema.
 //
-// Un objet plat, un champ par reglage, tous requis sauf capitalOrnaments :
+// Un objet plat, un champ par reglage, tous requis sauf source et
+// capitalOrnaments :
 //
 //   schema          "classical-column/v1"
+//   source          cle de la source des donnees (classical::OrderSourceKey) :
+//                   "vignole", "vitruve", "serlio", "palladio", "scamozzi" ;
+//                   facultatif : absent vaut "vignole" ; ecrit seulement s'il
+//                   n'est pas "vignole", si bien qu'un document de Vignole
+//                   reste identique a l'octet et lisible par un lecteur qui
+//                   ignore le champ
 //   order           cle de l'ordre (classical::OrderKey) : "toscan", "dorique",
 //                   "ionique", "corinthien", "composite"
 //   module          nombre, [kClassicalModuleMin, kClassicalModuleMax], borne

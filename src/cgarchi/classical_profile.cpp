@@ -1,4 +1,5 @@
 #include <cgarchi/classical_profile.h>
+#include <cgarchi/classical_profile_detail.h>
 
 #include <algorithm>
 #include <cmath>
@@ -309,10 +310,10 @@ std::vector<double> RingCrossings (const Ring &a, const Ring &b)
 //  Assemblage
 // ---------------------------------------------------------------------------
 
-namespace
+namespace detail
 {
 
-Ring MakeRing (PlanForm plan, double main, double face, bool twoCuts)
+static Ring MakeRing (PlanForm plan, double main, double face, bool twoCuts)
 {
 	switch (plan)
 	{
@@ -332,111 +333,109 @@ Ring MakeRing (PlanForm plan, double main, double face, bool twoCuts)
 	throw std::invalid_argument ("plan inconnu");
 }
 
-class Assembler
+ProfileAssembler::ProfileAssembler (ColumnProfile &profile, const ColumnOptions &options, std::optional<double> ionicBand,
+	                                const std::vector<BandOverride> *overrides)
+	: m_p (profile), m_o (options), m_ionicBand (ionicBand), m_overrides (overrides)
 {
-public:
-	Assembler (ColumnProfile &profile, const ColumnOptions &options, std::optional<double> ionicBand,
-	           const std::vector<BandOverride> *overrides = nullptr)
-		: m_p (profile), m_o (options), m_ionicBand (ionicBand), m_overrides (overrides)
+}
+
+double ProfileAssembler::Y () const
+{
+	return m_y;
+}
+
+void ProfileAssembler::SetY (double y)
+{
+	m_y = y;
+}
+
+void ProfileAssembler::Push (double vy, const Ring &ring, int member)
+{
+	if (!m_p.vertices.empty ())
 	{
+		const ProfileVertex &last = m_p.vertices.back ();
+		if (Same (last.y, vy) && last.ring == ring)
+			return;
 	}
+	m_p.vertices.push_back ({vy, ring, member});
+}
 
-	double y = 0.0;
+void ProfileAssembler::AppendMember (const Block &block, const Member &m)
+{
+	const Projection &p = m.projection;
+	Span span = p.main;
+	if (p.kind == ProjectionKind::CoreEnvelope && m_o.ornamentEnvelope)
+		span = p.envelope;
+	if (m_overrides)
+		for (const BandOverride &o : *m_overrides)
+			if (o.block == block.key && o.member == m.name)
+				span = {o.s, o.s};
+	const bool twoCuts = p.kind == ProjectionKind::TwoCuts;
+	const std::vector<ProfilePoint> pts = TraceMember (m.form, m.h, span, p.extremum, m_o.curveSegments);
 
-	void Push (double vy, const Ring &ring, int member)
+	const int index = static_cast<int> (m_p.members.size ());
+	m_p.members.push_back ({block.key, m.name, m_y, m_y + m.h, m.plan});
+	for (const ProfilePoint &pt : pts)
 	{
-		if (!m_p.vertices.empty ())
+		double face = 0.0;
+		if (twoCuts)
 		{
-			const ProfileVertex &last = m_p.vertices.back ();
-			if (Same (last.y, vy) && last.ring == ring)
-				return;
+			// Affinite horizontale de la coupe diagonale sur la coupe par la face.
+			const double dd = span.top - span.bottom;
+			const double df = p.face.top - p.face.bottom;
+			if (dd == 0.0 && df != 0.0)
+				throw std::invalid_argument ("coupes incompatibles : " + m.name);
+			const double w = dd == 0.0 ? 0.0 : (pt.s - span.bottom) / dd;
+			face = block.axisDistance + p.face.bottom + w * df;
 		}
-		m_p.vertices.push_back ({vy, ring, member});
-	}
-
-	void AppendMember (const Block &block, const Member &m)
-	{
-		const Projection &p = m.projection;
-		Span span = p.main;
-		if (p.kind == ProjectionKind::CoreEnvelope && m_o.ornamentEnvelope)
-			span = p.envelope;
-		if (m_overrides)
-			for (const BandOverride &o : *m_overrides)
-				if (o.block == block.key && o.member == m.name)
-					span = {o.s, o.s};
-		const bool twoCuts = p.kind == ProjectionKind::TwoCuts;
-		const std::vector<ProfilePoint> pts = TraceMember (m.form, m.h, span, p.extremum, m_o.curveSegments);
-
-		const int index = static_cast<int> (m_p.members.size ());
-		m_p.members.push_back ({block.key, m.name, y, y + m.h, m.plan});
-		for (const ProfilePoint &pt : pts)
+		try
 		{
-			double face = 0.0;
-			if (twoCuts)
-			{
-				// Affinite horizontale de la coupe diagonale sur la coupe par la face.
-				const double dd = span.top - span.bottom;
-				const double df = p.face.top - p.face.bottom;
-				if (dd == 0.0 && df != 0.0)
-					throw std::invalid_argument ("coupes incompatibles : " + m.name);
-				const double w = dd == 0.0 ? 0.0 : (pt.s - span.bottom) / dd;
-				face = block.axisDistance + p.face.bottom + w * df;
-			}
-			try
-			{
-				if (m.plan == PlanForm::IonicOriented && m_ionicBand)
-					Push (y + pt.y, Ring::MakeSquare (*m_ionicBand), index);
-				else
-					Push (y + pt.y, MakeRing (m.plan, block.axisDistance + pt.s, face, twoCuts), index);
-			}
-			catch (const std::invalid_argument &e)
-			{
-				throw std::invalid_argument (block.key + "/" + m.name + " : " + e.what ());
-			}
+			if (m.plan == PlanForm::IonicOriented && m_ionicBand)
+				Push (m_y + pt.y, Ring::MakeSquare (*m_ionicBand), index);
+			else
+				Push (m_y + pt.y, MakeRing (m.plan, block.axisDistance + pt.s, face, twoCuts), index);
 		}
-		y += m.h;
+		catch (const std::invalid_argument &e)
+		{
+			throw std::invalid_argument (block.key + "/" + m.name + " : " + e.what ());
+		}
 	}
+	m_y += m.h;
+}
 
-	// Membres du bloc de bas en haut (le JSON les donne de haut en bas).
-	void AppendBlock (const Block &block, bool outsideModule)
-	{
-		for (auto it = block.members.rbegin (); it != block.members.rend (); ++it)
-			if (block.IsOutsideModule (*it) == outsideModule)
-				AppendMember (block, *it);
-	}
+// Membres du bloc de bas en haut (le JSON les donne de haut en bas).
+void ProfileAssembler::AppendBlock (const Block &block, bool outsideModule)
+{
+	for (auto it = block.members.rbegin (); it != block.members.rend (); ++it)
+		if (block.IsOutsideModule (*it) == outsideModule)
+			AppendMember (block, *it);
+}
 
-private:
-	ColumnProfile &m_p;
-	const ColumnOptions &m_o;
-	std::optional<double> m_ionicBand;
-	const std::vector<BandOverride> *m_overrides = nullptr;
-};
-
-const Block &Require (const OrderData &order, const char *key);
+const Block &RequireBlock (const OrderData &order, std::string_view key);
 
 // Architrave, frise et la corniche de l'ordre (au dorique, celle de
 // `doricCornice`), de bas en haut.
-void AppendEntablature (Assembler &as, const OrderData &order, const ColumnOptions &options)
+void AppendEntablature (ProfileAssembler &as, const OrderData &order, const ColumnOptions &options)
 {
-	as.AppendBlock (Require (order, "architrave"), false);
-	as.AppendBlock (Require (order, "frise"), false);
+	as.AppendBlock (RequireBlock (order, "architrave"), false);
+	as.AppendBlock (RequireBlock (order, "frise"), false);
 	if (order.order == Order::Doric)
-		as.AppendBlock (Require (order, options.doricCornice == DoricCornice::Mutules ? "corniche_mutules"
+		as.AppendBlock (RequireBlock (order, options.doricCornice == DoricCornice::Mutules ? "corniche_mutules"
 		                                                                         : "corniche_denticules"),
 		                false);
 	else
-		as.AppendBlock (Require (order, "corniche"), false);
+		as.AppendBlock (RequireBlock (order, "corniche"), false);
 }
 
-const Block &Require (const OrderData &order, const char *key)
+const Block &RequireBlock (const OrderData &order, std::string_view key)
 {
 	const Block *b = order.FindBlock (key);
 	if (!b)
-		throw std::invalid_argument (std::string ("bloc absent : ") + order.key + "/" + key);
+		throw std::invalid_argument (std::string ("bloc absent : ") + order.key + "/" + std::string (key));
 	return *b;
 }
 
-double SumHeights (const Block &block)
+static double SumHeights (const Block &block)
 {
 	double h = 0.0;
 	for (const Member &m : block.members)
@@ -444,29 +443,24 @@ double SumHeights (const Block &block)
 	return h;
 }
 
-} // namespace
+} // namespace detail
 
-ColumnProfile BuildColumnProfile (const OrderData &order, const ColumnOptions &options)
+std::optional<double> detail::IonicBandOf (const OrderData &order, const ColumnOptions &options)
 {
-	ColumnProfile profile;
-	std::optional<double> ionicBand;
 	if (options.ionicVolutes && order.volute)
-		ionicBand = order.volute->faceSpacing / 2.0;
-	Assembler as (profile, options, ionicBand);
+		return order.volute->faceSpacing / 2.0;
+	return std::nullopt;
+}
 
-	if (options.pedestal)
-		as.AppendBlock (Require (order, "piedestal"), false);
 
-	const Block &base = Require (order, "base");
-	as.AppendBlock (base, false);
-	const double shaftFoot = as.y;
-	as.AppendBlock (base, true);
-
+void detail::AppendShaft (detail::ProfileAssembler &as, ColumnProfile &profile, const OrderData &order,
+	                      const ColumnOptions &options, double shaftFoot)
+{
 	const ShaftProfile shaft (order);
 	const double H = shaft.Height ();
-	const Block &shaftTop = Require (order, "fut_haut");
-	const double start = as.y - shaftFoot;
-	const double end = H - SumHeights (shaftTop);
+	const Block &shaftTop = detail::RequireBlock (order, "fut_haut");
+	const double start = as.Y () - shaftFoot;
+	const double end = H - detail::SumHeights (shaftTop);
 	if (!(end > start))
 		throw std::invalid_argument ("fut de hauteur non positive : " + order.key);
 
@@ -566,31 +560,30 @@ ColumnProfile BuildColumnProfile (const OrderData &order, const ColumnOptions &o
 		const double yl = i == curve ? end : vifTop + rhoTop * std::sin (phi);
 		as.Push (shaftFoot + yl, Ring::MakeCircle (shaft.Radius (yl) + rhoTop * (1.0 - std::cos (phi))), -1);
 	}
-	as.y = shaftFoot + end;
+	as.SetY (shaftFoot + end);
 	profile.shaft = {shaftFoot + start, shaftFoot + vifBottom, shaftFoot + vifTop, shaftFoot + end, rhoFoot, rhoTop};
-
-	as.AppendBlock (shaftTop, false);
-	as.AppendBlock (Require (order, "chapiteau"), false);
-
-	if (options.entablature)
-		AppendEntablature (as, order, options);
-	profile.height = as.y;
-	return profile;
 }
 
-ColumnProfile BuildEntablatureProfile (const OrderData &order, const ColumnOptions &options,
-                                       const std::vector<BandOverride> &overrides)
+ColumnProfile detail::BuildColumnProfileHandCoded (const OrderData &order, const ColumnOptions &options)
 {
-	for (const BandOverride &o : overrides)
-	{
-		const Block *b = order.FindBlock (o.block);
-		if (!b || std::none_of (b->members.begin (), b->members.end (), [&] (const Member &m) { return m.name == o.member; }))
-			throw std::invalid_argument ("BuildEntablatureProfile : membre inconnu " + o.block + "/" + o.member);
-	}
 	ColumnProfile profile;
-	Assembler as (profile, options, std::nullopt, &overrides);
-	AppendEntablature (as, order, options);
-	profile.height = as.y;
+	detail::ProfileAssembler as (profile, options, detail::IonicBandOf (order, options));
+
+	if (options.pedestal)
+		as.AppendBlock (detail::RequireBlock (order, "piedestal"), false);
+
+	const Block &base = detail::RequireBlock (order, "base");
+	as.AppendBlock (base, false);
+	const double shaftFoot = as.Y ();
+	as.AppendBlock (base, true);
+	detail::AppendShaft (as, profile, order, options, shaftFoot);
+
+	as.AppendBlock (detail::RequireBlock (order, "fut_haut"), false);
+	as.AppendBlock (detail::RequireBlock (order, "chapiteau"), false);
+
+	if (options.entablature)
+		detail::AppendEntablature (as, order, options);
+	profile.height = as.Y ();
 	return profile;
 }
 

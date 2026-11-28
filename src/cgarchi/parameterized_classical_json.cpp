@@ -40,10 +40,16 @@ namespace
 	static_assert(std::size(kCapitalOrnamentNames) == kCapitalOrnamentsCount, "un nom par choix de capitalOrnaments");
 
 	static_assert(classical::kOrderCount == 5, "LoadClassicalColumnFromJson enumere une cle par ordre");
+	static_assert(classical::kOrderSourceCount == 5, "LoadClassicalColumnFromJson enumere une cle par source");
 
 	const char *OrderKeyAt (int order)
 	{
 		return classical::OrderKey(static_cast<classical::Order>(order));
+	}
+
+	const char *SourceKeyAt (int source)
+	{
+		return classical::OrderSourceKey(static_cast<classical::OrderSource>(source));
 	}
 
 	GothicBuildError toError (JsonFault kind)
@@ -87,11 +93,16 @@ namespace
 			return;
 
 		const std::string root;
-		r.Known(doc, root, {"schema", "order", "module", "pedestal", "entablature", "doricCornice", "envelope",
+		r.Known(doc, root, {"schema", "source", "order", "module", "pedestal", "entablature", "doricCornice", "envelope",
 		                    "volutes", "capitalOrnaments", "flutes", "doricFlutes", "radialSegments", "curveSegments"});
 		r.Require(doc, root, {"order", "module", "pedestal", "entablature", "doricCornice", "envelope", "volutes",
 		                      "flutes", "doricFlutes", "radialSegments", "curveSegments"});
 
+		// Facultatif : absent vaut "vignole".
+		s.source = 0;
+		if (doc.contains("source"))
+			r.Enum(doc, root, "source", {SourceKeyAt(0), SourceKeyAt(1), SourceKeyAt(2), SourceKeyAt(3), SourceKeyAt(4)},
+			       s.source);
 		r.Enum(doc, root, "order", {OrderKeyAt(0), OrderKeyAt(1), OrderKeyAt(2), OrderKeyAt(3), OrderKeyAt(4)}, s.order);
 		r.Float(doc, root, "module", Interval(kClassicalModuleMin, false, kClassicalModuleMax, false), s.module);
 		r.Boolean(doc, root, "pedestal", s.pedestal);
@@ -179,6 +190,7 @@ std::optional<ClassicalColumnSettings> LoadClassicalColumnFromJson (const std::s
 
 std::string ExportClassicalColumnJson (const ClassicalColumnSettings &s)
 {
+	checkIndex("source", s.source, classical::kOrderSourceCount);
 	checkIndex("order", s.order, classical::kOrderCount);
 	checkIndex("doricCornice", s.doricCornice, static_cast<int>(std::size(kDoricCorniceNames)));
 	checkIndex("doricFlutes", s.doricFlutes, static_cast<int>(std::size(kDoricFluteNames)));
@@ -192,6 +204,8 @@ std::string ExportClassicalColumnJson (const ClassicalColumnSettings &s)
 
 	json j;
 	j["schema"]         = kClassicalColumnSchema;
+	if (s.source != 0)
+		j["source"] = SourceKeyAt(s.source);
 	j["order"]          = OrderKeyAt(s.order);
 	j["module"]         = shortestDecimal(s.module);
 	j["pedestal"]       = s.pedestal;

@@ -1,0 +1,126 @@
+{
+  "schema": "grammar/v2",
+  "name": "vignole-column",
+  "units": "module-parts",
+  "data": [
+    "embedded:vignole_cinq_ordres",
+    "embedded:vitruve_cinq_ordres",
+    "embedded:serlio_cinq_ordres",
+    "embedded:palladio_cinq_ordres",
+    "embedded:scamozzi_cinq_ordres"
+  ],
+  "parameters": "classical-column/v1",
+  "covers": ["toscan", "dorique", "ionique", "corinthien", "composite"],
+  "axiom": "Column",
+  "rules": [
+    {
+      "id": "COL-1",
+      "lhs": "Column",
+      "op": "stack_z",
+      "children": [
+        { "symbol": "Block", "args": { "block": "piedestal" }, "when": { "param": "pedestal" } },
+        { "mark": "pedestalTop", "when": { "param": "pedestal" } },
+        { "symbol": "BaseInModule" },
+        { "mark": "shaftFoot" },
+        { "symbol": "ShaftZone" },
+        { "mark": "shaftTop" },
+        { "symbol": "Block", "args": { "block": "fut_haut" } },
+        { "mark": "capitalBottom" },
+        { "symbol": "Block", "args": { "block": "chapiteau" } },
+        { "mark": "capitalTop" },
+        { "symbol": "Entablature", "when": { "param": "entablature" } }
+      ]
+    },
+    {
+      "id": "BASE-1",
+      "lhs": "BaseInModule",
+      "op": "split_from_data",
+      "block": "base",
+      "members": "in_module",
+      "order": "reverse",
+      "child": "Member"
+    },
+    {
+      "id": "SHAFT-1",
+      "lhs": "ShaftZone",
+      "op": "stack_z",
+      "children": [
+        { "symbol": "BaseOutsideModule" },
+        { "insert": "profile.shaft" }
+      ]
+    },
+    {
+      "id": "BASE-2",
+      "lhs": "BaseOutsideModule",
+      "op": "split_from_data",
+      "block": "base",
+      "members": "outside_module",
+      "order": "reverse",
+      "child": "Member"
+    },
+    {
+      "id": "BLOCK-1",
+      "lhs": "Block",
+      "op": "split_from_data",
+      "block": { "arg": "block" },
+      "members": "all",
+      "order": "reverse",
+      "child": "Member"
+    },
+    {
+      "id": "ENT-1",
+      "lhs": "Entablature",
+      "op": "stack_z",
+      "children": [
+        { "mark": "entablatureFoot" },
+        { "symbol": "Block", "args": { "block": "architrave" } },
+        { "symbol": "Block", "args": { "block": "frise" } },
+        { "symbol": "Cornice" }
+      ]
+    },
+    {
+      "id": "COR-1",
+      "lhs": "Cornice",
+      "op": "select",
+      "cases": [
+        {
+          "when": { "all": [ { "has_block": "corniche_mutules" }, { "eq": ["doricCornice", "mutules"] } ] },
+          "symbol": "Block",
+          "args": { "block": "corniche_mutules" }
+        },
+        {
+          "when": { "has_block": "corniche_denticules" },
+          "symbol": "Block",
+          "args": { "block": "corniche_denticules" }
+        },
+        { "symbol": "Block", "args": { "block": "corniche" } }
+      ]
+    },
+    {
+      "id": "MEM-1",
+      "lhs": "Member",
+      "op": "insert",
+      "terminal": "profile.member"
+    }
+  ],
+  "close": [
+    { "id": "CLO-1", "terminal": "lathe" },
+    {
+      "id": "CLO-2",
+      "terminal": "ionic.volutes",
+      "when": { "all": [ { "param": "volutes" }, { "has_data": "volute" } ] }
+    },
+    {
+      "id": "CLO-3",
+      "terminal": "corinthian.ornament",
+      "when": {
+        "all": [
+          { "all": [ { "eq": ["order", "corinthien"] }, { "has_data": "acanthus" } ] },
+          { "param": "volutes" },
+          { "not": { "eq": ["capitalOrnaments", "none"] } }
+        ]
+      }
+    }
+  ],
+  "limits": { "maxDepth": 16, "maxShapes": 4096 }
+}
