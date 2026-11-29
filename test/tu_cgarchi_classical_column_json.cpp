@@ -630,10 +630,13 @@ TEST(TEST_cgarchi_classical_column_json, the_schema_file_has_the_fields_and_doma
         properties.insert(it.key());
     for (const json &r : schema["required"])
         required.insert(r.get<std::string>());
-    // capitalOrnaments, facultatif, n'est ecrit que hors de "none".
+    // capitalOrnaments et source, facultatifs, ne sont ecrits que hors de
+    // "none" et de "vignole".
     EXPECT_EQ(written.count("capitalOrnaments"), 0u);
+    EXPECT_EQ(written.count("source"), 0u);
     EXPECT_EQ(required, written);
     written.insert("capitalOrnaments");
+    written.insert("source");
     EXPECT_EQ(properties, written);
     EXPECT_EQ(schema["additionalProperties"], false);
     EXPECT_EQ(schema["properties"]["schema"]["const"], kClassicalColumnSchema);
@@ -649,7 +652,8 @@ TEST(TEST_cgarchi_classical_column_json, the_schema_file_has_the_fields_and_doma
     for (const Parameter &p : column.GetParameters())
     {
         SCOPED_TRACE(p.GetName());
-        const std::string field = p.GetName() == "Order"             ? "order"
+        const std::string field = p.GetName() == "Source"            ? "source"
+                                : p.GetName() == "Order"             ? "order"
                                 : p.GetName() == "Module"            ? "module"
                                 : p.GetName() == "Doric cornice"     ? "doricCornice"
                                 : p.GetName() == "Doric flutes"      ? "doricFlutes"
@@ -683,7 +687,7 @@ TEST(TEST_cgarchi_classical_column_json, the_schema_file_has_the_fields_and_doma
         }
         ++checked;
     }
-    EXPECT_EQ(checked, 7u);
+    EXPECT_EQ(checked, 8u);
 
     // La fixture et les documents ecrits respectent le schema ; un document
     // hors domaine ne le respecte pas.

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <set>
@@ -36,6 +37,20 @@ std::string ReplaceOnce (std::string text, const std::string &from, const std::s
 	return text;
 }
 
+// Les cinq ordres de Vignole, dans l'ordre de l'enumeration ; echoue si l'un
+// manque. Les references designent les ordres de `data`.
+std::vector<std::reference_wrapper<const OrderData>> AllOrders (const OrdersData &data)
+{
+	std::vector<std::reference_wrapper<const OrderData>> orders;
+	for (const std::optional<OrderData> &o : data.orders)
+	{
+		EXPECT_TRUE (o.has_value ());
+		if (o)
+			orders.push_back (std::cref (*o));
+	}
+	return orders;
+}
+
 }  // namespace
 
 TEST (TEST_cgarchi_classical_orders, the_embedded_data_parses_and_carries_the_five_orders)
@@ -46,7 +61,7 @@ TEST (TEST_cgarchi_classical_orders, the_embedded_data_parses_and_carries_the_fi
 	const int ppm[kOrderCount] = { 12, 12, 18, 18, 18 };
 	for (int i = 0; i < kOrderCount; ++i)
 	{
-		const OrderData &o = data.orders[i];
+		const OrderData &o = data.orders[i].value ();
 		EXPECT_EQ (o.partsPerModule, ppm[i]) << o.key;
 		EXPECT_NE (o.FindBlock ("base"), nullptr) << o.key;
 		EXPECT_NE (o.FindBlock ("fut_haut"), nullptr) << o.key;
@@ -68,7 +83,7 @@ TEST (TEST_cgarchi_classical_orders, every_projection_variant_of_the_data_is_rea
 	std::set<ProjectionKind> kinds;
 	std::set<PlanForm> plans;
 	std::size_t twoCutsSingle = 0;
-	for (const OrderData &o : ClassicalOrders ().orders)
+	for (const OrderData &o : AllOrders (ClassicalOrders ()))
 		for (const Block &b : o.blocks)
 			for (const Member &m : b.members)
 			{
@@ -159,7 +174,7 @@ TEST (TEST_cgarchi_classical_orders, an_altered_height_makes_its_control_diverge
 // T3
 TEST (TEST_cgarchi_classical_orders, the_shaft_radius_meets_both_diameters_of_every_order)
 {
-	for (const OrderData &o : ClassicalOrders ().orders)
+	for (const OrderData &o : AllOrders (ClassicalOrders ()))
 	{
 		const ShaftProfile shaft (o);
 		EXPECT_DOUBLE_EQ (shaft.Height (), o.general.shaft_M * o.partsPerModule) << o.key;
@@ -175,7 +190,7 @@ TEST (TEST_cgarchi_classical_orders, the_solved_conchoid_cd_matches_the_value_co
 	for (const auto &[key, cd_M] : data.conchoidCDComputed_M)
 	{
 		const OrderData *order = nullptr;
-		for (const OrderData &o : data.orders)
+		for (const OrderData &o : AllOrders (data))
 			if (o.key == key)
 				order = &o;
 		ASSERT_NE (order, nullptr) << key;
@@ -491,7 +506,7 @@ TEST (TEST_cgarchi_classical_orders, a_flat_box_that_pushes_the_arcs_out_is_refu
 	// Les talons des donnees, jusqu'au plus plat (23,2 degres, corniche
 	// corinthienne), restent dans leur boite, coupes diagonale et face.
 	std::size_t cymas = 0;
-	for (const OrderData &o : ClassicalOrders ().orders)
+	for (const OrderData &o : AllOrders (ClassicalOrders ()))
 		for (const Block &b : o.blocks)
 			for (const Member &m : b.members)
 			{
@@ -671,7 +686,7 @@ TEST (TEST_cgarchi_classical_orders, the_parameterized_column_follows_its_parame
 	          << " triangles, " << column.GetMesh ()->GetNVertices () << " sommets\n";
 
 	std::vector<Parameter> params = column.GetParameters ();
-	ASSERT_EQ (params.size (), 12u);
+	ASSERT_EQ (params.size (), 13u);
 	auto find = [&] (const char *name) -> Parameter & {
 		for (Parameter &p : params)
 			if (p.GetName () == name)

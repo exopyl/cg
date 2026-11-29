@@ -1541,6 +1541,23 @@ CauliculusSheet BuildCauliculusSheet (const CapitalEnvelope &env, const Caulicul
 
 } // namespace detail
 
+bool HasAcanthusData (const OrderData &order)
+{
+	if (order.order != Order::Corinthian)
+		return false;
+	const Block *capital = order.FindBlock (kCapitalBlock);
+	if (!capital)
+		return false;
+	const auto count = [&] (const char *name) {
+		return std::count_if (capital->members.begin (), capital->members.end (),
+		                      [&] (const Member &m) { return m.name == name; });
+	};
+	const bool cored = std::any_of (capital->members.begin (), capital->members.end (), [] (const Member &m) {
+		return m.projection.kind == ProjectionKind::CoreEnvelope;
+	});
+	return cored && count (kAbacusMember) == 1 && count (kAbacusTalonMember) == 1;
+}
+
 namespace detail
 {
 

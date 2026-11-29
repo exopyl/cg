@@ -11,14 +11,22 @@
 namespace cgarchi
 {
 
+namespace classical::grammar
+{
+struct Grammar;
+struct Derivation;
+}
+
 // Reglages d'une colonne, communs a Classical Column et Classical Colonnade.
 // `module` est la longueur du module (demi-diametre inferieur du fut) en unites
 // de la scene. Les classes parametrees bornent les reglages a chaque Regenerate
 // (Module dans [0,1 ; 10], Radial segments dans [8 ; 256], Curve segments dans
 // [2 ; 32], enumerations ramenees dans leur domaine) ; BuildClassicalColumnMesh
-// ne les borne pas et rejette un `order` ou un `capitalOrnaments` hors domaine.
+// ne les borne pas et rejette un `source`, un `order` ou un `capitalOrnaments`
+// hors domaine.
 struct ClassicalColumnSettings
 {
+	int   source = 0;             // classical::OrderSource : auteur des donnees, 0 Vignole
 	int   order = 0;              // classical::Order
 	float module = 1.f;
 	bool  pedestal = false;
@@ -45,14 +53,35 @@ constexpr int   kCapitalOrnamentsCount = 3;
 // z = 0 ; une partie de module vaut settings.module / parties par module unites.
 // `profile` et `conflicts`, s'ils sont fournis, recoivent le profil (en parties)
 // et ses jonctions croisees. Le maillage rendu appartient a l'appelant.
-// Leve std::invalid_argument si settings.order est hors de
+// Donnees : classical::ClassicalOrders (settings.source), derivees par
+// classical::grammar::ColumnGrammar (settings.source).
+// Leve std::invalid_argument si settings.source est hors de
+// [0, classical::kOrderSourceCount), settings.order hors de
 // [0, classical::kOrderCount) ou settings.capitalOrnaments hors de
-// [0, kCapitalOrnamentsCount), avant d'ecrire `*profile` ou `*conflicts`. Leve
-// une std::exception sur tout autre echec ; `*profile` n'est alors pas ecrit,
-// `*conflicts` peut l'avoir ete.
+// [0, kCapitalOrnamentsCount), avant d'ecrire `*profile` ou `*conflicts`.
+// Leve aussi std::invalid_argument, en citant la source, l'ordre et le bloc ou
+// l'ornement en cause, pour une configuration absente des donnees de la source
+// (ordre absent, bloc en lacune sur le chemin de derivation : « <grammaire> :
+// <source> <ordre> : configuration indisponible : bloc <cle> : <raison>
+// (<chemin JSON>) ») et pour des cannelures hors Vignole (ornements des autres
+// sources non lus). Leve une std::exception sur tout autre echec ; `*profile`
+// n'est alors pas ecrit, `*conflicts` peut l'avoir ete.
 std::unique_ptr<Mesh> BuildClassicalColumnMesh (const ClassicalColumnSettings &settings,
                                                 classical::ColumnProfile *profile = nullptr,
                                                 std::vector<classical::PlanConflict> *conflicts = nullptr);
+
+// BuildClassicalColumnMesh par `grammar` : profil derive par la grammaire, puis
+// ses etapes `close` dans l'ordre, chacune si sa garde est vraie pour `settings`
+// (volutes, capitalOrnaments). Les donnees sont ClassicalOrders
+// (settings.source) : une grammaire validee pour une autre source est refusee
+// (classical_grammar_column.h). Un terminal de cloture appele sans ses donnees
+// (ionic.volutes sans volute, corinthian.ornament hors du corinthien ou a
+// capitalOrnaments None) leve std::invalid_argument : la garde est dans la grammaire.
+std::unique_ptr<Mesh> BuildClassicalColumnMeshFromGrammar (const classical::grammar::Grammar &grammar,
+                                                           const ClassicalColumnSettings &settings,
+                                                           classical::ColumnProfile *profile = nullptr,
+                                                           std::vector<classical::PlanConflict> *conflicts = nullptr,
+                                                           classical::grammar::Derivation *details = nullptr);
 
 // Cotes z d'une colonne, en unites monde, dans le repere de
 // BuildClassicalColumnMesh (axe Z, pied a z = 0). Chacune est la cote d'un
@@ -74,8 +103,10 @@ struct ClassicalColumnLevels
 // reglages, meme profil, memes cotes : y du profil fois settings.module / parties
 // par module, comme le tour.
 //
-// Domaine : celui de BuildClassicalColumnMesh. Leve std::invalid_argument si
-// settings.order est hors de [0, classical::kOrderCount) ; leve une
+// Domaine : celui de BuildClassicalColumnMesh, refus compris. Leve
+// std::invalid_argument si settings.source ou settings.order est hors de son
+// enumeration, et pour une configuration que BuildClassicalColumnMesh refuse
+// (indisponible dans la source, cannelures hors Vignole) ; leve une
 // std::exception si le profil ne se construit pas. Ne borne rien : `module`
 // n'est pas verifie (les cotes lui sont proportionnelles, un module non fini
 // les rend non finies) ; `radialSegments` et `curveSegments` sont transmis au
@@ -88,10 +119,25 @@ struct ClassicalColumnLevels
 // en z, ces sommets restent dans [foot, top].
 ClassicalColumnLevels ComputeClassicalColumnLevels (const ClassicalColumnSettings &settings);
 
-// Colonne d'un des cinq ordres de Vignole : base, fut diminue, chapiteau, et en
-// option piedestal et entablement, tournes sur leurs plans
-// (classical_lathe.h). Axe Z, pied a z = 0 ; une partie de module vaut
-// Module / parties par module unites.
+// ComputeClassicalColumnLevels par `grammar`. Les cotes sont les ancrages `mark`
+// de la derivation fois l'echelle, sauf `foot` (premier sommet), `top`
+// (ColumnProfile::height) et `shaftFoot` (ShaftZone::foot, ecrit par le terminal
+// profile.shaft) : l'ancrage shaftFoot est la cote d'assemblage lue par ce
+// terminal, sous les membres hors module de la base. Leve std::runtime_error si
+// un ancrage requis manque ou si le profil n'a pas de fut.
+ClassicalColumnLevels ComputeClassicalColumnLevelsFromGrammar (const classical::grammar::Grammar &grammar,
+                                                               const ClassicalColumnSettings &settings,
+                                                               classical::grammar::Derivation *details = nullptr);
+
+// Colonne d'un des cinq ordres : base, fut diminue, chapiteau, et en option
+// piedestal et entablement, tournes sur leurs plans (classical_lathe.h). Axe Z,
+// pied a z = 0 ; une partie de module vaut Module / parties par module unites.
+//
+// « Source » choisit l'auteur des donnees (Vignole, Vitruvius, Serlio,
+// Palladio, Scamozzi : ordre de classical::OrderSource, persiste en entier,
+// fige). Hors Vignole, une configuration absente des donnees de la source n'est
+// pas remplacee par celle de Vignole : la generation echoue en la nommant
+// (LastError).
 //
 // Le maillage appartient a l'objet (ParameterizedMesh) : GetMesh () est valide
 // jusqu'au Regenerate suivant ou a la destruction, TakeMesh () en cede la
@@ -169,6 +215,10 @@ std::unique_ptr<Mesh> AssembleColonnadeMesh (const Mesh &column, const std::vect
 // colonne seule. Les colonnes n'ont jamais leur entablement propre. Propriete
 // du maillage et regime d'erreur : ceux de ParameterizedClassicalColumn (en
 // echec, maillage vide et LastError () non vide ; Warnings () vide).
+//
+// « Source » : seule Vignole est acceptee (entrecolonnement et ornements
+// d'entablement lus dans ses seules donnees) ; toute autre source fait echouer
+// la generation en la nommant.
 class ParameterizedClassicalColonnade : public ParameterizedMesh
 {
 public:

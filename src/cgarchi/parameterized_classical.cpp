@@ -11,11 +11,14 @@
 
 #include <cgarchi/classical_acanthus.h>
 #include <cgarchi/classical_acanthus_detail.h>
+#include <cgarchi/classical_column_detail.h>
 #include <cgarchi/classical_colonnade.h>
 #include <cgarchi/classical_entablature.h>
 #include <cgarchi/classical_ionic_capital.h>
 #include <cgarchi/classical_lathe.h>
 #include <cgarchi/classical_orders.h>
+#include <cgarchi/classical_grammar.h>
+#include <cgarchi/classical_grammar_column.h>
 #include "polygon_extrude.h"   // appendMesh
 
 namespace cgarchi
@@ -29,6 +32,7 @@ namespace
 // segments dans leurs bornes. Un module NaN reste NaN (std::clamp).
 void ClampClassicalColumnSettings (ClassicalColumnSettings &s)
 {
+	s.source = std::clamp (s.source, 0, classical::kOrderSourceCount - 1);
 	s.order = std::clamp (s.order, 0, classical::kOrderCount - 1);
 	s.doricCornice = std::clamp (s.doricCornice, 0, 1);
 	s.doricFlutes = std::clamp (s.doricFlutes, 0, 1);
@@ -36,49 +40,6 @@ void ClampClassicalColumnSettings (ClassicalColumnSettings &s)
 	s.module = std::clamp (s.module, kClassicalModuleMin, kClassicalModuleMax);
 	s.radialSegments = std::clamp (s.radialSegments, kClassicalRadialSegmentsMin, kClassicalRadialSegmentsMax);
 	s.curveSegments = std::clamp (s.curveSegments, kClassicalCurveSegmentsMin, kClassicalCurveSegmentsMax);
-}
-
-// Donnees de l'ordre de `settings` ; leve std::invalid_argument, au nom de
-// `caller`, si settings.order est hors de [0, kOrderCount).
-const classical::OrderData &CheckedOrder (const ClassicalColumnSettings &settings, const char *caller)
-{
-	if (settings.order < 0 || settings.order >= classical::kOrderCount)
-		throw std::invalid_argument (std::string (caller) + " : order " + std::to_string (settings.order) +
-		                             " hors de [0, " + std::to_string (classical::kOrderCount) + ")");
-	return classical::ClassicalOrders ().Get (static_cast<classical::Order> (settings.order));
-}
-
-// Options du profil de la colonne, communes au maillage et aux cotes.
-classical::ColumnOptions ColumnOptionsOf (const classical::OrderData &order, const ClassicalColumnSettings &settings)
-{
-	classical::ColumnOptions options;
-	options.order = order.order;
-	options.pedestal = settings.pedestal;
-	options.entablature = settings.entablature;
-	options.doricCornice = settings.doricCornice ? classical::DoricCornice::Mutules : classical::DoricCornice::Dentils;
-	options.ornamentEnvelope = settings.envelope;
-	options.curveSegments = settings.curveSegments;
-	options.shaftSegments = 4 * settings.curveSegments;
-	options.ionicVolutes = settings.volutes && order.volute.has_value ();
-	options.flutes = settings.flutes;
-	options.doricFlutes = settings.doricFlutes ? classical::FluteSection::Semicircle : classical::FluteSection::Segment60;
-	if (order.flutes)
-	{
-		// Segments d'arc par demi-cannelure : au moins 6 (ecart radial < 5 %
-		// de la profondeur, aire creusee a moins de 1 %), au moins
-		// curveSegments, et pas plus grossier que la grille reguliere.
-		const int count = order.flutes->count;
-		options.fluteSamples = std::max ({6, settings.curveSegments, (settings.radialSegments + 2 * count - 1) / (2 * count)});
-	}
-	return options;
-}
-
-// Unites monde par partie de module, celles du tour. Quotient float / int,
-// arrondi en float (ecart relatif au quotient exact d'au plus 2^-24) : les cotes
-// prennent la meme echelle que les sommets.
-double LatheScale (const classical::OrderData &order, const ClassicalColumnSettings &settings)
-{
-	return settings.module / order.partsPerModule;
 }
 
 // Conseil de la banniere de la colonnade sur Capital ornaments : un niveau de
@@ -98,11 +59,82 @@ std::string CapitalOrnamentsAdvice (const classical::OrderData &order, const Cla
 	}
 }
 
-// Ajoute a `dest` les sommets (convertis en float) et les triangles de
-// l'ornement, indices decales du nombre de sommets de `dest` : meme maillage
-// que appendMesh (dest, *BuildCorinthianOrnament (...).mesh), sans construire
-// le maillage intermediaire.
-void AppendOrnament (Mesh &dest, const classical::detail::OrnamentGeometry &ornament)
+// Choix du Parameter « Source », dans l'ordre de classical::OrderSource : un
+// graphe ou un document persiste l'indice, l'ordre est donc fige.
+const std::vector<std::string> &SourceChoices ()
+{
+	static const std::vector<std::string> choices {"Vignole", "Vitruvius", "Serlio", "Palladio", "Scamozzi"};
+	return choices;
+}
+
+} // namespace
+
+namespace classical
+{
+namespace detail
+{
+
+OrderSource CheckedSource (const ClassicalColumnSettings &settings, const char *caller)
+{
+	if (settings.source < 0 || settings.source >= kOrderSourceCount)
+		throw std::invalid_argument (std::string (caller) + " : source " + std::to_string (settings.source) +
+		                             " hors de [0, " + std::to_string (kOrderSourceCount) + ")");
+	return static_cast<OrderSource> (settings.source);
+}
+
+const OrderData &CheckedOrder (const ClassicalColumnSettings &settings, const char *caller)
+{
+	const OrderSource source = CheckedSource (settings, caller);
+	if (settings.order < 0 || settings.order >= kOrderCount)
+		throw std::invalid_argument (std::string (caller) + " : order " + std::to_string (settings.order) +
+		                             " hors de [0, " + std::to_string (kOrderCount) + ")");
+	return ClassicalOrders (source).Get (static_cast<Order> (settings.order));
+}
+
+void CheckSourceOrnaments (const OrderData &order, const ClassicalColumnSettings &settings, const char *caller)
+{
+	if (order.source != OrderSource::Vignole && settings.flutes)
+		throw std::invalid_argument (std::string (caller) + " : " + SourceOrderLabel (order.source, order.order) +
+		                             " : cannelures indisponibles : ornements de la source non lus");
+	// Sans bloc corniche_mutules, la grammaire retombe sur la corniche commune :
+	// « mutules » serait sans effet. « Dentils », valeur par defaut, reste neutre.
+	if (order.order == Order::Doric && settings.entablature && settings.doricCornice &&
+	    !order.FindBlock ("corniche_mutules"))
+		throw std::invalid_argument (std::string (caller) + " : " + SourceOrderLabel (order.source, order.order) +
+		                             " : corniche a mutules indisponible : bloc corniche_mutules absent des donnees "
+		                             "de la source");
+}
+
+ColumnOptions ColumnOptionsOf (const OrderData &order, const ClassicalColumnSettings &settings)
+{
+	ColumnOptions options;
+	options.order = order.order;
+	options.pedestal = settings.pedestal;
+	options.entablature = settings.entablature;
+	options.doricCornice = settings.doricCornice ? DoricCornice::Mutules : DoricCornice::Dentils;
+	options.ornamentEnvelope = settings.envelope;
+	options.curveSegments = settings.curveSegments;
+	options.shaftSegments = 4 * settings.curveSegments;
+	options.ionicVolutes = settings.volutes && order.volute.has_value ();
+	options.flutes = settings.flutes;
+	options.doricFlutes = settings.doricFlutes ? FluteSection::Semicircle : FluteSection::Segment60;
+	if (order.flutes)
+	{
+		// Segments d'arc par demi-cannelure : au moins 6 (ecart radial < 5 %
+		// de la profondeur, aire creusee a moins de 1 %), au moins
+		// curveSegments, et pas plus grossier que la grille reguliere.
+		const int count = order.flutes->count;
+		options.fluteSamples = std::max ({6, settings.curveSegments, (settings.radialSegments + 2 * count - 1) / (2 * count)});
+	}
+	return options;
+}
+
+double LatheScale (const OrderData &order, const ClassicalColumnSettings &settings)
+{
+	return settings.module / order.partsPerModule;
+}
+
+void AppendOrnament (Mesh &dest, const OrnamentGeometry &ornament)
 {
 	const unsigned destNV = dest.GetNVertices ();
 	const unsigned destNF = dest.GetNFaces ();
@@ -129,88 +161,141 @@ void AppendOrnament (Mesh &dest, const classical::detail::OrnamentGeometry &orna
 	dest.SetFaces (static_cast<unsigned> (destNF + srcNF), 3, faces.data ());
 }
 
-} // namespace
+std::unique_ptr<Mesh> LatheColumn (const OrderData &order, const ClassicalColumnSettings &settings,
+	                               const ColumnProfile &profile)
+{
+	LatheOptions lathe;
+	lathe.radialSegments = settings.radialSegments;
+	lathe.scale = LatheScale (order, settings);
+	return LatheColumnProfile (profile, lathe);
+}
+
+void AppendIonicVolutes (Mesh &mesh, const OrderData &order, const ClassicalColumnSettings &settings,
+	                    const ColumnProfile &profile)
+{
+	if (!order.volute)
+		throw std::invalid_argument ("ionic.volutes : ordre sans donnees de volute : " + order.key);
+	VoluteOptions volute;
+	volute.segmentsPerQuarter = settings.curveSegments;
+	volute.scale = LatheScale (order, settings);
+	for (const std::unique_ptr<Mesh> &bolster : BuildIonicVolutes (order, profile, volute))
+		appendMesh (mesh, *bolster);
+}
+
+void AppendCorinthianOrnament (Mesh &mesh, const OrderData &order, const ClassicalColumnSettings &settings,
+	                          const ColumnProfile &profile)
+{
+	if (order.order != Order::Corinthian)
+		throw std::invalid_argument ("corinthian.ornament : ordre corinthien requis : " + order.key);
+	if (settings.capitalOrnaments == static_cast<int> (OrnamentDetail::None))
+		throw std::invalid_argument ("corinthian.ornament : capitalOrnaments none, aucun ornement a construire");
+	AcanthusOptions acanthus;
+	acanthus.detail = static_cast<OrnamentDetail> (settings.capitalOrnaments);
+	acanthus.scale = LatheScale (order, settings);
+	acanthus.radialSegments = settings.radialSegments;
+	AppendOrnament (mesh, BuildCorinthianOrnamentGeometry (order, profile, acanthus));
+}
+
+} // namespace detail
+} // namespace classical
+
+std::unique_ptr<Mesh> BuildClassicalColumnMeshFromGrammar (const classical::grammar::Grammar &grammar,
+                                                           const ClassicalColumnSettings &settings,
+                                                           classical::ColumnProfile *profileOut,
+                                                           std::vector<classical::PlanConflict> *conflictsOut,
+                                                           classical::grammar::Derivation *details)
+{
+	namespace g = classical::grammar;
+	const classical::OrderData &order = classical::detail::CheckedOrder (settings, "BuildClassicalColumnMeshFromGrammar");
+	if (settings.capitalOrnaments < 0 || settings.capitalOrnaments >= kCapitalOrnamentsCount)
+		throw std::invalid_argument ("BuildClassicalColumnMeshFromGrammar : capitalOrnaments " +
+		                             std::to_string (settings.capitalOrnaments) + " hors de [0, " +
+		                             std::to_string (kCapitalOrnamentsCount) + ")");
+	const classical::ColumnOptions options = classical::detail::ColumnOptionsOf (order, settings);
+	classical::ColumnProfile profile = g::DeriveColumnProfile (grammar, order, options, details);
+	classical::detail::CheckSourceOrnaments (order, settings, "BuildClassicalColumnMeshFromGrammar");
+	if (conflictsOut) *conflictsOut = classical::FindPlanConflicts (profile);
+	g::CloseParameters close;
+	close.volutes = settings.volutes;
+	close.capitalOrnaments = static_cast<g::OrnamentLevel> (settings.capitalOrnaments);
+	std::unique_ptr<Mesh> mesh;
+	for (const g::CloseStep &step : grammar.close)
+	{
+		if (step.when && !g::EvaluateGuard (*step.when, order, options, &close)) continue;
+		if (step.terminal == g::Terminal::Lathe)
+		{
+			if (mesh) throw std::invalid_argument (grammar.name + "/" + step.id + " : lathe déjà exécuté");
+			mesh = classical::detail::LatheColumn (order, settings, profile);
+		}
+		else if (step.terminal == g::Terminal::IonicVolutes)
+		{
+			if (!mesh) throw std::invalid_argument (grammar.name + "/" + step.id + " : lathe absent avant volutes");
+			classical::detail::AppendIonicVolutes (*mesh, order, settings, profile);
+		}
+		else if (step.terminal == g::Terminal::CorinthianOrnament)
+		{
+			if (!mesh) throw std::invalid_argument (grammar.name + "/" + step.id + " : lathe absent avant ornement");
+			classical::detail::AppendCorinthianOrnament (*mesh, order, settings, profile);
+		}
+		else throw std::invalid_argument (grammar.name + "/" + step.id + " : terminal de clôture invalide");
+	}
+	if (!mesh) throw std::invalid_argument (grammar.name + " : clôture sans terminal lathe applicable");
+	if (profileOut) *profileOut = profile;
+	return mesh;
+}
 
 std::unique_ptr<Mesh> BuildClassicalColumnMesh (const ClassicalColumnSettings &settings,
                                                 classical::ColumnProfile *profileOut,
                                                 std::vector<classical::PlanConflict> *conflictsOut)
 {
-	const classical::OrderData &order = CheckedOrder (settings, "BuildClassicalColumnMesh");
-	if (settings.capitalOrnaments < 0 || settings.capitalOrnaments >= kCapitalOrnamentsCount)
-		throw std::invalid_argument ("BuildClassicalColumnMesh : capitalOrnaments " +
-		                             std::to_string (settings.capitalOrnaments) + " hors de [0, " +
-		                             std::to_string (kCapitalOrnamentsCount) + ")");
-	const classical::ColumnOptions options = ColumnOptionsOf (order, settings);
-	const classical::ColumnProfile profile = classical::BuildColumnProfile (order, options);
-	if (conflictsOut)
-		*conflictsOut = classical::FindPlanConflicts (profile);
-
-	classical::LatheOptions lathe;
-	lathe.radialSegments = settings.radialSegments;
-	lathe.scale = LatheScale (order, settings);
-	std::unique_ptr<Mesh> mesh = classical::LatheColumnProfile (profile, lathe);
-	if (options.ionicVolutes)
-	{
-		classical::VoluteOptions volute;
-		volute.segmentsPerQuarter = settings.curveSegments;
-		volute.scale = lathe.scale;
-		for (const std::unique_ptr<Mesh> &bolster : classical::BuildIonicVolutes (order, profile, volute))
-			appendMesh (*mesh, *bolster);
-	}
-	// « Volutes » porte tout l'ornement sculpte du chapiteau : decoche, le
-	// corinthien est rendu par sa corbeille seule.
-	if (order.order == classical::Order::Corinthian && settings.volutes &&
-	    settings.capitalOrnaments != static_cast<int> (classical::OrnamentDetail::None))
-	{
-		classical::AcanthusOptions acanthus;
-		acanthus.detail = static_cast<classical::OrnamentDetail> (settings.capitalOrnaments);
-		acanthus.scale = lathe.scale;
-		acanthus.radialSegments = lathe.radialSegments;
-		AppendOrnament (*mesh, classical::detail::BuildCorinthianOrnamentGeometry (order, profile, acanthus));
-	}
-	if (profileOut)
-		*profileOut = profile;
-	return mesh;
+	const classical::OrderSource source = classical::detail::CheckedSource (settings, "BuildClassicalColumnMesh");
+	return BuildClassicalColumnMeshFromGrammar (classical::grammar::ColumnGrammar (source), settings, profileOut,
+	                                            conflictsOut);
 }
 
 ClassicalColumnLevels ComputeClassicalColumnLevels (const ClassicalColumnSettings &settings)
 {
-	const classical::OrderData &order = CheckedOrder (settings, "ComputeClassicalColumnLevels");
-	const classical::ColumnProfile profile = classical::BuildColumnProfile (order, ColumnOptionsOf (order, settings));
-	const double scale = LatheScale (order, settings);
+	const classical::OrderSource source = classical::detail::CheckedSource (settings, "ComputeClassicalColumnLevels");
+	return ComputeClassicalColumnLevelsFromGrammar (classical::grammar::ColumnGrammar (source), settings);
+}
 
-	const classical::ProfileMember *baseFirst = nullptr, *capitalFirst = nullptr, *capitalLast = nullptr,
-	                               *architrave = nullptr;
-	for (const classical::ProfileMember &member : profile.members)
-	{
-		if (member.block == "base" && !baseFirst)
-			baseFirst = &member;
-		else if (member.block == "chapiteau")
-		{
-			if (!capitalFirst)
-				capitalFirst = &member;
-			capitalLast = &member;
-		}
-		else if (member.block == "architrave" && !architrave)
-			architrave = &member;
-	}
+ClassicalColumnLevels ComputeClassicalColumnLevelsFromGrammar (const classical::grammar::Grammar &grammar,
+                                                               const ClassicalColumnSettings &settings,
+                                                               classical::grammar::Derivation *details)
+{
+	const classical::OrderData &order = classical::detail::CheckedOrder (settings, "ComputeClassicalColumnLevels");
+	classical::grammar::Derivation localDetails;
+	classical::grammar::Derivation *derivation = details ? details : &localDetails;
+	const classical::ColumnProfile profile = classical::grammar::DeriveColumnProfile (
+	    grammar, order, classical::detail::ColumnOptionsOf (order, settings), derivation);
+	classical::detail::CheckSourceOrnaments (order, settings, "ComputeClassicalColumnLevels");
+	const double scale = classical::detail::LatheScale (order, settings);
 	if (profile.vertices.empty ())
 		throw std::runtime_error ("ComputeClassicalColumnLevels : profil sans sommet : " + order.key);
-	if (!baseFirst || !capitalFirst || (settings.entablature && !architrave))
-		throw std::runtime_error ("ComputeClassicalColumnLevels : profil sans base, sans chapiteau ou sans architrave : " +
-		                          order.key);
+	const auto anchor = [&] (classical::grammar::Anchor key) {
+		const auto &value = derivation->anchors[static_cast<std::size_t> (key)];
+		if (!value)
+			throw std::runtime_error ("ComputeClassicalColumnLevels : ancrage de grammaire absent : " + order.key);
+		return *value * scale;
+	};
+
+	// Le pied public du fut est celui que le terminal profile.shaft ecrit
+	// (ShaftZone::foot), au-dessus des membres hors module de la base. L'ancrage
+	// shaftFoot est la cote d'assemblage que ce terminal lit, sous ces membres.
+	if (!(profile.shaft.top > profile.shaft.foot))
+		throw std::runtime_error ("ComputeClassicalColumnLevels : profil sans fut : " + order.key);
 
 	ClassicalColumnLevels levels;
 	levels.foot = profile.vertices.front ().y * scale;
 	if (settings.pedestal)
-		levels.pedestalTop = baseFirst->y0 * scale;
+		levels.pedestalTop = anchor (classical::grammar::Anchor::PedestalTop);
 	levels.shaftFoot = profile.shaft.foot * scale;
-	levels.shaftTop = profile.shaft.top * scale;
-	levels.capitalBottom = capitalFirst->y0 * scale;
-	levels.capitalTop = capitalLast->y1 * scale;
+	levels.shaftTop = anchor (classical::grammar::Anchor::ShaftTop);
+	levels.capitalBottom = anchor (classical::grammar::Anchor::CapitalBottom);
+	levels.capitalTop = anchor (classical::grammar::Anchor::CapitalTop);
 	levels.top = profile.height * scale;
 	if (settings.entablature)
-		levels.entablatureFoot = architrave->y0 * scale;
+		levels.entablatureFoot = anchor (classical::grammar::Anchor::EntablatureFoot);
 	return levels;
 }
 
@@ -224,6 +309,7 @@ std::vector<Parameter> ParameterizedClassicalColumn::GetParameters ()
 {
 	ClassicalColumnSettings &s = m_settings;
 	return {
+		Parameter::MakeEnum ("Source", &s.source, SourceChoices ()),
 		Parameter::MakeEnum ("Order", &s.order, {"Tuscan", "Doric", "Ionic", "Corinthian", "Composite"}),
 		Parameter::MakeFloat ("Module", &s.module, kClassicalModuleMin, kClassicalModuleMax),
 		Parameter::MakeBool ("Pedestal", &s.pedestal),
@@ -316,6 +402,7 @@ std::vector<Parameter> ParameterizedClassicalColonnade::GetParameters ()
 {
 	ClassicalColumnSettings &s = m_settings;
 	return {
+		Parameter::MakeEnum ("Source", &s.source, SourceChoices ()),
 		Parameter::MakeEnum ("Order", &s.order, {"Tuscan", "Doric", "Ionic", "Corinthian", "Composite"}),
 		Parameter::MakeFloat ("Module", &s.module, kClassicalModuleMin, kClassicalModuleMax),
 		Parameter::MakeInt ("Columns", &m_columns, 1, 12),
@@ -345,8 +432,13 @@ void ParameterizedClassicalColonnade::Regenerate ()
 	m_warnings.clear ();
 	try
 	{
-		const classical::OrderData &order = classical::ClassicalOrders ().Get (static_cast<classical::Order> (s.order));
-		const double scale = LatheScale (order, s);
+		const classical::OrderSource source = static_cast<classical::OrderSource> (s.source);
+		if (source != classical::OrderSource::Vignole)
+			throw std::invalid_argument (std::string ("Classical Colonnade : source ") + classical::OrderSourceKey (source) +
+			                             " : colonnade reservee a vignole (entrecolonnement et ornements d'entablement "
+			                             "lus dans ses seules donnees)");
+		const classical::OrderData &order = classical::ClassicalOrders (source).Get (static_cast<classical::Order> (s.order));
+		const double scale = classical::detail::LatheScale (order, s);
 		classical::ColumnProfile columnProfile;
 		const std::unique_ptr<Mesh> column = BuildClassicalColumnMesh (s, &columnProfile);
 		const classical::ColonnadeLayout layout = classical::LayoutColonnade (order, m_columns);

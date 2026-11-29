@@ -4,7 +4,8 @@ project(libcgarchi)
 
 # Architecture gothique : remplage parametrique, region de pierre, fusion des
 # barres de moulure, formes parametriques gothiques et leur serialisation.
-# Architecture classique : les cinq ordres de Vignole (classical_*).
+# Architecture classique : les cinq ordres de Vignole et des autres auteurs
+# (classical_*).
 # Toutes les sources se compilent aussi sous Emscripten (maker lie cette cible) :
 # aucune n'est reservee au natif.
 file(GLOB SRC_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/*.cpp)
@@ -12,25 +13,56 @@ file(GLOB HEADER_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/*.h)
 
 add_library(cgarchi STATIC ${HEADER_FILES} ${SRC_FILES})
 
-# Donnees des cinq ordres (Vignole), embarquees dans le binaire : les formes du
-# catalogue parametrique ne lisent aucun fichier (parametric_catalog.h). Le JSON
-# est la copie a l'identique de la source documentaire ; la source C++ qui le
-# porte est regeneree quand il change.
-set(CGARCHI_ORDERS_JSON "${PROJECT_SOURCE_DIR}/data/cinq_ordres.json")
-set(CGARCHI_ORDERS_CPP  "${CMAKE_CURRENT_BINARY_DIR}/generated/classical_orders_data.cpp")
+# Donnees des cinq ordres, une par source (Vignole, Vitruve, Serlio, Palladio,
+# Scamozzi), embarquees dans le binaire : les formes du catalogue parametrique ne
+# lisent aucun fichier (parametric_catalog.h). Chaque JSON est la copie a
+# l'identique de la source documentaire (fins de ligne LF, .gitattributes) ; la
+# source C++ qui le porte est regeneree quand il change. Liste explicite : cle
+# de la source (prefixe du fichier), puis fonction qui rend ses octets
+# (classical_orders_data.h) ; le repartiteur ClassicalOrdersJson (OrderSource)
+# est ecrit a la main (classical_orders.cpp).
+set(CGARCHI_ORDER_SOURCES
+    vignole  VignoleOrdersJson
+    vitruve  VitruveOrdersJson
+    serlio   SerlioOrdersJson
+    palladio PalladioOrdersJson
+    scamozzi ScamozziOrdersJson)
+while(CGARCHI_ORDER_SOURCES)
+    list(POP_FRONT CGARCHI_ORDER_SOURCES orderSource orderFunction)
+    set(ordersJson "${PROJECT_SOURCE_DIR}/data/${orderSource}_cinq_ordres.json")
+    set(ordersCpp  "${CMAKE_CURRENT_BINARY_DIR}/generated/classical_orders_data_${orderSource}.cpp")
+    add_custom_command(
+        OUTPUT  "${ordersCpp}"
+        COMMAND ${CMAKE_COMMAND}
+                -DINPUT=${ordersJson}
+                -DOUTPUT=${ordersCpp}
+                -DNAMESPACE=cgarchi
+                -DFUNCTION=${orderFunction}
+                -DHEADER=cgarchi/classical_orders_data.h
+                -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+        DEPENDS "${ordersJson}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+        COMMENT "Embedding data/${orderSource}_cinq_ordres.json"
+        VERBATIM)
+    target_sources(cgarchi PRIVATE "${ordersCpp}")
+endwhile()
+
+# Grammaire de formes initiale des colonnes de Vignole : le JSON reste la
+# source lisible et son texte est embarque dans la bibliotheque.
+set(CGARCHI_VIGNOLE_GRAMMAR_JSON "${PROJECT_SOURCE_DIR}/data/grammar_vignole_column.json")
+set(CGARCHI_VIGNOLE_GRAMMAR_CPP  "${CMAKE_CURRENT_BINARY_DIR}/generated/classical_grammar_data.cpp")
 add_custom_command(
-    OUTPUT  "${CGARCHI_ORDERS_CPP}"
+    OUTPUT  "${CGARCHI_VIGNOLE_GRAMMAR_CPP}"
     COMMAND ${CMAKE_COMMAND}
-            -DINPUT=${CGARCHI_ORDERS_JSON}
-            -DOUTPUT=${CGARCHI_ORDERS_CPP}
+            -DINPUT=${CGARCHI_VIGNOLE_GRAMMAR_JSON}
+            -DOUTPUT=${CGARCHI_VIGNOLE_GRAMMAR_CPP}
             -DNAMESPACE=cgarchi
-            -DFUNCTION=ClassicalOrdersJson
-            -DHEADER=cgarchi/classical_orders_data.h
+            -DFUNCTION=VignoleColumnGrammarJson
+            -DHEADER=cgarchi/classical_grammar_data.h
             -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
-    DEPENDS "${CGARCHI_ORDERS_JSON}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
-    COMMENT "Embedding data/cinq_ordres.json"
+    DEPENDS "${CGARCHI_VIGNOLE_GRAMMAR_JSON}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    COMMENT "Embedding data/grammar_vignole_column.json"
     VERBATIM)
-target_sources(cgarchi PRIVATE "${CGARCHI_ORDERS_CPP}")
+target_sources(cgarchi PRIVATE "${CGARCHI_VIGNOLE_GRAMMAR_CPP}")
 
 # Gabarits plans de la feuille d'acanthe ("cgarchi-acanthus-leaves/2"), embarques
 # de meme. Le JSON est la sortie de data/acanthus_leaves_from_drawing.py sur

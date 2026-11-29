@@ -1,0 +1,4151 @@
+{
+ "titre": "Les cinq ordres d'après Serlio, Regole generali di architettura (livre IV, 1537) : données de génération",
+ "version": "2026-11-29.1",
+ "source_document": "Antique/Ordres/releve_serlio.md ; données saisies dans Antique/Ordres/outils/profils_serlio.py",
+ "temoins": [
+  {
+   "edition": "Venise, 1537, exemplaire Getty (Internet Archive gri_33125008802213)",
+   "fichier": "Antique/Ordres/sources/serlio/gri_33125008802213.pdf",
+   "role": "texte et gravures"
+  }
+ ],
+ "remarque": "Proportions données par divisions successives dans le texte ; valeurs contenant √2 en décimal (f = null).",
+ "conventions": {
+  "unites": "hauteurs et saillies dans les parties propres à l'ordre (champ « unite ») : parties_par_D parties = 1 diamètre inférieur du fût",
+  "valeurs": "chaque nombre est donné en décimal (v) et en fraction exacte (f) ; f = null pour une valeur irrationnelle donnée en décimal",
+  "ordre_des_membres": "de haut en bas",
+  "saillies": "comptées horizontalement depuis la face de référence du bloc (champ « reference »), vers l'extérieur",
+  "statuts": {
+   "lu": "écrit dans le texte ou gravé sur la planche",
+   "déduit": "calculé à partir de valeurs lues ou d'une règle de l'auteur",
+   "mesuré": "pris sur la gravure à l'échelle",
+   "convention": "complété faute de donnée, selon la règle du manuel de Vignole (section 7.2)",
+   "null": "absent de la source ou non relevé : voir « manques » et la note du membre ou du bloc"
+  },
+  "formes": "mêmes conventions de tracé que vignole_cinq_ordres.json (conventions.formes) : listel/face/ornement = rectangle ; ove, cavet = quart d'ellipse dans la boîte [s_bas, s_haut] × h ; doucine, talon = deux arcs de 60° ; tore = demi-cercle (attache, s_max) ; scotie = (s_haut, fond, s_bas), fond à 3h/5 ; conge = quart de cercle",
+  "hors_module": "membres d'un bloc listés dans « hors_module » : dessinés mais non comptés dans hauteur_totale (par ex. listel du pied du fût compté dans le fût)",
+  "complet": "bloc dont tous les membres ont hauteur et saillies, et dont la distance à l'axe est connue : traçable sans rien générer ; sinon le bloc est dans « blocs_incomplets » de l'ordre",
+  "distance_axe": "distance de la face de référence du bloc à l'axe de la colonne, en parties ; statut lu (rayon écrit dans la référence), déduit (rayon du haut du fût, plinthe de la base, face de la frise) ou null"
+ },
+ "ordres": {
+  "toscan": {
+   "unite": {
+    "parties_par_module": 360,
+    "module": "D (diamètre du fût au pied) = 360 parties",
+    "parties_par_D": 360
+   },
+   "blocs_complets": [
+    "corniche",
+    "frise",
+    "architrave",
+    "chapiteau",
+    "fut_haut",
+    "base"
+   ],
+   "blocs_incomplets": [
+    "piedestal"
+   ],
+   "general": {
+    "colonne_D": "6",
+    "colonne_variante": "7 D selon Vitruve (fol. VI v)",
+    "base_D": "1/2",
+    "chapiteau_D": "1/2",
+    "fut_D": "5",
+    "diam_sup_D": "3/4",
+    "diminution": "1/4, tracé par demi-cercle (fol. VI v)",
+    "cannelures": null,
+    "cannelures_note": "absent de la source",
+    "entrecolonnement": null,
+    "entrecolonnement_note": "absent du chapitre V",
+    "piedestal_D": "2.1213",
+    "piedestal_natif": "6 parties = 6/4 du dé ; dé carré de √2 D (3√2/2 D)",
+    "entablement_D": "3/2",
+    "entablement_rapport": "1/4 de la colonne de 6 D",
+    "architrave_D": "1/2",
+    "frise_D": "1/2",
+    "corniche_D": "1/2",
+    "sources": "ch. V, fol. VI v, VII v, VIII r"
+   },
+   "ordre_des_blocs_de_haut_en_bas": [
+    "corniche",
+    "frise",
+    "architrave",
+    "chapiteau",
+    "fut_haut",
+    "base",
+    "piedestal"
+   ],
+   "blocs": {
+    "piedestal": {
+     "reference": "nu du dé (largeur = plinthe = √2·D)",
+     "source": "ch. V, fol. VIII r (PDF p. 15) ; règle générale fol. V v (PDF p. 10)",
+     "hauteur_totale": {
+      "v": 763.6753,
+      "f": null
+     },
+     "distance_axe": {
+      "v": 254.5584,
+      "f": "159099/625",
+      "statut": "déduit",
+      "source": "dé aussi large que la plinthe de la base"
+     },
+     "membres": [
+      {
+       "nom": "cima (cimaise)",
+       "forme": "face",
+       "h": {
+        "v": 127.2792,
+        "f": null
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "1/4 du dé ; « senza intaglio alcuno » ; saillie absente de la source"
+      },
+      {
+       "nom": "netto (dé), carré parfait",
+       "forme": "face",
+       "h": {
+        "v": 509.1169,
+        "f": null
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« di quadrato perfetto, la fronte del quale dee esser quanto il zocco de la base » ; √2·D (déduit de la plinthe ronde)"
+      },
+      {
+       "nom": "zoccolo (socle)",
+       "forme": "face",
+       "h": {
+        "v": 127.2792,
+        "f": null
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "1/4 du dé ; saillie absente de la source"
+      }
+     ],
+     "complet": false
+    },
+    "base": {
+     "reference": "vif du fût (rayon 1/2 D)",
+     "source": "ch. V, fol. VI v (PDF p. 12)",
+     "hauteur_totale": {
+      "v": 180.0,
+      "f": "180"
+     },
+     "distance_axe": {
+      "v": 180.0,
+      "f": "180",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "cinta (listel)",
+       "forme": "listel",
+       "h": {
+        "v": 30.0,
+        "f": "30"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "1/3 de la moitié supérieure"
+      },
+      {
+       "nom": "bastone (tore)",
+       "forme": "tore",
+       "h": {
+        "v": 60.0,
+        "f": "60"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 30.0,
+         "f": "30"
+        },
+        "s_max": {
+         "v": 74.5584,
+         "f": null
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "lu"
+       },
+       "note": "2/3 de la moitié supérieure ; s_max = (√2−1)/2·D par la construction du cercle circonscrit"
+      },
+      {
+       "nom": "zoccolo (plinthe ronde)",
+       "forme": "face",
+       "h": {
+        "v": 90.0,
+        "f": "90"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 74.5584,
+         "f": null
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« questo de la Thoscana dee esser rotondo » ; diamètre √2·D"
+      }
+     ],
+     "complet": true
+    },
+    "fut_haut": {
+     "reference": "nu supérieur du fût (rayon 3/8 D)",
+     "source": "ch. V, fol. VI v (PDF p. 12)",
+     "note": "astragale et colarino appartiennent au fût (« è pero membro di la colonna »)",
+     "hauteur_totale": {
+      "v": 30.0,
+      "f": "30"
+     },
+     "distance_axe": {
+      "v": 135.0,
+      "f": "135",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "tondino (astragale)",
+       "forme": "tore",
+       "h": {
+        "v": 20.0,
+        "f": "20"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 10.0,
+         "f": "10"
+        },
+        "s_max": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "lu"
+       },
+       "note": "2/3 de « la metà del fregio » ; le groupe saille autant qu'il est haut (1/12)"
+      },
+      {
+       "nom": "colarino",
+       "forme": "listel",
+       "h": {
+        "v": 10.0,
+        "f": "10"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 10.0,
+         "f": "10"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "1/3 de la moitié du gorgerin ; « membro di la colonna »"
+      }
+     ],
+     "complet": true
+    },
+    "chapiteau": {
+     "reference": "nu du gorgerin = nu supérieur du fût (rayon 3/8 D)",
+     "source": "ch. V, fol. VI v (PDF p. 12)",
+     "hauteur_totale": {
+      "v": 180.0,
+      "f": "180"
+     },
+     "distance_axe": {
+      "v": 135.0,
+      "f": "135",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "abaco (abaque)",
+       "forme": "face",
+       "h": {
+        "v": 60.0,
+        "f": "60"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 45.0,
+         "f": "45"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "abaque de largeur D : « il capitello nella parte di sopra non sarà maggiore di la colonna da basso »"
+      },
+      {
+       "nom": "vuovolo (ove)",
+       "forme": "ove",
+       "h": {
+        "v": 45.0,
+        "f": "45"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 15.0,
+         "f": "15"
+        },
+        "s_haut": {
+         "v": 45.0,
+         "f": "45"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "déduit"
+       },
+       "note": "3/4 du tiers médian"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 15.0,
+        "f": "15"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 15.0,
+         "f": "15"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "1/4 du tiers médian"
+      },
+      {
+       "nom": "fregio (gorgerin)",
+       "forme": "face",
+       "h": {
+        "v": 60.0,
+        "f": "60"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       }
+      }
+     ],
+     "complet": true
+    },
+    "architrave": {
+     "reference": "nu supérieur du fût",
+     "source": "ch. V, fol. VII v (PDF p. 14)",
+     "hauteur_totale": {
+      "v": 180.0,
+      "f": "180"
+     },
+     "distance_axe": {
+      "v": 135.0,
+      "f": "135",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [
+      {
+       "nom": "fascia (bandeau)",
+       "forme": "listel",
+       "h": {
+        "v": 30.0,
+        "f": "30"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "1/6 de l'architrave"
+      },
+      {
+       "nom": "architrave (face)",
+       "forme": "face",
+       "h": {
+        "v": 150.0,
+        "f": "150"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "reste"
+      }
+     ],
+     "complet": true
+    },
+    "frise": {
+     "reference": "nu supérieur du fût",
+     "source": "ch. V, fol. VII v (PDF p. 14)",
+     "hauteur_totale": {
+      "v": 180.0,
+      "f": "180"
+     },
+     "distance_axe": {
+      "v": 135.0,
+      "f": "135",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [
+      {
+       "nom": "fregio (frise)",
+       "forme": "face",
+       "h": {
+        "v": 180.0,
+        "f": "180"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "« d'altra tanta altezza »"
+      }
+     ],
+     "complet": true
+    },
+    "corniche": {
+     "reference": "nu de la frise",
+     "source": "ch. V, fol. VII v (PDF p. 14)",
+     "saillie_note": "« il sporto del tutto sia almeno quanto l'altezza sua » : minimum lu ; répartition = convention (chaque membre saille de sa hauteur)",
+     "hauteur_totale": {
+      "v": 180.0,
+      "f": "180"
+     },
+     "saillie_totale": {
+      "v": 180.0,
+      "f": "180"
+     },
+     "distance_axe": {
+      "v": 135.0,
+      "f": "135",
+      "statut": "déduit",
+      "source": "face de la frise (fregio (frise)), sur la référence de la frise"
+     },
+     "membres": [
+      {
+       "nom": "vuovolo (ove)",
+       "forme": "ove",
+       "h": {
+        "v": 45.0,
+        "f": "45"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 135.0,
+         "f": "135"
+        },
+        "s_haut": {
+         "v": 180.0,
+         "f": "180"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "déduit"
+       },
+       "note": "1/4 de la corniche"
+      },
+      {
+       "nom": "corona (larmier)",
+       "forme": "face",
+       "h": {
+        "v": 90.0,
+        "f": "90"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 135.0,
+         "f": "135"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "2/4 ; « nel fondo de la corona ... alcuni canaletti » (non chiffrés)"
+      },
+      {
+       "nom": "fascia sotto la corona",
+       "forme": "face",
+       "h": {
+        "v": 45.0,
+        "f": "45"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 45.0,
+         "f": "45"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "1/4"
+      }
+     ],
+     "complet": true
+    }
+   },
+   "blocs_variantes": {}
+  },
+  "dorique": {
+   "unite": {
+    "parties_par_module": 360,
+    "module": "D (diamètre du fût au pied) = 360 parties",
+    "parties_par_D": 360
+   },
+   "blocs_complets": [
+    "corniche",
+    "frise",
+    "architrave",
+    "chapiteau",
+    "fut_haut",
+    "base"
+   ],
+   "blocs_incomplets": [
+    "piedestal"
+   ],
+   "general": {
+    "colonne_D": "7",
+    "base_D": "1/2",
+    "chapiteau_D": "1/2",
+    "fut_D": "6",
+    "diam_sup_D": "5/6",
+    "diminution": "hypotrachelium 1/6 plus étroit que le pied (fol. XX r, d'après Vitruve)",
+    "cannelures": 20,
+    "cannelures_note": "sans listel ; creux en quart de cercle centré au milieu du carré construit sur la corde (fol. XXI r)",
+    "entrecolonnement": null,
+    "entrecolonnement_note": "non donné ; rythme imposé par les triglyphes (triglyphe 1/2 D, métope 3/4 D, entraxe 5/4 D)",
+    "piedestal_D": "2.9698",
+    "piedestal_natif": "7 parties = 7/5 du dé ; dé = diagonale du carré de 3/2 D (21√2/10 D)",
+    "entablement_D": "179/96",
+    "entablement_rapport": "≈ 0,266 de la colonne (non énoncé comme fraction)",
+    "architrave_D": "1/2",
+    "frise_D": "3/4",
+    "corniche_D": "59/96",
+    "sources": "ch. VI, fol. XIX r à XXI r"
+   },
+   "ordre_des_blocs_de_haut_en_bas": [
+    "corniche",
+    "frise",
+    "architrave",
+    "chapiteau",
+    "fut_haut",
+    "base",
+    "piedestal"
+   ],
+   "blocs": {
+    "piedestal": {
+     "reference": "nu du dé (largeur = plinthe = 3/2 D)",
+     "source": "ch. VI, fol. XXI r (PDF p. 41) ; fol. V v (PDF p. 10)",
+     "hauteur_totale": {
+      "v": 1069.1455,
+      "f": null
+     },
+     "distance_axe": {
+      "v": 270.0,
+      "f": "270",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "cimatio et altri membri",
+       "forme": "face",
+       "h": {
+        "v": 152.7351,
+        "f": null
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "1/5 du dé ; profil gravé (pl. F) mais membres non chiffrés : absent de la source"
+      },
+      {
+       "nom": "netto (dé)",
+       "forme": "face",
+       "h": {
+        "v": 763.6753,
+        "f": null
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "hauteur = diagonale du carré construit sur la largeur : 3√2/2·D"
+      },
+      {
+       "nom": "base",
+       "forme": "face",
+       "h": {
+        "v": 152.7351,
+        "f": null
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "1/5 du dé ; membres non chiffrés : absent de la source"
+      }
+     ],
+     "complet": false
+    },
+    "base": {
+     "reference": "vif du fût (rayon 1/2 D)",
+     "source": "ch. VI, fol. XIX r (PDF p. 37)",
+     "variantes": "Serlio : si la base est vue d'en dessous, agrandir le quadretto sous le tore supérieur ; si elle est au-dessus de l'œil, agrandir le quadretto et la scotie du bas",
+     "hauteur_totale": {
+      "v": 180.0,
+      "f": "180"
+     },
+     "distance_axe": {
+      "v": 180.0,
+      "f": "180",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "toro superiore (tondino)",
+       "forme": "tore",
+       "h": {
+        "v": 30.0,
+        "f": "30"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 18.72,
+         "f": null
+        },
+        "s_max": {
+         "v": 34.56,
+         "f": null
+        }
+       },
+       "statut_saillie": {
+        "attache": "mesuré",
+        "s_max": "mesuré"
+       },
+       "note": "1/4 du reste après la plinthe ; saillies mesurées sur la gravure ±0,01 D"
+      },
+      {
+       "nom": "quadretto superiore",
+       "forme": "listel",
+       "h": {
+        "v": 6.4286,
+        "f": "45/7"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 18.72,
+         "f": null
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "1/7 du trochile"
+      },
+      {
+       "nom": "trochilo / scotia",
+       "forme": "scotie",
+       "h": {
+        "v": 32.1429,
+        "f": "225/7"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_haut": {
+         "v": 18.72,
+         "f": null
+        },
+        "fond": {
+         "v": 14.4,
+         "f": null
+        },
+        "s_bas": {
+         "v": 55.8,
+         "f": null
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "mesuré",
+        "fond": "mesuré",
+        "s_bas": "mesuré"
+       },
+       "note": "5/7 du trochile"
+      },
+      {
+       "nom": "quadretto inferiore",
+       "forme": "listel",
+       "h": {
+        "v": 6.4286,
+        "f": "45/7"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 55.8,
+         "f": null
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "1/7 du trochile"
+      },
+      {
+       "nom": "toro inferiore (bastone)",
+       "forme": "tore",
+       "h": {
+        "v": 45.0,
+        "f": "45"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 55.8,
+         "f": null
+        },
+        "s_max": {
+         "v": 90.0,
+         "f": "90"
+        }
+       },
+       "statut_saillie": {
+        "attache": "mesuré",
+        "s_max": "lu"
+       },
+       "note": "moitié des 3/4 restants"
+      },
+      {
+       "nom": "plintho (zocco)",
+       "forme": "face",
+       "h": {
+        "v": 60.0,
+        "f": "60"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 90.0,
+         "f": "90"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« per la terza parte » ; sporto = moitié de la hauteur de la base ; plinthe 3/2 D"
+      }
+     ],
+     "complet": true
+    },
+    "fut_haut": {
+     "reference": "nu supérieur du fût (rayon 5/12 D)",
+     "source": "gravure fol. XX r (PDF p. 39)",
+     "hauteur_totale": {
+      "v": 33.3333,
+      "f": "100/3"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "astragalo o tondino",
+       "forme": "tore",
+       "h": {
+        "v": 20.0,
+        "f": "20"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "attache": {
+         "v": 13.3333,
+         "f": "40/3"
+        },
+        "s_max": {
+         "v": 20.0,
+         "f": "20"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "texte muet ; gravure 0,059 D (arrondi à 1/18)"
+      },
+      {
+       "nom": "apophigi detti colarin",
+       "forme": "listel",
+       "h": {
+        "v": 13.3333,
+        "f": "40/3"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 13.3333,
+         "f": "40/3"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "texte muet ; gravure 0,033 D (arrondi à 1/27) ; raccord en congé"
+      }
+     ],
+     "complet": true
+    },
+    "chapiteau": {
+     "reference": "nu de l'hypotrachelium (rayon 5/12 D = 5/6 D / 2)",
+     "source": "ch. VI, fol. XX r (PDF p. 39)",
+     "saillie_note": "« la proiettura di ogni membro sia quanto la sua altezza » (lu) ; cumul déduit",
+     "hauteur_totale": {
+      "v": 180.0,
+      "f": "180"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "regolo del cimatio",
+       "forme": "listel",
+       "h": {
+        "v": 6.6667,
+        "f": "20/3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 120.0,
+         "f": "120"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "1/3 du cimatio ; saillie cumulée = 1/3 → abaque de 3/2 D = plinthe (contrôle, cf. fol. XXI r)"
+      },
+      {
+       "nom": "cimatio (gola rovescia)",
+       "forme": "talon",
+       "h": {
+        "v": 13.3333,
+        "f": "40/3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 100.0,
+         "f": "100"
+        },
+        "s_haut": {
+         "v": 113.3333,
+         "f": "340/3"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
+       "note": "2/3 du tiers supérieur de l'abaque"
+      },
+      {
+       "nom": "plintho detto abaco",
+       "forme": "face",
+       "h": {
+        "v": 40.0,
+        "f": "40"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 100.0,
+         "f": "100"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "2/3 du tiers supérieur"
+      },
+      {
+       "nom": "echino (vuovolo)",
+       "forme": "ove",
+       "h": {
+        "v": 40.0,
+        "f": "40"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 20.0,
+         "f": "20"
+        },
+        "s_haut": {
+         "v": 60.0,
+         "f": "60"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
+       "note": "2/3 du tiers médian"
+      },
+      {
+       "nom": "anulo 3",
+       "forme": "listel",
+       "h": {
+        "v": 6.6667,
+        "f": "20/3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 20.0,
+         "f": "20"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       }
+      },
+      {
+       "nom": "anulo 2",
+       "forme": "listel",
+       "h": {
+        "v": 6.6667,
+        "f": "20/3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 13.3333,
+         "f": "40/3"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       }
+      },
+      {
+       "nom": "anulo 1",
+       "forme": "listel",
+       "h": {
+        "v": 6.6667,
+        "f": "20/3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 6.6667,
+         "f": "20/3"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "annelets : 1/3 chacun du tiers restant"
+      },
+      {
+       "nom": "hipotrachelio (gorgerin)",
+       "forme": "face",
+       "h": {
+        "v": 60.0,
+        "f": "60"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "diamètre = 5/6 D (« la sesta parte menore »)"
+      }
+     ],
+     "complet": true
+    },
+    "architrave": {
+     "reference": "nu supérieur du fût",
+     "source": "ch. VI, fol. XX v (PDF p. 40)",
+     "hauteur_totale": {
+      "v": 180.0,
+      "f": "180"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [
+      {
+       "nom": "tenia (lista)",
+       "forme": "listel",
+       "h": {
+        "v": 25.7143,
+        "f": "180/7"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 25.7143,
+         "f": "180/7"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "1/7 du module ; régule + gouttes 1/12 D sous la ténia (régule 1/48, gouttes 1/16), comprises dans la face"
+      },
+      {
+       "nom": "face de l'architrave",
+       "forme": "face",
+       "h": {
+        "v": 154.2857,
+        "f": "1080/7"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       }
+      }
+     ],
+     "complet": true
+    },
+    "frise": {
+     "reference": "nu supérieur du fût",
+     "source": "ch. VI, fol. XX v (PDF p. 40)",
+     "hauteur_totale": {
+      "v": 270.0,
+      "f": "270"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [
+      {
+       "nom": "fregio (triglyphes et métopes)",
+       "forme": "face",
+       "h": {
+        "v": 270.0,
+        "f": "270"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "triglyphe 1 module et demi de haut, 1 module de large ; métope carrée"
+      }
+     ],
+     "complet": true
+    },
+    "corniche": {
+     "reference": "nu de la frise",
+     "source": "ch. VI, fol. XX v (PDF p. 40)",
+     "saillie_note": "« il sporto di la scima sia quanto la sua altezza, & così tutti li membri eccetto le corone » (lu) ; cumul déduit",
+     "hauteur_totale": {
+      "v": 221.25,
+      "f": "885/4"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "déduit",
+      "source": "face de la frise (fregio (triglyphes et métopes)), sur la référence de la frise"
+     },
+     "membres": [
+      {
+       "nom": "quadretto de la scima",
+       "forme": "listel",
+       "h": {
+        "v": 11.25,
+        "f": "45/4"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 239.25,
+         "f": "957/4"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "1/8 de la scima, ajouté"
+      },
+      {
+       "nom": "scima (gola dritta)",
+       "forme": "doucine",
+       "h": {
+        "v": 90.0,
+        "f": "90"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 138.0,
+         "f": "138"
+        },
+        "s_haut": {
+         "v": 228.0,
+         "f": "228"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
+       "note": "1/2 module"
+      },
+      {
+       "nom": "cimatio superiore (gola rovescia)",
+       "forme": "talon",
+       "h": {
+        "v": 18.0,
+        "f": "18"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 120.0,
+         "f": "120"
+        },
+        "s_haut": {
+         "v": 138.0,
+         "f": "138"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
+       "note": "1/5 de la corona avec ses cimaises"
+      },
+      {
+       "nom": "corona (gocciolatoio)",
+       "forme": "face",
+       "h": {
+        "v": 54.0,
+        "f": "54"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 120.0,
+         "f": "120"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "3/5 ; sporto = 2/3 de module ; gouttes sculptées dans la sous-face"
+      },
+      {
+       "nom": "cimatio inferiore",
+       "forme": "talon",
+       "h": {
+        "v": 18.0,
+        "f": "18"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 30.0,
+         "f": "30"
+        },
+        "s_haut": {
+         "v": 48.0,
+         "f": "48"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
+       "note": "1/5"
+      },
+      {
+       "nom": "capitello del triglipho",
+       "forme": "listel",
+       "h": {
+        "v": 30.0,
+        "f": "30"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "1/6 de module"
+      }
+     ],
+     "complet": true
+    }
+   },
+   "blocs_variantes": {}
+  },
+  "ionique": {
+   "unite": {
+    "parties_par_module": 360,
+    "module": "D (diamètre du fût au pied) = 360 parties",
+    "parties_par_D": 360
+   },
+   "blocs_complets": [
+    "corniche",
+    "frise",
+    "architrave",
+    "chapiteau",
+    "base"
+   ],
+   "blocs_incomplets": [
+    "fut_haut",
+    "piedestal"
+   ],
+   "general": {
+    "colonne_D": "8",
+    "colonne_variante": "8½ selon Vitruve, parfois 9 et plus",
+    "base_D": "1/2",
+    "chapiteau_D": "1/3",
+    "fut_D": "43/6",
+    "diam_sup_D": "5/6",
+    "diminution": "1/6 jusqu'à 15 pieds ; au-delà Vitruve III, 2 (fol. XXXVII r)",
+    "cannelures": 24,
+    "cannelures_note": "pas divisé en 5 : 4 au canal, 1 au listel ; 28 pour faire paraître la colonne plus grosse (fol. XXXVII v)",
+    "entrecolonnement": null,
+    "entrecolonnement_note": "absent du chapitre VII",
+    "piedestal_D": "11/4",
+    "piedestal_natif": "8 parties = 8/6 du dé ; dé 3/2 × 11/8 D",
+    "entablement_D": "235/168",
+    "entablement_rapport": "colonne de 12 à 15 pieds ; ≈ 0,175 de la colonne",
+    "architrave_D": "1/2",
+    "frise_D": "3/8",
+    "corniche_D": "11/21",
+    "variante_romaine": {
+     "entablement_D": "2",
+     "rapport": "1/4 de la colonne, en 10 : architrave 3, frise pulvinée 3, corniche 4",
+     "architrave_D": "3/5",
+     "frise_D": "3/5",
+     "corniche_D": "4/5",
+     "corniche_partage": "6 parties : denticules 1, cimaise 1, modillons 2, corona 1, sima 1 (fol. XXXIX v)"
+    },
+    "sources": "ch. VII, fol. XXXVI v à XXXIX v"
+   },
+   "ordre_des_blocs_de_haut_en_bas": [
+    "corniche",
+    "frise",
+    "architrave",
+    "chapiteau",
+    "fut_haut",
+    "base",
+    "piedestal"
+   ],
+   "blocs": {
+    "piedestal": {
+     "reference": "nu du dé (largeur = plinthe = 11/8 D)",
+     "source": "ch. VII, fol. XXXIX v (PDF p. 82) ; fol. V v (PDF p. 10)",
+     "hauteur_totale": {
+      "v": 990.0,
+      "f": "990"
+     },
+     "distance_axe": {
+      "v": 247.5,
+      "f": "495/2",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "cornice",
+       "forme": "face",
+       "h": {
+        "v": 123.75,
+        "f": "495/4"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "1/6 du dé ; membres non chiffrés : absent de la source"
+      },
+      {
+       "nom": "netto (dé)",
+       "forme": "face",
+       "h": {
+        "v": 742.5,
+        "f": "1485/2"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "un carré et demi"
+      },
+      {
+       "nom": "base",
+       "forme": "face",
+       "h": {
+        "v": 123.75,
+        "f": "495/4"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "1/6 du dé ; membres non chiffrés"
+      }
+     ],
+     "complet": false
+    },
+    "base": {
+     "reference": "vif du fût (rayon 1/2 D)",
+     "source": "ch. VII, fol. XXXVII r (PDF p. 77) (base de Serlio)",
+     "variante_vitruvienne": "fol. XXXVI v : plinthe 1/3 ; reste en 7 : tore 3, deux scoties 4 (chacune avec astragale 1/8 et quadretti 1/2 astragale)",
+     "hauteur_totale": {
+      "v": 180.0,
+      "f": "180"
+     },
+     "distance_axe": {
+      "v": 180.0,
+      "f": "180",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "toro",
+       "forme": "tore",
+       "h": {
+        "v": 40.0,
+        "f": "40"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 6.6667,
+         "f": "20/3"
+        },
+        "s_max": {
+         "v": 45.0,
+         "f": "45"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "1/3 du reste ; saillies absentes du texte (convention)"
+      },
+      {
+       "nom": "quadretto sotto'l toro",
+       "forme": "listel",
+       "h": {
+        "v": 6.6667,
+        "f": "20/3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 6.6667,
+         "f": "20/3"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "= astragale"
+      },
+      {
+       "nom": "scotia di sopra",
+       "forme": "scotie",
+       "h": {
+        "v": 23.3333,
+        "f": "70/3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_haut": {
+         "v": 6.6667,
+         "f": "20/3"
+        },
+        "fond": {
+         "v": 3.3333,
+         "f": "10/3"
+        },
+        "s_bas": {
+         "v": 16.6667,
+         "f": "50/3"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "convention",
+        "fond": "convention",
+        "s_bas": "convention"
+       },
+       "note": "reste du deuxième tiers (3½/6)"
+      },
+      {
+       "nom": "quadretto",
+       "forme": "listel",
+       "h": {
+        "v": 3.3333,
+        "f": "10/3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 16.6667,
+         "f": "50/3"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "moitié de l'astragale"
+      },
+      {
+       "nom": "astragalo",
+       "forme": "tore",
+       "h": {
+        "v": 6.6667,
+        "f": "20/3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 16.6667,
+         "f": "50/3"
+        },
+        "s_max": {
+         "v": 23.3333,
+         "f": "70/3"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "1/6 du deuxième tiers"
+      },
+      {
+       "nom": "astragalo",
+       "forme": "tore",
+       "h": {
+        "v": 6.6667,
+        "f": "20/3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 16.6667,
+         "f": "50/3"
+        },
+        "s_max": {
+         "v": 23.3333,
+         "f": "70/3"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "1/6 du troisième tiers"
+      },
+      {
+       "nom": "quadretto",
+       "forme": "listel",
+       "h": {
+        "v": 3.3333,
+        "f": "10/3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 16.6667,
+         "f": "50/3"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "moitié de l'astragale"
+      },
+      {
+       "nom": "scotia di sotto",
+       "forme": "scotie",
+       "h": {
+        "v": 26.6667,
+        "f": "80/3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_haut": {
+         "v": 16.6667,
+         "f": "50/3"
+        },
+        "fond": {
+         "v": 10.0,
+         "f": "10"
+        },
+        "s_bas": {
+         "v": 48.0,
+         "f": "48"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "convention",
+        "fond": "convention",
+        "s_bas": "convention"
+       },
+       "note": "reste du troisième tiers (4/6)"
+      },
+      {
+       "nom": "quadretto sopra'l plintho",
+       "forme": "listel",
+       "h": {
+        "v": 3.3333,
+        "f": "10/3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 48.0,
+         "f": "48"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "« altro tanto » que le quadretto de l'astragale"
+      },
+      {
+       "nom": "plintho",
+       "forme": "face",
+       "h": {
+        "v": 60.0,
+        "f": "60"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 67.5,
+         "f": "135/2"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "sporto 1/8 + 1/16 (« l'ottava & sestadecima parte ») ; plinthe 11/8 D"
+      }
+     ],
+     "complet": true
+    },
+    "fut_haut": {
+     "reference": "nu supérieur du fût (rayon 5/12 D)",
+     "source": "—",
+     "note": "aucun astragale ni colarino chiffré sous le chapiteau ionique : absent de la source (la baguette est comptée dans le chapiteau)",
+     "hauteur_totale": null,
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [],
+     "complet": false
+    },
+    "chapiteau": {
+     "reference": "nu supérieur du fût (rayon 5/12 D)",
+     "source": "ch. VII, fol. XXXVII r (PDF p. 77) (texte et gravure)",
+     "total_lu": "1/3 D : « la sua altezza sia per la terza parte de la grossezza de la colonna »",
+     "volute": "cateto de 9½ parties (1/18 D) dont 1½ pour l'abaque et 8 pour la volute ; l'œil (1 partie) sous les 4 premières, 3 dessous ; cateti à 1½ partie en retrait des bouts de l'abaque ; spirale à 6 centres dans l'œil (fol. XXXVII v)",
+     "hauteur_totale": {
+      "v": 120.0,
+      "f": "120"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "abaco",
+       "forme": "face",
+       "h": {
+        "v": 30.0,
+        "f": "30"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 40.0,
+         "f": "40"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "1½ des 19 parties (1/18 D) du cateto ; abaque de 19/18 D (« saranno in tutto parti 19 ») ; profil « nel modo che a l'Architetto parerà »"
+      },
+      {
+       "nom": "canale de la voluta",
+       "forme": "face",
+       "h": {
+        "v": 30.0,
+        "f": "30"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 20.0,
+         "f": "20"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "gravure 0,087 D"
+      },
+      {
+       "nom": "echino (vuovolo) con ovoli",
+       "forme": "ove",
+       "h": {
+        "v": 45.0,
+        "f": "45"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_haut": {
+         "v": 40.0,
+         "f": "40"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "convention"
+       },
+       "note": "gravure 0,124 D"
+      },
+      {
+       "nom": "astragalo (fusarolo)",
+       "forme": "tore",
+       "h": {
+        "v": 15.0,
+        "f": "15"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "attache": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_max": {
+         "v": 15.0,
+         "f": "15"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "gravure 0,049 D, arrondi pour fermer la somme à 1/3"
+      }
+     ],
+     "complet": true
+    },
+    "architrave": {
+     "reference": "nu supérieur du fût",
+     "source": "ch. VII, fol. XXXIX r (PDF p. 81) (colonne de 12 à 15 pieds)",
+     "saillie_note": "dessous = diamètre supérieur, dessus = diamètre inférieur (lu) → saillie totale 1/12 D pour une diminution d'1/6 ; le pas des fasces (1/168) en découle et paraît bien plus faible que sur la gravure",
+     "variantes": "hauteur de l'architrave : 12–15 pieds D/2 ; 15–20 pieds H/13 ; 20–25 pieds H/12½ ; 25–30 pieds H/12",
+     "hauteur_totale": {
+      "v": 180.0,
+      "f": "180"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [
+      {
+       "nom": "cimatio (gola rovescia)",
+       "forme": "talon",
+       "h": {
+        "v": 25.7143,
+        "f": "180/7"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 4.2857,
+         "f": "30/7"
+        },
+        "s_haut": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
+       "note": "1/7 ; sporto = hauteur"
+      },
+      {
+       "nom": "fascia terza",
+       "forme": "face",
+       "h": {
+        "v": 64.2857,
+        "f": "450/7"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 4.2857,
+         "f": "30/7"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "5/12 du reste"
+      },
+      {
+       "nom": "fascia seconda",
+       "forme": "face",
+       "h": {
+        "v": 51.4286,
+        "f": "360/7"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 2.1429,
+         "f": "15/7"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "4/12"
+      },
+      {
+       "nom": "fascia prima",
+       "forme": "face",
+       "h": {
+        "v": 38.5714,
+        "f": "270/7"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "3/12"
+      }
+     ],
+     "complet": true
+    },
+    "frise": {
+     "reference": "nu supérieur du fût",
+     "source": "ch. VII, fol. XXXIX r (PDF p. 81)",
+     "variante": "frise sculptée : architrave + 1/4 = 5/8 D",
+     "hauteur_totale": {
+      "v": 135.0,
+      "f": "135"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [
+      {
+       "nom": "zophoro (frise lisse)",
+       "forme": "face",
+       "h": {
+        "v": 135.0,
+        "f": "135"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "« senza scultura ... la quarta parte minor de l'Architrave » ; gravure 0,381 D"
+      }
+     ],
+     "complet": true
+    },
+    "corniche": {
+     "reference": "nu de la frise",
+     "source": "ch. VII, fol. XXXIX r (PDF p. 81) (texte et gravure)",
+     "saillie_note": "« ogni membro di cornice eccetto le corone ... quanto è la sua altezza, tanto sia la proiettura » (lu) ; cumul déduit",
+     "hauteur_totale": {
+      "v": 188.5714,
+      "f": "1320/7"
+     },
+     "saillie_totale": {
+      "v": 229.2857,
+      "f": "1605/7"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "déduit",
+      "source": "face de la frise (zophoro (frise lisse)), sur la référence de la frise"
+     },
+     "membres": [
+      {
+       "nom": "quadretto de la sima",
+       "forme": "listel",
+       "h": {
+        "v": 9.6429,
+        "f": "135/14"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 229.2857,
+         "f": "1605/7"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "1/6 de la sima"
+      },
+      {
+       "nom": "sima (gola dritta)",
+       "forme": "doucine",
+       "h": {
+        "v": 48.2143,
+        "f": "675/14"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 171.4286,
+         "f": "1200/7"
+        },
+        "s_haut": {
+         "v": 219.6429,
+         "f": "3075/14"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
+       "note": "sima avec quadretto = corona (avec cimaise) + 1/8 = 9/56 ; gravure 0,170 D au lieu de 0,161"
+      },
+      {
+       "nom": "cimatio de la corona",
+       "forme": "talon",
+       "h": {
+        "v": 17.1429,
+        "f": "120/7"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 154.2857,
+         "f": "1080/7"
+        },
+        "s_haut": {
+         "v": 171.4286,
+         "f": "1200/7"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
+       "note": "corona + cimaise = fascia du milieu (lu) ; partage 2/3–1/3 mesuré (gravure 64 et 30 px)"
+      },
+      {
+       "nom": "corona",
+       "forme": "face",
+       "h": {
+        "v": 34.2857,
+        "f": "240/7"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 154.2857,
+         "f": "1080/7"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "saillie corona + denticules = frise + cimaise (lu)"
+      },
+      {
+       "nom": "cimatio del denticolo",
+       "forme": "talon",
+       "h": {
+        "v": 8.5714,
+        "f": "60/7"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 70.7143,
+         "f": "495/7"
+        },
+        "s_haut": {
+         "v": 79.2857,
+         "f": "555/7"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
+       "note": "1/6 du denticule"
+      },
+      {
+       "nom": "denticolo",
+       "forme": "ornement",
+       "h": {
+        "v": 51.4286,
+        "f": "360/7"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 70.7143,
+         "f": "495/7"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "= fascia du milieu ; dent haute de deux fois sa largeur, vide = 2/3 de la largeur"
+      },
+      {
+       "nom": "cimatio del fregio",
+       "forme": "talon",
+       "h": {
+        "v": 19.2857,
+        "f": "135/7"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_haut": {
+         "v": 19.2857,
+         "f": "135/7"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
+       "note": "1/7 de la frise"
+      }
+     ],
+     "complet": true
+    }
+   },
+   "blocs_variantes": {}
+  },
+  "corinthien": {
+   "unite": {
+    "parties_par_module": 360,
+    "module": "D (diamètre du fût au pied) = 360 parties",
+    "parties_par_D": 360
+   },
+   "blocs_complets": [
+    "corniche",
+    "frise",
+    "architrave",
+    "base"
+   ],
+   "blocs_incomplets": [
+    "chapiteau",
+    "fut_haut",
+    "piedestal"
+   ],
+   "general": {
+    "colonne_D": "9",
+    "base_D": "1/2",
+    "chapiteau_D": "1",
+    "fut_D": "15/2",
+    "diam_sup_D": "5/6",
+    "diminution": "comme les autres selon la hauteur ; 1/6 jusqu'à 16 pieds (fol. XLIX r)",
+    "cannelures": 24,
+    "cannelures_note": "comme à l'ionique, rudentées dans le tiers inférieur",
+    "entrecolonnement": null,
+    "entrecolonnement_note": "absent du chapitre VIII",
+    "piedestal_D": "45/14",
+    "piedestal_natif": "9 parties = 9/7 du dé ; dé 5/3 × 3/2 D",
+    "entablement_D": "9/4",
+    "entablement_rapport": "1/4 de la colonne, en 10 : 3 + 3 + 4",
+    "architrave_D": "27/40",
+    "frise_D": "27/40",
+    "corniche_D": "9/10",
+    "variante_1_5": {
+     "entablement_D": "9/5",
+     "note": "« la quinta parte » selon Vitruve, même folio, partage non donné"
+    },
+    "variante_fol_XLIX": {
+     "architrave_D": "1/2",
+     "frise_D": "5/8",
+     "corniche_sans_cimaise_de_frise_D": "1/2",
+     "note": "cimaise de la frise non chiffrée ; total < 1/5 de la colonne"
+    },
+    "sources": "ch. VIII, fol. XLVII v à XLIX r"
+   },
+   "ordre_des_blocs_de_haut_en_bas": [
+    "corniche",
+    "frise",
+    "architrave",
+    "chapiteau",
+    "fut_haut",
+    "base",
+    "piedestal"
+   ],
+   "blocs": {
+    "piedestal": {
+     "reference": "nu du dé (largeur = plinthe = 3/2 D)",
+     "source": "ch. VIII, fol. XLIX r (PDF p. 101) ; fol. V v (PDF p. 10)",
+     "hauteur_totale": {
+      "v": 1157.1429,
+      "f": "8100/7"
+     },
+     "distance_axe": {
+      "v": 270.0,
+      "f": "270",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "cornice",
+       "forme": "face",
+       "h": {
+        "v": 128.5714,
+        "f": "900/7"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "1/7 du dé ; membres non chiffrés (renvoi aux antiques)"
+      },
+      {
+       "nom": "netto (dé)",
+       "forme": "face",
+       "h": {
+        "v": 900.0,
+        "f": "900"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "largeur en 3, hauteur = 3 + 2 parties (un carré et deux tiers)"
+      },
+      {
+       "nom": "base",
+       "forme": "face",
+       "h": {
+        "v": 128.5714,
+        "f": "900/7"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "1/7 du dé ; membres non chiffrés"
+      }
+     ],
+     "complet": false
+    },
+    "base": {
+     "reference": "vif du fût (rayon 1/2 D)",
+     "source": "ch. VIII, fol. XLVII v (PDF p. 98)",
+     "note": "le texte dit « le due parti restanti sian fatte parti V » alors qu'il en reste trois : lu comme trois (sinon la somme ne ferme pas). Répartition des quadretti : interprétation, voir releve_serlio.md",
+     "hauteur_totale": {
+      "v": 180.0,
+      "f": "180"
+     },
+     "distance_axe": {
+      "v": 180.0,
+      "f": "180",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "thoro superiore",
+       "forme": "tore",
+       "h": {
+        "v": 27.0,
+        "f": "27"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 4.125,
+         "f": "33/8"
+        },
+        "s_max": {
+         "v": 45.0,
+         "f": "45"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "1/5 des 3/4 au-dessus de la plinthe"
+      },
+      {
+       "nom": "quadretto sotto'l thoro",
+       "forme": "listel",
+       "h": {
+        "v": 4.125,
+        "f": "33/8"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 4.125,
+         "f": "33/8"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "« la terza parte maggior de l'altro »"
+      },
+      {
+       "nom": "scotia superiore",
+       "forme": "scotie",
+       "h": {
+        "v": 23.7188,
+        "f": "759/32"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s_haut": {
+         "v": 4.125,
+         "f": "33/8"
+        },
+        "fond": {
+         "v": 9.0,
+         "f": "9"
+        },
+        "s_bas": {
+         "v": 22.0,
+         "f": "22"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "convention",
+        "fond": "convention",
+        "s_bas": "convention"
+       },
+       "note": "reste"
+      },
+      {
+       "nom": "quadretto",
+       "forme": "listel",
+       "h": {
+        "v": 3.0938,
+        "f": "99/32"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 22.0,
+         "f": "22"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "moitié de l'astragale"
+      },
+      {
+       "nom": "astragalo",
+       "forme": "tore",
+       "h": {
+        "v": 6.1875,
+        "f": "99/16"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 22.0,
+         "f": "22"
+        },
+        "s_max": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "1/6 de la demi-partie"
+      },
+      {
+       "nom": "astragalo",
+       "forme": "tore",
+       "h": {
+        "v": 6.1875,
+        "f": "99/16"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 22.0,
+         "f": "22"
+        },
+        "s_max": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "1/6 de la demi-partie"
+      },
+      {
+       "nom": "quadretto",
+       "forme": "listel",
+       "h": {
+        "v": 3.0938,
+        "f": "99/32"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 22.0,
+         "f": "22"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "moitié de l'astragale"
+      },
+      {
+       "nom": "scotia inferiore",
+       "forme": "scotie",
+       "h": {
+        "v": 23.7188,
+        "f": "759/32"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s_haut": {
+         "v": 22.0,
+         "f": "22"
+        },
+        "fond": {
+         "v": 12.0,
+         "f": "12"
+        },
+        "s_bas": {
+         "v": 60.0,
+         "f": "60"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "convention",
+        "fond": "convention",
+        "s_bas": "convention"
+       },
+       "note": "reste"
+      },
+      {
+       "nom": "quadretto sopra'l thoro inferiore",
+       "forme": "listel",
+       "h": {
+        "v": 4.125,
+        "f": "33/8"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 60.0,
+         "f": "60"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "2/3 de l'astragale"
+      },
+      {
+       "nom": "thoro inferiore",
+       "forme": "tore",
+       "h": {
+        "v": 33.75,
+        "f": "135/4"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 60.0,
+         "f": "60"
+        },
+        "s_max": {
+         "v": 90.0,
+         "f": "90"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "lu"
+       },
+       "note": "tore supérieur + 1/4"
+      },
+      {
+       "nom": "plintho (zocco)",
+       "forme": "face",
+       "h": {
+        "v": 45.0,
+        "f": "45"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 90.0,
+         "f": "90"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/4 de la base ; sporto = moitié de la base au rez-de-chaussée, 3/16 D sur un autre ordre"
+      }
+     ],
+     "complet": true
+    },
+    "fut_haut": {
+     "reference": "nu supérieur du fût (rayon 5/12 D)",
+     "source": "—",
+     "note": "astragale sous le chapiteau gravé (fol. XLVIII r) mais non chiffré : absent de la source",
+     "hauteur_totale": null,
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [],
+     "complet": false
+    },
+    "chapiteau": {
+     "reference": "nu supérieur du fût (rayon 5/12 D)",
+     "source": "ch. VIII, fol. XLVIII r (PDF p. 99)",
+     "note": "hauteur = D ; vase de diamètre égal au haut du fût ; fleur au milieu de l'abaque haute comme l'abaque ; saillies dans le plan diagonal, pas de profil chiffré",
+     "hauteur_totale": {
+      "v": 360.0,
+      "f": "360"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "quadretto del cimatio",
+       "forme": "listel",
+       "h": {
+        "v": 5.7143,
+        "f": "40/7"
+       },
+       "statut_h": "convention",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "partage du cimatio et de son quadretto non chiffré (1/3, comme au dorique)"
+      },
+      {
+       "nom": "cimatio",
+       "forme": "talon",
+       "h": {
+        "v": 11.4286,
+        "f": "80/7"
+       },
+       "statut_h": "convention",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "cimatio + quadretto = 1/3 de l'abaque = D/21 (lu)"
+      },
+      {
+       "nom": "abaco",
+       "forme": "face",
+       "h": {
+        "v": 34.2857,
+        "f": "240/7"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "abaque = 1/7 de la hauteur ; diagonale 2 D (pointes à D de l'axe), faces creusées en arc centré au sommet X du triangle équilatéral"
+      },
+      {
+       "nom": "cinta o corregia (lèvre du vase)",
+       "forme": "listel",
+       "h": {
+        "v": 25.7143,
+        "f": "180/7"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "moitié de l'abaque"
+      },
+      {
+       "nom": "caulicoli (volutes)",
+       "forme": "ornement",
+       "h": {
+        "v": 77.1429,
+        "f": "540/7"
+       },
+       "statut_h": "déduit",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "tiers supérieur (2/7) moins la corregia"
+      },
+      {
+       "nom": "foglie di mezzo",
+       "forme": "ornement",
+       "h": {
+        "v": 102.8571,
+        "f": "720/7"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "8 feuilles"
+      },
+      {
+       "nom": "foglie da basso",
+       "forme": "ornement",
+       "h": {
+        "v": 102.8571,
+        "f": "720/7"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "8 feuilles"
+      }
+     ],
+     "complet": false
+    },
+    "architrave": {
+     "reference": "nu supérieur du fût",
+     "source": "ch. VIII, fol. XLVIII v (PDF p. 100) (entablement au 1/4)",
+     "saillie_note": "saillies non chiffrées pour cet ordre : convention",
+     "hauteur_totale": {
+      "v": 243.0,
+      "f": "243"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [
+      {
+       "nom": "cimatio",
+       "forme": "talon",
+       "h": {
+        "v": 34.7143,
+        "f": "243/7"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 6.0,
+         "f": "6"
+        },
+        "s_haut": {
+         "v": 40.7143,
+         "f": "285/7"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "convention"
+       },
+       "note": "1/7, comme à l'ionique"
+      },
+      {
+       "nom": "fascia terza",
+       "forme": "face",
+       "h": {
+        "v": 75.9375,
+        "f": "1215/16"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 6.0,
+         "f": "6"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "5/12 du reste, moins le tondino"
+      },
+      {
+       "nom": "tondino sotto la fascia di sopra",
+       "forme": "tore",
+       "h": {
+        "v": 10.8482,
+        "f": "1215/112"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 3.0,
+         "f": "3"
+        },
+        "s_max": {
+         "v": 6.0,
+         "f": "6"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "1/8 de la fascia supérieure, pris dans sa hauteur (convention)"
+      },
+      {
+       "nom": "fascia seconda",
+       "forme": "face",
+       "h": {
+        "v": 60.75,
+        "f": "243/4"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 3.0,
+         "f": "3"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "4/12 moins le tondino"
+      },
+      {
+       "nom": "tondino sotto la fascia di mezzo",
+       "forme": "tore",
+       "h": {
+        "v": 8.6786,
+        "f": "243/28"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_max": {
+         "v": 3.0,
+         "f": "3"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "1/8 de la fascia du milieu"
+      },
+      {
+       "nom": "fascia prima",
+       "forme": "face",
+       "h": {
+        "v": 52.0714,
+        "f": "729/14"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "3/12"
+      }
+     ],
+     "complet": true
+    },
+    "frise": {
+     "reference": "nu supérieur du fût",
+     "source": "ch. VIII, fol. XLVIII v (PDF p. 100)",
+     "hauteur_totale": {
+      "v": 243.0,
+      "f": "243"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [
+      {
+       "nom": "fregio",
+       "forme": "face",
+       "h": {
+        "v": 243.0,
+        "f": "243"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "3/10 de l'entablement"
+      }
+     ],
+     "complet": true
+    },
+    "corniche": {
+     "reference": "nu de la frise",
+     "source": "ch. VIII, fol. XLVIII v (PDF p. 100) (corniche à modillons)",
+     "variante": "corniche à denticules (même folio, haut) : architrave ionique + tondini, frise, cimaise, denticules, ove haut comme la première fasce, corona et sima « come nel Ionico » ; entablement possible au 1/5 (Vitruve) ; fol. XLIX r (PDF p. 101) : architrave D/2, frise 5/8 D, corniche sans la cimaise de frise D/2",
+     "hauteur_totale": {
+      "v": 324.0,
+      "f": "324"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "déduit",
+      "source": "face de la frise (fregio), sur la référence de la frise"
+     },
+     "membres": [
+      {
+       "nom": "sima",
+       "forme": "doucine",
+       "h": {
+        "v": 57.6,
+        "f": "288/5"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 293.4,
+         "f": "1467/5"
+        },
+        "s_haut": {
+         "v": 351.0,
+         "f": "351"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
+       "note": "sima + cimaise = 2/9 ; cimaise = 1/4 de la sima"
+      },
+      {
+       "nom": "cimatio de la sima",
+       "forme": "talon",
+       "h": {
+        "v": 14.4,
+        "f": "72/5"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 279.0,
+         "f": "279"
+        },
+        "s_haut": {
+         "v": 293.4,
+         "f": "1467/5"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       }
+      },
+      {
+       "nom": "corona",
+       "forme": "face",
+       "h": {
+        "v": 72.0,
+        "f": "72"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 279.0,
+         "f": "279"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "2/9 ; saillie : règle ionique (frise + cimaise), « come è detto di sopra »"
+      },
+      {
+       "nom": "cimatio del modiglione",
+       "forme": "talon",
+       "h": {
+        "v": 12.0,
+        "f": "12"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s_bas": {
+         "v": 168.0,
+         "f": "168"
+        },
+        "s_haut": {
+         "v": 180.0,
+         "f": "180"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "convention"
+       },
+       "note": "modillon + cimaise = 2/9 (lu) ; cimaise 1/6 (règle du composite)"
+      },
+      {
+       "nom": "modiglioni",
+       "forme": "ornement",
+       "h": {
+        "v": 60.0,
+        "f": "60"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s": {
+         "v": 168.0,
+         "f": "168"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       }
+      },
+      {
+       "nom": "quadretto del vuovolo",
+       "forme": "listel",
+       "h": {
+        "v": 12.0,
+        "f": "12"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s": {
+         "v": 108.0,
+         "f": "108"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "ove + quadretto = 2/9 (lu) ; quadretto 1/6 : convention"
+      },
+      {
+       "nom": "vuovolo",
+       "forme": "ove",
+       "h": {
+        "v": 60.0,
+        "f": "60"
+       },
+       "statut_h": "convention",
+       "saillie": {
+        "s_bas": {
+         "v": 36.0,
+         "f": "36"
+        },
+        "s_haut": {
+         "v": 96.0,
+         "f": "96"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "convention",
+        "s_haut": "convention"
+       }
+      },
+      {
+       "nom": "cimatio sopra'l fregio",
+       "forme": "talon",
+       "h": {
+        "v": 36.0,
+        "f": "36"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_haut": {
+         "v": 36.0,
+         "f": "36"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
+       "note": "1/9"
+      }
+     ],
+     "complet": true
+    }
+   },
+   "blocs_variantes": {}
+  },
+  "composite": {
+   "unite": {
+    "parties_par_module": 360,
+    "module": "D (diamètre du fût au pied) = 360 parties",
+    "parties_par_D": 360
+   },
+   "blocs_complets": [
+    "frise",
+    "base"
+   ],
+   "blocs_incomplets": [
+    "corniche",
+    "architrave",
+    "chapiteau",
+    "fut_haut",
+    "piedestal"
+   ],
+   "general": {
+    "colonne_D": "10",
+    "base_D": "1/2",
+    "chapiteau_D": "1",
+    "fut_D": "17/2",
+    "diam_sup_D": "5/6",
+    "diam_sup_statut": "déduit : diminution non énoncée, celle du corinthien supposée",
+    "diminution": null,
+    "diminution_note": "absent de la source",
+    "cannelures": "comme l'ionique ou le corinthien, au choix",
+    "entrecolonnement": null,
+    "entrecolonnement_note": "absent du chapitre",
+    "piedestal_D": "15/4",
+    "piedestal_natif": "10 parties = 10/8 du dé ; dé 2 × 3/2 D",
+    "entablement_D": "5/2",
+    "entablement_rapport": "= 3 diamètres supérieurs ; 1/4 de la colonne si diam. sup. = 5/6 D",
+    "architrave_D": "5/6",
+    "frise_D": "5/6",
+    "corniche_D": "5/6",
+    "sources": "ch. « VIII » (IX), fol. LXI v et LXII r"
+   },
+   "ordre_des_blocs_de_haut_en_bas": [
+    "corniche",
+    "frise",
+    "architrave",
+    "chapiteau",
+    "fut_haut",
+    "base",
+    "piedestal"
+   ],
+   "blocs": {
+    "piedestal": {
+     "reference": "nu du dé (largeur = plinthe = 3/2 D)",
+     "source": "ch. « VIII » [IX], fol. LXI v (PDF p. 126) ; fol. V v (PDF p. 10)",
+     "hauteur_totale": {
+      "v": 1350.0,
+      "f": "1350"
+     },
+     "distance_axe": {
+      "v": 270.0,
+      "f": "270",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "cima",
+       "forme": "face",
+       "h": {
+        "v": 135.0,
+        "f": "135"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "1/8 du dé ; membres : gravure du même folio d'après l'arc de Titus, non chiffrés"
+      },
+      {
+       "nom": "netto (dé)",
+       "forme": "face",
+       "h": {
+        "v": 1080.0,
+        "f": "1080"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« di doppia proportione a la sua larghezza » (deux carrés)"
+      },
+      {
+       "nom": "base",
+       "forme": "face",
+       "h": {
+        "v": 135.0,
+        "f": "135"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "1/8 du dé"
+      }
+     ],
+     "complet": false
+    },
+    "base": {
+     "reference": "vif du fût (rayon 1/2 D)",
+     "source": "ch. « VIII » [IX], fol. LXI v (PDF p. 126) : « si farà Corinthia, con le misure date ne la Corinthia »",
+     "note": "le texte dit « le due parti restanti sian fatte parti V » alors qu'il en reste trois : lu comme trois (sinon la somme ne ferme pas). Répartition des quadretti : interprétation, voir releve_serlio.md",
+     "hauteur_totale": {
+      "v": 180.0,
+      "f": "180"
+     },
+     "distance_axe": {
+      "v": 180.0,
+      "f": "180",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "thoro superiore",
+       "forme": "tore",
+       "h": {
+        "v": 27.0,
+        "f": "27"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 4.125,
+         "f": "33/8"
+        },
+        "s_max": {
+         "v": 45.0,
+         "f": "45"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "1/5 des 3/4 au-dessus de la plinthe"
+      },
+      {
+       "nom": "quadretto sotto'l thoro",
+       "forme": "listel",
+       "h": {
+        "v": 4.125,
+        "f": "33/8"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 4.125,
+         "f": "33/8"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "« la terza parte maggior de l'altro »"
+      },
+      {
+       "nom": "scotia superiore",
+       "forme": "scotie",
+       "h": {
+        "v": 23.7188,
+        "f": "759/32"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s_haut": {
+         "v": 4.125,
+         "f": "33/8"
+        },
+        "fond": {
+         "v": 9.0,
+         "f": "9"
+        },
+        "s_bas": {
+         "v": 22.0,
+         "f": "22"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "convention",
+        "fond": "convention",
+        "s_bas": "convention"
+       },
+       "note": "reste"
+      },
+      {
+       "nom": "quadretto",
+       "forme": "listel",
+       "h": {
+        "v": 3.0938,
+        "f": "99/32"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 22.0,
+         "f": "22"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "moitié de l'astragale"
+      },
+      {
+       "nom": "astragalo",
+       "forme": "tore",
+       "h": {
+        "v": 6.1875,
+        "f": "99/16"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 22.0,
+         "f": "22"
+        },
+        "s_max": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "1/6 de la demi-partie"
+      },
+      {
+       "nom": "astragalo",
+       "forme": "tore",
+       "h": {
+        "v": 6.1875,
+        "f": "99/16"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 22.0,
+         "f": "22"
+        },
+        "s_max": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "convention"
+       },
+       "note": "1/6 de la demi-partie"
+      },
+      {
+       "nom": "quadretto",
+       "forme": "listel",
+       "h": {
+        "v": 3.0938,
+        "f": "99/32"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 22.0,
+         "f": "22"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "moitié de l'astragale"
+      },
+      {
+       "nom": "scotia inferiore",
+       "forme": "scotie",
+       "h": {
+        "v": 23.7188,
+        "f": "759/32"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s_haut": {
+         "v": 22.0,
+         "f": "22"
+        },
+        "fond": {
+         "v": 12.0,
+         "f": "12"
+        },
+        "s_bas": {
+         "v": 60.0,
+         "f": "60"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "convention",
+        "fond": "convention",
+        "s_bas": "convention"
+       },
+       "note": "reste"
+      },
+      {
+       "nom": "quadretto sopra'l thoro inferiore",
+       "forme": "listel",
+       "h": {
+        "v": 4.125,
+        "f": "33/8"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 60.0,
+         "f": "60"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "2/3 de l'astragale"
+      },
+      {
+       "nom": "thoro inferiore",
+       "forme": "tore",
+       "h": {
+        "v": 33.75,
+        "f": "135/4"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 60.0,
+         "f": "60"
+        },
+        "s_max": {
+         "v": 90.0,
+         "f": "90"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "lu"
+       },
+       "note": "tore supérieur + 1/4"
+      },
+      {
+       "nom": "plintho (zocco)",
+       "forme": "face",
+       "h": {
+        "v": 45.0,
+        "f": "45"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 90.0,
+         "f": "90"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/4 de la base ; sporto = moitié de la base au rez-de-chaussée, 3/16 D sur un autre ordre"
+      }
+     ],
+     "complet": true
+    },
+    "fut_haut": {
+     "reference": "nu supérieur du fût",
+     "source": "—",
+     "note": "absent de la source",
+     "hauteur_totale": null,
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [],
+     "complet": false
+    },
+    "chapiteau": {
+     "reference": "nu supérieur du fût (rayon 5/12 D)",
+     "source": "fol. LXI v (PDF p. 126) : règles du corinthien, volutes un peu plus grandes que les caulicoles ; gravure fol. LXII r (PDF p. 127)",
+     "note": "hauteur = D ; vase de diamètre égal au haut du fût ; fleur au milieu de l'abaque haute comme l'abaque ; saillies dans le plan diagonal, pas de profil chiffré",
+     "hauteur_totale": {
+      "v": 360.0,
+      "f": "360"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "quadretto del cimatio",
+       "forme": "listel",
+       "h": {
+        "v": 5.7143,
+        "f": "40/7"
+       },
+       "statut_h": "convention",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "partage du cimatio et de son quadretto non chiffré (1/3, comme au dorique)"
+      },
+      {
+       "nom": "cimatio",
+       "forme": "talon",
+       "h": {
+        "v": 11.4286,
+        "f": "80/7"
+       },
+       "statut_h": "convention",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "cimatio + quadretto = 1/3 de l'abaque = D/21 (lu)"
+      },
+      {
+       "nom": "abaco",
+       "forme": "face",
+       "h": {
+        "v": 34.2857,
+        "f": "240/7"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "abaque = 1/7 de la hauteur ; diagonale 2 D (pointes à D de l'axe), faces creusées en arc centré au sommet X du triangle équilatéral"
+      },
+      {
+       "nom": "cinta o corregia (lèvre du vase)",
+       "forme": "listel",
+       "h": {
+        "v": 25.7143,
+        "f": "180/7"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "moitié de l'abaque"
+      },
+      {
+       "nom": "caulicoli (volutes)",
+       "forme": "ornement",
+       "h": {
+        "v": 77.1429,
+        "f": "540/7"
+       },
+       "statut_h": "déduit",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "tiers supérieur (2/7) moins la corregia"
+      },
+      {
+       "nom": "foglie di mezzo",
+       "forme": "ornement",
+       "h": {
+        "v": 102.8571,
+        "f": "720/7"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "8 feuilles"
+      },
+      {
+       "nom": "foglie da basso",
+       "forme": "ornement",
+       "h": {
+        "v": 102.8571,
+        "f": "720/7"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "8 feuilles"
+      }
+     ],
+     "complet": false
+    },
+    "architrave": {
+     "reference": "nu supérieur du fût",
+     "source": "fol. LXI v (PDF p. 126) ; partage mesuré sur la planche C, fol. LXII r (PDF p. 127)",
+     "total_lu": "= diamètre supérieur (« quanto è grossa la colonna ne la parte di sopra ») ; 5/6 D avec la diminution corinthienne d'1/6 (déduit)",
+     "hauteur_totale": {
+      "v": 300.0,
+      "f": "300"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [
+      {
+       "nom": "cimatio",
+       "forme": "talon",
+       "h": {
+        "v": 30.0,
+        "f": "30"
+       },
+       "statut_h": "mesuré",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "gravure 0,098 de l'architrave"
+      },
+      {
+       "nom": "fascia terza",
+       "forme": "face",
+       "h": {
+        "v": 112.5,
+        "f": "225/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "gravure 0,356"
+      },
+      {
+       "nom": "fascia seconda",
+       "forme": "face",
+       "h": {
+        "v": 90.0,
+        "f": "90"
+       },
+       "statut_h": "mesuré",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "gravure 0,302"
+      },
+      {
+       "nom": "fascia prima",
+       "forme": "face",
+       "h": {
+        "v": 67.5,
+        "f": "135/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "gravure 0,244"
+      }
+     ],
+     "complet": false
+    },
+    "frise": {
+     "reference": "nu supérieur du fût",
+     "source": "fol. LXI v (PDF p. 126)",
+     "hauteur_totale": {
+      "v": 300.0,
+      "f": "300"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "déduit",
+      "source": "rayon du haut du fût"
+     },
+     "membres": [
+      {
+       "nom": "cimatio de i modiglioni",
+       "forme": "talon",
+       "h": {
+        "v": 50.0,
+        "f": "50"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 250.0,
+         "f": "250"
+        },
+        "s_haut": {
+         "v": 300.0,
+         "f": "300"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "déduit"
+       },
+       "note": "1/6 de la frise"
+      },
+      {
+       "nom": "fregio con modiglioni",
+       "forme": "ornement",
+       "h": {
+        "v": 250.0,
+        "f": "250"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 250.0,
+         "f": "250"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "frise = architrave ; « la proiettura de i modiglioni sia quanto la sua altezza »"
+      }
+     ],
+     "complet": true
+    },
+    "corniche": {
+     "reference": "nu de la frise",
+     "source": "fol. LXI v (PDF p. 126)",
+     "note": "pas de sima : corona + cimaise = architrave (cas « lontano da la vista »)",
+     "hauteur_totale": {
+      "v": 300.0,
+      "f": "300"
+     },
+     "distance_axe": {
+      "v": 150.0,
+      "f": "150",
+      "statut": "déduit",
+      "source": "frise sans face lisse : nu de la frise pris à la référence de la frise"
+     },
+     "membres": [
+      {
+       "nom": "corona",
+       "forme": "face",
+       "h": {
+        "v": 150.0,
+        "f": "150"
+       },
+       "statut_h": "lu",
+       "saillie": null,
+       "statut_saillie": null,
+       "note": "moitié de corona + cimaise ; saillie absente de la source"
+      },
+      {
+       "nom": "cimatio",
+       "forme": "talon",
+       "h": {
+        "v": 150.0,
+        "f": "150"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 300.0,
+         "f": "300"
+        },
+        "s_haut": {
+         "v": 450.0,
+         "f": "450"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "lu"
+       },
+       "note": "« la proiettura del quale sarà quanto la sua altezza » ; position sous la corona lue sur la planche C"
+      }
+     ],
+     "complet": false
+    }
+   },
+   "blocs_variantes": {}
+  }
+ },
+ "donnees_complementaires": {},
+ "controles": [
+  {
+   "ordre": "toscan",
+   "bloc": "piedestal",
+   "controle": "somme des hauteurs",
+   "attendu": "763.6753",
+   "obtenu": "7636753/10000",
+   "ok": true
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "base",
+   "controle": "somme des hauteurs",
+   "attendu": "180",
+   "obtenu": "180",
+   "ok": true
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "fut_haut",
+   "controle": "somme des hauteurs",
+   "attendu": "30",
+   "obtenu": "30",
+   "ok": true
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "chapiteau",
+   "controle": "somme des hauteurs",
+   "attendu": "180",
+   "obtenu": "180",
+   "ok": true
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "architrave",
+   "controle": "somme des hauteurs",
+   "attendu": "180",
+   "obtenu": "180",
+   "ok": true
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "frise",
+   "controle": "somme des hauteurs",
+   "attendu": "180",
+   "obtenu": "180",
+   "ok": true
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "corniche",
+   "controle": "somme des hauteurs",
+   "attendu": "180",
+   "obtenu": "180",
+   "ok": true
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "corniche",
+   "controle": "saillie maximale",
+   "attendu": "180",
+   "obtenu": "180",
+   "ok": true
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "entablement",
+   "controle": "architrave + frise + corniche = entablement du résumé (en D)",
+   "attendu": "3/2",
+   "obtenu": "3/2",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "piedestal",
+   "controle": "somme des hauteurs",
+   "attendu": "1069.1455",
+   "obtenu": "2138291/2000",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "base",
+   "controle": "somme des hauteurs",
+   "attendu": "180",
+   "obtenu": "180",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "fut_haut",
+   "controle": "somme des hauteurs",
+   "attendu": "100/3",
+   "obtenu": "100/3",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "chapiteau",
+   "controle": "somme des hauteurs",
+   "attendu": "180",
+   "obtenu": "180",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "architrave",
+   "controle": "somme des hauteurs",
+   "attendu": "180",
+   "obtenu": "180",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "frise",
+   "controle": "somme des hauteurs",
+   "attendu": "270",
+   "obtenu": "270",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "corniche",
+   "controle": "somme des hauteurs",
+   "attendu": "885/4",
+   "obtenu": "885/4",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "entablement",
+   "controle": "architrave + frise + corniche = entablement du résumé (en D)",
+   "attendu": "179/96",
+   "obtenu": "179/96",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "piedestal",
+   "controle": "somme des hauteurs",
+   "attendu": "990",
+   "obtenu": "990",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "base",
+   "controle": "somme des hauteurs",
+   "attendu": "180",
+   "obtenu": "180",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "chapiteau",
+   "controle": "somme des hauteurs",
+   "attendu": "120",
+   "obtenu": "120",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "architrave",
+   "controle": "somme des hauteurs",
+   "attendu": "180",
+   "obtenu": "180",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "frise",
+   "controle": "somme des hauteurs",
+   "attendu": "135",
+   "obtenu": "135",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "corniche",
+   "controle": "somme des hauteurs",
+   "attendu": "1320/7",
+   "obtenu": "1320/7",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "corniche",
+   "controle": "saillie maximale",
+   "attendu": "1605/7",
+   "obtenu": "1605/7",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "entablement",
+   "controle": "architrave + frise + corniche = entablement du résumé (en D)",
+   "attendu": "235/168",
+   "obtenu": "235/168",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "piedestal",
+   "controle": "somme des hauteurs",
+   "attendu": "8100/7",
+   "obtenu": "8100/7",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "base",
+   "controle": "somme des hauteurs",
+   "attendu": "180",
+   "obtenu": "180",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "chapiteau",
+   "controle": "somme des hauteurs",
+   "attendu": "360",
+   "obtenu": "360",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "architrave",
+   "controle": "somme des hauteurs",
+   "attendu": "243",
+   "obtenu": "243",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "frise",
+   "controle": "somme des hauteurs",
+   "attendu": "243",
+   "obtenu": "243",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "corniche",
+   "controle": "somme des hauteurs",
+   "attendu": "324",
+   "obtenu": "324",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "entablement",
+   "controle": "architrave + frise + corniche = entablement du résumé (en D)",
+   "attendu": "9/4",
+   "obtenu": "9/4",
+   "ok": true
+  },
+  {
+   "ordre": "composite",
+   "bloc": "piedestal",
+   "controle": "somme des hauteurs",
+   "attendu": "1350",
+   "obtenu": "1350",
+   "ok": true
+  },
+  {
+   "ordre": "composite",
+   "bloc": "base",
+   "controle": "somme des hauteurs",
+   "attendu": "180",
+   "obtenu": "180",
+   "ok": true
+  },
+  {
+   "ordre": "composite",
+   "bloc": "chapiteau",
+   "controle": "somme des hauteurs",
+   "attendu": "360",
+   "obtenu": "360",
+   "ok": true
+  },
+  {
+   "ordre": "composite",
+   "bloc": "architrave",
+   "controle": "somme des hauteurs",
+   "attendu": "300",
+   "obtenu": "300",
+   "ok": true
+  },
+  {
+   "ordre": "composite",
+   "bloc": "frise",
+   "controle": "somme des hauteurs",
+   "attendu": "300",
+   "obtenu": "300",
+   "ok": true
+  },
+  {
+   "ordre": "composite",
+   "bloc": "corniche",
+   "controle": "somme des hauteurs",
+   "attendu": "300",
+   "obtenu": "300",
+   "ok": true
+  },
+  {
+   "ordre": "composite",
+   "bloc": "entablement",
+   "controle": "architrave + frise + corniche = entablement du résumé (en D)",
+   "attendu": "5/2",
+   "obtenu": "5/2",
+   "ok": true
+  }
+ ],
+ "manques": [
+  {
+   "ordre": "toscan",
+   "bloc": "piedestal",
+   "membre": "cima (cimaise)",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "toscan",
+   "bloc": "piedestal",
+   "membre": "zoccolo (socle)",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "piedestal",
+   "membre": "cimatio et altri membri",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "dorique",
+   "bloc": "piedestal",
+   "membre": "base",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "piedestal",
+   "membre": "cornice",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "piedestal",
+   "membre": "base",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "ionique",
+   "bloc": "fut_haut",
+   "membre": null,
+   "champ": "membres",
+   "note": "aucun astragale ni colarino chiffré sous le chapiteau ionique : absent de la source (la baguette est comptée dans le chapiteau)"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "piedestal",
+   "membre": "cornice",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "piedestal",
+   "membre": "base",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "fut_haut",
+   "membre": null,
+   "champ": "membres",
+   "note": "astragale sous le chapiteau gravé (fol. XLVIII r) mais non chiffré : absent de la source"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "chapiteau",
+   "membre": "quadretto del cimatio",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "chapiteau",
+   "membre": "cimatio",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "chapiteau",
+   "membre": "abaco",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "chapiteau",
+   "membre": "cinta o corregia (lèvre du vase)",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "chapiteau",
+   "membre": "caulicoli (volutes)",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "chapiteau",
+   "membre": "foglie di mezzo",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "corinthien",
+   "bloc": "chapiteau",
+   "membre": "foglie da basso",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "piedestal",
+   "membre": "cima",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "piedestal",
+   "membre": "base",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "fut_haut",
+   "membre": null,
+   "champ": "membres",
+   "note": "absent de la source"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "chapiteau",
+   "membre": "quadretto del cimatio",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "chapiteau",
+   "membre": "cimatio",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "chapiteau",
+   "membre": "abaco",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "chapiteau",
+   "membre": "cinta o corregia (lèvre du vase)",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "chapiteau",
+   "membre": "caulicoli (volutes)",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "chapiteau",
+   "membre": "foglie di mezzo",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "chapiteau",
+   "membre": "foglie da basso",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "architrave",
+   "membre": "cimatio",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "architrave",
+   "membre": "fascia terza",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "architrave",
+   "membre": "fascia seconda",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "architrave",
+   "membre": "fascia prima",
+   "champ": "saillie"
+  },
+  {
+   "ordre": "composite",
+   "bloc": "corniche",
+   "membre": "corona",
+   "champ": "saillie"
+  }
+ ],
+ "manques_note": "liste mécanique des valeurs null ; leur nature (absent de la source, gravé non relevé, convention) est détaillée dans Antique/Ordres/README.md, section « Manques, par auteur, ordre et bloc »",
+ "avertissements": []
+}

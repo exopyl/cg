@@ -15,6 +15,7 @@
 #include <cgarchi/classical_orders.h>
 #include <cgarchi/classical_profile.h>
 #include <cgarchi/parameterized_classical.h>
+#include "classical_column_test_support.h"
 #include "../src/cgmesh/mesh.h"
 #include "../src/cgmesh/mesh_validation.h"
 #include "../src/cgmesh/parameterized.h"
@@ -233,45 +234,10 @@ namespace
 	}
 
 	const std::vector<std::string> kOrderChoices {"Tuscan", "Doric", "Ionic", "Corinthian", "Composite"};
+	const std::vector<std::string> kSourceChoices {"Vignole", "Vitruvius", "Serlio", "Palladio", "Scamozzi"};
 	const std::vector<std::string> kCorniceChoices {"Dentils", "Mutules"};
 	const std::vector<std::string> kDoricFluteChoices {"Segment (A)", "Semicircle (B)"};
 	const std::vector<std::string> kCapitalOrnamentChoices {"None", "Light", "Heavy"};
-
-	// Vrai si les deux maillages ont les memes sommets au bit pres et les memes
-	// faces ; sinon `why` dit le premier ecart.
-	bool SameMesh (const Mesh &a, const Mesh &b, std::string &why)
-	{
-		if (a.GetNVertices () != b.GetNVertices () || a.GetNFaces () != b.GetNFaces ())
-		{
-			why = "comptes " + std::to_string (a.GetNVertices ()) + "/" + std::to_string (a.GetNFaces ()) + " contre " +
-			      std::to_string (b.GetNVertices ()) + "/" + std::to_string (b.GetNFaces ());
-			return false;
-		}
-		for (unsigned v = 0; v < a.GetNVertices (); ++v)
-		{
-			float pa[3], pb[3];
-			a.GetVertex (v, pa);
-			b.GetVertex (v, pb);
-			if (std::memcmp (pa, pb, sizeof pa) != 0)
-			{
-				why = "sommet " + std::to_string (v);
-				return false;
-			}
-		}
-		for (unsigned f = 0; f < a.GetNFaces (); ++f)
-		{
-			const unsigned n = static_cast<unsigned> (a.GetFaceNVertices (f));
-			bool same = n == static_cast<unsigned> (b.GetFaceNVertices (f));
-			for (unsigned k = 0; same && k < n; ++k)
-				same = a.GetFaceVertex (f, k) == b.GetFaceVertex (f, k);
-			if (!same)
-			{
-				why = "face " + std::to_string (f);
-				return false;
-			}
-		}
-		return true;
-	}
 
 	// Regle la colonne par ses Parameter, sous leur nom d'affichage, comme le
 	// font cggraph et maker ; rend le nombre de parametres reconnus.
@@ -352,6 +318,7 @@ TEST (TEST_cgarchi_classical_column, the_parameter_surface_of_the_classical_shap
 {
 	cgarchi::ParameterizedClassicalColumn column;
 	ExpectPinned (column.GetParameters (), {
+		{"Source",            Parameter::ENUM,  kSourceChoices,     0.0,   0.0,    0.0},
 		{"Order",             Parameter::ENUM,  kOrderChoices,      0.0,   0.0,    0.0},
 		{"Module",            Parameter::FLOAT, {},                 0.1f,  10.f,   1.0},
 		{"Pedestal",          Parameter::BOOL,  {},                 0.0,   0.0,    0.0},
@@ -368,6 +335,7 @@ TEST (TEST_cgarchi_classical_column, the_parameter_surface_of_the_classical_shap
 
 	cgarchi::ParameterizedClassicalColonnade colonnade;
 	ExpectPinned (colonnade.GetParameters (), {
+		{"Source",            Parameter::ENUM,  kSourceChoices,     0.0,   0.0,    0.0},
 		{"Order",             Parameter::ENUM,  kOrderChoices,      0.0,   0.0,    0.0},
 		{"Module",            Parameter::FLOAT, {},                 0.1f,  10.f,   1.0},
 		{"Columns",           Parameter::INT,   {},                 1.0,   12.0,   4.0},

@@ -184,7 +184,7 @@ bool AcceptedKeys (const std::string &typeName, std::set<std::string> &keys)
 
 // Parametres ajoutes au catalogue apres la fixture gelee (nom ecrit dans le
 // document). Liste fermee : une cle absente d'ici reste comparee a l'octet.
-const std::set<std::string> kKeysAfterQ3 {"Capital ornaments"};
+const std::set<std::string> kKeysAfterQ3 {"Capital ornaments", "Source"};
 
 // `document` prive des objets de parametre dont le "name" est dans `keys`,
 // ligne a ligne dans la mise en forme de SaveGraph (un objet de parametre
@@ -253,7 +253,7 @@ TEST (TEST_cggraph_parameter_id, the_catalogue_document_is_written_byte_for_byte
 	// masquerait plus rien.
 	std::size_t removed = 0;
 	const std::string current = WithoutParameters (CatalogueDocument (), kKeysAfterQ3, removed);
-	EXPECT_EQ (removed, 2u);   // Classical Column et Classical Colonnade
+	EXPECT_EQ (removed, 4u);   // Capital ornaments et Source de Classical Column et de Classical Colonnade
 	EXPECT_EQ (current, before);
 	std::size_t none = 0;
 	EXPECT_EQ (WithoutParameters (before, kKeysAfterQ3, none), before);

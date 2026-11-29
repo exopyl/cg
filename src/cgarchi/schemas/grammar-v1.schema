@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "grammar-v1",
+  "title": "Classical shape grammar (v1)",
+  "description": "A bounded, data-driven derivation grammar for classical architectural columns.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "name", "units", "data", "parameters", "covers", "axiom", "rules", "close", "limits"],
+  "properties": {
+    "schema": { "const": "grammar/v1" },
+    "name": { "type": "string", "minLength": 1 },
+    "units": { "const": "module-parts" },
+    "data": { "const": "embedded:cinq_ordres" },
+    "parameters": { "const": "classical-column/v1" },
+    "covers": { "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "enum": ["toscan", "dorique", "ionique", "corinthien", "composite"] } },
+    "axiom": { "type": "string", "minLength": 1 },
+    "rules": { "type": "array", "minItems": 1, "maxItems": 1024, "items": { "$ref": "#/$defs/rule" } },
+    "close": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/close" } },
+    "limits": { "type": "object", "additionalProperties": false, "required": ["maxDepth", "maxShapes"],
+      "properties": { "maxDepth": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "maxShapes": { "type": "integer", "minimum": 1, "maximum": 100000 } } }
+  },
+  "$defs": {
+    "guard": { "oneOf": [
+      { "type": "object", "additionalProperties": false, "required": ["param"], "properties": { "param": { "enum": ["pedestal", "entablature", "volutes", "envelope", "flutes"] } } },
+      { "type": "object", "additionalProperties": false, "required": ["eq"], "properties": { "eq": { "type": "array", "prefixItems": [ { "enum": ["order", "doricCornice", "doricFlutes", "capitalOrnaments"] }, { "type": "string" } ], "minItems": 2, "maxItems": 2 } } },
+      { "type": "object", "additionalProperties": false, "required": ["not"], "properties": { "not": { "$ref": "#/$defs/guard" } } },
+      { "type": "object", "additionalProperties": false, "required": ["all"], "properties": { "all": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/guard" } } } },
+      { "type": "object", "additionalProperties": false, "required": ["any"], "properties": { "any": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/guard" } } } },
+      { "type": "object", "additionalProperties": false, "required": ["has_block"], "properties": { "has_block": { "type": "string", "minLength": 1 } } },
+      { "type": "object", "additionalProperties": false, "required": ["has_data"], "properties": { "has_data": { "enum": ["volute", "flutes"] } } }
+    ] },
+    "child": { "oneOf": [
+      { "type": "object", "additionalProperties": false, "required": ["symbol"], "properties": {
+        "symbol": { "type": "string", "minLength": 1 },
+        "args": { "type": "object", "additionalProperties": false, "properties": { "block": { "oneOf": [
+          { "type": "string", "minLength": 1 },
+          { "type": "object", "additionalProperties": false, "required": ["arg"], "properties": { "arg": { "const": "block" } } } ] } } },
+        "when": { "$ref": "#/$defs/guard" } } },
+      { "type": "object", "additionalProperties": false, "required": ["mark"], "properties": {
+        "mark": { "enum": ["pedestalTop", "shaftFoot", "shaftTop", "capitalBottom", "capitalTop", "entablatureFoot"] },
+        "when": { "$ref": "#/$defs/guard" } } },
+      { "type": "object", "additionalProperties": false, "required": ["insert"], "properties": {
+        "insert": { "enum": ["profile.member", "profile.shaft"] } } }
+    ] },
+    "rule": { "type": "object", "additionalProperties": false,
+      "required": ["id", "lhs", "op"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 }, "lhs": { "type": "string", "minLength": 1 },
+        "op": { "enum": ["stack_z", "split_from_data", "select", "insert"] },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/child" } },
+        "block": { "oneOf": [ { "type": "string", "minLength": 1 }, { "type": "object", "additionalProperties": false, "required": ["arg"], "properties": { "arg": { "const": "block" } } } ] },
+        "members": { "enum": ["all", "in_module", "outside_module"] }, "order": { "const": "reverse" },
+        "child": { "type": "string", "minLength": 1 },
+        "cases": { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false,
+          "properties": { "when": { "$ref": "#/$defs/guard" }, "symbol": { "type": "string", "minLength": 1 },
+            "args": { "type": "object", "additionalProperties": false, "properties": { "block": { "oneOf": [
+              { "type": "string", "minLength": 1 },
+              { "type": "object", "additionalProperties": false, "required": ["arg"], "properties": { "arg": { "const": "block" } } } ] } } } },
+          "required": ["symbol"] } },
+        "terminal": { "enum": ["profile.member", "profile.shaft"] }
+      } },
+    "close": { "type": "object", "additionalProperties": false, "required": ["id", "terminal"],
+      "properties": { "id": { "type": "string", "minLength": 1 }, "terminal": { "enum": ["lathe", "ionic.volutes", "corinthian.ornament"] },
+        "when": { "$ref": "#/$defs/guard" } } }
+  }
+}

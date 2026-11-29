@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Serveur MCP (stdio) des colonnes classiques de cgarchi.
 
-Expose a un assistant les cinq ordres de Vignole tels que cgarchi les porte :
-les donnees embarquees (cinq_ordres.json, avec statuts et planches) et la
-generation de colonnes et de colonnades en OBJ / GLB / STL. Toute la logique
-est dans cgarchi-cli ; ce serveur ne fait que l'appeler.
+Expose a un assistant les cinq ordres tels que cgarchi les porte, d'apres cinq
+sources (Vignole, Vitruve, Serlio, Palladio, Scamozzi) : les donnees embarquees
+(<source>_cinq_ordres.json, avec statuts et planches) et la generation de
+colonnes et de colonnades en OBJ / GLB / STL. Toute la logique est dans
+cgarchi-cli ; ce serveur ne fait que l'appeler. Une configuration absente des
+donnees d'une source est refusee par cgarchi-cli, qui la nomme.
 
 Bibliotheque standard seule (pas de SDK MCP) : JSON-RPC 2.0, un message par
 ligne sur stdin / stdout, comme le transport stdio de MCP.
@@ -24,6 +26,10 @@ SERVER_NAME = "cgarchi"
 SERVER_VERSION = "0.1.0"
 PROTOCOL_VERSION = "2025-06-18"
 ORDERS = ["toscan", "dorique", "ionique", "corinthien", "composite"]
+# Cles des sources, dans l'ordre de classical::OrderSource ; vignole par defaut.
+SOURCES = ["vignole", "vitruve", "serlio", "palladio", "scamozzi"]
+# Jeux de donnees de get_data : une cle par source, "orders" alias de "vignole".
+DATASETS = ["orders", *SOURCES, "hephaistos"]
 MAX_TEXT = 60_000  # au-dela, get_data demande un chemin plus precis
 
 REPO = Path(__file__).resolve().parents[2]
@@ -66,9 +72,25 @@ _data_cache: dict[str, dict] = {}
 
 
 def dataset(name: str) -> dict:
+    """Jeu de donnees `name` (DATASETS) : "orders" = "vignole" ; une source lit
+    `data orders --source <source>`."""
+    if name == "orders":
+        name = "vignole"
     if name not in _data_cache:
-        _data_cache[name] = json.loads(run_cli("data", name))
+        if name in SOURCES:
+            _data_cache[name] = json.loads(run_cli("data", "orders", "--source", name))
+        elif name == "hephaistos":
+            _data_cache[name] = json.loads(run_cli("data", name))
+        else:
+            raise ToolError(f"dataset doit valoir l'un de {DATASETS}")
     return _data_cache[name]
+
+
+def source_of(args: dict) -> str:
+    source = args.get("source", "vignole")
+    if source not in SOURCES:
+        raise ToolError(f"source doit valoir l'un de {SOURCES}")
+    return source
 
 
 def walk(doc, path: str):
@@ -110,13 +132,19 @@ def type_label(v):
 # ---------------------------------------------------------------- reglages
 
 SETTING_PROPS = {
+    "source": {"type": "string", "enum": SOURCES,
+               "description": "Auteur des donnees des cinq ordres ; defaut vignole. Hors Vignole, "
+                              "une configuration absente des donnees de la source est refusee "
+                              "(voir list_orders), les cannelures aussi (ornements non lus)."},
     "module": {"type": "number", "minimum": 0.1, "maximum": 10,
                "description": "Module = demi-diametre inferieur du fut, en unites de scene "
                               "(metres dans Blender). Defaut 1."},
     "pedestal": {"type": "boolean", "description": "Ajoute le piedestal."},
     "entablature": {"type": "boolean", "description": "Ajoute l'entablement (colonne seule)."},
     "doricCornice": {"type": "string", "enum": ["dentils", "mutules"],
-                     "description": "Corniche du dorique."},
+                     "description": "Corniche du dorique ; mutules refusees, avec un entablement, "
+                                    "si les donnees de la source n'ont pas de corniche a mutules "
+                                    "(toutes sauf vignole)."},
     "envelope": {"type": "boolean",
                  "description": "Ornements rendus par leur enveloppe plutot que par leur noyau."},
     "volutes": {"type": "boolean", "description": "Coussinets a volutes de l'ionique."},
@@ -127,7 +155,8 @@ SETTING_PROPS = {
     "curveSegments": {"type": "integer", "minimum": 2, "maximum": 32},
 }
 
-ORDER_PROP = {"type": "string", "enum": ORDERS, "description": "Ordre de Vignole."}
+ORDER_PROP = {"type": "string", "enum": ORDERS,
+              "description": "Ordre (cle commune aux cinq sources ; composite de Scamozzi = romano)."}
 OUT_PROP = {"type": "string",
             "description": "Chemin absolu du fichier a ecrire ; l'extension choisit le format "
                            "(.obj, .glb, .stl). Defaut : un .obj dans le dossier temporaire. "
@@ -141,7 +170,7 @@ def settings_document(args: dict) -> str:
     order = args.get("order")
     if order not in ORDERS:
         raise ToolError(f"order doit valoir l'un de {ORDERS}")
-    doc = json.loads(run_cli("defaults", "--order", order))
+    doc = json.loads(run_cli("defaults", "--order", order, "--source", source_of(args)))
     for key in SETTING_PROPS:
         if key in args:
             doc[key] = args[key]
@@ -158,28 +187,70 @@ def out_path(args: dict, stem: str) -> str:
         return str(p)
     d = Path(tempfile.gettempdir()) / "cgarchi-mcp"
     d.mkdir(exist_ok=True)
-    return str(d / f"{stem}-{args['order']}.obj")
+    source = source_of(args)
+    prefix = "" if source == "vignole" else f"{source}-"
+    return str(d / f"{stem}-{prefix}{args['order']}.obj")
 
 
 # ---------------------------------------------------------------- outils
 
-def tool_list_orders(_args):
-    orders = dataset("orders")
-    res = {
-        "source": orders.get("titre"),
+# Configurations de list_orders : (cle, piedestal, entablement).
+CONFIGURATIONS = [("colonne", False, False), ("piedestal", True, False),
+                  ("entablement", False, True), ("piedestal_entablement", True, True)]
+
+
+_availability_cache: dict[tuple[str, str], dict] = {}
+
+
+def availability(source: str, order: str) -> dict:
+    """Disponibilite de chaque configuration de `order` dans `source`, demandee a
+    cgarchi-cli (`levels`, qui refuse comme `column`) : true, ou le message de
+    refus qui nomme le bloc en cause. Un `defaults` et quatre `levels` par
+    (source, ordre), memorises pour la duree du processus comme les jeux de
+    donnees (_data_cache)."""
+    cached = _availability_cache.get((source, order))
+    if cached is not None:
+        return dict(cached)
+    defaults = json.loads(run_cli("defaults", "--order", order, "--source", source))
+    res = {}
+    for key, pedestal, entablature in CONFIGURATIONS:
+        doc = dict(defaults, pedestal=pedestal, entablature=entablature)
+        out = run_cli_json("levels", "--settings", "-", stdin=json.dumps(doc))
+        res[key] = True if out.get("ok") else out.get("error", "refus")
+    _availability_cache[(source, order)] = res
+    return dict(res)
+
+
+def tool_list_orders(args):
+    source = source_of(args)
+    orders = dataset(source)
+    ordres = {}
+    for key in ORDERS:
+        data = orders.get("ordres", {}).get(key)
+        if data is None:
+            ordres[key] = {"absent": True}
+            continue
+        entry = {"general": data.get("general"), "disponibilite": availability(source, key)}
+        # Vignole : parties par module de D/2. Autres auteurs : `unite` tel quel,
+        # leur module etant le plus souvent D (cgarchi en prend la moitie).
+        for field in ("parties_par_module", "unite"):
+            if field in data:
+                entry[field] = data[field]
+        ordres[key] = entry
+    return {
+        "source": source,
+        "titre": orders.get("titre"),
         "version": orders.get("version"),
         "unites": orders.get("conventions", {}).get("unites"),
         "temoins": orders.get("temoins"),
-        "ordres": {k: {"parties_par_module": v.get("parties_par_module"), "general": v.get("general")}
-                   for k, v in orders.get("ordres", {}).items()},
+        "ordres": ordres,
     }
-    return res
 
 
 def tool_get_data(args):
     name = args.get("dataset", "orders")
-    if name not in ("orders", "hephaistos"):
-        raise ToolError("dataset : 'orders' ou 'hephaistos'")
+    if name not in DATASETS:
+        raise ToolError(f"dataset doit valoir l'un de {DATASETS}")
     node = walk(dataset(name), args.get("path", ""))
     text = json.dumps(node, ensure_ascii=False, indent=1)
     if len(text) > MAX_TEXT:
@@ -192,10 +263,14 @@ def tool_get_data(args):
 def tool_build_column(args):
     settings = settings_document(args)
     out = out_path(args, "colonne")
+    cli = ["column", "--settings", "-", "--out", out]
+    if args.get("grammar"):
+        cli += ["--grammar", str(args["grammar"])]
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
         f.write(settings)
     try:
-        res = run_cli_json("column", "--settings", f.name, "--out", out)
+        cli[2] = f.name
+        res = run_cli_json(*cli)
     finally:
         os.unlink(f.name)
     return res
@@ -213,41 +288,54 @@ def tool_build_colonnade(args):
 
 
 def tool_column_levels(args):
-    return run_cli_json("levels", "--settings", "-", stdin=settings_document(args))
+    cli = ["levels", "--settings", "-"]
+    if args.get("grammar"):
+        cli += ["--grammar", str(args["grammar"])]
+    return run_cli_json(*cli, stdin=settings_document(args))
 
 
 TOOLS = {
     "list_orders": {
         "fn": tool_list_orders,
-        "description": "Liste les cinq ordres de Vignole portes par cgarchi, avec leurs proportions "
-                       "generales (en modules et parties) et les editions de reference.",
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "description": "Liste les cinq ordres d'une source (defaut vignole) portes par cgarchi, avec "
+                       "leurs proportions generales, les editions de reference et la disponibilite "
+                       "de chaque configuration (colonne, piedestal, entablement, les deux) : true, "
+                       "ou le refus de cgarchi qui nomme le bloc manquant. Un ordre absent de la "
+                       "source vaut {absent: true}.",
+        "inputSchema": {"type": "object", "additionalProperties": False,
+                        "properties": {"source": SETTING_PROPS["source"]}},
     },
     "get_data": {
         "fn": tool_get_data,
-        "description": "Lit un sous-arbre des donnees historiques embarquees. dataset 'orders' = "
-                       "cinq_ordres.json (Vignole : conventions, ordres.<ordre>.blocs.<bloc>.membres, "
-                       "chaque cote avec son statut lu/deduit/mesure/convention et sa planche) ; "
-                       "'hephaistos' = releve du temple d'Hephaistos. Chemin pointe, ex. "
+        "description": "Lit un sous-arbre des donnees historiques embarquees. dataset 'vignole', "
+                       "'vitruve', 'serlio', 'palladio', 'scamozzi' = <source>_cinq_ordres.json "
+                       "(conventions, ordres.<ordre>.blocs.<bloc>.membres, chaque cote avec son statut "
+                       "et sa planche ; manques des auteurs) ; 'orders' = 'vignole' ; 'hephaistos' = "
+                       "releve du temple d'Hephaistos. Chemin pointe, ex. "
                        "'ordres.corinthien.blocs.chapiteau'. Un sous-arbre trop gros renvoie un apercu.",
         "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
-            "dataset": {"type": "string", "enum": ["orders", "hephaistos"]},
+            "dataset": {"type": "string", "enum": DATASETS},
             "path": {"type": "string", "description": "Chemin pointe ; vide = racine."}}},
     },
     "build_column": {
         "fn": tool_build_column,
-        "description": "Genere une colonne d'un ordre de Vignole (axe Z, pied a z=0) et l'ecrit en "
-                       ".obj/.glb/.stl. Renvoie le chemin, les compteurs et les cotes (pied, fut, "
+        "description": "Genere une colonne d'un ordre, d'apres une source (defaut vignole), axe Z, "
+                       "pied a z=0, et l'ecrit en .obj/.glb/.stl. Une grammaire externe (grammar/v2, "
+                       "ou grammar/v1 = Vignole seul) peut etre fournie ; elle doit declarer la source. "
+                       "Renvoie le chemin, les compteurs et les cotes (pied, fut, "
                        "chapiteau...) en unites de scene. Hors perimetre : acanthe, caulicoles, "
                        "fleurons, volutes composites (rendus par leur noyau ou enveloppe).",
         "inputSchema": {"type": "object", "required": ["order"], "additionalProperties": False,
-                        "properties": {"order": ORDER_PROP, "out": OUT_PROP, **SETTING_PROPS}},
+                        "properties": {"order": ORDER_PROP, "out": OUT_PROP,
+                                       "grammar": {"type": "string", "description": "Chemin vers un fichier JSON grammar/v2 ou grammar/v1."},
+                                       **SETTING_PROPS}},
     },
     "build_colonnade": {
         "fn": tool_build_colonnade,
         "description": "Genere une colonnade de N colonnes sous un entablement file, avec ses "
                        "ornements (triglyphes, mutules, denticules...). Axe X le long de la "
-                       "colonnade, centree sur X=0, pied a z=0.",
+                       "colonnade, centree sur X=0, pied a z=0. Vignole seul : toute autre source "
+                       "est refusee.",
         "inputSchema": {"type": "object", "required": ["order"], "additionalProperties": False,
                         "properties": {"order": ORDER_PROP, "out": OUT_PROP,
                                        "columns": {"type": "integer", "minimum": 1, "maximum": 12},
@@ -257,9 +345,12 @@ TOOLS = {
     "column_levels": {
         "fn": tool_column_levels,
         "description": "Cotes z d'une colonne (pied, haut du piedestal, fut, chapiteau, sommet, pied "
-                       "de l'entablement) sans generer de maillage.",
+                       "de l'entablement) sans generer de maillage. Une grammaire externe (grammar/v2, "
+                       "ou grammar/v1 = Vignole seul) peut etre fournie ; elle doit declarer la source.",
         "inputSchema": {"type": "object", "required": ["order"], "additionalProperties": False,
-                        "properties": {"order": ORDER_PROP, **SETTING_PROPS}},
+                        "properties": {"order": ORDER_PROP,
+                                       "grammar": {"type": "string", "description": "Chemin vers un fichier JSON grammar/v2 ou grammar/v1."},
+                                       **SETTING_PROPS}},
     },
 }
 

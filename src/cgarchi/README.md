@@ -11,8 +11,13 @@ catalogues et leur sérialisation.
 - **gothique** : remplage 2D (`architecture_gothic_2d`), région de pierre (`architecture_gothic_region`), fenêtre
   paramétrée et son JSON v2 (`parameterized_gothic*`, `schemas/`), fusion des barres de moulure (`bar_fusion*`),
   contrôle d'impression (`CheckGothicPrint`, `gothic_print_json`), microarchitecture (`gothic_microarchitecture*`) ;
-- **classique** : les cinq ordres de Vignole (`classical_*`, `parameterized_classical`), dont les données
-  `data/cinq_ordres.json` sont embarquées dans le binaire à la construction (`CMakeLists.txt:19-33`), et les
+- **classique** : les cinq ordres d'après cinq sources, Vignole, Vitruve, Serlio, Palladio et Scamozzi
+  (`classical_*`, `parameterized_classical` ; `classical::OrderSource`, Vignole par défaut), dont les données
+  `data/<source>_cinq_ordres.json` sont embarquées dans le binaire à la construction (`CMakeLists.txt:16-47`) ; la
+  grammaire de la colonne `data/grammar_vignole_column.json` (`grammar/v2`, schéma `schemas/grammar-v2.schema`,
+  `grammar/v1` toujours lu comme alias de Vignole) est chargée une fois par source (`ColumnGrammar`) ; hors Vignole,
+  une configuration absente des données (bloc en lacune, ordre absent) est refusée en la nommant, sans repli sur
+  Vignole, et la colonnade n'est pas disponible ; et les
   ornements sculptés du chapiteau corinthien (`classical_acanthus` : feuilles d'acanthe des rangs F et E en un
   maillage à plages de pièces ; cotes lues et instruments de mesure dans `classical_acanthus_detail.h`) ;
 - **temple** : implantation des axes d'un péristyle, sans maillage, en unités de l'appelant (`classical_peristyle`) ;
@@ -48,7 +53,7 @@ pourtant parce qu'ils n'ont qu'un consommateur : `bar_fusion`, `GridIsoExtractor
 (ou `cgmath` pour le 2D) quand un **second** consommateur apparaît, pas avant (`debt_cgarchi.md` §2.4).
 
 Le sens des dépendances est unique : aucun fichier de `cgmath`, `cgimg` ou `cgmesh` n'inclut un en-tête de
-`cgarchi`. Toutes les sources compilent aussi sous Emscripten (`CMakeLists.txt:8-9`) : `maker` lie la cible.
+`cgarchi`. Toutes les sources compilent aussi sous Emscripten (`CMakeLists.txt:9-10`) : `maker` lie la cible.
 
 ## Convention : réglages, fonctions pures, adaptateur
 
@@ -65,9 +70,11 @@ Décision D2-1 du plan 2 (`plan_implementation_02_revision.md` §5.1). Commun à
 Propre à chacun, le bornage :
 
 - **classique** : `Regenerate` borne `m_settings` en place par `ClampClassicalColumnSettings`, partagée avec la
-  colonnade, puis appelle la fonction pure `BuildClassicalColumnMesh`. Celle-ci ne borne rien. Elle ne vérifie qu'un
-  domaine, `order`, et lève `std::invalid_argument` avant toute écriture dans ses sorties. `module` et les segments
-  ne sont pas vérifiés (`debt_cgarchi.md` §2.3) ;
+  colonnade, puis appelle la fonction pure `BuildClassicalColumnMesh`. Celle-ci ne borne rien. Elle vérifie les
+  domaines de `source`, `order` et `capitalOrnaments`, et lève `std::invalid_argument` avant toute écriture dans ses
+  sorties. `module` et les segments ne sont pas vérifiés (`debt_cgarchi.md` §2.3). Une configuration absente des
+  données de `source` lève aussi `std::invalid_argument`, message « <grammaire> : <source> <ordre> : configuration
+  indisponible : bloc <clé> : <raison> (<chemin JSON>) » ; l'adaptateur rend alors un maillage vide et `LastError` ;
 - **gothique** : les réglages ne sont jamais modifiés. Le bornage porte sur des copies (`prepareBay`, `const`), chaque
   borne appliquée est un avertissement `parameter_clamped` du rapport, et une valeur non finie est une erreur
   `invalid_parameter`.
@@ -84,7 +91,9 @@ restent dans [`foot`, `top`] (même test). Coût : environ 1/50 à 1/5 de celui 
 (`baseline_performance.md` §8.9).
 
 Les noms, l'ordre et les bornes des `Parameter` sont des clés des documents `cggraph` et des liens profonds de `maker` :
-ils ne changent pas. Seules les formes classiques ont un test qui fige cette surface
+ils ne changent pas. Un paramètre ajouté s'insère sans déplacer les autres les uns par rapport aux autres
+(« Capital ornaments », puis « Source », en tête des deux formes, choix dans l'ordre de `OrderSource`) ; un graphe
+ou un lien sans « Source » vaut Vignole. Seules les formes classiques ont un test qui fige cette surface
 (`the_parameter_surface_of_the_classical_shapes_is_pinned`). Ne suivent pas encore la convention : la colonnade
 (`m_settings` sans `Settings ()` ni `SetSettings ()`) et le bloc gothique (réglages en membres).
 
@@ -94,7 +103,7 @@ ils ne changent pas. Seules les formes classiques ont un test qui fige cette sur
 |---|---|---|
 | interne | `cgmesh`, lien `PUBLIC` (`CMakeLists.txt:56`), donc `cgimg` et `cgmath` | toujours |
 | tierce | nlohmann/json, Clipper2, threads : reçus de `cgmesh`, non déclarés ici (`CMakeLists.txt:52-55`) | toujours |
-| génération | `embed_file.cmake` produit `classical_orders_data.cpp` depuis `data/cinq_ordres.json` | toujours |
+| génération | `embed_file.cmake` produit `classical_orders_data_<source>.cpp` depuis chaque `data/<source>_cinq_ordres.json`, et `classical_grammar_data.cpp` depuis `data/grammar_vignole_column.json` | toujours |
 
 Aucune option `ENABLE_*` ne touche ce module. Les en-têtes de `cgarchi` s'incluent par `<cgarchi/x.h>` ; ceux de
 `cgmesh`, par leur nom seul (`CMakeLists.txt:35-38, 48-50`).
@@ -113,7 +122,19 @@ s.module = 2.5f;                              // demi-diamètre inférieur du f�
 cgarchi::classical::ColumnProfile profile;
 const std::unique_ptr<Mesh> m = cgarchi::BuildClassicalColumnMesh (s, &profile);
 // axe Z, pied en z = 0, hauteur order.general.column_M * s.module
+
+s.source = static_cast<int> (cgarchi::classical::OrderSource::Serlio);
+s.order = 1;                                  // dorique de Serlio : disponible
+const std::unique_ptr<Mesh> serlio = cgarchi::BuildClassicalColumnMesh (s);
+s.pedestal = true;                            // piédestal en lacune chez Serlio
+// BuildClassicalColumnMesh (s) lève std::invalid_argument : « … serlio dorique : configuration
+// indisponible : bloc piedestal : saillie null (/ordres/dorique/blocs/piedestal/membres[0]/saillie) »
 ```
+
+Disponible hors Vignole (données de version `2026-11-29.1`) : Palladio toscan, colonne nue et piédestal ; Serlio
+toscan et dorique, colonne nue et entablement ; rien chez Vitruve ni Scamozzi. Les cannelures sont refusées hors
+Vignole (ornements des auteurs non lus). Matrice figée par `the_availability_matrix_is_frozen_for_version_2026_11_29_1`
+et `every_configuration_builds_a_mesh_if_and_only_if_it_is_available`.
 
 ## Tests
 

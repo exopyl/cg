@@ -212,6 +212,9 @@ struct ColumnProfile
 // fut_haut ; chapiteau ; architrave, frise, corniche (option). Le fut occupe
 // fut_M x P, membres hors module, conges et fut_haut compris. Les sommets
 // consecutifs identiques sont fusionnes.
+// Derive par la grammaire embarquee de la source de l'ordre (ColumnGrammar
+// (order.source)) ; defini, comme BuildEntablatureProfile, dans
+// classical_grammar_column.cpp.
 ColumnProfile BuildColumnProfile (const OrderData &order, const ColumnOptions &options);
 
 // Saillie imposee a un membre (bande au fond d'un ornement).

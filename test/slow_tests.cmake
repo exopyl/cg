@@ -9,6 +9,7 @@ foreach (name
     TEST_cgmesh_implicit_surface.cache_and_direct_evaluation_agree_over_several_layers
     TEST_cgarchi_classical_orders.every_configuration_lathes_into_a_closed_valid_solid_at_the_default_resolution
     TEST_cgarchi_classical_flutes.every_fluted_configuration_lathes_into_a_valid_solid_at_the_default_resolution
+    TEST_cgarchi_classical_grammar_column.the_close_terminals_build_the_meshes_of_the_hand_coded_builder
     TEST_cgarchi_classical_temple.refined_stations_always_find_a_place_across_the_sweep
     TEST_cgarchi_classical_temple.refined_temple_has_no_near_vertex_pairs_down_to_the_lower_bound)
   list (FIND TU_TESTS "${name}" index)
