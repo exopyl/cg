@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 class Mesh;
 
@@ -36,7 +37,23 @@ public:
 	// tout outil qui lit les groupes (slicers, Blender), la ou `usemtl` seul ne
 	// garantit pas le decoupage. Defaut false : aucun appelant existant ne voit son
 	// fichier changer.
-	static int import_obj (Mesh& mesh, const char *filename);
+	//
+	// objects : facultatif. Releve PENDANT la lecture le decoupage du fichier en
+	// objets (`o`, ou `g` si le fichier ne declare aucun `o`), dont VMeshesIO
+	// tire un Mesh par objet. Il relisait auparavant le fichier une seconde fois
+	// pour l'obtenir.
+	//
+	// ⚠ Avec `objects`, les normales NE SONT PAS calculees : l'appelant qui
+	// decoupe les recalcule par objet, et celui qui garde le maillage a plat doit
+	// appeler ComputeNormals lui-meme.
+	struct ObjObjects
+	{
+		std::vector<std::string> names;                         // un nom par objet
+		std::vector<int> faceObject;                            // face (ordre du fichier) -> objet
+		std::vector<std::vector<std::vector<int>>> polylines;   // [objet][polyligne][indices globaux]
+		std::vector<std::vector<int>> points;                   // [objet][indices globaux]
+	};
+	static int import_obj (Mesh& mesh, const char *filename, ObjObjects *objects = nullptr);
 	static int export_obj (const Mesh& mesh, const char *filename,
 			       bool emitObjectGroups = false);
 

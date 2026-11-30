@@ -56,6 +56,8 @@ private:
 protected:
 	void InitVertices (unsigned int nVertices);
 	void InitFaces (unsigned int nFaces);
+	// InitFaces avec les coins fournis, 3 par face, adoptes. Cf. SetTriangleFaces.
+	void InitTriangleFaces (std::vector<unsigned int> corners);
 public:
 	void Init (void);
 	void Init (unsigned int nVertices, unsigned int nFaces);
@@ -500,6 +502,11 @@ public:
 		};
 
 	int SetVertices(unsigned int nVertices, const float* pVertices);
+	// Meme contrat, mais le tableau est ADOPTE (deplace) au lieu d'etre copie :
+	// 3 flottants par sommet, taille multiple de 3, sinon -1 et rien ne change.
+	// Pour les lecteurs de gros fichiers -- 1 Go de sommets pour un STL de 28 M
+	// triangles, qu'une copie doublerait en memoire au pic.
+	int SetVertices(std::vector<float> vertices);
 	int SetVertexNormals(unsigned int nVerticesNormals, const float* pVerticesNormals);
 	// Remplace le tableau entier. La taille doit valoir 3 * GetNVertices().
 	int SetVertexNormals(std::vector<float> normals);
@@ -592,6 +599,10 @@ public:
 	// qu'il designerait (indices par coin ? par face ?).
 	int SetFaces (unsigned int nFaces, unsigned int nVerticesPerFace,
 		      unsigned int *pFaces, unsigned int *pTextureCoordinates=nullptr);
+	// Remplace TOUTES les faces par des triangles, 3 indices par face, tableau
+	// ADOPTE (deplace) au lieu d'etre copie. Meme effet que SetFaces (n, 3, ...).
+	// Taille multiple de 3, sinon -1 et rien ne change. Incremente la revision.
+	int SetTriangleFaces (std::vector<unsigned int> indices);
 	//int SetTextureCoordinates (unsigned int nTextureCoordinates, float *pTextureCoordinates);
 
 	int SetVertex (unsigned int i, float x, float y, float z);

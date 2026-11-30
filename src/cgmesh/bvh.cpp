@@ -1,11 +1,16 @@
 #include "bvh.h"
 #include "mesh.h"
+#include "parallel_ranges.h"
 
 #include <algorithm>
 #include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
+#ifndef __EMSCRIPTEN__
+#include <future>
+#include <system_error>
+#endif
 
 namespace
 {
@@ -56,8 +61,7 @@ void BVH::build (Mesh &mesh)
 	m_verts = mesh.GetVertices ().data ();
 	m_nv    = mesh.GetNVertices ();
 
-	std::vector<unsigned int> t = mesh.GetTriangles ();
-	m_tri.assign (t.begin (), t.end ());
+	m_tri = mesh.GetTriangles ();   // deplace, pas copie
 
 	// Le compte se lit sur la TRIANGULATION, jamais sur mesh.GetNFaces (). Sur un
 	// maillage polygonal les deux different : GetTriangles () developpe un quad en
@@ -67,48 +71,103 @@ void BVH::build (Mesh &mesh)
 	// (six quads) perdait trois de ses six cotes au picking.
 	const unsigned int nf = (unsigned int)(m_tri.size () / 3u);
 
-	m_cmid.resize (3u * nf); m_tmin.resize (3u * nf); m_tmax.resize (3u * nf);
-	m_order.resize (nf);
-	for (unsigned int f = 0; f < nf; ++f)
+	// Tableau NON initialise (new Prim[], pas vector::resize, qui mettrait 1 Go
+	// a zero pour 28 M triangles), rempli en parallele.
+	m_prims.reset (nf ? new Prim[nf] : nullptr);
+	cgmesh_internal::ParallelRanges (nf, 1u << 16, [this] (unsigned int b, unsigned int e)
 	{
-		m_order[f] = f;
-		const unsigned int a = m_tri[3*f], b = m_tri[3*f+1], c = m_tri[3*f+2];
-		for (int d = 0; d < 3; ++d)
+		for (unsigned int f = b; f < e; ++f)
 		{
-			const float va = m_verts[3*a+d], vb = m_verts[3*b+d], vc = m_verts[3*c+d];
-			const float mn = std::min (va, std::min (vb, vc));
-			const float mx = std::max (va, std::max (vb, vc));
-			m_tmin[3*f+d] = mn; m_tmax[3*f+d] = mx; m_cmid[3*f+d] = 0.5f * (mn + mx);
+			Prim &p = m_prims[f];
+			p.id = f;
+			const unsigned int a = m_tri[3*f], bb = m_tri[3*f+1], c = m_tri[3*f+2];
+			for (int d = 0; d < 3; ++d)
+			{
+				const float va = m_verts[3*a+d], vb = m_verts[3*bb+d], vc = m_verts[3*c+d];
+				const float mn = std::min (va, std::min (vb, vc));
+				const float mx = std::max (va, std::max (vb, vc));
+				p.tmin[d] = mn; p.tmax[d] = mx; p.cmid[d] = 0.5f * (mn + mx);
+			}
 		}
-	}
+	});
 	m_nodes.clear ();
 	m_nodes.reserve (2u * nf + 1u);
-	if (nf > 0) buildRange (0u, nf);
+	if (nf > 0) buildRange (0u, nf, m_nodes, 0u);
 
-	m_cmid.clear (); m_cmid.shrink_to_fit ();
-	m_tmin.clear (); m_tmin.shrink_to_fit ();
-	m_tmax.clear (); m_tmax.shrink_to_fit ();
+	m_order.resize (nf);
+	cgmesh_internal::ParallelRanges (nf, 1u << 18, [this] (unsigned int b, unsigned int e)
+	{
+		for (unsigned int i = b; i < e; ++i)
+			m_order[i] = m_prims[i].id;
+	});
+	m_prims.reset ();
 }
 
-int BVH::buildRange (unsigned int begin, unsigned int end)
+// Les donnees de chaque triangle (boite, centre, identifiant) sont CONTIGUES et
+// c'est elles que nth_element deplace. L'ancienne version permutait un tableau
+// d'identifiants et allait lire boites et centres par indirection, au hasard de
+// la memoire, a chaque comparaison et a chaque calcul de boite : 1,5 s sur 7 M
+// triangles. Les comparaisons etant les memes sur la meme suite d'elements,
+// nth_element produit la meme permutation, donc le MEME arbre.
+//
+// PARALLELE sur les premiers niveaux : les deux moities d'un noeud sont des
+// plages disjointes de m_prims, construites independamment. Le sous-arbre droit
+// part dans un fil, dans son PROPRE tableau de noeuds, puis est recolle derriere
+// le gauche avec ses indices decales -- c'est exactement la disposition
+// prefixe (noeud, gauche, droite) de la construction sequentielle : l'arbre
+// produit est identique noeud pour noeud. Sous Emscripten (pas de fils sans
+// -pthread), ou si un fil ne peut etre cree, la voie sequentielle s'applique.
+int BVH::buildRange (unsigned int begin, unsigned int end, std::vector<Node> &nodes, unsigned int depth)
 {
-	const int idx = (int)m_nodes.size ();
-	m_nodes.push_back (Node{});
+	const int idx = (int)nodes.size ();
+	nodes.push_back (Node{});
 
-	float bmin[3] = { 1e30f, 1e30f, 1e30f }, bmax[3] = { -1e30f, -1e30f, -1e30f };
-	float cmin[3] = { 1e30f, 1e30f, 1e30f }, cmax[3] = { -1e30f, -1e30f, -1e30f };
-	for (unsigned int i = begin; i < end; ++i)
+	// Boite des triangles et des centres. Sur une grande plage (les premiers
+	// niveaux, sequentiels par nature), reduction PARALLELE par sous-plages :
+	// min et max ne dependent pas de l'ordre, le resultat est identique.
+	struct Box { float bmin[3], bmax[3], cmin[3], cmax[3]; };
+	auto boxOf = [this] (unsigned int b, unsigned int e)
 	{
-		const unsigned int f = m_order[i];
-		for (int d = 0; d < 3; ++d)
+		Box x = { { 1e30f, 1e30f, 1e30f }, { -1e30f, -1e30f, -1e30f },
+		          { 1e30f, 1e30f, 1e30f }, { -1e30f, -1e30f, -1e30f } };
+		for (unsigned int i = b; i < e; ++i)
 		{
-			bmin[d] = std::min (bmin[d], m_tmin[3*f+d]);
-			bmax[d] = std::max (bmax[d], m_tmax[3*f+d]);
-			cmin[d] = std::min (cmin[d], m_cmid[3*f+d]);
-			cmax[d] = std::max (cmax[d], m_cmid[3*f+d]);
+			const Prim &p = m_prims[i];
+			for (int d = 0; d < 3; ++d)
+			{
+				x.bmin[d] = std::min (x.bmin[d], p.tmin[d]);
+				x.bmax[d] = std::max (x.bmax[d], p.tmax[d]);
+				x.cmin[d] = std::min (x.cmin[d], p.cmid[d]);
+				x.cmax[d] = std::max (x.cmax[d], p.cmid[d]);
+			}
 		}
+		return x;
+	};
+	Box box;
+	if (end - begin < PARALLEL_BOX_MIN)
+		box = boxOf (begin, end);
+	else
+	{
+		constexpr unsigned int kParts = 16;
+		Box parts[kParts];
+		cgmesh_internal::ParallelRanges (kParts, 1u, [&] (unsigned int pb, unsigned int pe)
+		{
+			for (unsigned int k = pb; k < pe; ++k)
+				parts[k] = boxOf (begin + (unsigned int)((unsigned long long)(end - begin) * k / kParts),
+				                  begin + (unsigned int)((unsigned long long)(end - begin) * (k + 1) / kParts));
+		});
+		box = parts[0];
+		for (unsigned int k = 1; k < kParts; ++k)
+			for (int d = 0; d < 3; ++d)
+			{
+				box.bmin[d] = std::min (box.bmin[d], parts[k].bmin[d]);
+				box.bmax[d] = std::max (box.bmax[d], parts[k].bmax[d]);
+				box.cmin[d] = std::min (box.cmin[d], parts[k].cmin[d]);
+				box.cmax[d] = std::max (box.cmax[d], parts[k].cmax[d]);
+			}
 	}
-	for (int d = 0; d < 3; ++d) { m_nodes[idx].bmin[d] = bmin[d]; m_nodes[idx].bmax[d] = bmax[d]; }
+	const float *bmin = box.bmin, *bmax = box.bmax, *cmin = box.cmin, *cmax = box.cmax;
+	for (int d = 0; d < 3; ++d) { nodes[idx].bmin[d] = bmin[d]; nodes[idx].bmax[d] = bmax[d]; }
 
 	const unsigned int count = end - begin;
 	int axis = 0; float ext = cmax[0] - cmin[0];
@@ -117,19 +176,53 @@ int BVH::buildRange (unsigned int begin, unsigned int end)
 
 	if (count <= LEAF || ext <= 0.f)          // small or degenerate -> leaf
 	{
-		m_nodes[idx].left = m_nodes[idx].right = -1;
-		m_nodes[idx].start = (int)begin; m_nodes[idx].count = (int)count;
+		nodes[idx].left = nodes[idx].right = -1;
+		nodes[idx].start = (int)begin; nodes[idx].count = (int)count;
 		return idx;
 	}
 
 	const unsigned int mid = begin + count / 2u;
-	std::nth_element (m_order.begin () + begin, m_order.begin () + mid, m_order.begin () + end,
-	    [&](unsigned int A, unsigned int B) { return m_cmid[3*A+axis] < m_cmid[3*B+axis]; });
+	std::nth_element (m_prims.get () + begin, m_prims.get () + mid, m_prims.get () + end,
+	    [axis](const Prim &A, const Prim &B) { return A.cmid[axis] < B.cmid[axis]; });
 
-	const int l = buildRange (begin, mid);
-	const int r = buildRange (mid, end);
-	m_nodes[idx].left = l; m_nodes[idx].right = r;
-	m_nodes[idx].start = m_nodes[idx].count = 0;
+#ifndef __EMSCRIPTEN__
+	if (depth < PARALLEL_DEPTH && count >= PARALLEL_MIN)
+	{
+		std::vector<Node> rightNodes;
+		rightNodes.reserve (2u * (end - mid));   // borne : pas de reallocation en cours de route
+		std::future<void> right;
+		try
+		{
+			right = std::async (std::launch::async,
+			    [this, mid, end, depth, &rightNodes] { buildRange (mid, end, rightNodes, depth + 1u); });
+		}
+		catch (const std::system_error &) {}   // pas de fil disponible : sequentiel
+
+		if (right.valid ())
+		{
+			const int l = buildRange (begin, mid, nodes, depth + 1u);
+			right.get ();   // relance une eventuelle exception du fil
+
+			const int off = (int)nodes.size ();
+			nodes.reserve (nodes.size () + rightNodes.size ());
+			for (Node n : rightNodes)
+			{
+				if (n.left >= 0) { n.left += off; n.right += off; }
+				nodes.push_back (n);
+			}
+			nodes[idx].left = l; nodes[idx].right = off;
+			nodes[idx].start = nodes[idx].count = 0;
+			return idx;
+		}
+	}
+#else
+	(void)depth;
+#endif
+
+	const int l = buildRange (begin, mid, nodes, depth + 1u);
+	const int r = buildRange (mid, end, nodes, depth + 1u);
+	nodes[idx].left = l; nodes[idx].right = r;
+	nodes[idx].start = nodes[idx].count = 0;
 	return idx;
 }
 

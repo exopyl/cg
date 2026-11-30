@@ -2,17 +2,58 @@
 
 #include "mesh.h"
 
+#include <memory>
+#include <vector>
+#ifndef __EMSCRIPTEN__
+#include <future>
+#include <system_error>
+#endif
+
+// Un BVH par maillage, construits EN PARALLELE : les maillages sont
+// independants (chacun lit sa propre geometrie, glutess n'a pas d'etat global),
+// et un modele en compte souvent plusieurs -- 19 pour un OBJ decoupe en objets.
+// L'ordre de m_bvhs reste celui des maillages. Sous Emscripten, ou si un fil ne
+// peut etre cree, la construction redevient sequentielle.
 void Model::BuildBVH()
 {
 	m_bvhs.clear();
+	std::vector<Mesh*> todo;
 	for (Mesh* m : m_meshes.GetMeshes())
-	{
-		if (!m || m->GetNFaces() == 0)   // nuage sans faces -> pas de BVH (repli AABB)
-			continue;
+		if (m && m->GetNFaces() > 0)   // nuage sans faces -> pas de BVH (repli AABB)
+			todo.push_back(m);
+
+	std::vector<std::unique_ptr<BVH>> built(todo.size());
+	auto buildOne = [&built, &todo](size_t i) {
 		auto bvh = std::make_unique<BVH>();
-		bvh->build(*m);
-		m_bvhs.push_back(std::move(bvh));
+		bvh->build(*todo[i]);
+		built[i] = std::move(bvh);
+	};
+
+	// Les maillages 1..nAsync partent chacun dans un fil ; le fil appelant
+	// traite le 0 et tout ce qui n'a pas pu etre confie. Il ne lit aucune case
+	// confiee a un fil avant de l'avoir attendu.
+	size_t nAsync = 0;
+#ifndef __EMSCRIPTEN__
+	std::vector<std::future<void>> pending;
+	for (size_t i = 1; i < todo.size(); ++i)
+	{
+		try
+		{
+			pending.push_back(std::async(std::launch::async, buildOne, i));
+		}
+		catch (const std::system_error&) { break; }   // plus de fil : le reste en sequentiel
 	}
+	nAsync = pending.size();
+#endif
+	for (size_t i = 0; i < todo.size(); ++i)
+		if (i == 0 || i > nAsync)
+			buildOne(i);
+#ifndef __EMSCRIPTEN__
+	for (auto& f : pending)
+		f.get();   // relance une eventuelle exception d'un fil
+#endif
+
+	m_bvhs = std::move(built);
 }
 
 bool Model::HasSurface() const

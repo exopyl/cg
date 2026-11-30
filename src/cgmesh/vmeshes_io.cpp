@@ -5,6 +5,7 @@
 
 #include "vmeshes_io.h"
 #include "vmeshes.h"
+#include "mesh_io.h"
 #include "voxels.h"
 #include "voxels_import_kvx.h"
 #include "voxels_import_nbt.h"
@@ -14,6 +15,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <thread>
+#include <system_error>
+#include <future>
+#include <algorithm>
+#include <atomic>
 #include <map>
 #include <memory>
 #include <string>
@@ -151,40 +157,6 @@ bool VMeshesIO::export_obj(VMeshes& vm, const char* filename)
 
 namespace
 {
-	// Read a text file into lines (for the light object-boundary pass).
-	bool objReadLines(const char* filename, std::vector<std::string>& lines)
-	{
-		FILE* fp = fopen(filename, "r");
-		if (!fp) return false;
-		char buf[4096];
-		while (fgets(buf, sizeof(buf), fp))
-			lines.emplace_back(buf);
-		fclose(fp);
-		return true;
-	}
-
-	// First whitespace-delimited token of a line.
-	std::string objFirstToken(const std::string& line)
-	{
-		size_t i = 0, n = line.size();
-		while (i < n && isspace((unsigned char)line[i])) i++;
-		size_t j = i;
-		while (j < n && !isspace((unsigned char)line[j])) j++;
-		return line.substr(i, j - i);
-	}
-
-	// Trimmed remainder after the first token (used as the object name).
-	std::string objRestAfterToken(const std::string& line)
-	{
-		size_t i = 0, n = line.size();
-		while (i < n && isspace((unsigned char)line[i])) i++;
-		while (i < n && !isspace((unsigned char)line[i])) i++;   // skip token
-		while (i < n && isspace((unsigned char)line[i])) i++;    // skip ws
-		size_t end = line.size();
-		while (end > i && isspace((unsigned char)line[end - 1])) end--;
-		return line.substr(i, end - i);
-	}
-
 	// Deep-copy a Mesh material. A Mesh owns its materials, so submeshes need
 	// their own copies.
 	//
@@ -195,209 +167,127 @@ namespace
 		return m ? m->clone().release() : nullptr;
 	}
 
-	// Parse the vertex refs of an OBJ 'l'/'p' element line into resolved 0-based
-	// global vertex indices (any "/vt/vn" suffix ignored). runningVerts is the
-	// number of 'v' declared so far, for OBJ negative (relative) indices.
-	void objParseElementRefs(const std::string& line, int runningVerts, std::vector<int>& out)
+	// Renumerotation globale -> locale, dans l'ordre de premiere apparition.
+	//
+	// Un tableau indexe par l'indice global plutot qu'une std::map : sur un OBJ
+	// de 3,5 M sommets, les arbres coutaient a eux seuls plusieurs secondes. Le
+	// tableau est alloue UNE fois pour tous les objets ; Reset ne remet a -1
+	// que les cases touchees par l'objet precedent.
+	//
+	// Un indice hors de [0, n) -- impossible depuis MeshIO::import_obj, qui les
+	// valide, mais le filet reste -- est envoye sur une case sentinelle n, dont
+	// la valeur recopiee est nulle (cf. les copies plus bas).
+	struct ObjRemap
 	{
-		const char* s = line.c_str();
-		while (*s && !isspace((unsigned char)*s)) s++;   // skip the 'l'/'p' token
-		while (*s)
+		std::vector<int> local;           // global -> local, -1 si absent
+		std::vector<unsigned int> order;  // local -> global (n = sentinelle)
+
+		explicit ObjRemap(unsigned int n) : local((size_t)n + 1, -1) {}
+
+		int operator()(int g)
 		{
-			while (*s && isspace((unsigned char)*s)) s++;
-			if (!*s) break;
-			int idx = 0;
-			if (sscanf(s, "%d", &idx) == 1)
+			const size_t n = local.size() - 1;
+			const size_t k = (g >= 0 && (size_t)g < n) ? (size_t)g : n;
+			if (local[k] < 0)
 			{
-				if (idx < 0) idx = runningVerts + idx; else idx--;
-				if (idx >= 0 && idx < runningVerts)
-					out.push_back(idx);
+				local[k] = (int)order.size();
+				order.push_back((unsigned int)k);
 			}
-			while (*s && !isspace((unsigned char)*s)) s++;
+			return local[k];
 		}
-	}
+
+		void Reset()
+		{
+			for (unsigned int k : order) local[k] = -1;
+			order.clear();
+		}
+	};
 }
 
 //
 // Import an OBJ, splitting each object into its own Mesh. Strategy:
-//   1. Parse the whole file into ONE flattened Mesh via the existing, tested
-//      single-mesh path (Mesh::load -> MeshIO::import_obj): this resolves all
-//      vertices, per-corner UVs, negative indices, mtllib/usemtl materials.
-//   2. Light second pass over the file to tag each face (in file order) with
-//      the object it belongs to ('o' delimits objects; 'g' is used only when
-//      the file declares no 'o'), plus per-object line/point elements.
+//   1. Parse the whole file ONCE into a flattened Mesh (MeshIO::import_obj),
+//      which also reports, face by face, the object each one belongs to ('o'
+//      delimits objects; 'g' is used only when the file declares no 'o'),
+//      plus per-object line/point elements (MeshIO::ObjObjects).
+//   2. Bucket the faces by object in one pass.
 //   3. Rebuild one Mesh per object, re-indexing its vertices / UVs to a local
 //      pool and cloning only the materials it uses.
 // A file with 0 or 1 object keeps the flattened mesh as-is (no remap).
+//
+// Les etapes 1 et 2 relisaient auparavant le fichier une seconde fois en
+// std::string, puis parcouraient TOUTES les faces pour CHAQUE objet : 4,4 s de
+// plus que la lecture seule sur un OBJ de 7 M faces et 19 objets.
 //
 bool VMeshesIO::import_obj(VMeshes& vm, const char* filename)
 {
 	if (!filename) return false;
 
-	// 1. Full parse into a single flattened Mesh.
 	Mesh* flat = new Mesh();
-	if (flat->load(filename) != 0)
+	MeshIO::ObjObjects objs;
+	if (MeshIO::import_obj(*flat, filename, &objs) != 0)
 	{
 		delete flat;
 		return false;
 	}
+	// Meme controle de coherence que MeshIO::load, que ce chemin ne traverse plus.
+	if (flat->GetNTextureCoordinates () == 0)
+		for (unsigned int fi = 0; fi < flat->GetNFaces (); fi++)
+			flat->FaceAt (fi)->SetUsesTextureCoordinates (false);
 
-	// 2. Light pass: object boundaries + per-object line/point elements.
-	std::vector<std::string> lines;
-	if (!objReadLines(filename, lines))
-	{
-		delete flat;
-		return false;
-	}
-
-	bool hasO = false;
-	for (const std::string& ln : lines)
-		if (objFirstToken(ln) == "o") { hasO = true; break; }
-	const std::string delim = hasO ? "o" : "g";
-
-	std::vector<std::string> objNames;
-	std::vector<int> faceObject;                            // face (file order) -> object
-	std::vector<std::vector<std::vector<int>>> objPolylines; // [obj][polyline][refs]
-	std::vector<std::vector<int>> objPoints;                // [obj][refs]
-	int curObj = -1;
-	int runningVerts = 0;
-
-	auto ensureDefaultObject = [&]() {
-		if (curObj < 0)
-		{
-			curObj = (int)objNames.size();
-			objNames.emplace_back("default");
-			objPolylines.emplace_back();
-			objPoints.emplace_back();
-		}
-	};
-
-	for (const std::string& ln : lines)
-	{
-		std::string tok = objFirstToken(ln);
-		if (tok == delim)
-		{
-			curObj = (int)objNames.size();
-			std::string name = objRestAfterToken(ln);
-			objNames.emplace_back(name.empty() ? ("object_" + std::to_string(curObj)) : name);
-			objPolylines.emplace_back();
-			objPoints.emplace_back();
-		}
-		else if (tok == "v")
-			runningVerts++;
-		else if (tok == "f")
-		{
-			ensureDefaultObject();
-			faceObject.push_back(curObj);
-		}
-		else if (tok == "l")
-		{
-			ensureDefaultObject();
-			std::vector<int> refs;
-			objParseElementRefs(ln, runningVerts, refs);
-			if (refs.size() >= 2) objPolylines[curObj].push_back(refs);
-		}
-		else if (tok == "p")
-		{
-			ensureDefaultObject();
-			std::vector<int> refs;
-			objParseElementRefs(ln, runningVerts, refs);
-			for (int r : refs) objPoints[curObj].push_back(r);
-		}
-	}
-
-	int nObjects = (int)objNames.size();
+	int nObjects = (int)objs.names.size();
 
 	// Safety: the face count must match the flattened mesh. If parsing drifted,
 	// fall back to the single-mesh behaviour rather than mis-assign faces.
-	if ((unsigned int)faceObject.size() != flat->GetNFaces ())
+	if ((unsigned int)objs.faceObject.size() != flat->GetNFaces ())
 		nObjects = (nObjects <= 1) ? nObjects : 0;
 
 	// 3a. Zero/one object -> keep the flattened mesh (fast path, no remap).
+	// import_obj n'a pas calcule ses normales (cf. ObjObjects) : a faire ici.
 	if (nObjects <= 1)
 	{
-		if (nObjects == 1) flat->SetName (objNames[0]);
+		if (nObjects == 1) flat->SetName (objs.names[0]);
+		flat->ComputeNormals();
 		vm.AddMesh(flat);
 		return true;
 	}
 
-	// 3b. One submesh per object.
-	for (int obj = 0; obj < nObjects; obj++)
+	// 2. Faces by object, in file order.
+	std::vector<std::vector<unsigned int>> facesOf((size_t)nObjects);
+	for (unsigned int fi = 0; fi < flat->GetNFaces (); fi++)
 	{
-		std::vector<unsigned int> faces;
-		for (unsigned int fi = 0; fi < flat->GetNFaces (); fi++)
-			if (faceObject[fi] == obj)
-				faces.push_back(fi);
+		const int obj = objs.faceObject[fi];
+		if (obj >= 0 && obj < nObjects)
+			facesOf[(size_t)obj].push_back(fi);
+	}
 
-		if (faces.empty() && objPolylines[obj].empty() && objPoints[obj].empty())
-			continue;   // object with no geometry -> no mesh
+	const unsigned int nFlatVerts = flat->GetNVertices ();
+	const unsigned int nFlatUVs   = flat->GetNTextureCoordinates ();
+	const std::vector<float>& flatPos = flat->GetVertices ();
+	const std::vector<float>& flatUV  = flat->GetTextureCoordinates ();
 
-		// vertex remap (flat global index -> local, first-seen order)
-		std::map<int, int> vmap;
-		auto localVert = [&](int g) -> int {
-			auto it = vmap.find(g);
-			if (it != vmap.end()) return it->second;
-			int local = (int)vmap.size();
-			vmap[g] = local;
-			return local;
-		};
-		for (unsigned int fi : faces)
-		{
-			auto f = flat->FaceAt (fi);
-			for (int c = 0; c < f->GetNVertices(); c++)
-				localVert(f->GetVertex(c));
-		}
-		for (auto& pl : objPolylines[obj]) for (int g : pl) localVert(g);
-		for (int g : objPoints[obj]) localVert(g);
+	// 3b. One submesh per object.
+	//
+	// UNE passe sur les faces de l'objet : la renumerotation (ordre de premiere
+	// apparition) se fait en recopiant. Le nombre de sommets n'est donc connu
+	// qu'a la fin, d'ou Init(0, ...) puis SetVertices : l'indice ecrit dans une
+	// face n'est pas borne par le compte de sommets du moment.
+	//
+	// Les objets sont INDEPENDANTS : chacun lit `flat` (sans l'ecrire) et ne
+	// remplit que son propre Mesh. Ils sont donc construits en parallele (cf.
+	// plus bas), chaque fil avec ses propres tables de renumerotation.
+	auto buildObject = [&](int obj, ObjRemap& localVert, ObjRemap& localUV) -> Mesh*
+	{
+		const std::vector<unsigned int>& faces = facesOf[(size_t)obj];
+		if (faces.empty() && objs.polylines[obj].empty() && objs.points[obj].empty())
+			return nullptr;   // object with no geometry -> no mesh
 
-		// uv remap
-		std::map<int, int> uvmap;
-		auto localUV = [&](int g) -> int {
-			auto it = uvmap.find(g);
-			if (it != uvmap.end()) return it->second;
-			int local = (int)uvmap.size();
-			uvmap[g] = local;
-			return local;
-		};
-		bool anyUV = false;
-		for (unsigned int fi : faces)
-		{
-			auto f = flat->FaceAt (fi);
-			if (f->UsesTextureCoordinates () && f->HasTexCoordIndices ())
-			{
-				anyUV = true;
-				for (int c = 0; c < f->GetNVertices(); c++)
-					localUV((int)f->GetTexCoordIndex (c));
-			}
-		}
+		localVert.Reset();
+		localUV.Reset();
 
 		Mesh* sub = new Mesh();
-		sub->Init((unsigned int)vmap.size(), (unsigned int)faces.size());
-		sub->SetName (objNames[obj]);
-
-		for (auto& kv : vmap)
-		{
-			int g = kv.first, l = kv.second;
-			sub->SetVertexComponent (l, 0, flat->GetVertices ()[3 * g]);
-			sub->SetVertexComponent (l, 1, flat->GetVertices ()[3 * g + 1]);
-			sub->SetVertexComponent (l, 2, flat->GetVertices ()[3 * g + 2]);
-		}
-
-		if (anyUV && !uvmap.empty())
-		{
-			unsigned int nUV = (unsigned int)uvmap.size();
-			std::vector<float> subUV (2 * (size_t)nUV, 0.0f);
-			for (auto& kv : uvmap)
-			{
-				int g = kv.first, l = kv.second;
-				if (2u * (unsigned int)g + 1u < flat->GetTextureCoordinates ().size())
-				{
-					subUV[2 * l]     = flat->GetTextureCoordinates ()[2 * g];
-					subUV[2 * l + 1] = flat->GetTextureCoordinates ()[2 * g + 1];
-				}
-			}
-			sub->SetTextureCoordinates (std::move (subUV), nUV);
-		}
+		sub->Init(0, (unsigned int)faces.size());
+		sub->SetName (objs.names[obj]);
 
 		// materials actually used by this object (cloned; only the used ones)
 		std::map<int, int> matmap;
@@ -412,6 +302,7 @@ bool VMeshesIO::import_obj(VMeshes& vm, const char* filename)
 			return id;
 		};
 
+		bool anyUV = false;
 		for (unsigned int k = 0; k < (unsigned int)faces.size(); k++)
 		{
 			auto src = flat->FaceAt (faces[k]);
@@ -421,8 +312,9 @@ bool VMeshesIO::import_obj(VMeshes& vm, const char* filename)
 			for (int c = 0; c < nv; c++)
 				dst->SetVertex((unsigned int)c, (unsigned int)localVert(src->GetVertex(c)));
 
-			if (src->UsesTextureCoordinates () && src->HasTexCoordIndices ())
+			if (nFlatUVs && src->UsesTextureCoordinates () && src->HasTexCoordIndices ())
 			{
+				anyUV = true;
 				dst->SetUsesTextureCoordinates (true);
 				dst->ActivateTextureCoordinatesIndices();
 				for (int c = 0; c < nv; c++)
@@ -433,17 +325,94 @@ bool VMeshesIO::import_obj(VMeshes& vm, const char* filename)
 			dst->SetMaterialId(localMat(src->GetMaterialId ()));
 		}
 
-		for (auto& pl : objPolylines[obj])
+		// Polylignes et points APRES les faces : meme ordre de numerotation
+		// qu'avant (faces, puis polylignes, puis points).
+		std::vector<unsigned int> lines, points;
+		for (auto& pl : objs.polylines[obj])
 			for (size_t i = 1; i < pl.size(); i++)
 			{
-				sub->AddLine((unsigned int)localVert(pl[i - 1]), (unsigned int)localVert(pl[i]));
+				lines.push_back((unsigned int)localVert(pl[i - 1]));
+				lines.push_back((unsigned int)localVert(pl[i]));
 			}
-		for (int g : objPoints[obj])
-			sub->AddPoint((unsigned int)localVert(g));
+		for (int g : objs.points[obj])
+			points.push_back((unsigned int)localVert(g));
+
+		{
+			const unsigned int nSubVerts = (unsigned int)localVert.order.size();
+			std::vector<float> pos(3 * (size_t)nSubVerts, 0.0f);
+			for (unsigned int l = 0; l < nSubVerts; l++)
+			{
+				const unsigned int g = localVert.order[l];
+				if (g < nFlatVerts)   // sentinelle : position nulle
+					for (int k = 0; k < 3; k++)
+						pos[3 * (size_t)l + k] = flatPos[3 * (size_t)g + k];
+			}
+			sub->SetVertices(nSubVerts, pos.data());
+		}
+
+		if (anyUV && !localUV.order.empty())
+		{
+			unsigned int nUV = (unsigned int)localUV.order.size();
+			std::vector<float> subUV (2 * (size_t)nUV, 0.0f);
+			for (unsigned int l = 0; l < nUV; l++)
+			{
+				const unsigned int g = localUV.order[l];
+				if (2 * (size_t)g + 1 < flatUV.size())
+				{
+					subUV[2 * (size_t)l]     = flatUV[2 * (size_t)g];
+					subUV[2 * (size_t)l + 1] = flatUV[2 * (size_t)g + 1];
+				}
+			}
+			sub->SetTextureCoordinates (std::move (subUV), nUV);
+		}
+
+		for (size_t i = 0; i + 1 < lines.size(); i += 2)
+			sub->AddLine(lines[i], lines[i + 1]);
+		for (unsigned int v : points)
+			sub->AddPoint(v);
 
 		sub->ComputeNormals();
-		vm.AddMesh(sub);
+		return sub;
+	};
+
+	// Repartition : les objets, du plus gros au plus petit, sont pris un a un
+	// par W fils. W est borne a 8 : chaque fil porte deux tables de la taille du
+	// maillage entier (4 octets par sommet et par UV). Le resultat ne depend pas
+	// de l'ordre de traitement -- chaque objet a son Mesh, rangee a son indice --
+	// et vm les recoit dans l'ordre des objets.
+	std::vector<int> queue((size_t)nObjects);
+	for (int obj = 0; obj < nObjects; obj++) queue[(size_t)obj] = obj;
+	std::stable_sort(queue.begin(), queue.end(), [&](int x, int y) {
+		return facesOf[(size_t)x].size() > facesOf[(size_t)y].size(); });
+
+	std::vector<Mesh*> subs((size_t)nObjects, nullptr);
+	std::atomic<size_t> next{0};
+	auto worker = [&]() {
+		ObjRemap localVert(nFlatVerts);
+		ObjRemap localUV(nFlatUVs);
+		for (size_t q; (q = next.fetch_add(1)) < queue.size(); )
+			subs[(size_t)queue[q]] = buildObject(queue[q], localVert, localUV);
+	};
+
+	unsigned int nWorkers = 1;
+#ifndef __EMSCRIPTEN__
+	nWorkers = (std::min)({ (std::max)(1u, std::thread::hardware_concurrency()), 8u, (unsigned int)nObjects });
+	std::vector<std::future<void>> pending;
+	for (unsigned int w = 1; w < nWorkers; w++)
+	{
+		try { pending.push_back(std::async(std::launch::async, worker)); }
+		catch (const std::system_error&) { break; }   // moins de fils : les autres font le reste
 	}
+#endif
+	worker();
+#ifndef __EMSCRIPTEN__
+	for (auto& f : pending)
+		f.get();   // relance une eventuelle exception d'un fil
+#endif
+
+	for (Mesh* sub : subs)
+		if (sub)
+			vm.AddMesh(sub);
 
 	delete flat;
 	return true;

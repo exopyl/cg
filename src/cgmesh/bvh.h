@@ -1,5 +1,6 @@
 #pragma once
 #include <cgmath/cgmath.h>   // vec3
+#include <memory>
 #include <vector>
 
 class Mesh;
@@ -46,10 +47,18 @@ private:
 		int   start, count;    // leaf triangle range into m_order
 	};
 
-	int         buildRange (unsigned int begin, unsigned int end);
+	int         buildRange (unsigned int begin, unsigned int end, std::vector<Node> &nodes, unsigned int depth);
 	static bool slabHit (const Node &nd, const Vector3f &o, const Vector3f &dir, float t0, float t1);
 
 	static constexpr unsigned int LEAF = 4u;       // target triangles per leaf
+	// Construction parallele : un fil par sous-arbre droit sur les
+	// PARALLEL_DEPTH premiers niveaux (jusqu'a 2^5 = 32 fils), et seulement pour
+	// une plage d'au moins PARALLEL_MIN triangles -- en deca, creer un fil coute
+	// plus que le travail.
+	static constexpr unsigned int PARALLEL_DEPTH = 5u;
+	static constexpr unsigned int PARALLEL_MIN   = 1u << 15;
+	// Boite d'un noeud calculee en parallele au-dela de cette taille de plage.
+	static constexpr unsigned int PARALLEL_BOX_MIN = 1u << 20;
 
 	const float              *m_verts = nullptr;   // shared mesh vertices
 	unsigned int              m_nv = 0;
@@ -58,5 +67,11 @@ private:
 	std::vector<Node>         m_nodes;
 
 	// Per-triangle AABB + centroid, used only during build (freed afterwards).
-	std::vector<float>        m_cmid, m_tmin, m_tmax;
+	// Contigus par triangle : c'est ce bloc que buildRange permute.
+	struct Prim
+	{
+		float        cmid[3], tmin[3], tmax[3];
+		unsigned int id;
+	};
+	std::unique_ptr<Prim[]>   m_prims;
 };

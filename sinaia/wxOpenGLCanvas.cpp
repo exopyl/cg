@@ -20,6 +20,9 @@
 #include <cstring>
 #include <cmath>
 #include <algorithm>
+#include <chrono>
+#include <future>
+#include <system_error>
 
 // Cible de glisser-déposer du canvas. Deux formats sont acceptés :
 //  - format INTERNE SinaiaModelPathFormat (glisser depuis le panneau des fichiers),
@@ -442,7 +445,19 @@ void MyGLCanvas::RefreshGeometryState()
 {
 	if (!m_pVModels) return;
 
-	UpdateTopologicIssues();
+	// Diagnostic topologique EN PARALLELE des BVH plus bas : les deux ne font que
+	// lire les maillages, et seul le diagnostic ecrit -- dans le cache de
+	// MeshDataManager, que rien d'autre ne touche d'ici a topology.get(). A
+	// defaut de fil, il est calcule ici meme.
+	std::future<void> topology;
+	try
+	{
+		topology = std::async(std::launch::async, [this] { UpdateTopologicIssues(); });
+	}
+	catch (const std::system_error&)
+	{
+		UpdateTopologicIssues();
+	}
 
 	// Le mode d'affichage est une propriété de la VUE : il se décide donc sur la
 	// scène agrégée et non sur un fichier -- une vue dont un seul des fichiers
@@ -479,6 +494,9 @@ void MyGLCanvas::RefreshGeometryState()
 	if (m_pVModels)
 		for (const auto& mdl : m_pVModels->GetModels())
 			if (mdl) mdl->BuildBVH();
+
+	if (topology.valid())
+		topology.get();   // relance une eventuelle exception du fil
 
 	Refresh(false);
 }
@@ -1302,6 +1320,37 @@ static void LogModelLoad(wxTextCtrl* log, const wxString& filename, const sinaia
 		*log << wxString::Format(_T("%s: %s\n  %s\n"), failure, filename, r.error);
 }
 
+// Temps de chargement, dans le journal. Deux parts :
+//   - lecture : le fichier devient un VMeshes (sinaia::LoadModelFile) ;
+//   - preparation : ce que le canvas fait ensuite avant affichage -- selon le
+//     chemin, normalisation, normales, BVH de picking, options d'import.
+// L'envoi des maillages a la carte graphique, fait au premier rendu, n'y est
+// PAS : il survient apres le retour de ces fonctions.
+using LoadClock = std::chrono::steady_clock;
+
+static double SecondsBetween(LoadClock::time_point a, LoadClock::time_point b)
+{
+	return std::chrono::duration<double>(b - a).count();
+}
+
+static wxString FormatLoadDuration(double seconds)
+{
+	if (seconds < 1.0)
+		return wxString::Format(_T("%.0f ms"), seconds * 1000.0);
+	return wxString::Format(_T("%.2f s"), seconds);
+}
+
+static void LogLoadTime(wxTextCtrl* log, LoadClock::time_point start,
+                        LoadClock::time_point afterRead, LoadClock::time_point end)
+{
+	if (!log)
+		return;
+	*log << wxString::Format(_T("Temps de chargement: %s (lecture %s, preparation %s)\n"),
+	                         FormatLoadDuration(SecondsBetween(start, end)),
+	                         FormatLoadDuration(SecondsBetween(start, afterRead)),
+	                         FormatLoadDuration(SecondsBetween(afterRead, end)));
+}
+
 sinaia::ModelLoadResult MyGLCanvas::LoadModel(const wxString& filename, const ImportSettings& settings)
 {
 #ifdef LINUX
@@ -1310,8 +1359,10 @@ sinaia::ModelLoadResult MyGLCanvas::LoadModel(const wxString& filename, const Im
 	uselocale(loc);
 #endif // LINUX
 
+	const LoadClock::time_point tStart = LoadClock::now();
 	auto meshes = new VMeshes();
 	const sinaia::ModelLoadResult result = sinaia::LoadModelFile(*meshes, filename, wxGetTopLevelParent(this));
+	const LoadClock::time_point tRead = LoadClock::now();
 	LogModelLoad(m_CtrlLog, filename, result);
 
 	wxString msg = wxString::Format(wxT("%zu meshes imported"), meshes->GetNMeshes());
@@ -1365,6 +1416,9 @@ sinaia::ModelLoadResult MyGLCanvas::LoadModel(const wxString& filename, const Im
 		Refresh(false);
 	}
 
+	if (result.ok)
+		LogLoadTime(m_CtrlLog, tStart, tRead, LoadClock::now());
+
 /*
 	m_listId.clear ();
 	std::list<Mesh_half_edge*> list = m_pObject->GetMeshes();
@@ -1397,7 +1451,9 @@ Model* MyGLCanvas::AppendOneModel(const wxString& filename)
 
 	Model* mdl = m_pVModels->Add(base);
 	mdl->m_path = path;
+	const LoadClock::time_point tStart = LoadClock::now();
 	sinaia::ModelLoadResult loaded = sinaia::LoadModelFile(mdl->m_meshes, filename, wxGetTopLevelParent(this));
+	const LoadClock::time_point tRead = LoadClock::now();
 	if (loaded.ok && mdl->m_meshes.GetNMeshes() == 0)
 	{
 		loaded.ok    = false;
@@ -1420,6 +1476,9 @@ Model* MyGLCanvas::AppendOneModel(const wxString& filename)
 	if (m_CtrlLog)
 		*m_CtrlLog << wxString::Format(_T("Ajoute: %s (%zu maillages)\n"),
 		                               filename, mdl->m_meshes.GetNMeshes());
+	// Le recadrage d'un lot (FinishAppendBatch) n'est pas compte : il est
+	// commun a tous les fichiers du lot.
+	LogLoadTime(m_CtrlLog, tStart, tRead, LoadClock::now());
 	return mdl;
 }
 
@@ -1524,7 +1583,9 @@ bool MyGLCanvas::ReloadModel(Model* mdl)
 
 	// Recharge en place depuis le fichier d'origine.
 	mdl->m_meshes.clean();
+	const LoadClock::time_point tStart = LoadClock::now();
 	sinaia::ModelLoadResult loaded = sinaia::LoadModelFile(mdl->m_meshes, path, wxGetTopLevelParent(this));
+	const LoadClock::time_point tRead = LoadClock::now();
 	if (loaded.ok && mdl->m_meshes.GetNMeshes() == 0)
 	{
 		loaded.ok    = false;
@@ -1551,6 +1612,7 @@ bool MyGLCanvas::ReloadModel(Model* mdl)
 	if (m_CtrlLog)
 		*m_CtrlLog << wxString::Format(_T("Rafraichi: %s (%zu maillages)\n"),
 		                               path, mdl->m_meshes.GetNMeshes());
+	LogLoadTime(m_CtrlLog, tStart, tRead, LoadClock::now());
 	return true;
 }
 

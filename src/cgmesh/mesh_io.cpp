@@ -12,11 +12,16 @@
 #include <string_view>
 #include <system_error>
 #include <vector>
+#ifndef __EMSCRIPTEN__
+#include <thread>
+#endif
 
 #include "mesh.h"
 #include "mesh_io.h"
 #include "mesh_io_3ds.h"
 #include "io_path_guard.h"   // io_guard::forLog
+#include "parallel_ranges.h"
+#include "parse_number.h"
 #include <cgmath/cgmath.h>
 #include "endianness.h"
 
@@ -1063,49 +1068,174 @@ int MeshIO::export_ply (const Mesh& mesh, const char *filename)
 }
 
 
+namespace
+{
+	// Indices 0, 1, 2, ... : un STL ne partage aucun sommet, la face i est le
+	// triangle (3i, 3i+1, 3i+2).
+	std::vector<unsigned int> stlTriangleIndices (size_t nTriangles)
+	{
+		std::vector<unsigned int> indices (3 * nTriangles);
+		cgmesh_internal::ParallelRanges ((unsigned int)indices.size (), 1u << 20,
+			[&indices] (unsigned int b, unsigned int e)
+			{
+				for (unsigned int k = b; k < e; ++k)
+					indices[k] = k;
+			});
+		return indices;
+	}
+
+	inline bool stlBlank (char c)
+	{
+		return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
+	}
+
+	// Flottant suivant, blancs (sauts de ligne compris) sautes : ce que fait
+	// fscanf("%f"). La lecture peut s'arreter au milieu d'un mot ("1.5abc"),
+	// et la suivante repart de la.
+	inline bool stlScanFloat (const char *&p, const char *e, float &out)
+	{
+		while (p < e && stlBlank (*p)) p++;
+		const char *end;
+		if (!cgmesh_internal::ParseFloat (p, e, out, end))
+			return false;
+		p = end;
+		return true;
+	}
+
+	// Analyse d'une plage [p, e) : enregistrements "vertex x y z" ajoutes a
+	// `verts`. Rend false si un enregistrement est illisible -- la lecture
+	// s'arrete alors, comme l'ancienne boucle fscanf.
+	bool stlParseAsciiRange (const char *p, const char *const e, std::vector<float> &verts)
+	{
+		for (;;)
+		{
+			while (p < e && stlBlank (*p)) p++;
+			if (p >= e)
+				return true;
+			const char *t = p;
+			while (p < e && !stlBlank (*p) && p - t < 255) p++;
+
+			static const char kVertex[] = "vertex";
+			bool isVertex = (p - t == 6);
+			for (int i = 0; isVertex && i < 6; ++i)
+				isVertex = (tolower ((unsigned char)t[i]) == kVertex[i]);
+			if (isVertex)
+			{
+				float x, y, z;
+				if (!stlScanFloat (p, e, x) || !stlScanFloat (p, e, y) || !stlScanFloat (p, e, z))
+					return false;   // malformed record
+				verts.push_back(x);
+				verts.push_back(y);
+				verts.push_back(z);
+			}
+		}
+	}
+
+	// Premier debut de mot `facet` (sans casse, suivi d'un blanc) a partir de
+	// p, precede d'un blanc ; e s'il n'y en a pas. Couper le fichier LA ne
+	// change rien a la lecture : le decoupage en mots repart d'un blanc, et un
+	// enregistrement "vertex x y z" ne peut pas s'etendre sur un mot `facet`
+	// (un flottant ne commence pas par 'f' ; s'il en manque, la lecture echoue
+	// des deux cotes de la coupe).
+	const char *stlNextFacet (const char *p, const char *const e)
+	{
+		for (; p + 6 < e; ++p)
+		{
+			if (!stlBlank (p[0]))
+				continue;
+			const char *q = p + 1;
+			static const char kFacet[] = "facet";
+			bool ok = true;
+			for (int i = 0; ok && i < 5; ++i)
+				ok = (tolower ((unsigned char)q[i]) == kFacet[i]);
+			if (ok && stlBlank (q[5]))
+				return q;
+		}
+		return e;
+	}
+}
+
 // ASCII STL import. Scans for "vertex x y z" records (3 per facet) and builds
 // one independent triangle per facet (no vertex sharing, like binary STL).
+//
+// Fichier lu d'un bloc et analyse en memoire, nombres par le chemin rapide de
+// parse_number.h ; meme decoupage que l'ancienne lecture par fscanf : des mots
+// d'au plus 255 caracteres (« %255s »), compares sans casse a "vertex", suivis
+// de trois flottants. Un enregistrement illisible arrete la lecture, les
+// facettes completes deja lues sont gardees.
 int MeshIO::import_stl_ascii (Mesh& mesh, const char *filename)
 {
-	FILE* ptr = fopen(filename, "r");
+	FILE* ptr = fopen(filename, "rb");
 	if (ptr == nullptr)
 		return 1;
-
-	std::vector<float> verts;   // xyz per vertex, 3 vertices per facet
-	char token[256];
-	while (fscanf(ptr, "%255s", token) == 1)
+	std::vector<char> buf;
 	{
-		for (char* c = token; *c; ++c)
-			*c = (char)tolower((unsigned char)*c);
-
-		if (strcmp(token, "vertex") == 0)
+		const size_t chunk = (size_t)1 << 24;
+		for (;;)
 		{
-			float x, y, z;
-			if (fscanf(ptr, "%f %f %f", &x, &y, &z) != 3)
-				break;   // malformed record — keep the whole facets read so far
-			verts.push_back(x);
-			verts.push_back(y);
-			verts.push_back(z);
+			const size_t used = buf.size ();
+			buf.resize (used + chunk);
+			const size_t n = fread (buf.data () + used, 1, chunk, ptr);
+			buf.resize (used + n);
+			if (n < chunk)
+				break;
 		}
 	}
 	fclose(ptr);
 
+	// EN PARALLELE, par blocs coupes avant un mot `facet` (cf. stlNextFacet).
+	// Un bloc qui rencontre un enregistrement illisible arrete la lecture : ses
+	// sommets lus avant l'erreur sont gardes, les blocs SUIVANTS sont ignores --
+	// exactement ce que faisait la lecture sequentielle.
+	const char *const begin = buf.data ();
+	const char *const e = begin + buf.size ();
+	size_t nChunks = 1;
+#ifndef __EMSCRIPTEN__
+	nChunks = (std::max) ((size_t)1, (std::min) ((size_t)std::thread::hardware_concurrency (),
+	                                            buf.size () / ((size_t)4 << 20)));
+#endif
+	std::vector<const char *> cuts (1, begin);
+	for (size_t k = 1; k < nChunks; ++k)
+	{
+		const char *c = stlNextFacet ((std::max) (cuts.back (), begin + buf.size () * k / nChunks), e);
+		if (c > cuts.back () && c < e)
+			cuts.push_back (c);
+	}
+	cuts.push_back (e);
+
+	const size_t n = cuts.size () - 1;
+	std::vector<std::vector<float>> parts (n);
+	std::vector<char> complete (n, 1);
+	cgmesh_internal::ParallelRanges ((unsigned int)n, 1u, [&] (unsigned int b, unsigned int en)
+	{
+		for (unsigned int k = b; k < en; ++k)
+			complete[k] = stlParseAsciiRange (cuts[k], cuts[k + 1], parts[k]) ? 1 : 0;
+	});
+
+	std::vector<float> verts;   // xyz per vertex, 3 vertices per facet
+	if (n == 1)
+		verts = std::move (parts[0]);
+	else
+	{
+		size_t total = 0;
+		for (size_t k = 0; k < n; ++k) { total += parts[k].size (); if (!complete[k]) break; }
+		verts.reserve (total);
+		for (size_t k = 0; k < n; ++k)
+		{
+			verts.insert (verts.end (), parts[k].begin (), parts[k].end ());
+			if (!complete[k]) break;   // malformed record — keep what was read before it
+		}
+	}
+
 	// Only complete triangles (9 floats) are usable.
-	unsigned int nTriangles = (unsigned int)(verts.size() / 9);
-	mesh.Init(3 * nTriangles, nTriangles);
+	const size_t nTriangles = verts.size() / 9;
+	mesh.Init(0, 0);
 	if (nTriangles == 0)
 		return 0;
 
-	mesh.SetVertices (3 * nTriangles, verts.data());
-
-	for (unsigned int iface = 0; iface < nTriangles; iface++)
-	{
-		auto pFace = mesh.FaceAt (iface);   // already allocated by Init()
-		pFace->SetNVertices(3);
-		for (int j = 0; j < 3; j++)
-			pFace->SetVertex(j, 3*iface+j);
-	}
-
+	verts.resize (9 * nTriangles);
+	mesh.SetVertices (std::move (verts));
+	mesh.SetTriangleFaces (stlTriangleIndices (nTriangles));
 	mesh.ComputeNormals();
 	return 0;
 }
@@ -1124,19 +1254,22 @@ int MeshIO::import_stl (Mesh& mesh, const char *filename)
 	// validate against the real file size: if they disagree the file is ASCII
 	// (or corrupt). Trusting the count blindly on an ASCII file would allocate a
 	// garbage, often enormous, triangle array and crash.
-	fseek(ptr, 0, SEEK_END);
-	long fileSize = ftell(ptr);
-	fseek(ptr, 0, SEEK_SET);
+	//
+	// Taille lue sur 64 bits : ftell rend un `long`, 32 bits sous Windows, et
+	// un STL binaire de plus de 2 Go (42 M triangles) y etait pris pour de
+	// l'ASCII.
+	std::error_code ec;
+	const std::uintmax_t fileSize = std::filesystem::file_size (std::filesystem::path (filename), ec);
 
 	char header[80];
 	unsigned int nTriangles = 0;
 	bool binaryHeaderOk =
-		fileSize >= 84 &&
+		!ec && fileSize >= 84 &&
 		fread(header, sizeof(char), 80, ptr) == 80 &&
 		fread(&nTriangles, 4, 1, ptr) == 1;
 
-	long long expectedBinarySize = 84LL + 50LL * (unsigned long long)nTriangles;
-	bool isBinary = binaryHeaderOk && expectedBinarySize == (long long)fileSize;
+	const std::uintmax_t expectedBinarySize = 84ull + 50ull * (std::uintmax_t)nTriangles;
+	bool isBinary = binaryHeaderOk && expectedBinarySize == fileSize;
 
 	if (!isBinary)
 	{
@@ -1145,33 +1278,43 @@ int MeshIO::import_stl (Mesh& mesh, const char *filename)
 		return import_stl_ascii(mesh, filename);
 	}
 
-	mesh.Init(3 * nTriangles, nTriangles);
-
-	float coords[12];
-	char attributes[2];
-	for (unsigned int iface = 0; iface < nTriangles; iface++)
+	// Lecture par blocs de 2^20 facettes (50 Mo), chacun decode en parallele
+	// directement dans le tableau des sommets : 12 flottants par facette --
+	// normale (ignoree, recalculee) puis trois sommets -- et 2 octets
+	// d'attribut. L'ancienne lecture faisait deux fread et six ecritures
+	// unitaires par facette : 2,4 s pour 28 M facettes.
+	std::vector<float> verts (9 * (size_t)nTriangles);
+	const size_t blockTris = (size_t)1 << 20;
+	std::vector<unsigned char> block (50 * std::min (blockTris, (size_t)nTriangles));
+	size_t done = 0;
+	bool truncated = false;
+	while (done < nTriangles)
 	{
-		if (fread((char*)coords, sizeof(float), 12, ptr) != 12)
+		const size_t want = std::min (blockTris, (size_t)nTriangles - done);
+		const size_t got  = fread (block.data (), 50, want, ptr);
+		cgmesh_internal::ParallelRanges ((unsigned int)got, 1u << 16,
+			[&block, &verts, done] (unsigned int b, unsigned int e)
+			{
+				for (unsigned int t = b; t < e; ++t)
+					memcpy (&verts[9 * (done + t)], &block[50 * (size_t)t + 12], 9 * sizeof(float));
+			});
+		done += got;
+		if (got < want)
 		{
-			// Truncated file: bail out without computing normals (the faces past
-			// this point are still default-constructed).
-			fclose(ptr);
-			return 1;
+			truncated = true;
+			break;
 		}
-		// Trois sommets par triangle, ecrits par accesseur : le tableau du
-		// maillage n'est plus accessible en ecriture directe.
-		for (int j = 0; j < 3; j++)
-			mesh.SetVertex (3*iface + j, coords[3 + 3*j], coords[4 + 3*j], coords[5 + 3*j]);
-
-		auto pFace = mesh.FaceAt (iface);   // already allocated by Init()
-		pFace->SetNVertices(3);
-		for (int j = 0; j < 3; j++)
-			pFace->SetVertex(j, 3*iface+j);
-
-		fread(attributes, sizeof(unsigned char), 2, ptr);   // 2-byte attribute count
 	}
-
 	fclose(ptr);
+
+	mesh.Init(0, 0);
+	mesh.SetVertices (std::move (verts));
+	mesh.SetTriangleFaces (stlTriangleIndices (nTriangles));
+
+	// Truncated file: bail out without computing normals.
+	if (truncated)
+		return 1;
+
 	mesh.ComputeNormals();
 	return 0;
 }

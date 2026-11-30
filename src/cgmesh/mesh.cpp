@@ -17,6 +17,7 @@
 #include "octree.h"
 #include "mesh_raycast.h"
 #include "mesh_crease_normals.h"
+#include "parallel_ranges.h"
 
 extern "C" {
 #include "../../extern/glutess/glutess.h"
@@ -190,11 +191,20 @@ void Mesh::InitVertices (unsigned int nVertices)
 
 void Mesh::InitFaces (unsigned int nFaces)
 {
+	InitTriangleFaces (std::vector<unsigned int> (3 * (size_t)nFaces, 0u));
+}
+
+// InitFaces, coins fournis (3 par face, ADOPTES) : evite a SetTriangleFaces de
+// remplir de zeros un tableau qu'il remplacerait aussitot (336 Mo pour 28 M
+// triangles).
+void Mesh::InitTriangleFaces (std::vector<unsigned int> corners)
+{
+	const unsigned int nFaces = (unsigned int)(corners.size () / 3);
 	// Arite UNIFORME a 3, sur laquelle les appelants s'appuient : l'importateur
 	// OBJ n'appelle SetNVertices que `if (fvn != 3)`.
 	//
 	// Ni offsets ni UV : un maillage neuf n'en a pas.
-	m_faceVertices.assign (3 * (size_t)nFaces, 0u);
+	m_faceVertices = std::move (corners);
 	m_faceOffsets.clear ();
 	m_faceCorners.clear ();
 	m_faceArity = 3;
@@ -702,6 +712,14 @@ void forEachFaceTriangle(const Mesh& mesh, unsigned int fi, GLUtesselator*& tess
 
 std::vector<unsigned int> Mesh::BuildTriangulation() const
 {
+    // Maillage de triangles UNIFORME sans face supprimee : chaque face emet
+    // (0, 1, 2) ci-dessous, donc la triangulation est le tableau des coins tel
+    // quel. Le copier evite 28 M appels a forEachFaceTriangle et autant de
+    // push_back sur un gros STL (0,3 s).
+    if (m_faceCorners.empty () && m_faceArity == 3 && m_faceRemoved.empty ()
+        && m_faceVertices.size () == 3 * (size_t)GetNFaces ())
+        return m_faceVertices;
+
     std::vector<unsigned int> out;
     out.reserve(3 * GetNFaces ());
 
@@ -1277,6 +1295,44 @@ int Mesh::SetFaces (unsigned int nFaces, unsigned int nVerticesPerFace, unsigned
 	return 1;
 }
 
+int Mesh::SetTriangleFaces (std::vector<unsigned int> indices)
+{
+	if (indices.size () % 3 != 0)
+		return -1;
+	// Comme SetFaces : DeleteFaces + InitFaces, puis la forme UNIFORME d'arite
+	// 3 -- c'est celle qu'InitFaces pose deja ; seul le tableau des coins change.
+	DeleteFaces ();
+	InitTriangleFaces (std::move (indices));
+
+	IncrementRevision ();
+	AssertFaceStorageFull ();
+	return 1;
+}
+
+int Mesh::SetVertices (std::vector<float> vertices)
+{
+	if (vertices.size () % 3 != 0)
+		return -1;
+	const unsigned int nVertices = (unsigned int)(vertices.size () / 3);
+	const bool countChanged = (nVertices != m_nVertices);
+
+	m_nVertices = nVertices;
+	m_pVertices = std::move (vertices);
+
+	// Memes regles que SetVertices (n, p) : un compte different rend les
+	// attributs par sommet structurellement invalides.
+	if (countChanged)
+	{
+		m_vertexColors.clear();
+		m_vertexNormals.clear();
+		m_vertexTangents.clear();
+		m_texCoords1.clear();
+	}
+
+	IncrementRevision ();
+	return 0;
+}
+
 int Mesh::SetVertexComponent (unsigned int i, unsigned int dim, float value)
 {
 	if (dim > 2 || 3*i+dim >= m_pVertices.size())
@@ -1597,14 +1653,10 @@ bool Mesh::IsTriangleMesh() const
 //
 void Mesh::ComputeNormals (void)
 {
-	m_vertexNormals.assign(3*m_nVertices, 0.0f);
-	m_faceNormals.assign(3*GetNFaces (), 0.0f);
-	
+	const unsigned int nF = GetNFaces ();
+	m_vertexNormals.assign(3*(size_t)m_nVertices, 0.0f);
+	m_faceNormals.assign(3*(size_t)nF, 0.0f);
 
-	//
-	int *nfaces = new int[m_nVertices];
-	memset (nfaces, 0, m_nVertices*sizeof(int));
-	
 	// INDICES BORNES, EN SECONDE LIGNE.
 	//
 	// Les lecteurs de fichiers doivent valider leurs indices, et ils le font
@@ -1614,69 +1666,89 @@ void Mesh::ComputeNormals (void)
 	// traduisait ici par une ecriture hors bornes a offset choisi. Cette garde
 	// est le filet : une face dont un indice sort des bornes est IGNOREE, avec
 	// une normale de face nulle, plutot que d'ecrire n'importe ou.
+	const unsigned int nv = m_nVertices;
+
+	// EN PARALLELE, ET IDENTIQUE AU BIT PRES a la boucle sequentielle d'origine
+	// (0,8 s sur 28 M triangles, 0,14 s sur 7 M).
 	//
-	// Le cout est de trois comparaisons par face, hors de toute boucle interne.
-	const int nv = (int) m_nVertices;
-	auto vertexInRange = [nv](int k) { return k >= 0 && k < nv; };
-
-	for (int i=0; i<GetNFaces (); i++)
+	// 1. Normales de face : independantes. Une face ignoree (supprimee, de moins
+	//    de trois coins, ou dont un des trois premiers indices sort des bornes)
+	//    garde une normale nulle.
+	cgmesh_internal::ParallelRanges (nF, 1u << 16, [this, nv] (unsigned int b, unsigned int e)
 	{
-		auto pFace = FaceAt (i);
-		int k1 = pFace->GetVertex (0);
-		int k2 = pFace->GetVertex (1);
-		int k3 = pFace->GetVertex (2);
-		if (!vertexInRange (k1) || !vertexInRange (k2) || !vertexInRange (k3))
-			continue;
-		Vector3f p1p2, p1p3, n;
-		p1p2.Set (
-			   m_pVertices[3*k2]   - m_pVertices[3*k1],
-			   m_pVertices[3*k2+1] - m_pVertices[3*k1+1],
-			   m_pVertices[3*k2+2] - m_pVertices[3*k1+2]);
-		p1p3.Set (
-			   m_pVertices[3*k3]   - m_pVertices[3*k1],
-			   m_pVertices[3*k3+1] - m_pVertices[3*k1+1],
-			   m_pVertices[3*k3+2] - m_pVertices[3*k1+2]);
-		n = (p1p2).CrossProduct (p1p3);
-		(n).Normalize ();
-		m_faceNormals[3*i]   = n[0];
-		m_faceNormals[3*i+1] = n[1];
-		m_faceNormals[3*i+2] = n[2];
-		
-		for (int j=0; j<pFace->GetNVertices (); j++)
+		for (unsigned int i = b; i < e; i++)
 		{
-			int k = pFace->GetVertex (j);
-			// Une face de plus de 3 sommets : les trois premiers sont bornes
-			// ci-dessus, les suivants ne le sont pas encore.
-			if (!vertexInRange (k))
+			if (!FaceExists (i) || FaceArity (i) < 3)
 				continue;
-			
-			m_vertexNormals[3*k]   += m_faceNormals[3*i];
-			m_vertexNormals[3*k+1] += m_faceNormals[3*i+1];
-			m_vertexNormals[3*k+2] += m_faceNormals[3*i+2];
-			
-			nfaces[k]++;
+			const unsigned int *fv = &m_faceVertices[FaceBegin (i)];
+			const unsigned int k1 = fv[0], k2 = fv[1], k3 = fv[2];
+			if (k1 >= nv || k2 >= nv || k3 >= nv)
+				continue;
+			Vector3f p1p2, p1p3, n;
+			p1p2.Set (
+				   m_pVertices[3*k2]   - m_pVertices[3*k1],
+				   m_pVertices[3*k2+1] - m_pVertices[3*k1+1],
+				   m_pVertices[3*k2+2] - m_pVertices[3*k1+2]);
+			p1p3.Set (
+				   m_pVertices[3*k3]   - m_pVertices[3*k1],
+				   m_pVertices[3*k3+1] - m_pVertices[3*k1+1],
+				   m_pVertices[3*k3+2] - m_pVertices[3*k1+2]);
+			n = (p1p2).CrossProduct (p1p3);
+			(n).Normalize ();
+			m_faceNormals[3*(size_t)i]   = n[0];
+			m_faceNormals[3*(size_t)i+1] = n[1];
+			m_faceNormals[3*(size_t)i+2] = n[2];
 		}
-	}
+	});
 
-	// Normalise the per-vertex normal to UNIT length. Averaging incident unit
+	// 2. Accumulation par sommet. Chaque fil POSSEDE une plage de sommets et
+	//    parcourt TOUTES les faces dans l'ordre : chaque somme est faite dans
+	//    l'ordre des faces, comme en sequentiel, donc au bit pres. Une face
+	//    ignoree contribue sa normale nulle, ce qui ne change rien : la somme
+	//    part de +0 et ne peut jamais valoir -0, et x + (+0) == x pour tout x
+	//    different de -0.
+	//    Au plus 8 fils : chacun relit TOUS les indices de faces, et au-dela le
+	//    trafic memoire (336 Mo par fil pour 28 M triangles) l'emporte.
+	cgmesh_internal::ParallelRanges (nv, (std::max) (1u << 18, nv / 8u + 1u), [this, nF, nv] (unsigned int vb, unsigned int ve)
+	{
+		for (unsigned int i = 0; i < nF; i++)
+		{
+			if (!FaceExists (i))
+				continue;
+			const unsigned int n = FaceArity (i);
+			const unsigned int *fv = &m_faceVertices[FaceBegin (i)];
+			const float *fn = &m_faceNormals[3*(size_t)i];
+			for (unsigned int j = 0; j < n; j++)
+			{
+				const unsigned int k = fv[j];
+				if (k < vb || k >= ve)   // hors de la plage du fil (et hors bornes)
+					continue;
+				m_vertexNormals[3*(size_t)k]   += fn[0];
+				m_vertexNormals[3*(size_t)k+1] += fn[1];
+				m_vertexNormals[3*(size_t)k+2] += fn[2];
+			}
+		}
+	});
+
+	// 3. Normalise the per-vertex normal to UNIT length. Averaging incident unit
 	// face normals yields a non-unit vector (e.g. ~0.58 at a convex corner,
 	// ~1 on a flat region); leaving it non-unit makes lighting intensity vary
 	// with the magnitude — visible as shading discontinuities between triangles
 	// when GL_NORMALIZE is off. (Dividing by the face count is unnecessary once
 	// we normalise — it only scales the vector.) Guard the zero vector
 	// (isolated vertex, or opposite faces cancelling) to avoid NaNs.
-	for (int i=0; i<m_nVertices; i++)
+	cgmesh_internal::ParallelRanges (nv, 1u << 16, [this] (unsigned int b, unsigned int e)
 	{
-		float *vn = &m_vertexNormals[3*i];
-		float len = sqrtf(vn[0]*vn[0] + vn[1]*vn[1] + vn[2]*vn[2]);
-		if (len > 1e-12f)
+		for (unsigned int i = b; i < e; i++)
 		{
-			vn[0] /= len; vn[1] /= len; vn[2] /= len;
+			float *vn = &m_vertexNormals[3*(size_t)i];
+			float len = sqrtf(vn[0]*vn[0] + vn[1]*vn[1] + vn[2]*vn[2]);
+			if (len > 1e-12f)
+			{
+				vn[0] /= len; vn[1] /= len; vn[2] /= len;
+			}
 		}
-	}
-
-	// cleaning
-	delete[] nfaces;
+	});
 }
 
 unsigned int Mesh::CountEdges (void) const
@@ -2058,65 +2130,162 @@ void Mesh::GetTopologicIssues(std::vector<unsigned int>& nonManifoldEdges, std::
 	nonManifoldEdges.clear();
 	borders.clear();
 
-	std::map<unsigned int, std::map<unsigned int, unsigned int>> occurences;
-	for (int i = 0; i < GetNFaces (); i++)
+	// Compte des faces incidentes a chaque arete (v1 < v2) : 1 = bord,
+	// >= 3 = non-manifold. Sortie triee par v1 puis v2.
+	//
+	// Les aretes sont rangees par leur plus petit sommet dans un tableau compact
+	// (CSR), puis chaque petit groupe est trie et compte. L'ancienne version
+	// passait par une std::map de std::map : 21 M insertions dans des arbres pour
+	// 7 M faces, 3,2 s. Ordre de sortie IDENTIQUE (v1 croissant, v2 croissant).
+	//
+	// EN PARALLELE par plages de sommets v1 (au plus 8 fils : chacun relit
+	// toutes les faces) : chaque fil compte, range, trie et compte ses propres
+	// groupes ; les sorties sont ensuite ecrites a des positions precalculees,
+	// dans l'ordre des plages. Un STL, dont aucun sommet n'est partage, a
+	// UNIQUEMENT des bords : 84 M pour 28 M triangles, d'ou des sorties
+	// dimensionnees d'avance plutot que remplies par push_back.
+	//
+	// Un indice de sommet hors bornes (v1 >= nombre de sommets) ne peut pas
+	// indexer le tableau : ces aretes, anormales, passent par une map a part
+	// (remplie par la derniere plage, dans l'ordre des faces) et sortent EN
+	// DERNIER -- comme avant, puisque leur v1 depasse tous les autres.
+	const unsigned int nV = m_nVertices;
+	const unsigned int nF = (unsigned int)GetNFaces ();
+
+	auto forEachEdge = [this, nF] (auto &&fn)
 	{
-		auto pFace = FaceAt (i);
-		unsigned int nVertices = pFace->GetNVertices();
-		for (int j = 0; j < nVertices; j++)
+		for (unsigned int i = 0; i < nF; i++)
 		{
-			unsigned int v1 = pFace->GetVertex(j);
-			unsigned int v2 = pFace->GetVertex((j + 1) % nVertices);
-			if (v1 > v2) // v1 should be the smallest index
+			if (!FaceExists (i))
+				continue;
+			const unsigned int n = FaceArity (i);
+			const unsigned int *fv = &m_faceVertices[FaceBegin (i)];
+			for (unsigned int j = 0; j < n; j++)
 			{
-				unsigned int tmp = v1;
-				v1 = v2;
-				v2 = tmp;
-			}
-			auto it = occurences.find(v1);
-			if (it == occurences.end())
-			{
-				std::map<unsigned int, unsigned int> newOccurence;
-				newOccurence.insert(std::pair<unsigned int, unsigned int>(v2, 1));
-				occurences.insert(std::pair<unsigned int, std::map<unsigned int, unsigned int>>(v1, newOccurence));
-			}
-			else
-			{
-				auto it2 = it->second.find(v2);
-				if (it2 != it->second.end())
-				{
-					//if (std::find(it->second.begin(), it->second.end(), v2) != it->second.end())
-					it2->second++;
-				}
-				else
-				{
-					it->second.insert(std::pair<unsigned int, unsigned int>(v2, 1));
-				}
+				unsigned int v1 = fv[j];
+				unsigned int v2 = fv[(j + 1) % n];
+				if (v1 > v2) std::swap (v1, v2);   // v1 = le plus petit indice
+				fn (v1, v2);
 			}
 		}
-	}
+	};
 
-	for (auto occurence : occurences)
+	// Plages de sommets [cut[r], cut[r+1]) : la derniere recoit aussi les
+	// aretes hors bornes.
+	unsigned int nRanges = 1;
+#ifndef __EMSCRIPTEN__
 	{
-		auto v1 = occurence.first;
-		for (auto links : occurence.second)
-		{
-			auto v2 = links.first;
-			auto n = links.second;
-			if (n == 1)
-			{
-				borders.push_back(v1);
-				borders.push_back(v2);
-			}
-			else if (n >= 3)
-			{
-				nonManifoldEdges.push_back(v1);
-				nonManifoldEdges.push_back(v2);
-			}
-		}
+		const unsigned int hw = std::thread::hardware_concurrency ();
+		if (hw > 1 && nV >= (1u << 18))
+			nRanges = (std::min) ((std::min) (hw, 8u), nV / (1u << 16));
 	}
+#endif
+	nRanges = (std::max) (1u, nRanges);
+	std::vector<unsigned int> cut (nRanges + 1);
+	for (unsigned int r = 0; r <= nRanges; r++)
+		cut[r] = (unsigned int)((unsigned long long)nV * r / nRanges);
 
-	occurences.clear();
+	std::vector<unsigned int> start ((size_t)nV + 1, 0u);
+	std::map<unsigned int, std::map<unsigned int, unsigned int>> outOfRange;
+	std::vector<unsigned int> other;
+
+	// 1. Comptes par v1, chaque plage pour ses propres sommets.
+	cgmesh_internal::ParallelRanges (nRanges, 1u, [&] (unsigned int rb, unsigned int re)
+	{
+		for (unsigned int r = rb; r < re; r++)
+		{
+			const unsigned int lo = cut[r], hi = cut[r + 1];
+			const bool last = (r + 1 == nRanges);
+			forEachEdge ([&] (unsigned int v1, unsigned int v2)
+			{
+				if (v1 >= lo && v1 < hi) start[(size_t)v1 + 1]++;
+				else if (last && v1 >= nV) outOfRange[v1][v2]++;
+			});
+		}
+	});
+	for (unsigned int v = 0; v < nV; v++)
+		start[(size_t)v + 1] += start[v];
+
+	// 2. Remplissage, meme partage.
+	other.resize (start[nV]);
+	cgmesh_internal::ParallelRanges (nRanges, 1u, [&] (unsigned int rb, unsigned int re)
+	{
+		for (unsigned int r = rb; r < re; r++)
+		{
+			const unsigned int lo = cut[r], hi = cut[r + 1];
+			std::vector<unsigned int> fill (start.begin () + lo, start.begin () + hi);
+			forEachEdge ([&] (unsigned int v1, unsigned int v2)
+			{
+				if (v1 >= lo && v1 < hi) other[fill[v1 - lo]++] = v2;
+			});
+		}
+	});
+
+	// 3. Tri de chaque groupe et comptage des sorties, par plage.
+	std::vector<size_t> nBorders (nRanges, 0), nNonManifold (nRanges, 0);
+	auto forEachRun = [&other, &start] (unsigned int v1, auto &&fn)
+	{
+		const auto b = other.begin () + start[v1], e = other.begin () + start[(size_t)v1 + 1];
+		for (auto it = b; it != e; )
+		{
+			auto run = it;
+			while (run != e && *run == *it) ++run;
+			fn (*it, (unsigned int)(run - it));
+			it = run;
+		}
+	};
+	cgmesh_internal::ParallelRanges (nRanges, 1u, [&] (unsigned int rb, unsigned int re)
+	{
+		for (unsigned int r = rb; r < re; r++)
+			for (unsigned int v1 = cut[r]; v1 < cut[r + 1]; v1++)
+			{
+				std::sort (other.begin () + start[v1], other.begin () + start[(size_t)v1 + 1]);
+				forEachRun (v1, [&] (unsigned int, unsigned int count)
+				{
+					if (count == 1) nBorders[r]++;
+					else if (count >= 3) nNonManifold[r]++;
+				});
+			}
+	});
+
+	size_t extraBorders = 0, extraNonManifold = 0;
+	for (const auto& occurence : outOfRange)
+		for (const auto& links : occurence.second)
+		{
+			if (links.second == 1) extraBorders++;
+			else if (links.second >= 3) extraNonManifold++;
+		}
+
+	// 4. Ecriture aux positions precalculees, dans l'ordre des plages.
+	std::vector<size_t> bOff (nRanges + 1, 0), nOff (nRanges + 1, 0);
+	for (unsigned int r = 0; r < nRanges; r++)
+	{
+		bOff[r + 1] = bOff[r] + 2 * nBorders[r];
+		nOff[r + 1] = nOff[r] + 2 * nNonManifold[r];
+	}
+	borders.resize (bOff[nRanges] + 2 * extraBorders);
+	nonManifoldEdges.resize (nOff[nRanges] + 2 * extraNonManifold);
+	cgmesh_internal::ParallelRanges (nRanges, 1u, [&] (unsigned int rb, unsigned int re)
+	{
+		for (unsigned int r = rb; r < re; r++)
+		{
+			size_t bi = bOff[r], ni = nOff[r];
+			for (unsigned int v1 = cut[r]; v1 < cut[r + 1]; v1++)
+				forEachRun (v1, [&] (unsigned int v2, unsigned int count)
+				{
+					if (count == 1)      { borders[bi++] = v1; borders[bi++] = v2; }
+					else if (count >= 3) { nonManifoldEdges[ni++] = v1; nonManifoldEdges[ni++] = v2; }
+				});
+		}
+	});
+
+	size_t bi = bOff[nRanges], ni = nOff[nRanges];
+	for (const auto& occurence : outOfRange)
+		for (const auto& links : occurence.second)
+		{
+			if (links.second == 1)      { borders[bi++] = occurence.first; borders[bi++] = links.first; }
+			else if (links.second >= 3) { nonManifoldEdges[ni++] = occurence.first; nonManifoldEdges[ni++] = links.first; }
+		}
 }
 
 //

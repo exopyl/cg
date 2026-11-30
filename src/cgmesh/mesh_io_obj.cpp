@@ -3,7 +3,9 @@
 #include <ctype.h>
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -13,12 +15,17 @@
 #include <string_view>
 #include <system_error>
 #include <vector>
+#ifndef __EMSCRIPTEN__
+#include <future>
+#include <thread>
+#endif
 
 #include "material_convert.h"
 #include "material_pbr.h"
 #include "mesh.h"
 #include "mesh_io.h"
 #include "io_path_guard.h"
+#include "parse_number.h"
 #include <cgmath/cgmath.h>
 #include "zip_manager.h"
 
@@ -264,284 +271,654 @@ static bool nextObjElementIndex (char *&s, int runningCount, unsigned int nVerti
 	return true;
 }
 
-int MeshIO::import_obj (Mesh& mesh, const char *filename)
+// ---------------------------------------------------------------------------
+//  Lecture OBJ : fichier entier en memoire, analyse a la main
+// ---------------------------------------------------------------------------
+//
+// L'ancienne lecture passait par fgets + sscanf, deux fois sur le fichier. Sur
+// un OBJ de 290 Mo (3,5 M sommets, 7 M faces) elle prenait ~8 s pour 0,04 s de
+// lecture disque : sscanf reanalyse sa chaine de format a chaque appel, et une
+// face `f 1 2 3` essayait jusqu'a CINQ formats par coin avant le bon.
+//
+// Le fichier est desormais lu d'un bloc, ses sauts de ligne remplaces par des
+// NUL (chaque ligne devient une chaine C, ce que nextObjElementIndex attend), et
+// les nombres sont lus par std::from_chars. La semantique est celle de
+// l'ancienne lecture, cas limites compris (indices negatifs relatifs au compte
+// COURANT, coin invalide saute, indice d'UV ramene a 0 hors bornes, V
+// retourne) -- les tests de tu_cgmesh_io.cpp la verrouillent.
+//
+// Mode BINAIRE : les \r des fins de ligne Windows restent dans le tampon et
+// sont traites comme des blancs.
+namespace
+{
+	inline bool objBlank (char c)
+	{
+		return c == ' ' || c == '\t' || c == '\r' || c == '\v' || c == '\f' || c == '\n';
+	}
+
+	inline const char *objSkipBlanks (const char *s)
+	{
+		while (*s && objBlank (*s)) s++;
+		return s;
+	}
+
+	inline const char *objSkipToken (const char *s)
+	{
+		while (*s && !objBlank (*s)) s++;
+		return s;
+	}
+
+	// Lit tout le fichier, termine par un NUL. Taille lue par std::filesystem
+	// (64 bits) et non par fseek/ftell : ftell est un `long`, donc 32 bits sous
+	// Windows, et un OBJ de plus de 2 Go n'est pas theorique. Le tampon est
+	// alloue UNE fois : le faire grossir par blocs recopiait le fichier a chaque
+	// reallocation (0,2 s pour 290 Mo, cinq fois la lecture disque).
+	bool objReadWholeFile (const char *filename, std::vector<char> &buf)
+	{
+		FILE *f = fopen (filename, "rb");
+		if (!f)
+			return false;
+		buf.clear ();
+		std::error_code ec;
+		const std::uintmax_t size = std::filesystem::file_size (std::filesystem::path (filename), ec);
+		if (!ec)
+		{
+			buf.resize ((size_t)size);
+			buf.resize (fread (buf.data (), 1, buf.size (), f));
+		}
+		// Taille inconnue (ou fichier qui grossit) : lecture par blocs.
+		const size_t chunk = (size_t)1 << 24;
+		for (;;)
+		{
+			const size_t used = buf.size ();
+			buf.resize (used + chunk);
+			const size_t n = fread (buf.data () + used, 1, chunk, f);
+			buf.resize (used + n);
+			if (n < chunk)
+				break;
+		}
+		fclose (f);
+		buf.push_back ('\0');
+		return true;
+	}
+
+	// Entier en tete de [s, e). '+' accepte comme le faisait sscanf("%d").
+	// Avance s apres les chiffres lus ; false (s intact) si rien n'est lisible.
+	inline bool objParseInt (const char *&s, const char *e, int &out)
+	{
+		const char *p = s;
+		if (p < e && *p == '+') p++;
+		const std::from_chars_result r = std::from_chars (p, e, out);
+		if (r.ec != std::errc ())
+			return false;
+		s = r.ptr;
+		return true;
+	}
+
+	// Flottant suivant de la ligne, blancs de tete sautes. Laisse `out` intact
+	// si rien n'est lisible, comme sscanf("%f"). Cf. parse_number.h.
+	inline bool objParseFloat (const char *&s, float &out)
+	{
+		const char *p = objSkipBlanks (s);
+		const char *e = objSkipToken (p);
+		const char *end;
+		if (!cgmesh_internal::ParseFloat (p, e, out, end))
+			return false;
+		s = end;
+		return true;
+	}
+
+	// Reste de la ligne apres le premier mot, blancs retires des deux cotes.
+	std::string objRestOfLine (const char *afterToken)
+	{
+		const char *b = objSkipBlanks (afterToken);
+		const char *e = b + strlen (b);
+		while (e > b && objBlank (e[-1])) e--;
+		return std::string (b, e);
+	}
+
+	// Coin de face lu, en attente d'ecriture (l'arite doit preceder).
+	struct ObjCorner { int v; int t; bool hasT; };
+
+	enum class ObjTok { other, v, vt, f, l, p, o, g, usemtl, mtllib };
+
+	// Premier mot de la ligne ; *after pointe juste derriere.
+	ObjTok objLineToken (const char *line, const char **after)
+	{
+		const char *b = objSkipBlanks (line);
+		const char *e = objSkipToken (b);
+		*after = e;
+		const size_t n = (size_t)(e - b);
+		switch (n)
+		{
+		case 1:
+			switch (*b)
+			{
+			case 'v': return ObjTok::v;
+			case 'f': return ObjTok::f;
+			case 'l': return ObjTok::l;
+			case 'p': return ObjTok::p;
+			case 'o': return ObjTok::o;
+			case 'g': return ObjTok::g;
+			default:  return ObjTok::other;
+			}
+		case 2:
+			return (b[0] == 'v' && b[1] == 't') ? ObjTok::vt : ObjTok::other;
+		case 6:
+			if (memcmp (b, "usemtl", 6) == 0) return ObjTok::usemtl;
+			if (memcmp (b, "mtllib", 6) == 0) return ObjTok::mtllib;
+			return ObjTok::other;
+		default:
+			return ObjTok::other;
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+//  Lecture OBJ par blocs de lignes, en parallele
+// ---------------------------------------------------------------------------
+//
+// Le fichier est coupe en K blocs a des frontieres de ligne. Tout ce qui, dans
+// la lecture sequentielle, dependait des lignes PRECEDENTES se reconstruit par
+// sommes de prefixes sur les comptes de la passe 1 :
+//   - numero du sommet / de l'UV courant (indices negatifs relatifs) ;
+//   - materiau courant (dernier `usemtl` des blocs precedents) ;
+//   - objet courant (delimiteurs des blocs precedents, objet « default »).
+// La passe 2 ecrit sommets, UV et objet de chaque face a leur place definitive
+// (plages disjointes) et range faces, polylignes, points et messages dans des
+// tampons par bloc, que l'assemblage final rejoue DANS L'ORDRE du fichier : le
+// maillage obtenu est celui de la lecture sequentielle, messages compris.
+//
+// K = 1 sous Emscripten (pas de fils sans -pthread) et pour un petit fichier :
+// c'est alors exactement la lecture sequentielle, sans aucun fil.
+namespace
+{
+	struct ObjFaceRec
+	{
+		unsigned int arity;      // nombre de MOTS de la ligne
+		unsigned int nCorners;   // coins lisibles et valides (<= arity)
+		int          material;   // -1 : aucun usemtl en vigueur
+	};
+
+	// Element `l` ou `p`, pour le decoupage en objets.
+	struct ObjElementRec
+	{
+		int              object;
+		bool             isPoint;
+		std::vector<int> refs;
+	};
+
+	struct ObjChunk
+	{
+		char *begin = nullptr, *end = nullptr;
+
+		// Passe 1
+		unsigned int nV = 0, nVT = 0, nF = 0;
+		unsigned int nO = 0, nG = 0;                  // lignes `o` / `g`
+		bool elemBeforeO = false, elemBeforeG = false; // f/l/p avant le 1er o / g du bloc
+		const char *lastMtllib = nullptr;              // apres le mot `mtllib`
+		const char *lastUsemtl = nullptr;              // apres le mot `usemtl`
+
+		// Etat a l'entree du bloc (sommes de prefixes)
+		unsigned int vBase = 0, vtBase = 0, fBase = 0;
+		int usemtlStart = -1;
+		int objStart = -1;          // objet courant a l'entree, -1 : aucun
+		int objNextIndex = 0;       // indice du prochain objet ouvert par un delimiteur
+
+		// Passe 2
+		std::vector<ObjFaceRec>      faces;
+		std::vector<ObjCorner>       corners;
+		std::vector<unsigned int>    lines;      // paires pour Mesh::AddLine
+		std::vector<unsigned int>    points;     // pour Mesh::AddPoint
+		std::vector<std::string>     objNames;   // delimiteurs rencontres, dans l'ordre
+		std::vector<ObjElementRec>   elements;
+		std::string                  messages;   // stderr, rejoue dans l'ordre
+	};
+
+	// Execute fn(k) pour k dans [0, n), en parallele hors Emscripten. Le bloc 0
+	// et ceux qu'aucun fil n'a pu prendre tournent dans le fil appelant.
+	template <class Fn>
+	void objForEachChunk (size_t n, Fn fn)
+	{
+		size_t nAsync = 0;
+#ifndef __EMSCRIPTEN__
+		std::vector<std::future<void>> pending;
+		for (size_t k = 1; k < n; ++k)
+		{
+			try { pending.push_back (std::async (std::launch::async, fn, k)); }
+			catch (const std::system_error &) { break; }
+		}
+		nAsync = pending.size ();
+#endif
+		for (size_t k = 0; k < n; ++k)
+			if (k == 0 || k > nAsync)
+				fn (k);
+#ifndef __EMSCRIPTEN__
+		for (auto &f : pending)
+			f.get ();   // relance une eventuelle exception d'un fil
+#endif
+	}
+
+	// Nombre de blocs : un par fil materiel, au plus un par 4 Mo de fichier.
+	size_t objChunkCount (size_t bytes)
+	{
+#ifdef __EMSCRIPTEN__
+		(void)bytes;
+		return 1;
+#else
+		const size_t hw = (std::max) (1u, std::thread::hardware_concurrency ());
+		const size_t bySize = (std::max<size_t>) (1, bytes / ((size_t)4 << 20));
+		return (std::min) (hw, bySize);
+#endif
+	}
+}
+
+int MeshIO::import_obj (Mesh& mesh, const char *filename, ObjObjects *objects)
 {
 	if (filename == nullptr)
 		return 0;
 
-	char buffer[BUFFER_SIZE];
-	char prefix[BUFFER_SIZE];
-
-	FILE *file = fopen (filename, "r");
-	if (file == nullptr)
+	std::vector<char> buf;
+	if (!objReadWholeFile (filename, buf))
 	{
 		printf ("Unable to open %s", filename);
 		return -1;
 	}
+	char *const bufBegin = buf.data ();
+	char *const bufEnd   = bufBegin + buf.size () - 1;   // le NUL final
 
-	unsigned int nPoints=0;
-	unsigned int nTexCoords=0;
-	unsigned int nFaces=0;
-	char mtlfile[BUFFER_SIZE];
-	mtlfile[0] = '\0';
-	while (fgets (buffer, BUFFER_SIZE, file))
+	// Decoupage en blocs, chacun commencant en debut de ligne.
+	std::vector<ObjChunk> chunks (objChunkCount ((size_t)(bufEnd - bufBegin)));
 	{
-		// sscanf("%s") leaves prefix UNTOUCHED on input-failure (blank lines,
-		// trailing whitespace), and its return value is 0 (not -1) in that
-		// case — so the `!= -1` guard alone lets us fall through to strcmp
-		// with whatever stack/residual garbage was left in prefix. Initialize
-		// it on every iteration so strcmp sees a defined empty string.
-		prefix[0] = '\0';
-		if (sscanf(buffer, "%s", prefix) != -1)
+		const size_t size = (size_t)(bufEnd - bufBegin);
+		char *b = bufBegin;
+		for (size_t k = 0; k < chunks.size (); ++k)
 		{
-			if (strcmp(prefix, "mtllib") == 0)
+			char *e = (k + 1 == chunks.size ()) ? bufEnd : bufBegin + size * (k + 1) / chunks.size ();
+			if (e < b) e = b;
+			if (e < bufEnd)
 			{
-				const char* q = buffer + 6; // past "mtllib"
-				while (*q && isspace((unsigned char)*q)) q++;
-				
-				std::string mtlLine(q);
-				mtlLine.erase(mtlLine.find_last_not_of(" \t\r\n") + 1);
-				// Recopie bornee plutot qu'une chaine de format : mtlLine sort du
-				// fichier OBJ (cpp:S5145, mesh_io_obj.cpp:278).
-				const size_t nm = mtlLine.copy (mtlfile, sizeof(mtlfile) - 1);
-				mtlfile[nm] = '\0';
+				char *nl = static_cast<char *> (memchr (e, '\n', (size_t)(bufEnd - e)));
+				e = nl ? nl + 1 : bufEnd;
 			}
-			else if (strcmp(prefix, "v") == 0)
-				nPoints++;
-			else if (strcmp(prefix, "vt") == 0)
-				nTexCoords++;
-			else if (strcmp(prefix, "f") == 0)
-				nFaces++;
+			chunks[k].begin = b;
+			chunks[k].end   = e;
+			b = e;
 		}
 	}
-	//printf ("%d %d %d\n", nPoints, nTexCoords, nFaces);
-	rewind (file);
+
+	// Passe 1 : comptes, derniers `mtllib` / `usemtl`, delimiteurs. Les sauts de
+	// ligne deviennent des NUL : chaque ligne est ensuite une chaine C.
+	objForEachChunk (chunks.size (), [&chunks] (size_t k)
+	{
+		ObjChunk &c = chunks[k];
+		for (char *line = c.begin; line < c.end; )
+		{
+			char *nl = static_cast<char *> (memchr (line, '\n', (size_t)(c.end - line)));
+			char *next = nl ? nl + 1 : c.end;
+			if (nl) *nl = '\0';
+
+			// Un octet NUL au milieu d'une ligne la coupe en deux pour la passe 2,
+			// qui avance par strlen : on decoupe ICI de la meme facon, sans quoi
+			// les comptes des deux passes divergeraient.
+			for (char *sub = line; sub < next; sub += strlen (sub) + 1)
+			{
+				const char *after;
+				switch (objLineToken (sub, &after))
+				{
+				case ObjTok::v:  c.nV++;  break;
+				case ObjTok::vt: c.nVT++; break;
+				case ObjTok::f:
+					c.nF++;
+					[[fallthrough]];
+				case ObjTok::l:
+				case ObjTok::p:
+					if (c.nO == 0) c.elemBeforeO = true;
+					if (c.nG == 0) c.elemBeforeG = true;
+					break;
+				case ObjTok::o:  c.nO++;  break;
+				case ObjTok::g:  c.nG++;  break;
+				case ObjTok::mtllib: c.lastMtllib = after; break;
+				case ObjTok::usemtl: c.lastUsemtl = after; break;
+				default: break;
+				}
+			}
+			line = next;
+		}
+	});
+
+	unsigned int nPoints = 0, nTexCoords = 0, nFaces = 0;
+	bool hasO = false;
+	std::string mtlfile;
+	for (const ObjChunk &c : chunks)
+	{
+		nPoints += c.nV; nTexCoords += c.nVT; nFaces += c.nF;
+		if (c.nO) hasO = true;
+		if (c.lastMtllib) mtlfile = objRestOfLine (c.lastMtllib);   // le dernier l'emporte
+	}
+
 	mesh.Init (nPoints, nFaces);
 
-	if (strlen (mtlfile) != 0)
+	if (!mtlfile.empty ())
 	{
 		// `mtlfile` sort du fichier OBJ, donc d'une source non fiable, et il est
 		// concatene au repertoire de l'OBJ avant d'atteindre fopen. Sans ce test,
 		// `mtllib ../../../../etc/passwd` faisait OUVRIR un fichier arbitraire
-		// (cpp:S2083, mesh_io_obj.cpp:79 et 82).
+		// (cpp:S2083).
 		//
 		// La contrainte est celle que l'export applique deja : le .mtl est un
 		// compagnon ecrit a cote de l'OBJ. Un nom qui sort du repertoire est donc
 		// refuse, et le modele se charge sans materiaux plutot que pas du tout.
-		if (io_guard::isContainedRelativePath (mtlfile))
+		if (io_guard::isContainedRelativePath (mtlfile.c_str ()))
 		{
 			auto dir = std::filesystem::path(filename).parent_path();
-			MeshIO::import_mtl(mesh, mtlfile, dir.string().c_str());
+			MeshIO::import_mtl(mesh, mtlfile.c_str (), dir.string().c_str());
 		}
 		else
 			fprintf (stderr, "import_obj: mtllib refuse (sort du repertoire) : %s\n",
 				 io_guard::forLog (mtlfile).c_str());
 	}
 
-	if (nTexCoords)
+	// Decoupage en objets (cf. ObjObjects) : `o` delimite, `g` seulement si le
+	// fichier ne declare aucun `o`. Les faces, polylignes et points qui precedent
+	// tout delimiteur tombent dans un objet « default », d'indice 0.
+	const ObjTok delim = hasO ? ObjTok::o : ObjTok::g;
+	bool hasDefault = false;
+	for (const ObjChunk &c : chunks)
 	{
-		mesh.SetTextureCoordinates (std::vector<float>(2*(size_t)nTexCoords, 0.0f), nTexCoords);
+		const unsigned int nDelim = hasO ? c.nO : c.nG;
+		if (hasO ? c.elemBeforeO : c.elemBeforeG) { hasDefault = true; break; }
+		if (nDelim) break;
 	}
-	int ipoint = 0, itexcoord = 0, iface = 0;
-	int usemtl = -1;
-	while (fgets (buffer, BUFFER_SIZE, file))
+
+	// Etat a l'entree de chaque bloc. Les materiaux sont deja charges : le
+	// `usemtl` en vigueur se resout ici, une fois par bloc.
 	{
-		// Same defense as in the counting pass above: blank/whitespace lines
-		// leave prefix unchanged and sscanf returns 0 (not -1), so without
-		// the reset the subsequent strcmp branches could trigger on stale
-		// data and start writing past the allocated vertex/face arrays.
-		prefix[0] = '\0';
-		if (sscanf(buffer, "%s", prefix) == -1)
-			continue;
-		if (strcmp (prefix, "usemtl") == 0)
+		unsigned int v = 0, vt = 0, f = 0, delims = 0;
+		int usemtl = -1;
+		for (ObjChunk &c : chunks)
 		{
-			// Safe: parse the material name without overflowing
-			std::string_view mtl_name(buffer + 6); // past "usemtl"
-			
-			// Trim left
-			while (!mtl_name.empty() && isspace(static_cast<unsigned char>(mtl_name.front())))
-				mtl_name.remove_prefix(1);
-			// Trim right
-			while (!mtl_name.empty() && isspace(static_cast<unsigned char>(mtl_name.back())))
-				mtl_name.remove_suffix(1);
-				
-			usemtl = mesh.GetMaterialId (std::string(mtl_name));
+			c.vBase = v; c.vtBase = vt; c.fBase = f;
+			c.usemtlStart = usemtl;
+			c.objNextIndex = (hasDefault ? 1 : 0) + (int)delims;
+			c.objStart = delims ? c.objNextIndex - 1 : (hasDefault ? 0 : -1);
+
+			v += c.nV; vt += c.nVT; f += c.nF;
+			delims += hasO ? c.nO : c.nG;
+			if (c.lastUsemtl)
+				usemtl = mesh.GetMaterialId (objRestOfLine (c.lastUsemtl));
 		}
-		else if (strcmp (prefix, "v") == 0)
+	}
+
+	if (objects)
+	{
+		*objects = ObjObjects ();
+		objects->faceObject.assign (nFaces, 0);
+	}
+
+	// Sommets et UV remplis ici puis poses d'un bloc : un SetVertex par sommet
+	// incrementait la revision 3,5 millions de fois sur un gros fichier.
+	std::vector<float> vertices (3 * (size_t)nPoints, 0.0f);
+	std::vector<float> uvs (2 * (size_t)nTexCoords, 0.0f);
+
+	// Passe 2 : contenu. Le maillage n'est que LU ici (GetMaterialId) ; toute
+	// ecriture va dans des plages disjointes ou dans le bloc.
+	objForEachChunk (chunks.size (), [&] (size_t k)
+	{
+		ObjChunk &c = chunks[k];
+		c.faces.reserve (c.nF);
+		c.corners.reserve (3 * (size_t)c.nF);
+
+		int ipoint = (int)c.vBase, itexcoord = (int)c.vtBase;
+		unsigned int iface = c.fBase;
+		int usemtl = c.usemtlStart;
+		int curObj = c.objStart;
+		int nextObj = c.objNextIndex;
+		char msg[96];
+
+		for (char *line = c.begin; line < c.end; line += strlen (line) + 1)
 		{
-			// sscanf est variadique : lui passer l'adresse d'un element de la vue
-			// const compilerait sans diagnostic et ecrirait a travers un
-			// `const float*`.
-			float px, py, pz;
-			sscanf (buffer, "%s %f %f %f", prefix, &px, &py, &pz);
-			mesh.SetVertex (ipoint, px, py, pz);
-			ipoint++;
-		}
-		else if (strcmp (prefix, "vt") == 0)
-		{
-			float u = 0.f, v = 0.f;
-			sscanf (buffer, "%s %f %f", prefix, &u, &v);
-			mesh.SetTextureCoordinate (itexcoord, u, 0.0f);   // v renseigne juste apres
-			// OBJ stores V with the origin at the bottom; OpenGL samples the
-			// first uploaded row (top of the image) at V=0. Flip V.
-			mesh.SetTextureCoordinate (itexcoord, mesh.GetTextureCoordinates ()[2*itexcoord], 1.0f - v);
-			itexcoord++;
-		}
-		else if (strcmp (prefix, "f") == 0)
-		{
-			// get the number of indices
-			unsigned int fvn = 0;
-			char *s = buffer + sizeof("f ") - 1;
-			while (*s != 0) {
-				while (*s && isspace(*s))
-					s++;
-				while (*s && !isspace(*s))
-					s++;
-				while (*s && isspace(*s))
-					s++;
-				fvn++;
-			}
-			// La passe de comptage ci-dessus a compte les memes lignes « f », donc
-			// l'emplacement existe. Une reference invalide signale une divergence
-			// entre les deux passes.
-			auto pFace = mesh.FaceAt (iface);
-			if (!pFace)
+			const char *after;
+			const ObjTok tok = objLineToken (line, &after);
+
+			if (objects && tok == delim)
 			{
-				fprintf (stderr, "import_obj: plus de faces que la passe de comptage (%d)\n", iface);
-				continue;
+				curObj = nextObj++;
+				c.objNames.push_back (objRestOfLine (after));   // vide : nomme a l'assemblage
 			}
 
-			if (fvn != 3)
-				pFace->SetNVertices (fvn);
-			
-			// parse the indices
-			fvn = 0;
-			s = buffer + sizeof("f ") - 1;
-			while (*s != 0) {
-				int i0, i1, i2;
-				int h0, h1, h2;
-				
-				h0 = h1 = h2 = 0;
-				i0 = i1 = i2 = 0;
+			switch (tok)
+			{
+			case ObjTok::usemtl:
+				usemtl = mesh.GetMaterialId (objRestOfLine (after));
+				break;
 
-				if (sscanf(s, "%d/%d/%d", &i0, &i1, &i2) == 3)
-					h0 = h1 = h2 = 1;
-				else if (sscanf(s, "%d/%d", &i0, &i1) == 2)
-					h0 = h1 = 1;
-				else if (sscanf(s, "%d//%d", &i0, &i2) == 2)
-					h0 = h2 = 1;
-				else if (sscanf(s, "/%d/%d", &i1, &i2) == 2)
-					h1 = h2 = 1;
-				else if (sscanf(s, "%d", &i0) == 1)
-					h0 = 1;
-				else if (sscanf(s, "/%d", &i1) == 1)
-					h1 = 1;
-				else if (sscanf(s, "//%d", &i2) == 1)
-					h2 = 1;
-		
-				while (*s && isspace(*s))
-					s++;
-				while (*s && !isspace(*s))
-					s++;
-				while (*s && isspace(*s))
-					s++;
+			case ObjTok::v:
+			{
+				// Valeur absente ou illisible : 0. La lecture s'arrete au premier
+				// echec, comme sscanf.
+				float p[3] = { 0.f, 0.f, 0.f };
+				const char *s = after;
+				if (objParseFloat (s, p[0]) && objParseFloat (s, p[1]))
+					objParseFloat (s, p[2]);
+				if ((unsigned int)ipoint < nPoints)
+					memcpy (&vertices[3 * (size_t)ipoint], p, sizeof(p));
+				ipoint++;
+				break;
+			}
 
-				if (!h0)
-					continue;
+			case ObjTok::vt:
+			{
+				float u = 0.f, v = 0.f;
+				const char *s = after;
+				if (objParseFloat (s, u))
+					objParseFloat (s, v);
+				if ((unsigned int)itexcoord < nTexCoords)
+				{
+					// OBJ stores V with the origin at the bottom; OpenGL samples the
+					// first uploaded row (top of the image) at V=0. Flip V.
+					uvs[2 * (size_t)itexcoord]     = u;
+					uvs[2 * (size_t)itexcoord + 1] = 1.0f - v;
+				}
+				itexcoord++;
+				break;
+			}
 
-				// OBJ negative indices count back from the most recently
-				// declared element, i.e. relative to the number of vertices
-				// seen SO FAR (ipoint), not the file total. For the common
-				// "all v then all f" layout the two coincide, but using the
-				// running counter is also correct for interleaved files.
-				if (i0 < 0)
-					i0 = ipoint + i0;
-				else
-					i0--;
+			case ObjTok::f:
+			{
+				if (objects)
+					objects->faceObject[iface] = curObj < 0 ? 0 : curObj;
 
-				if (i0 < 0 || (unsigned int) i0 >= mesh.GetNVertices ()) {
-					// Deux entiers en %d : aucune injection possible. Le diagnostic
-					// part sur stderr, comme le reste du module.
-					fprintf (stderr, "invalid vertex index %d (vn=%u)\n", i0, mesh.GetNVertices ());
-					continue;
+				// UNE lecture de la ligne : les coins lisibles sont ranges, et
+				// l'arite est le nombre de MOTS. Un coin illisible ou hors bornes
+				// est saute SANS reduire l'arite, comme avant : son emplacement
+				// garde l'indice 0.
+				ObjFaceRec rec { 0u, 0u, usemtl };
+				for (const char *s = objSkipBlanks (after); *s; s = objSkipBlanks (s))
+				{
+					const char *te = objSkipToken (s);
+					const char *q = s;
+					s = te;
+					rec.arity++;
+
+					// v, v/vt, v/vt/vn, v//vn ; la normale est ignoree.
+					int i0 = 0, i1 = 0;
+					if (!objParseInt (q, te, i0))
+						continue;
+					bool h1 = false;
+					if (q < te && *q == '/')
+					{
+						q++;
+						h1 = objParseInt (q, te, i1);
+					}
+
+					// OBJ negative indices count back from the most recently
+					// declared element, i.e. relative to the number of vertices
+					// seen SO FAR (ipoint), not the file total.
+					if (i0 < 0)
+						i0 = ipoint + i0;
+					else
+						i0--;
+
+					if (i0 < 0 || (unsigned int) i0 >= nPoints) {
+						// Deux entiers en %d : aucune injection possible.
+						snprintf (msg, sizeof(msg), "invalid vertex index %d (vn=%u)\n", i0, nPoints);
+						c.messages += msg;
+						continue;
+					}
+
+					if (h1)
+					{
+						if (i1 < 0)
+							i1 = itexcoord + i1;   // relative to UVs seen so far
+						else
+							i1--;
+						// Clamp to a valid slot: the index is later used to read
+						// the texture coordinate array at render time.
+						if (i1 < 0 || (unsigned int) i1 >= nTexCoords)
+							i1 = 0;
+					}
+					c.corners.push_back ({ i0, i1, h1 });
+					rec.nCorners++;
+				}
+				c.faces.push_back (rec);
+				iface++;
+				break;
+			}
+
+			case ObjTok::l:
+			case ObjTok::p:
+			{
+				// `l` : polyligne de N references -> N-1 segments. `p` : un point
+				// par reference. Maillage a plat : indices bornes par le compte
+				// TOTAL de sommets.
+				char *s = line + (after - line);
+				int prev = -1, idx;
+				while (nextObjElementIndex (s, ipoint, nPoints, idx))
+				{
+					if (idx < 0)
+						continue;   // malformed / out-of-range ref, skip
+					if (tok == ObjTok::p)
+						c.points.push_back ((unsigned int) idx);
+					else
+					{
+						if (prev >= 0)
+						{
+							c.lines.push_back ((unsigned int) prev);
+							c.lines.push_back ((unsigned int) idx);
+						}
+						prev = idx;
+					}
 				}
 
-				pFace->SetVertex (fvn, i0);
-
-				if (h1)
+				// Decoupage : indices bornes par les sommets declares JUSQU'ICI.
+				if (objects)
 				{
-					if (i1 < 0)
-						i1 = itexcoord + i1;   // relative to UVs seen so far
-					else
-						i1--;
-					// Clamp to a valid slot: the index is later used to read
-					// mesh.GetTextureCoordinates ()[2*i1] at render time, so an
-					// out-of-range value (bad file / under-declared UVs) would
-					// read out of bounds and crash.
-					if (i1 < 0 || (unsigned int) i1 >= mesh.GetNTextureCoordinates ())
-						i1 = 0;
+					ObjElementRec e { curObj < 0 ? 0 : curObj, tok == ObjTok::p, {} };
+					char *r = line + (after - line);
+					while (nextObjElementIndex (r, ipoint, (unsigned int) ipoint, idx))
+						if (idx >= 0)
+							e.refs.push_back (idx);
+					if (e.isPoint || e.refs.size () >= 2)
+						c.elements.push_back (std::move (e));
+				}
+				break;
+			}
+
+			default:
+				break;
+			}
+		}
+	});
+
+	// Assemblage, dans l'ordre du fichier.
+	if (objects && hasDefault)
+	{
+		objects->names.emplace_back ("default");
+		objects->polylines.emplace_back ();
+		objects->points.emplace_back ();
+	}
+	unsigned int iface = 0;
+	for (ObjChunk &c : chunks)
+	{
+		if (!c.messages.empty ())
+			fputs (c.messages.c_str (), stderr);
+
+		size_t ic = 0;
+		for (const ObjFaceRec &rec : c.faces)
+		{
+			auto pFace = mesh.FaceAt (iface++);
+			if (!pFace)
+			{
+				ic += rec.nCorners;
+				continue;
+			}
+			if (rec.arity != 3)
+				pFace->SetNVertices (rec.arity);
+			for (unsigned int k = 0; k < rec.nCorners; k++, ic++)
+			{
+				const ObjCorner &corner = c.corners[ic];
+				pFace->SetVertex (k, corner.v);
+				if (corner.hasT)
+				{
 					pFace->SetUsesTextureCoordinates (true);
 					// Allocate the per-face texcoord arrays ONCE: these
-					// Activate* calls delete[] and reallocate, so calling them
-					// per corner (as before) wiped the indices already written
-					// for earlier corners, leaving uninitialised garbage that
-					// the textured render path then read out of bounds.
+					// Activate* calls (re)allocate the pool-wide arrays.
 					if (!pFace->HasTexCoordIndices ())
 						pFace->ActivateTextureCoordinatesIndices();
 					if (!pFace->HasCornerTexCoords ())
 						pFace->ActivateTextureCoordinates();
-					pFace->SetTexCoord (fvn, i1);
+					pFace->SetTexCoord (k, corner.t);
 				}
-				fvn++;
 			}
-
-			// material
-			if (usemtl != -1)
-				pFace->SetMaterialId (usemtl);
-
-			iface++;
+			if (rec.material != -1)
+				pFace->SetMaterialId (rec.material);
 		}
-		else if (strcmp (prefix, "l") == 0)
-		{
-			// Polyline: N vertex refs -> N-1 segments. Skip past the 'l'
-			// token (tolerating leading whitespace) and consume refs.
-			char *s = buffer;
-			while (*s && isspace ((unsigned char)*s)) s++;
-			while (*s && !isspace ((unsigned char)*s)) s++;
+		c.faces.clear (); c.faces.shrink_to_fit ();
+		c.corners.clear (); c.corners.shrink_to_fit ();
 
-			int prev = -1, idx;
-			while (nextObjElementIndex (s, ipoint, mesh.GetNVertices (), idx))
+		for (size_t i = 0; i + 1 < c.lines.size (); i += 2)
+			mesh.AddLine (c.lines[i], c.lines[i + 1]);
+		for (unsigned int v : c.points)
+			mesh.AddPoint (v);
+
+		if (objects)
+		{
+			for (std::string &name : c.objNames)
 			{
-				if (idx < 0)
-					continue;   // malformed / out-of-range ref, skip
-				if (prev >= 0)
-				{
-					mesh.AddLine ((unsigned int) prev, (unsigned int) idx);
-				}
-				prev = idx;
+				const size_t index = objects->names.size ();
+				objects->names.emplace_back (name.empty () ? ("object_" + std::to_string (index)) : std::move (name));
+				objects->polylines.emplace_back ();
+				objects->points.emplace_back ();
 			}
-		}
-		else if (strcmp (prefix, "p") == 0)
-		{
-			// Point element: one or more vertex refs, one point each.
-			char *s = buffer;
-			while (*s && isspace ((unsigned char)*s)) s++;
-			while (*s && !isspace ((unsigned char)*s)) s++;
-
-			int idx;
-			while (nextObjElementIndex (s, ipoint, mesh.GetNVertices (), idx))
-				if (idx >= 0)
-					mesh.AddPoint ((unsigned int) idx);
+			for (ObjElementRec &e : c.elements)
+			{
+				if (e.object < 0 || (size_t)e.object >= objects->names.size ())
+					continue;   // ne peut arriver : filet
+				if (e.isPoint)
+					objects->points[(size_t)e.object].insert (objects->points[(size_t)e.object].end (),
+						e.refs.begin (), e.refs.end ());
+				else
+					objects->polylines[(size_t)e.object].push_back (std::move (e.refs));
+			}
 		}
 	}
-	fclose (file);
+
+	mesh.SetVertices (nPoints, vertices.data ());
+	if (nTexCoords)
+		mesh.SetTextureCoordinates (std::move (uvs), nTexCoords);
 
 	// OBJ vertex normals (vn) are not imported, so compute them from the
 	// geometry. Besides giving proper smooth shading, this guarantees
 	// the per-face normals / mesh.GetVertexNormals () are populated — the immediate-mode
 	// render path reads the per-face normals unconditionally and would otherwise
 	// read out of bounds on a normal-less mesh.
-	mesh.ComputeNormals ();
+	//
+	// Sauf decoupage demande : l'appelant (VMeshesIO) reconstruit alors un Mesh
+	// par objet et calcule les normales de chacun -- celles du maillage a plat
+	// seraient jetees (0,14 s sur 7 M faces). Cf. ObjObjects dans mesh_io.h.
+	if (!objects)
+		mesh.ComputeNormals ();
 
 	return 0;
 }
