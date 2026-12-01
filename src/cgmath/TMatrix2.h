@@ -2,7 +2,7 @@
 
 #include <cmath>
 #include <cstring>
-#include <iostream>
+#include <iosfwd>   // operator<< / >> : gabarits sur le flux, corps compile a l'usage seulement
 
 #include "TVector2.h"
 
@@ -342,9 +342,10 @@ public:
 	// IOstream
 	//
 
-	friend std::ostream & operator << ( std::ostream & out, const TMatrix2<TValue> &right)
+	template <class CharT, class Traits>
+	friend std::basic_ostream<CharT, Traits> & operator << ( std::basic_ostream<CharT, Traits> & out, const TMatrix2<TValue> &right)
 	{
-		return out << "( " << right.m_matrix[0][0] << " , " << right.m_matrix[0][1] << " )" << std::endl \
+		return out << "( " << right.m_matrix[0][0] << " , " << right.m_matrix[0][1] << " )" << '\n' \
 			<< "( " << right.m_matrix[1][0] << " , " << right.m_matrix[1][1] << " )";
 	}
 

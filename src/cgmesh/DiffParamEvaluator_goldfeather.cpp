@@ -1,3 +1,5 @@
+#include <vector>
+
 #include "DiffParamEvaluator.h"
 #include <cgmath/context.h>
 #include <cgmath/cgmath.h>
@@ -12,6 +14,10 @@ bool MeshAlgoTensorEvaluator::ApplyGoldfeather (const Context *ctx)
 	const float *vn = m_pModel->m_pMesh->GetVertexNormals ().data();
 	int i,j,k,l;
 
+	// Tampons REUTILISES d'un sommet a l'autre (debt_cgmesh.md B#4) : A, B,
+	// m1, m2 et result etaient alloues par malloc a chaque sommet ; `result`
+	// n'etait jamais libere, et un echec du solveur les faisait tous fuir.
+	std::vector<float> Abuf, Bbuf;
 	for (i=0; i<nv; i++)
     {
 		// SEUL point de test du jeton pour cette methode, et il est dans sa
@@ -72,17 +78,10 @@ bool MeshAlgoTensorEvaluator::ApplyGoldfeather (const Context *ctx)
 			SetTensorAt (i, nullptr);
 			continue;
 		}
-		float *A = (float*)malloc(n_neighbours*7*3*sizeof(float));
-		float *B = (float*)malloc(n_neighbours*3*sizeof(float));
-		if (A == nullptr || B == nullptr)
-		{
-			free (A);
-			free (B);
-			SetTensorAt (i, nullptr);
-			continue;
-		}
-		for (j=0; j<n_neighbours*7*3; j++) A[j] = 0.0;
-		for (j=0; j<n_neighbours*3; j++) B[j] = 0.0;
+		Abuf.assign ((size_t)n_neighbours*7*3, 0.0f);
+		Bbuf.assign ((size_t)n_neighbours*3, 0.0f);
+		float *A = Abuf.data ();
+		float *B = Bbuf.data ();
 
 		bool ring_overflow = false;
 		int iwalk = 0;
@@ -160,8 +159,6 @@ bool MeshAlgoTensorEvaluator::ApplyGoldfeather (const Context *ctx)
 		if (ring_overflow || iwalk != n_neighbours)
 		{
 			SetTensorAt (i, nullptr);
-			free (A);
-			free (B);
 			continue;
 		}
 		
@@ -170,7 +167,7 @@ bool MeshAlgoTensorEvaluator::ApplyGoldfeather (const Context *ctx)
 		//
 		
 		// compute m1 = A^t*A
-		float *m1 = (float*)malloc(7*7*sizeof(float));
+		float m1[7*7];
 		for (j=0; j<7; j++)
 			for (k=0; k<7; k++)
 			{
@@ -180,7 +177,7 @@ bool MeshAlgoTensorEvaluator::ApplyGoldfeather (const Context *ctx)
 			}
 			
 			// compute m2 = A^t*B
-			float *m2 = (float*)malloc(7*sizeof(float));
+			float m2[7];
 			for (j=0; j<7; j++)
 			{
 				m2[j] = 0.0;
@@ -192,7 +189,7 @@ bool MeshAlgoTensorEvaluator::ApplyGoldfeather (const Context *ctx)
 			SquareMatrixf sm (7, m1);
 			//Csquare_matrix *sm = new Csquare_matrix (7, m1);
 			//sm->dump ();
-			float *result = (float*)malloc(7*sizeof(float));
+			float result[7];
 			float a, b, c;
 			if (sm.SolveLinearSystem (m2, result, SOLVE_LINEAR_SYSTEM_LU_DECOMPOSITION))
 			{
@@ -229,10 +226,7 @@ bool MeshAlgoTensorEvaluator::ApplyGoldfeather (const Context *ctx)
 				// end check result //
 			}
 			
-			if (m1) free (m1);
-			if (m2) free (m2);
-			if (A) free (A);
-			if (B) free (B);
+			// (m1, m2, result : sur la pile ; A, B : tampons reutilises.)
 			// NB: `sm` is a stack SquareMatrixf (line ~153); no delete (it would
 			// free its internal buffer via operator TValue*, then double-free at scope exit).
 

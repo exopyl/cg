@@ -1,19 +1,23 @@
 #include "vmodels.h"
 
 #include "mesh.h"
+#include "parallel_ranges.h"
 
+#include <algorithm>
+#include <atomic>
 #include <memory>
 #include <vector>
 #ifndef __EMSCRIPTEN__
 #include <future>
 #include <system_error>
+#include <thread>
 #endif
 
 // Un BVH par maillage, construits EN PARALLELE : les maillages sont
 // independants (chacun lit sa propre geometrie, glutess n'a pas d'etat global),
 // et un modele en compte souvent plusieurs -- 19 pour un OBJ decoupe en objets.
-// L'ordre de m_bvhs reste celui des maillages. Sous Emscripten, ou si un fil ne
-// peut etre cree, la construction redevient sequentielle.
+// L'ordre de m_bvhs reste celui des maillages. Sous Emscripten, ou si aucun
+// fil ne peut etre cree, la construction redevient sequentielle.
 void Model::BuildBVH()
 {
 	m_bvhs.clear();
@@ -29,25 +33,34 @@ void Model::BuildBVH()
 		built[i] = std::move(bvh);
 	};
 
-	// Les maillages 1..nAsync partent chacun dans un fil ; le fil appelant
-	// traite le 0 et tout ce qui n'a pas pu etre confie. Il ne lit aucune case
-	// confiee a un fil avant de l'avoir attendu.
-	size_t nAsync = 0;
+	// File partagee par un nombre BORNE de fils -- au plus un par coeur, et pas
+	// plus que de maillages --, les plus gros maillages d'abord pour equilibrer
+	// la charge. (Un fil par maillage, comme d'abord ecrit, en lancait mille
+	// pour un modele de mille maillages.) Chaque case de `built` n'est ecrite
+	// que par le fil qui a pris son indice ; elles ne sont lues qu'apres
+	// l'attente de tous les fils.
+	std::vector<size_t> queue(todo.size());
+	for (size_t i = 0; i < queue.size(); ++i) queue[i] = i;
+	std::stable_sort(queue.begin(), queue.end(), [&todo](size_t x, size_t y) {
+		return todo[x]->GetNFaces() > todo[y]->GetNFaces(); });
+
+	std::atomic<size_t> next{0};
+	auto worker = [&]() {
+		for (size_t q; (q = next.fetch_add(1)) < queue.size(); )
+			buildOne(queue[q]);
+	};
+
 #ifndef __EMSCRIPTEN__
+	const size_t hw = cgmesh_internal::HardwareThreads();
+	const size_t nWorkers = (std::min)(hw, todo.size());
 	std::vector<std::future<void>> pending;
-	for (size_t i = 1; i < todo.size(); ++i)
+	for (size_t w = 1; w < nWorkers; ++w)
 	{
-		try
-		{
-			pending.push_back(std::async(std::launch::async, buildOne, i));
-		}
-		catch (const std::system_error&) { break; }   // plus de fil : le reste en sequentiel
+		try { pending.push_back(std::async(std::launch::async, worker)); }
+		catch (const std::system_error&) { break; }   // moins de fils : les autres font le reste
 	}
-	nAsync = pending.size();
 #endif
-	for (size_t i = 0; i < todo.size(); ++i)
-		if (i == 0 || i > nAsync)
-			buildOne(i);
+	worker();
 #ifndef __EMSCRIPTEN__
 	for (auto& f : pending)
 		f.get();   // relance une eventuelle exception d'un fil

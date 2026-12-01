@@ -7,6 +7,7 @@
 // Author:  Stan Birchfield, birchfield@cs.stanford.edu
 // Date:  November 8, A.D. 1996
 //
+#include <cstring>
 #include <assert.h>
 
 #include <algorithm>
@@ -310,10 +311,10 @@ void fillDissimilarityTable(Img *pImgLeft,//unsigned char imgL[ROWS][COLS],
             q2 = himgR[y + 1];
             minn = INF;
   
-            pmax = MAX3(p0, p1, p2);
-            pmin = MIN3(p0, p1, p2);
-            qmax = MAX3(q0, q1, q2);
-            qmin = MIN3(q0, q1, q2);
+            pmax = std::max ({p0, p1, p2});
+            pmin = std::min ({p0, p1, p2});
+            qmax = std::max ({q0, q1, q2});
+            qmin = std::min ({q0, q1, q2});
       
             if (p0 >= qmin)  { 
                if (p0 <= qmax) 
@@ -329,10 +330,10 @@ void fillDissimilarityTable(Img *pImgLeft,//unsigned char imgL[ROWS][COLS],
                   if (q0 <= pmax) 
                      minn = 0;
                   else
-                     minn = MIN(minn, q0 - pmax);
+                     minn = std::min<int>(minn, q0 - pmax);
                }
                else
-                  minn = MIN(minn, pmin - q0);
+                  minn = std::min<int>(minn, pmin - q0);
             }
   
             dis[y][alpha] = minn;
@@ -499,7 +500,7 @@ void conductDPBackward(int scanline,
          phi_best = INF;
 
          for (delta_p = 0 ; delta_p <= MAXDISP ; delta_p++)  {
-            y_p = y - MAX(1, delta_p - deltaa + 1);
+            y_p = y - std::max<int>(1, delta_p - deltaa + 1);
             if (y_p>=0) {
                if (deltaa==delta_p ||
                    (deltaa>delta_p && !no_igL[scanline][y+deltaa-1]) ||
@@ -634,7 +635,7 @@ void conductDPFaster(int scanline,
       /* Determine ymin */
       ymin = INF;
       for (delta_p = 0 ; delta_p <= MAXDISP ; delta_p++)  {
-         ymin = MIN(ymin, phi[scanline][y_p][delta_p]);
+         ymin = std::min<int>(ymin, phi[scanline][y_p][delta_p]);
       }
 
       for (delta_p = 0 ; delta_p <= MAXDISP ; delta_p++)  {
@@ -650,7 +651,7 @@ void conductDPFaster(int scanline,
                   phi[scanline][y][deltaa] = phi_new;
                   pie_y[scanline][y][deltaa] = y_p;
                   pie_d[scanline][y][deltaa] = delta_p;
-                  xmin[y+deltaa] = MIN(xmin[y+deltaa], phi_new);
+                  xmin[y+deltaa] = std::min<int>(xmin[y+deltaa], phi_new);
                }  /* end if(phi_new) */
             }  /* end for(deltaa) */
          }  /* end if(phi[][] <= ymin) */
@@ -666,7 +667,7 @@ void conductDPFaster(int scanline,
                   phi[scanline][y][deltaa] = phi_new;
                   pie_y[scanline][y][deltaa] = y_p;
                   pie_d[scanline][y][deltaa] = delta_p;
-                  xmin[y+deltaa] = MIN(xmin[y+deltaa], phi_new);
+                  xmin[y+deltaa] = std::min<int>(xmin[y+deltaa], phi_new);
                }  /* end if(phi_new) */
             }  /* end for(deltaa) */
          }  /* end if(phi[][] <= xmin[]) */
@@ -678,7 +679,7 @@ void conductDPFaster(int scanline,
             phi[scanline][y_p+1][delta_p] = phi_new;
             pie_y[scanline][y_p+1][delta_p] = y_p;
             pie_d[scanline][y_p+1][delta_p] = delta_p;
-            xmin[y_p+1+delta_p] = MIN(xmin[y_p+1+delta_p], phi_new);
+            xmin[y_p+1+delta_p] = std::min<int>(xmin[y_p+1+delta_p], phi_new);
          }  /* end(if) */
       }  /* end for(delta_p) */
    }  /* end for(y_p) */
@@ -816,7 +817,7 @@ void joinDissimilarities(int dis[ROWS][COLS+SLOP][MAXDISP + 1],
          for (disp=0 ; disp<=MAXDISP ; disp++) {
             dsum = dis[y][x][disp];
             n = 1;
-            yy = MAX(0, y-hh);
+            yy = std::max<int>(0, y-hh);
             while (yy<y) {
                if (x>490) 
                   dsum += dis[yy][x][disp];
@@ -825,7 +826,7 @@ void joinDissimilarities(int dis[ROWS][COLS+SLOP][MAXDISP + 1],
                n++;
                yy++;
             }
-            yy = MIN(ROWS-1, y+hh);
+            yy = std::min<int>(ROWS-1, y+hh);
             while (yy>y) {
                if (x>490) 
                   dsum += dis[yy][x][disp];
@@ -1039,7 +1040,7 @@ void DisparityBirchfield::Process(void)
 			// Determine ymin
 			ymin = INF;
 			for (delta_p = 0 ; delta_p <= MAXDISP ; delta_p++)
-				ymin = MIN(ymin, phi[y_p][delta_p]);
+				ymin = std::min<int>(ymin, phi[y_p][delta_p]);
 
 			for (delta_p = 0 ; delta_p <= MAXDISP ; delta_p++)
 			{
@@ -1055,7 +1056,7 @@ void DisparityBirchfield::Process(void)
 							phi[y][deltaa] = phi_new;
 							pie_y[y][deltaa] = y_p;
 							pie_d[y][deltaa] = delta_p;
-							xmin[y+deltaa] = MIN(xmin[y+deltaa], phi_new);
+							xmin[y+deltaa] = std::min<int>(xmin[y+deltaa], phi_new);
 						}
 					}
 				}
@@ -1073,7 +1074,7 @@ void DisparityBirchfield::Process(void)
 							phi[y][deltaa] = phi_new;
 							pie_y[y][deltaa] = y_p;
 							pie_d[y][deltaa] = delta_p;
-							xmin[y+deltaa] = MIN(xmin[y+deltaa], phi_new);
+							xmin[y+deltaa] = std::min<int>(xmin[y+deltaa], phi_new);
 						}
 					}
 				}
@@ -1085,7 +1086,7 @@ void DisparityBirchfield::Process(void)
 					phi[y_p+1][delta_p] = phi_new;
 					pie_y[y_p+1][delta_p] = y_p;
 					pie_d[y_p+1][delta_p] = delta_p;
-					xmin[y_p+1+delta_p] = MIN(xmin[y_p+1+delta_p], phi_new);
+					xmin[y_p+1+delta_p] = std::min<int>(xmin[y_p+1+delta_p], phi_new);
 				}
 			}
 		}

@@ -25,6 +25,7 @@
 #include "mesh.h"
 #include "mesh_io.h"
 #include "io_path_guard.h"
+#include "parallel_ranges.h"
 #include "parse_number.h"
 #include <cgmath/cgmath.h>
 #include "zip_manager.h"
@@ -499,17 +500,11 @@ namespace
 #endif
 	}
 
-	// Nombre de blocs : un par fil materiel, au plus un par 4 Mo de fichier.
+	// Nombre de blocs : un par fil materiel, au plus un par 4 Mo de fichier
+	// (reglables par les tests, cf. parallel_ranges.h).
 	size_t objChunkCount (size_t bytes)
 	{
-#ifdef __EMSCRIPTEN__
-		(void)bytes;
-		return 1;
-#else
-		const size_t hw = (std::max) (1u, std::thread::hardware_concurrency ());
-		const size_t bySize = (std::max<size_t>) (1, bytes / ((size_t)4 << 20));
-		return (std::min) (hw, bySize);
-#endif
+		return cgmesh_internal::ChunkCount (bytes);
 	}
 }
 

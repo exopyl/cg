@@ -1,4 +1,5 @@
 #include "disparity.h"
+#include <cstdlib>
 
 static unsigned int block_SAD(Img *pBlock1, Img *pBlock2)
 {
@@ -11,9 +12,9 @@ static unsigned int block_SAD(Img *pBlock1, Img *pBlock2)
 		{
 			pBlock1->get_pixel (i, j, &r1, &g1, &b1, &a);
 			pBlock2->get_pixel (i, j, &r2, &g2, &b2, &a);
-			sad += ABS((int) r2 -r1);
-			sad += ABS((int) g2 -g1);
-			sad += ABS((int) b2 -b1);
+			sad += std::abs((int) r2 -r1);
+			sad += std::abs((int) g2 -g1);
+			sad += std::abs((int) b2 -b1);
 		}
 
 	return sad;

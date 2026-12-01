@@ -1,4 +1,5 @@
 #include <queue> // to use a priority queue
+#include <algorithm>
 #include <vector>
 using namespace std;
 
@@ -187,13 +188,13 @@ int ImgGeodesic::apply (Img& img)
 				// solve quadratic
 				bool UseCol = ((l[offsetneighbours2[0]] == 2) || (l[offsetneighbours2[1]] == 2));
 				bool UseRow = ((l[offsetneighbours2[2]] == 2) || (l[offsetneighbours2[3]] == 2));
-				float ColTerm = MIN (d[offsetneighbours2[0]], d[offsetneighbours2[1]]);
-				float RowTerm = MIN (d[offsetneighbours2[2]], d[offsetneighbours2[3]]);
+				float ColTerm = std::min (d[offsetneighbours2[0]], d[offsetneighbours2[1]]);
+				float RowTerm = std::min (d[offsetneighbours2[2]], d[offsetneighbours2[3]]);
 				
 				float a, b, c;
 				if ((UseRow && !UseCol) || (UseCol && !UseRow))
 				{
-					float T = MAX (RowTerm, ColTerm);
+					float T = std::max (RowTerm, ColTerm);
 					a = 1.;
 					b = 2. * T;
 					c = T * T - (1 / (1*1));

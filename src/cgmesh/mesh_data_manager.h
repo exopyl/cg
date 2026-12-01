@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <vector>
 #include <stdint.h>
 #include "mesh.h"
@@ -46,8 +47,18 @@ private:
     std::map<Mesh*, CachedTopologicIssues> m_topologicIssues;
     std::map<Mesh*, CachedTriangles> m_triangles;
 
-    MeshDataManager() = default;
-    ~MeshDataManager() = default;
+    // VERROU. sinaia interroge le cache depuis un fil de calcul (topologie
+    // calculee pendant les BVH) ; le crochet de destruction peut venir de
+    // n'importe quel fil. Recursif : la destruction d'une entree de demi-aretes
+    // detruit une copie de maillage, qui rappelle OnMeshDestroyed.
+    mutable std::recursive_mutex m_mutex;
+
+    // Crochet pose a la construction, retire a la destruction : un maillage
+    // detruit en fin de programme, apres ce singleton, ne l'appelle plus.
+    MeshDataManager() { Mesh::SetDestroyCallback(&MeshDataManager::OnMeshDestroyed); }
+    ~MeshDataManager() { Mesh::SetDestroyCallback(nullptr); }
+
+    static void OnMeshDestroyed(Mesh* pMesh) { GetInstance().Invalidate(pMesh); }
 
 public:
     static MeshDataManager& GetInstance()
@@ -62,6 +73,7 @@ public:
     Mesh_half_edge* GetHalfEdge(Mesh* pMesh)
     {
         if (!pMesh) return nullptr;
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
         uint64_t currentRevision = pMesh->GetRevision();
         auto it = m_halfEdges.find(pMesh);
@@ -91,6 +103,7 @@ public:
     {
         static TopologicIssues emptyIssues;
         if (!pMesh) return emptyIssues;
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
         uint64_t currentRevision = pMesh->GetRevision();
         auto it = m_topologicIssues.find(pMesh);
@@ -112,6 +125,7 @@ public:
     {
         static std::vector<unsigned int> emptyTriangles;
         if (!pMesh) return emptyTriangles;
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
         uint64_t currentRevision = pMesh->GetRevision();
         auto it = m_triangles.find(pMesh);
@@ -133,34 +147,55 @@ public:
 
     // Number of LIVE entries across the three caches.
     //
-    // WARNING: nothing but Invalidate ever purges these caches. They are keyed
-    // by Mesh*, and this class never learns that a mesh has died. A host that
-    // destroys and reloads geometry must therefore call Invalidate: otherwise
-    // the half-edges, the triangulation and the topologic counters of the dead
-    // mesh stay in memory -- and a reused address inherits the topology of its
-    // predecessor.
+    // PURGE AUTOMATIQUE (2026-12-01, debt_cgmesh.md A#2). Les caches sont
+    // indexes par Mesh* ; Invalidate n'avait aucun appelant, si bien que les
+    // donnees d'un maillage detruit restaient en memoire, et qu'une adresse
+    // reutilisee heritait de la topologie de son predecesseur. Desormais le
+    // destructeur de Mesh appelle OnMeshDestroyed, et les revisions sont
+    // uniques entre maillages (Mesh::NextRevision).
     //
     // This counter exists so that such growth is MEASURABLE instead of being
     // assumed: it yields an exact integer, where a process memory footprint
     // only yields a noisy trend.
     std::size_t CachedEntryCount() const
     {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
         return m_halfEdges.size() + m_topologicIssues.size() + m_triangles.size();
     }
 
     // Invalidate all cached data for a specific mesh
+    //
+    // Les entrees sont SORTIES des tables avant d'etre detruites, et detruites
+    // hors du verrou : la destruction d'un Mesh_half_edge detruit sa copie du
+    // maillage, qui rappelle Invalidate pendant ce temps.
     void Invalidate(Mesh* pMesh)
     {
-        m_halfEdges.erase(pMesh);
-        m_topologicIssues.erase(pMesh);
-        m_triangles.erase(pMesh);
+        CachedHalfEdge halfEdge;
+        CachedTopologicIssues issues;
+        CachedTriangles triangles;
+        {
+            std::lock_guard<std::recursive_mutex> lock(m_mutex);
+            auto h = m_halfEdges.find(pMesh);
+            if (h != m_halfEdges.end()) { halfEdge = std::move(h->second); m_halfEdges.erase(h); }
+            auto t = m_topologicIssues.find(pMesh);
+            if (t != m_topologicIssues.end()) { issues = std::move(t->second); m_topologicIssues.erase(t); }
+            auto r = m_triangles.find(pMesh);
+            if (r != m_triangles.end()) { triangles = std::move(r->second); m_triangles.erase(r); }
+        }
+        // halfEdge, issues et triangles sont detruits ici, hors des tables.
     }
 
     // Clear all caches
     void Clear()
     {
-        m_halfEdges.clear();
-        m_topologicIssues.clear();
-        m_triangles.clear();
+        std::map<Mesh*, CachedHalfEdge> halfEdges;
+        std::map<Mesh*, CachedTopologicIssues> issues;
+        std::map<Mesh*, CachedTriangles> triangles;
+        {
+            std::lock_guard<std::recursive_mutex> lock(m_mutex);
+            halfEdges.swap(m_halfEdges);
+            issues.swap(m_topologicIssues);
+            triangles.swap(m_triangles);
+        }
     }
 };

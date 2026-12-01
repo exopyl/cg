@@ -1,4 +1,6 @@
+#include <cstdio>
 #include <string.h>
+#include <cfloat>
 #include <math.h>
 
 #include "quadric.h"
@@ -75,7 +77,7 @@ int quadric_minimize(quadric_t q, Vector3f &vnew, float *error)
 	       q[4] * (q[4]*q[2] - q[5]*q[7]) +
 	       q[7] * (q[4]*q[5] - q[1]*q[7]);
 
-	if (fabs(fdet) <= EPSILON)
+	if (fabs(fdet) <= FLT_EPSILON)
 		return -1;
 
 	if (std::isnan(fdet))
@@ -136,7 +138,7 @@ int quadric_minimize_edge(quadric_t q, Vector3f &vnew, float *error, const Vecto
 	Vector3f Ad  = A * d;
 
 	double det = 2.0 * d.DotProduct(Ad);
-	if (fabs(det) < EPSILON)
+	if (fabs(det) < FLT_EPSILON)
 		return -1;
 
 	if (std::isnan(det))

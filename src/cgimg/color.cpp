@@ -1,4 +1,5 @@
 #include "color.h"
+#include <algorithm>
 
 Color::Color ()
 {
@@ -72,8 +73,8 @@ void Color::RGBftoHSV (RGBf rgb, HSVf &hsv)
 	float h, s, v;
 
 	float min, max, delta;
-	min = MIN3( r, g, b );
-	max = MAX3( r, g, b );
+	min = std::min ({ r, g, b });
+	max = std::max ({ r, g, b });
 	v = max;				// v
 	delta = max - min;
 	if( max != 0 )
@@ -136,8 +137,8 @@ void Color::HSVtoRGBf (HSVf hsv, RGBf &rgb)
 //
 void Color::RGBftoHSL (RGBf rgb, HSLf &hsl)
 {
-        float max = MAX3( rgb.r, rgb.g, rgb.b );
-        float min = MIN3( rgb.r, rgb.g, rgb.b );
+        float max = std::max ({ rgb.r, rgb.g, rgb.b });
+        float min = std::min ({ rgb.r, rgb.g, rgb.b });
         float add = max + min;
         float sub = max - min;
         

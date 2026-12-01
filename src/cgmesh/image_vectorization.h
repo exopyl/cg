@@ -6,7 +6,8 @@
 #include <vector>
 using namespace std;
 
-#include <cgmath/cgmath.h>
+#include <cgmath/TVector2.h>
+#include <cgmath/common.h>   // en-tetes fins plutot que cgmath.h (debt_cgmath.md n° 4)
 #include "../cgimg/cgimg.h"
 
 class TPoint

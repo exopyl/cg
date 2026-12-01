@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <string.h>
 
+#include <stdexcept>
 #include <vector>
 
 #include "set_lines.h"
@@ -11,92 +12,15 @@
 void
 Cset_lines::extract_ridges_and_valleys (float kappa_epsilon)
 {
-  int i;
-
-/*
-  Cmodel3d_region_vertices *region_vertices;
-  region_vertices = new Cmodel3d_region_vertices (hemodel);
-  region_vertices->init_from_closest_to_zero_curvatures ();
-  region_vertices->select_n_down (90.0);
-  float epsilon = region_vertices->get_highest_value_from_selected_region ();
-  delete region_vertices;
-
-  region_vertices = new Cmodel3d_region_vertices (hemodel);
-  region_vertices->init_from_highest_absolute_curvatures ();
-
-  printf ("percentage : %f\n", percentage);
-  if (percentage >= 0.0 && percentage <= 100.0)
-  region_vertices->select_n_up (percentage);
-  float kappa_threshold = region_vertices->get_lowest_value_from_selected_region ();
-  delete region_vertices;
-
-  printf ("curvatures : %f -> %f\n", epsilon, kappa_threshold);
-*/
-
-  int n_selected_vertices;
-  int *iselected_vertices;
-  //float *selected_vertices;
-  Vector3f *directions;
-  //printf ("kappa_epsilon = %f\n", kappa_epsilon);
-
-  //model->extract_straight_ridges_ravines (kappa_epsilon, &n_selected_vertices, &iselected_vertices, &directions);
-
-  //hemodel->extract_straight_ridges_ravines_belyaev2000 (kappa_epsilon, kappa_epsilon, &n_selected_vertices, &iselected_vertices, &directions);
-  //hemodel->extract_straight_ridges_ravines_belyaev2000 (kappa_epsilon, kappa_threshold, &n_selected_vertices, &iselected_vertices, &directions);
-
-  // get the vertices from the model
-  const float *v = model->m_pMesh->GetVertices ().data();
-  int   nv = model->m_pMesh->GetNVertices ();
-
-#ifdef FUR
-  float zmax, zmin;
-  zmin = v[2];
-  zmax = v[2];
-for (i=1; i<n_vertices; i++)
-{
-	zmin = (v[3*i+2] < zmin)? v[3*i+2] : zmin;
-	zmax = (v[3*i+2] > zmax)? v[3*i+2] : zmax;
-}
-printf ("zmin -> zmax = %f %f\n", zmin, zmax);
-
-printf ("length diagonal bbox : %f\n", model->get_length_bounding_box_diagonal());
-#endif
-
-  /* create the lines */
-	n_extracted_lines = 0;
-	if (extracted_lines)
-	{
-		for (int i=0; i<n_extracted_lines; i++)
-			delete extracted_lines[i];
-		free (extracted_lines);
-	}
-	extracted_lines = nullptr;
-
-  extracted_lines = (Cextracted_line**)malloc(n_extracted_lines*sizeof(Cextracted_line*));
-  for (i=0; i<n_selected_vertices; i++)
-    {
-      int index = iselected_vertices[i];
-      Vector3f v_walk, pluecker1, pluecker2;
-
-      pluecker1 = directions[i];
-      if (pluecker1.x < 0.0) pluecker1 *= -1.0;
-
-	  pluecker1.Normalize ();
-      v_walk.Set (v[3*index], v[3*index+1], v[3*index+2]);
-      pluecker2 = v_walk ^ pluecker1;
-
-      int n_vertices_in_the_line = 1;
-      int *ivertices_in_the_line = (int*)malloc(sizeof(int));
-      Vector3f *vertices_in_the_line = (Vector3f*)malloc(sizeof(Vector3f));
-
-      ivertices_in_the_line[0] = index;
-      vertices_in_the_line[0].Set (v[3*index], v[3*index+1], v[3*index+2]);
-      this->add_line (pluecker1, pluecker2,
-							v_walk, v_walk, n_vertices_in_the_line,
-							ivertices_in_the_line, vertices_in_the_line,
-							model->m_pMesh->GetTensor (index)->GetKappaMax() + model->m_pMesh->GetTensor (index)->GetKappaMax());
-    }
-  free (iselected_vertices);
+  // REFUSE (2026-12-01, debt_cgmesh.md B#2). Le corps lisait trois variables
+  // jamais initialisees (n_selected_vertices, iselected_vertices, directions),
+  // leur affectation etant restee dans un bloc commente, et remettait
+  // n_extracted_lines a 0 AVANT de liberer les lignes precedentes : comportement
+  // indefini sur une API publique. Meme traitement que les methodes non
+  // implementees de Cregions_vertices.
+  (void)kappa_epsilon;
+  throw std::logic_error ("Cset_lines::extract_ridges_and_valleys : non implemente "
+                          "(la selection des sommets n'a jamais ete ecrite)");
 }
 
 

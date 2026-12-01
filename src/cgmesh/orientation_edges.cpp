@@ -1,3 +1,5 @@
+#include <cgmath/TMatrix2.h>
+#include <cgmath/TQuaternion.h>
 #include <stdlib.h>
 #include <assert.h>
 #include <string.h>

@@ -119,7 +119,9 @@ TEST(TEST_cgmesh_vmodels, bbox_after_reinit_to_same_revision)
     EXPECT_EQ(mx[0], 1.f);
 
     fill(mesh, 100.f);
-    ASSERT_EQ(mesh.GetRevision(), revision) << "le cas suppose une revision identique";
+    // Autrefois (revision par instance) le second Init retombait sur la MEME
+    // revision. Revisions globales (debt_cgmesh.md A#2) : toujours neuve.
+    EXPECT_NE(mesh.GetRevision(), revision);
     mesh.CurrentBBox().GetMinMax(mn, mx);
     EXPECT_EQ(mn[0], 100.f);
     EXPECT_EQ(mx[0], 101.f);

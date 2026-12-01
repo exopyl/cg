@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <ostream>
+#include <iosfwd>   // operator<< / >> : gabarits sur le flux, corps compile a l'usage seulement
 #include <limits>
 
 #include "TVector4.h"
@@ -390,7 +390,8 @@ public:
     // IOstream
     // ========================================================================
 
-    friend std::ostream& operator<<(std::ostream& out, const TMatrix4& m) {
+    template <class CharT, class Traits>
+    friend std::basic_ostream<CharT, Traits> & operator << ( std::basic_ostream<CharT, Traits> & out, const TMatrix4& m) {
         for (int i = 0; i < 4; ++i) {
             out << "( " << m.at(i,0) << " , " << m.at(i,1)
                 << " , " << m.at(i,2) << " , " << m.at(i,3) << " )";

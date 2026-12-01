@@ -25,7 +25,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include <cgmath/cgmath.h>
+#include <cgmath/TVector3.h>   // en-tetes fins plutot que cgmath.h (debt_cgmath.md n° 4)
 
 namespace cgmesh {
 namespace slicing {

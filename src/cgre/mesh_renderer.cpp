@@ -11,6 +11,7 @@
 #include "material_renderer.h"
 #include "diagnostics.h"
 #include "polygon_offset.h"
+#include "overlay_buffers.h"
 #include "../cgmesh/mesh_data_manager.h"
 
 // VERROU. Cette structure est copiee par valeur a chaque maillage et a chaque
@@ -75,10 +76,15 @@ float pointsize = 1.;
 
 
 void mesh_draw (Mesh *mesh, rendering_properties_s &prop, const vector<int>& materialIds,
-                bool surfaceAlreadyDrawn)
+                bool surfaceAlreadyDrawn, cgre::OverlayBuffers *overlays)
 {
 	if (!mesh)
 		return;
+
+	// SURCOUCHES EN TAMPONS GPU (debt_cgre.md, 🔴 n°2). Sans tampons fournis
+	// (appel direct), un jeu local sert le temps de l'image puis est rendu.
+	cgre::OverlayBuffers localOverlays;
+	cgre::OverlayBuffers &ovl = overlays ? *overlays : localOverlays;
 
 	// TOUT CE QUI EST CONSTANT POUR LE MAILLAGE, hisse hors des boucles.
 	//
@@ -142,6 +148,30 @@ void mesh_draw (Mesh *mesh, rendering_properties_s &prop, const vector<int>& mat
 	                          && mesh->GetNFaces () == 0
 	                          && mesh->GetLines ().empty ()
 	                          && mesh->GetPoints ().empty ();
+
+	// LES COULEURS PAR SOMMET PRIMENT, mais seulement quand elles ont un
+	// sens : sur un NUAGE NU (.ply/.pset/.pts colores, le cas que ce bloc
+	// protege) ou quand la vue est en mode « couleurs par sommet ».
+	// `hasVColors` seul ne distingue rien -- Mesh::InitVertices remplit le
+	// tableau d'un gris 0,5 pour tout maillage qu'elle cree (cf. le chemin
+	// VBO, qui fait le meme constat) -- et laisser primer ce remplissage
+	// rendait les points gris quel que soit le reglage.
+	const bool pointVertexColors =
+		hasVColors && (bareVertexCloud || prop.shading == CG_shading_mode::VertexColors);
+
+	// Ce que cette image dessine : le reste des tampons est rendu tout de suite.
+	{
+		cgre::OverlayBuffers::Request r;
+		r.points        = prop.display_points || bareVertexCloud;
+		r.pointColors   = pointVertexColors;
+		r.vertexNormals = prop.display_vertex_normals && hasVNormals;
+		r.wireframe     = prop.display_wireframe != 0;
+		r.elementLines  = !mesh->GetLines ().empty ();
+		r.elementPoints = !mesh->GetPoints ().empty ();
+		r.warning       = prop.display_warning != 0;
+		ovl.Retain (r);
+	}
+
 	if (prop.display_points || bareVertexCloud)
 	{
 		glPushAttrib (GL_ALL_ATTRIB_BITS);
@@ -152,30 +182,10 @@ void mesh_draw (Mesh *mesh, rendering_properties_s &prop, const vector<int>& mat
 		glColor3f (prop.point_color[0], prop.point_color[1], prop.point_color[2]);
 		glPointSize (prop.pointsize);
 
-		// LES COULEURS PAR SOMMET PRIMENT, mais seulement quand elles ont un
-		// sens : sur un NUAGE NU (.ply/.pset/.pts colores, le cas que ce bloc
-		// protege) ou quand la vue est en mode « couleurs par sommet ».
-		// `hasVColors` seul ne distingue rien -- Mesh::InitVertices remplit le
-		// tableau d'un gris 0,5 pour tout maillage qu'elle cree (cf. le chemin
-		// VBO, qui fait le meme constat) -- et laisser primer ce remplissage
-		// rendait les points gris quel que soit le reglage.
-		const bool pointVertexColors =
-			hasVColors && (bareVertexCloud || prop.shading == CG_shading_mode::VertexColors);
-		glBegin (GL_POINTS);
-		for (unsigned int i=0; i<mesh->GetNVertices (); i++)
-		{
-			// Lighting is disabled for this pass (above), so per-vertex colours
-			// from a coloured cloud (.ply/.pset/.pts) must be applied whenever
-			// present — gating on !prop.light left coloured clouds all red.
-			if (pointVertexColors)
-				glColor3f (mesh->GetVertexColors ()[3*i],
-					   mesh->GetVertexColors ()[3*i+1],
-					   mesh->GetVertexColors ()[3*i+2]);
-			glVertex3f (mesh->GetVertices ()[3*i],
-				    mesh->GetVertices ()[3*i+1],
-				    mesh->GetVertices ()[3*i+2]);
-		}
-		glEnd ();
+		// L'eclairage est coupe pour cette passe : les couleurs par sommet d'un
+		// nuage colore s'appliquent des qu'elles ont un sens (tableau de
+		// couleurs), sinon prop.point_color pose ci-dessus.
+		ovl.DrawPoints (*mesh, pointVertexColors);
 		glPopAttrib ();
 	}
 
@@ -190,17 +200,7 @@ void mesh_draw (Mesh *mesh, rendering_properties_s &prop, const vector<int>& mat
 		glDisable (GL_LIGHTING);
 		glLineWidth (2.f);
 		glColor3f (0., 0., 1.);
-		glBegin (GL_LINES);
-		for (unsigned int i=0; i<mesh->GetNVertices (); i++)
-		{
-			glVertex3f (mesh->GetVertices ()[3*i],
-				    mesh->GetVertices ()[3*i+1],
-				    mesh->GetVertices ()[3*i+2]);
-			glVertex3f (mesh->GetVertices ()[3*i] + fVertexNormalsScale*mesh->GetVertexNormals ()[3*i],
-				    mesh->GetVertices ()[3*i+1] + fVertexNormalsScale*mesh->GetVertexNormals ()[3*i+1],
-				    mesh->GetVertices ()[3*i+2] + fVertexNormalsScale*mesh->GetVertexNormals ()[3*i+2]);
-		}
-		glEnd ();
+		ovl.DrawVertexNormals (*mesh, fVertexNormalsScale);
 		glPopAttrib ();
 	}
 
@@ -423,19 +423,9 @@ void mesh_draw (Mesh *mesh, rendering_properties_s &prop, const vector<int>& mat
 		glLineWidth (prop.linesize);
 			
 		glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-		glBegin (GL_LINES);
-		for (unsigned int i=0; i<mesh->GetNFaces (); i++)
-		{
-			auto pFace = mesh->FaceAt (i);
-			for (unsigned int j=0; j<pFace->GetNVertices (); j++)
-			{
-				unsigned int a = pFace->GetVertex (j);
-				unsigned int b = pFace->GetVertex ((j+1)%pFace->GetNVertices ());
-				glVertex3f (mesh->GetVertices ()[3*a], mesh->GetVertices ()[3*a+1], mesh->GetVertices ()[3*a+2]);
-				glVertex3f (mesh->GetVertices ()[3*b], mesh->GetVertices ()[3*b+1], mesh->GetVertices ()[3*b+2]);
-			}
-		}
-		glEnd ();
+		// Aretes de chaque face, dans l'ordre de l'ancienne boucle (meme image),
+		// indices hors bornes ecartes : overlay_geometry.h.
+		ovl.DrawWireframe (*mesh);
 		glPopAttrib ();
 	}
 
@@ -456,32 +446,14 @@ void mesh_draw (Mesh *mesh, rendering_properties_s &prop, const vector<int>& mat
 			glEnable (GL_LINE_SMOOTH);
 			glLineWidth (prop.linesize > 0.f ? prop.linesize : 1.f);
 			glColor3f (prop.line_color[0], prop.line_color[1], prop.line_color[2]);
-			glBegin (GL_LINES);
-			const size_t nIdx = mesh->GetLines ().size();
-			for (size_t k = 0; k + 1 < nIdx; k += 2)
-			{
-				unsigned int a = mesh->GetLines ()[k];
-				unsigned int b = mesh->GetLines ()[k+1];
-				if (a >= mesh->GetNVertices () || b >= mesh->GetNVertices ())
-					continue;
-				glVertex3f (mesh->GetVertices ()[3*a], mesh->GetVertices ()[3*a+1], mesh->GetVertices ()[3*a+2]);
-				glVertex3f (mesh->GetVertices ()[3*b], mesh->GetVertices ()[3*b+1], mesh->GetVertices ()[3*b+2]);
-			}
-			glEnd ();
+			ovl.DrawElementLines (*mesh);   // paires hors bornes ecartees
 		}
 
 		if (!mesh->GetPoints ().empty())
 		{
 			glPointSize (prop.pointsize > 0.f ? prop.pointsize : 1.f);
 			glColor3f (prop.point_color[0], prop.point_color[1], prop.point_color[2]);
-			glBegin (GL_POINTS);
-			for (unsigned int idx : mesh->GetPoints ())
-			{
-				if (idx >= mesh->GetNVertices ())
-					continue;
-				glVertex3f (mesh->GetVertices ()[3*idx], mesh->GetVertices ()[3*idx+1], mesh->GetVertices ()[3*idx+2]);
-			}
-			glEnd ();
+			ovl.DrawElementPoints (*mesh);   // indices hors bornes ecartes
 		}
 
 		glPopAttrib ();
@@ -498,27 +470,18 @@ void mesh_draw (Mesh *mesh, rendering_properties_s &prop, const vector<int>& mat
 
 		glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 
-		// Lu PAR REFERENCE, et pour CE maillage seulement. L'ancienne version
-		// parcourait les problemes de toute la scene -- donc les redessinait M
-		// fois par image, une fois par maillage -- et copiait le vecteur de
-		// chaque entree au passage (`auto edges = element.second`).
-		const MeshDataManager::TopologicIssues& issues =
-			MeshDataManager::GetInstance ().GetTopologicIssues (mesh);
-		const std::vector<float>& vertices = mesh->GetVertices ();
+		// Aretes lues dans MeshDataManager pour CE maillage, televersees une
+		// fois par revision. Une paire dont un indice depasse le nombre de
+		// sommets est ecartee : l'ancienne boucle indexait `vertices` sans
+		// controle (debt_cgre.md, 🔴 n°1).
 
 		// non manifold
 		glColor3f(1., 0., 0.);
-		glBegin(GL_LINES);
-		for (unsigned int index : issues.nonManifoldEdges)
-			glVertex3f (vertices[3*index], vertices[3*index+1], vertices[3*index+2]);
-		glEnd();
+		ovl.DrawNonManifoldEdges (*mesh);
 
 		// borders
 		glColor3f(1., 1., 0.);
-		glBegin(GL_LINES);
-		for (unsigned int index : issues.borders)
-			glVertex3f (vertices[3*index], vertices[3*index+1], vertices[3*index+2]);
-		glEnd();
+		ovl.DrawBorders (*mesh);
 
 		glPopAttrib();
 	}
@@ -538,6 +501,9 @@ void mesh_draw (Mesh *mesh, rendering_properties_s &prop, const vector<int>& mat
 	// par ici, APRES DrawMaterialGroups. Sans ce point de controle, une erreur
 	// nee dans cette fonction n'etait vidangee qu'au dessin SUIVANT et se voyait
 	// donc attribuee a DrawMaterialGroups -- diagnostic trompeur.
+	if (!overlays)
+		localOverlays.Release ();
+
 	CGRE_CHECK_GL ("mesh_draw");
 }
 
@@ -564,6 +530,7 @@ int MeshRenderer::AddMesh (Mesh *pMesh, CG_rendering_method method)
 	el.method = method;
 	el.pMesh = pMesh;
 	el.id = -1;
+	el.overlays = std::make_shared<cgre::OverlayBuffers> ();
 	rendering_properties_init (el.properties);
 
 	switch (method)
@@ -606,6 +573,12 @@ void MeshRenderer::RemoveMesh (Mesh *pMesh)
 			MaterialRenderer::getInstance ()->RemoveMaterial (pMaterial);
 	}
 
+	// LE CACHE TOPOLOGIQUE DE cgmesh (debt_cgre.md, 🔴 n°1). Les aretes de bord
+	// d'un STL de 28 M triangles pesent ~670 Mo : elles sont rendues des le
+	// retrait, sans attendre la destruction du maillage (qui purge aussi, depuis
+	// debt_cgmesh.md A#2).
+	MeshDataManager::GetInstance ().Invalidate (pMesh);
+
 	if (id >= 0 && id < (int)m_meshes.size())
 	{
 		// LIBERER LES TAMPONS GPU DU MAILLAGE. Sans cela, les cinq objets GL
@@ -615,6 +588,13 @@ void MeshRenderer::RemoveMesh (Mesh *pMesh)
 		if (m_meshes[id].method == CG_RENDERING_VBO)
 			m_vboManager->removeMesh (m_meshes[id].id);
 		m_meshes[id].id = -1;
+
+		// Idem pour les tampons des surcouches (fil de fer, avertissements...).
+		if (m_meshes[id].overlays)
+		{
+			m_meshes[id].overlays->Release ();
+			m_meshes[id].overlays.reset ();
+		}
 
 		// Mark slot vacant so Draw() skips it; we keep the slot to preserve
 		// ids of other entries (other tabs / canvases) into m_meshes.
@@ -687,7 +667,7 @@ void MeshRenderer::Draw (int id)
 	    el.method != CG_RENDERING_DEFAULT &&
 	    el.method != CG_RENDERING_VBO)
 	{
-		mesh_draw(el.pMesh, el.properties, GetMaterialRendererIds(id));
+		mesh_draw(el.pMesh, el.properties, GetMaterialRendererIds(id), false, el.overlays.get());
 
 		if (el.properties.clipping_plane_active)
 			glDisable(GL_CLIP_PLANE0);
@@ -697,7 +677,7 @@ void MeshRenderer::Draw (int id)
 	switch (el.method)
 	{
 	case CG_RENDERING_DEFAULT:
-		mesh_draw (el.pMesh, el.properties, GetMaterialRendererIds(id));
+		mesh_draw (el.pMesh, el.properties, GetMaterialRendererIds(id), false, el.overlays.get());
 		break;
 	case CG_RENDERING_VBO:
 		if (el.properties.display_fill)
@@ -718,7 +698,8 @@ void MeshRenderer::Draw (int id)
 		// through the legacy mesh_draw path. Un DRAPEAU, plus une copie de
 		// `el.properties` : celle-ci dupliquait la structure entiere par maillage
 		// et par image.
-		mesh_draw(el.pMesh, el.properties, GetMaterialRendererIds(id), /*surfaceAlreadyDrawn*/ true);
+		mesh_draw(el.pMesh, el.properties, GetMaterialRendererIds(id), /*surfaceAlreadyDrawn*/ true,
+		          el.overlays.get());
 		break;
 	default:
 		break;

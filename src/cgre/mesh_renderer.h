@@ -1,7 +1,11 @@
 #pragma once
 
 #include "../cgmesh/cgmesh.h"
+#include <memory>
+
 #include "vertex_buffer_manager.h"
+
+namespace cgre { class OverlayBuffers; }
 
 
 #define FLAG_POINTS      1
@@ -121,6 +125,10 @@ typedef struct rendering_element
 	int id;
 	rendering_properties properties;
 
+	// Tampons GPU des surcouches (overlay_buffers.h). Partages : l'element est
+	// copie dans m_meshes ; une seule instance par element.
+	std::shared_ptr<cgre::OverlayBuffers> overlays;
+
 	// Material cache
 	struct {
 		vector<int> rendererIds;
@@ -136,9 +144,13 @@ void rendering_properties_init (rendering_properties_s &prop);
 // ne dessine que les surcouches. Remplace la copie complete de `prop` que le
 // chemin VBO faisait pour y mettre display_fill = 0 -- copie devenue le second
 // facteur quadratique du dessin.
+//
+// `overlays` : tampons GPU des surcouches de CET element, gardes d'une image a
+// l'autre. Nul : un jeu temporaire, construit puis rendu dans l'appel.
 extern void  mesh_draw (Mesh *mesh, rendering_properties_s &prop,
                         const vector<int>& materialIds = vector<int>(),
-                        bool surfaceAlreadyDrawn = false);
+                        bool surfaceAlreadyDrawn = false,
+                        cgre::OverlayBuffers *overlays = nullptr);
 
 
 //

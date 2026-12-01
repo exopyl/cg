@@ -1,4 +1,6 @@
+#include <cstring>
 #include <stdlib.h>
+#include <algorithm>
 
 #include "image.h"
 #include "image_filter.h"
@@ -425,9 +427,9 @@ int ImgFilter::saturate (Img& img, float t)
 			img.get_pixel (i, j, &r, &g, &b, &a);
 			avg = ( r + g + b ) / 3;
 
-			r = CLAMP ((avg + t * (r - avg)), 0, 255);
-			g = CLAMP ((avg + t * (g - avg)), 0, 255);
-			b = CLAMP ((avg + t * (b - avg)), 0, 255);
+			r = std::clamp<double> ((avg + t * (r - avg)), 0., 255.);
+			g = std::clamp<double> ((avg + t * (g - avg)), 0., 255.);
+			b = std::clamp<double> ((avg + t * (b - avg)), 0., 255.);
 		
 			img.set_pixel (i, j, r, g, b, a);
 		}
@@ -443,9 +445,9 @@ int ImgFilter::brightness (Img& img, float t)
 
 			img.get_pixel (i, j, &r, &g, &b, &a);
 
-			r = CLAMP (t * r, 0, 255);
-			g = CLAMP (t * g, 0, 255);
-			b = CLAMP (t * b, 0, 255);
+			r = std::clamp<double> (t * r, 0., 255.);
+			g = std::clamp<double> (t * g, 0., 255.);
+			b = std::clamp<double> (t * b, 0., 255.);
 		
 			img.set_pixel (i, j, r, g, b, a);
 		}
@@ -461,9 +463,9 @@ int ImgFilter::gamma (Img& img, float t)
 
 			img.get_pixel (i, j, &r, &g, &b, &a);
 
-			r = CLAMP (pow(r, t), 0, 255);
-			g = CLAMP (pow(g, t), 0, 255);
-			b = CLAMP (pow(b, t), 0, 255);
+			r = std::clamp<double> (pow(r, t), 0., 255.);
+			g = std::clamp<double> (pow(g, t), 0., 255.);
+			b = std::clamp<double> (pow(b, t), 0., 255.);
 		
 			img.set_pixel (i, j, r, g, b, a);
 		}
@@ -484,9 +486,9 @@ int ImgFilter::sepia (Img& img)
 			// Standard sepia matrix. (A second set_pixel used to overwrite this
 			// with r+40/g+20/b-20 of the ORIGINAL pixel, negating the sepia.)
 			img.set_pixel (i, j,
-				   CLAMP ((r * 0.393) + (g * 0.769) + (b * 0.189), 0, 255),
-				   CLAMP ((r * 0.349) + (g * 0.686) + (b * 0.168), 0, 255),
-				   CLAMP ((r * 0.272) + (g * 0.534) + (b * 0.131), 0, 255),
+				   std::clamp<double> ((r * 0.393) + (g * 0.769) + (b * 0.189), 0., 255.),
+				   std::clamp<double> ((r * 0.349) + (g * 0.686) + (b * 0.168), 0., 255.),
+				   std::clamp<double> ((r * 0.272) + (g * 0.534) + (b * 0.131), 0., 255.),
 				   a);
 		}
 		return 0;

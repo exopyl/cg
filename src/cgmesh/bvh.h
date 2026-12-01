@@ -1,5 +1,5 @@
 #pragma once
-#include <cgmath/cgmath.h>   // vec3
+#include <cgmath/TVector3.h>   // en-tetes fins plutot que cgmath.h (debt_cgmath.md n° 4)
 #include <memory>
 #include <vector>
 

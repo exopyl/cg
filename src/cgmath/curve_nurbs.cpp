@@ -30,14 +30,18 @@ CurveNURBS::setKnots (const float *knots, int size)
 int
 CurveNURBS::normalizeKnots (void)
 {
-	float length = 0.0;
-	for (float k : m_knots)
-		length += k;
+	// Ramene [premier noeud, dernier noeud] sur [0, 1], le domaine que parcourt
+	// eval (). La version precedente divisait chaque noeud par la SOMME des
+	// noeuds : un vecteur 0,0,0,1,1,1 devenait 0..1/3, hors du domaine.
+	if (m_knots.empty ())
+		return 0;
+	const float first = m_knots.front ();
+	const float length = m_knots.back () - first;
 
 	if (length >= NURBS_DENOM_EPSILON)
 	{
 		for (float &k : m_knots)
-			k /= length;
+			k = (k - first) / length;
 		return 1;
 	}
 	return 0;
@@ -59,7 +63,14 @@ CurveNURBS::basisFunction (int i, int j, float u) const
 {
 	if (j == 0)
 	{
-		return (m_knots[i] <= u && u < m_knots[i+1]) ? 1.f : 0.f;
+		if (m_knots[i] <= u && u < m_knots[i+1])
+			return 1.f;
+		// Intervalles semi-ouverts [u_i, u_i+1[ : au DERNIER noeud, aucun ne
+		// contient u et la courbe tombait a l'origine au lieu de son dernier
+		// point. Convention usuelle : le dernier noeud appartient au dernier
+		// intervalle non vide.
+		const float last = m_knots.back ();
+		return (u == last && m_knots[i] < m_knots[i+1] && m_knots[i+1] == last) ? 1.f : 0.f;
 	}
 	else
 	{
@@ -67,7 +78,11 @@ CurveNURBS::basisFunction (int i, int j, float u) const
 		float d1 = (m_knots[i+j] - m_knots[i]);
 		float n2 = (m_knots[i+j+1] - u) * basisFunction (i+1, j-1, u);
 		float d2 = (m_knots[i+j+1] - m_knots[i+1]);
-		float a = 1.0, b = 1.0;
+		// Convention de Cox-de Boor : un terme dont le denominateur est nul
+		// (noeuds repetes) vaut 0. Il valait 1, si bien que les fonctions de
+		// base ne sommaient plus a 1 (5 sur une quadratique serree) et que la
+		// courbe ne passait plus par ses extremites (debt_cgmath.md n° 2).
+		float a = 0.0f, b = 0.0f;
 		if (d1 > NURBS_DENOM_EPSILON) a = n1 / d1;
 		if (d2 > NURBS_DENOM_EPSILON) b = n2 / d2;
 		return a + b;

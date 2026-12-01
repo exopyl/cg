@@ -2,7 +2,7 @@
 
 #include <vector>
 
-#include <cgmath/cgmath.h>
+#include <cgmath/TVector2.h>   // en-tetes fins plutot que cgmath.h (debt_cgmath.md n° 4)
 
 #include "extrude_contours.h"   // ExtrudeContour
 #include "polygon2.h"

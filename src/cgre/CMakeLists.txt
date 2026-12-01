@@ -13,6 +13,8 @@ set(sources
     phong_extras.cpp
     material_renderer.cpp
     mesh_renderer.cpp
+    overlay_buffers.cpp
+    overlay_geometry.cpp
     vertex_buffer_manager.cpp
     widgets_renderer.cpp
     )
@@ -28,6 +30,8 @@ set(headers
     phong_extras.h
     material_renderer.h
     mesh_renderer.h
+    overlay_buffers.h
+    overlay_geometry.h
     polygon_offset.h
     vertex_buffer_manager.h
     widgets_renderer.h

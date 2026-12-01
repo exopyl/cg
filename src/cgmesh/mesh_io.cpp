@@ -5,10 +5,13 @@
 #include <climits>
 #include <cmath>
 #include <cstdint>
+#include <charconv>
 #include <cstring>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <cfloat>
+#include <sstream>
 #include <string_view>
 #include <system_error>
 #include <vector>
@@ -106,145 +109,269 @@ int MeshIO::save (const Mesh& mesh, const char *filename)
 #define BUFFER_SIZE 4096
 
 //
-// ASC
+// Lecteurs de nuages de points textuels (ASC, PSET, PTS)
 //
+// Ces trois formats sont une suite de nombres separes par des blancs, groupes
+// en enregistrements de longueur fixe (9, 6 et 6 champs). Les anciens lecteurs
+// bouclaient `while (!feof) fscanf (...)` sans tester le retour : le premier
+// mot non numerique bloquait fscanf sur place, et la boucle ne finissait
+// jamais. Ils lisaient aussi le fichier deux fois et ecrivaient le maillage
+// composante par composante (8 s pour 3,5 M points ASC).
+//
+// Desormais : fichier lu d'un bloc, puis analyse EN PARALLELE par blocs coupes
+// sur un blanc (aucun nombre n'est tranche). Passe 1 : chaque bloc compte ses
+// nombres ; des sommes de prefixes donnent a chacun le rang global de son
+// premier nombre, donc le champ de chaque nombre. Passe 2 : chaque bloc lit ses
+// nombres et les ecrit a leur place definitive. Le premier nombre illisible
+// arrete la lecture : seuls les enregistrements COMPLETS qui le precedent sont
+// gardes (comme fscanf, qui s'arretait la... avant de boucler).
+namespace
+{
+	inline bool recBlank (char c)
+	{
+		return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
+	}
 
+	// Fichier entier ; taille lue sur 64 bits, une seule allocation.
+	bool readWholeFile (const char *filename, std::vector<char> &buf)
+	{
+		FILE *f = fopen (filename, "rb");
+		if (!f)
+			return false;
+		buf.clear ();
+		std::error_code ec;
+		const std::uintmax_t size = std::filesystem::file_size (std::filesystem::path (filename), ec);
+		if (!ec)
+		{
+			buf.resize ((size_t)size);
+			buf.resize (fread (buf.data (), 1, buf.size (), f));
+		}
+		const size_t chunk = (size_t)1 << 24;   // taille inconnue ou fichier qui grossit
+		for (;;)
+		{
+			const size_t used = buf.size ();
+			buf.resize (used + chunk);
+			const size_t n = fread (buf.data () + used, 1, chunk, f);
+			buf.resize (used + n);
+			if (n < chunk)
+				break;
+		}
+		fclose (f);
+		return true;
+	}
+
+	// Nombres de `buf`, enregistrements de strlen(fields) champs : 'f' flottant,
+	// 'i' entier. `values` recoit nRecords * strlen(fields) valeurs (un entier
+	// est range en float, exact jusqu'a 2^24).
+	size_t readNumberRecords (const std::vector<char> &buf, const char *fields, std::vector<float> &values)
+	{
+		const size_t nFields = strlen (fields);
+		const char *const begin = buf.data ();
+		const char *const end = begin + buf.size ();
+
+		// Blocs coupes sur un blanc.
+		const size_t nChunks = cgmesh_internal::ChunkCount (buf.size ());
+		std::vector<const char *> cuts (1, begin);
+		for (size_t k = 1; k < nChunks; ++k)
+		{
+			const char *c = (std::max) (cuts.back (), begin + buf.size () * k / nChunks);
+			while (c < end && !recBlank (*c)) c++;
+			if (c > cuts.back () && c < end)
+				cuts.push_back (c);
+		}
+		cuts.push_back (end);
+		const unsigned int n = (unsigned int)(cuts.size () - 1);
+
+		// Passe 1 : nombre de mots par bloc.
+		std::vector<size_t> counts (n, 0);
+		cgmesh_internal::ParallelRanges (n, 1u, [&] (unsigned int b, unsigned int e)
+		{
+			for (unsigned int k = b; k < e; ++k)
+			{
+				size_t c = 0;
+				for (const char *p = cuts[k]; p < cuts[k + 1]; )
+				{
+					while (p < cuts[k + 1] && recBlank (*p)) p++;
+					if (p >= cuts[k + 1]) break;
+					c++;
+					while (p < cuts[k + 1] && !recBlank (*p)) p++;
+				}
+				counts[k] = c;
+			}
+		});
+		std::vector<size_t> first (n + 1, 0);
+		for (unsigned int k = 0; k < n; ++k)
+			first[k + 1] = first[k] + counts[k];
+		const size_t total = first[n];
+
+		// Passe 2 : lecture a la place definitive ; rang du premier mot illisible.
+		values.assign (total, 0.0f);
+		std::vector<size_t> firstError (n, total);
+		cgmesh_internal::ParallelRanges (n, 1u, [&] (unsigned int b, unsigned int e)
+		{
+			for (unsigned int k = b; k < e; ++k)
+			{
+				size_t idx = first[k];
+				for (const char *p = cuts[k]; p < cuts[k + 1]; )
+				{
+					while (p < cuts[k + 1] && recBlank (*p)) p++;
+					if (p >= cuts[k + 1]) break;
+					const char *t = p;
+					while (p < cuts[k + 1] && !recBlank (*p)) p++;
+
+					bool ok = false;
+					if (fields[idx % nFields] == 'i')
+					{
+						const char *q = (t < p && *t == '+') ? t + 1 : t;
+						int iv = 0;
+						const std::from_chars_result r = std::from_chars (q, p, iv);
+						ok = (r.ec == std::errc () && r.ptr == p);
+						values[idx] = (float)iv;
+					}
+					else
+					{
+						float fv = 0.0f;
+						const char *stop = nullptr;
+						ok = cgmesh_internal::ParseFloat (t, p, fv, stop) && stop == p;
+						values[idx] = fv;
+					}
+					if (!ok)
+					{
+						firstError[k] = idx;
+						break;
+					}
+					idx++;
+				}
+			}
+		});
+		size_t usable = total;
+		for (size_t err : firstError)
+			usable = (std::min) (usable, err);
+		const size_t nRecords = usable / nFields;
+		values.resize (nRecords * nFields);
+		return nRecords;
+	}
+}
+
+//
+// ASC : x y z r g b nx ny nz
+//
 int MeshIO::import_asc (Mesh& mesh, const char *filename)
 {
 	if (filename == nullptr)
 		return -1;
 
-	FILE *file = fopen (filename, "r");
-	if (file == nullptr)
+	std::vector<char> buf;
+	if (!readWholeFile (filename, buf))
 	{
 		printf ("[3DViewer] Unable to open %s", filename);
 		return -1;
 	}
-	
-	float vx, vy, vz, nx, ny, nz;
-	int r, g, b;
-	unsigned int nPoints=0;
-	while (!feof (file))
+
+	std::vector<float> v;
+	const size_t n = readNumberRecords (buf, "fffiiifff", v);
+	buf.clear (); buf.shrink_to_fit ();
+
+	std::vector<float> pos (3 * n), col (3 * n), nor (3 * n);
+	cgmesh_internal::ParallelRanges ((unsigned int)n, 1u << 16, [&] (unsigned int b, unsigned int e)
 	{
-		fscanf (file, "%f %f %f %d %d %d %f %f %f\n", &vx, &vy, &vz, &r, &g, &b, &nx, &ny, &nz);
-		nPoints++;
-	}
-	//nPoints--;
-	rewind (file);
-	mesh.Init (nPoints, 0);
-	mesh.InitVertexColors ();
-	unsigned int i=0;
-	while (!feof (file))
-	{
-		fscanf (file, "%f %f %f %d %d %d %f %f %f\n", &vx, &vy, &vz, &r, &g, &b, &nx, &ny, &nz);
-		mesh.SetVertexComponent (i, 0, vx);
-		mesh.SetVertexComponent (i, 1, vy);
-		mesh.SetVertexComponent (i, 2, vz);
-		mesh.SetVertexColor (i, r/255., g/255., b/255.);
-		mesh.SetVertexNormal (i, nx, ny, nz);
-		i++;
-	}
-	fclose (file);
-//	triangulate_regular_heightfield (640, 480);
+		for (size_t i = b; i < e; ++i)
+		{
+			const float *r = &v[9 * i];
+			for (int k = 0; k < 3; ++k)
+			{
+				pos[3 * i + k] = r[k];
+				col[3 * i + k] = (float)((int)r[3 + k] / 255.);   // comme SetVertexColor (r/255., ...)
+				nor[3 * i + k] = r[6 + k];
+			}
+		}
+	});
+
+	mesh.Init (0, 0);
+	mesh.SetVertices (std::move (pos));
+	mesh.SetVertexColors (std::move (col));
+	mesh.SetVertexNormals (std::move (nor));
 	return 0;
 }
 
 int MeshIO::export_asc (const Mesh& mesh, const char *filename)
 {
 	FILE *ptr = fopen (filename, "w");
-	printf ("ASC : %d\n", mesh.GetNVertices ());
-	unsigned char r=0, g=0, b=0;
-	if (!mesh.GetVertexColors ().empty())
+	if (ptr == nullptr)
+		return -1;
+	const std::vector<float> &V = mesh.GetVertices ();
+	const std::vector<float> &N = mesh.GetVertexNormals ();
+	const std::vector<float> &C = mesh.GetVertexColors ();
+	const bool hasN = N.size () == V.size ();
+	const bool hasC = C.size () == V.size ();
+	for (unsigned int i=0; i<mesh.GetNVertices (); i++)
 	{
-		for (unsigned int i=0; i<mesh.GetNVertices (); i++)
-		{
-			r = (unsigned char)(255.*mesh.GetVertexColors ()[3*i+0]);
-			g = (unsigned char)(255.*mesh.GetVertexColors ()[3*i+1]);
-			b = (unsigned char)(255.*mesh.GetVertexColors ()[3*i+2]);
-			fprintf (ptr, "%f %f %f %d %d %d %f %f %f\n",
-				 mesh.GetVertices ()[3*i+0], mesh.GetVertices ()[3*i+1], mesh.GetVertices ()[3*i+2],
-				 r, g, b,
-				 mesh.GetVertexNormals ()[3*i+0], mesh.GetVertexNormals ()[3*i+1], mesh.GetVertexNormals ()[3*i+2]
-				);
-		}
+		const unsigned char r = hasC ? (unsigned char)(255.*C[3*i+0]) : 0;
+		const unsigned char g = hasC ? (unsigned char)(255.*C[3*i+1]) : 0;
+		const unsigned char b = hasC ? (unsigned char)(255.*C[3*i+2]) : 0;
+		fprintf (ptr, "%f %f %f %d %d %d %f %f %f\n",
+			 V[3*i+0], V[3*i+1], V[3*i+2],
+			 r, g, b,
+			 hasN ? N[3*i+0] : 0.f, hasN ? N[3*i+1] : 0.f, hasN ? N[3*i+2] : 0.f);
 	}
-	else
-	{
-		for (unsigned int i=0; i<mesh.GetNVertices (); i++)
-		{
-			fprintf (ptr, "%f %f %f %d %d %d %f %f %f\n",
-				 mesh.GetVertices ()[3*i+0], mesh.GetVertices ()[3*i+1], mesh.GetVertices ()[3*i+2],
-				 r, g, b,
-				 mesh.GetVertexNormals ()[3*i+0], mesh.GetVertexNormals ()[3*i+1], mesh.GetVertexNormals ()[3*i+2]
-				);
-		}
-	}
-
 	fclose (ptr);
-
 	return 0;
 }
 
 //
-// PSET
+// PSET : x y z nx ny nz
 //
 int MeshIO::import_pset (Mesh& mesh, const char *filename)
 {
 	if (filename == nullptr)
 		return -1;
 
-	FILE *file = fopen (filename, "r");
-	if (file == nullptr)
+	std::vector<char> buf;
+	if (!readWholeFile (filename, buf))
 	{
 		printf ("[3DViewer] Unable to open %s", filename);
 		return -1;
 	}
-	
-	float vx, vy, vz, nx, ny, nz;
-	unsigned int nPoints=0;
-	while (!feof (file))
-	{
-		fscanf (file, "%f %f %f %f %f %f\n", &vx, &vy, &vz, &nx, &ny, &nz);
-		nPoints++;
-	}
-//	nPoints--;
-	rewind (file);
-	printf ("%d points\n", nPoints);
-	mesh.Init (nPoints, 0);
-	unsigned int i=0;
-	while (!feof (file))
-	{
-		// fscanf est variadique : lui passer l'adresse d'un element de la vue
-		// const compilerait sans diagnostic et ecrirait a travers un
-		// `const float*`. On lit dans des locales, puis on ecrit par accesseur.
-		float px, py, pz;
-		fscanf (file, "%f %f %f %f %f %f\n", &px, &py, &pz, &nx, &ny, &nz);
-		mesh.SetVertex (i, px, py, pz);
-		mesh.SetVertexNormal (i, nx, ny, nz);
-		i++;
-	}
-	fclose (file);
 
+	std::vector<float> v;
+	const size_t n = readNumberRecords (buf, "ffffff", v);
+	buf.clear (); buf.shrink_to_fit ();
+
+	std::vector<float> pos (3 * n), nor (3 * n);
+	cgmesh_internal::ParallelRanges ((unsigned int)n, 1u << 16, [&] (unsigned int b, unsigned int e)
+	{
+		for (size_t i = b; i < e; ++i)
+			for (int k = 0; k < 3; ++k)
+			{
+				pos[3 * i + k] = v[6 * i + k];
+				nor[3 * i + k] = v[6 * i + 3 + k];
+			}
+	});
+
+	mesh.Init (0, 0);
+	mesh.SetVertices (std::move (pos));
+	mesh.SetVertexColors (std::vector<float> (3 * n, 0.5f));   // couleur par defaut d'Init, comme avant
+	mesh.SetVertexNormals (std::move (nor));
 	return 0;
 }
 
 int MeshIO::export_pset (const Mesh& mesh, const char *filename)
 {
 	FILE *ptr = fopen (filename, "w");
-	
+	if (ptr == nullptr)
+		return -1;
+	const std::vector<float> &V = mesh.GetVertices ();
+	const std::vector<float> &N = mesh.GetVertexNormals ();
+	const bool hasN = N.size () == V.size ();
 	for (unsigned int i=0; i<mesh.GetNVertices (); i++)
 	{
 		fprintf (ptr, "%f %f %f %f %f %f\n",
-			 mesh.GetVertices ()[3*i+0], mesh.GetVertices ()[3*i+1], mesh.GetVertices ()[3*i+2],
-			 mesh.GetVertexNormals ()[3*i+0], mesh.GetVertexNormals ()[3*i+1], mesh.GetVertexNormals ()[3*i+2]
-			 );
+			 V[3*i+0], V[3*i+1], V[3*i+2],
+			 hasN ? N[3*i+0] : 0.f, hasN ? N[3*i+1] : 0.f, hasN ? N[3*i+2] : 0.f);
 	}
-
 	fclose (ptr);
-
 	return 0;
 }
-
 
 
 //
@@ -673,31 +800,35 @@ int MeshIO::export_off (const Mesh& mesh, const char *filename)
 //
 // PGM
 //
-// static function used by void MeshIO::import_pgm(mesh, char *filename)
-static void
-_pgm_skip_spaces(FILE *file)
+// Lecture en memoire, en-tete et donnees valides (debt_cgmesh.md A#4). L'ancien
+// lecteur lisait les valeurs ASCII (P2) caractere par caractere (`%c`) au lieu
+// d'entiers, ne verifiait ni `levels` ni le `fread`, calculait width*height en
+// int, et sautait TOUS les blancs apres l'en-tete d'un P5 -- avalant un premier
+// pixel de valeur 9, 10, 13 ou 32. Un P5 a plus de 255 niveaux (2 octets par
+// pixel, gros-boutiste) etait lu octet par octet.
+namespace
 {
-  char c;
-  
-  while(1)
-  {
-    c = getc(file);
-  
-    if (isspace(c))
-      continue;
+	// Saute blancs et commentaires (# jusqu'a la fin de la ligne).
+	const char *pgmSkip (const char *p, const char *e)
+	{
+		while (p < e)
+		{
+			if (recBlank (*p)) { p++; continue; }
+			if (*p == '#') { while (p < e && *p != '\n') p++; continue; }
+			break;
+		}
+		return p;
+	}
 
-    if (c == '#')
-    {
-      char buf[256];
-
-      fgets(buf, 256, file);
-      continue;
-    }
-
-    ungetc(c, file);
-
-    break;
-  }
+	bool pgmInt (const char *&p, const char *e, long long &out)
+	{
+		p = pgmSkip (p, e);
+		const std::from_chars_result r = std::from_chars (p, e, out);
+		if (r.ec != std::errc ())
+			return false;
+		p = r.ptr;
+		return true;
+	}
 }
 
 /**
@@ -705,196 +836,186 @@ _pgm_skip_spaces(FILE *file)
 */
 int MeshIO::import_pgm (Mesh& mesh, const char *filename)
 {
-  int width, height, levels;
-  //int level_walk;
-  unsigned char *data = nullptr;
-  char id[2];
-  FILE *ptr;
-  int i,j;
-  
-  ptr = fopen (filename,"rb");
-  if (!ptr)
-    {
-      printf ("couldn't open \"%s\"\n", filename);
-      return -1;
-    }
-
-  /* Get header information */
-  if (fscanf (ptr, "%c %c", &id[0], &id[1]) != 2)
-    {
-      printf ("Failed to read header from \"%s\"\n", filename);
-      fclose (ptr);
-      return -1;
-    }
-  if (id[0] != 'P' || (id[1] != '2' && id[1] != '5'))
-    {
-      printf ("\"%s\" is not a valid PGM file\n", filename);
-      fclose (ptr);
-      return -1;
-    }
-
-  _pgm_skip_spaces (ptr);
-  if (fscanf (ptr, "%d %d", &width, &height) != 2 || width <= 0 || height <= 0)
-    {
-      printf ("invalid PGM dimensions in \"%s\"\n", filename);
-      fclose (ptr);
-      return -1;
-    }
-  _pgm_skip_spaces (ptr);
-  fscanf (ptr, "%d", &levels);
-  _pgm_skip_spaces (ptr);
-
-  /* Create the data */
-  data = (unsigned char*)malloc((size_t)width*height*sizeof(unsigned char));
-  if (data == nullptr)
-    {
-      fclose (ptr);
-      return -1;
-    }
-
-  /* Get the data */
-  if (id[1]=='2') /* ascii mode */
-  {
-    for (j=0; j<height; j++)
-      for (i=0; i<width; i++)
-	  {
-		fscanf (ptr, "%c", &data[j*width+i]);
-	  }
-  }
-  if (id[1]=='5') /* raw mode */
-  {
-	fread (data, sizeof(unsigned char), height*width, ptr);
-  }
-
-  fclose (ptr);
-
-  // equalization
-  int min = 255;
-  int max = 0;
-  for (i=0; i<width*height; i++)
-    {
-      if (data[i] > max) max = data[i];
-      if (data[i] < min) min = data[i];
-    }    
-  if (max > min)
-    for (i=0; i<width*height; i++)
-      data[i] = 255*(data[i]-min)/(max-min);
-
-  // translation to center
-  float x_trans = (1)? -width/2.0 : 0;
-  float y_trans = (1)? -height/2.0 : 0;
-
-  // alloc memory
-  const unsigned int nv = (unsigned int)(width*height);
-  const unsigned int nf = (unsigned int)(2*(width-1)*(height-1));
-  mesh.Init (nv, nf);
-
-  // fill the structure
-  for (j=0; j<height; j++)
-    for (i=0; i<width; i++)
+	std::vector<char> buf;
+	if (!readWholeFile (filename, buf))
 	{
-	  mesh.SetVertexComponent ((j*width+i), 0, (float)i+x_trans);
-	  mesh.SetVertexComponent ((j*width+i), 1, (float)(height-1-j)+y_trans);
-	  mesh.SetVertexComponent ((j*width+i), 2, (float)(255-data[j*width+i]/3.0)-150.0);
+		printf ("couldn't open \"%s\"\n", filename);
+		return -1;
+	}
+	const char *p = buf.data ();
+	const char *const e = p + buf.size ();
+
+	// « P2 » ou « P5 » (l'ancien lecteur tolerait un blanc entre les deux).
+	p = pgmSkip (p, e);
+	if (p >= e || *p != 'P')
+	{
+		printf ("\"%s\" is not a valid PGM file\n", filename);
+		return -1;
+	}
+	p++;
+	while (p < e && (*p == ' ' || *p == '\t')) p++;
+	const char kind = (p < e) ? *p : 0;
+	if (kind != '2' && kind != '5')
+	{
+		printf ("\"%s\" is not a valid PGM file\n", filename);
+		return -1;
+	}
+	p++;
+
+	long long width = 0, height = 0, levels = 0;
+	if (!pgmInt (p, e, width) || !pgmInt (p, e, height) || width <= 0 || height <= 0)
+	{
+		printf ("invalid PGM dimensions in \"%s\"\n", filename);
+		return -1;
+	}
+	if (!pgmInt (p, e, levels) || levels <= 0 || levels > 65535)
+	{
+		printf ("invalid PGM maximum value in \"%s\"\n", filename);
+		return -1;
+	}
+	// Plafond : la grille devient un maillage de w*h sommets et 2(w-1)(h-1)
+	// faces, indexes sur 32 bits.
+	const unsigned long long count = (unsigned long long)width * (unsigned long long)height;
+	if (count > (1ull << 28))
+	{
+		printf ("PGM too large in \"%s\"\n", filename);
+		return -1;
+	}
+	const size_t nPixels = (size_t)count;
+	std::vector<int> data (nPixels);
+
+	if (kind == '5')   // binaire : UN blanc apres l'en-tete, puis les pixels
+	{
+		if (p >= e || !recBlank (*p))
+		{
+			printf ("invalid PGM header in \"%s\"\n", filename);
+			return -1;
+		}
+		p++;
+		const size_t bytesPerPixel = (levels > 255) ? 2 : 1;
+		if ((size_t)(e - p) < nPixels * bytesPerPixel)
+		{
+			printf ("truncated PGM data in \"%s\"\n", filename);
+			return -1;
+		}
+		const unsigned char *u = (const unsigned char *)p;
+		for (size_t i = 0; i < nPixels; i++)
+			data[i] = (bytesPerPixel == 1) ? u[i] : ((int)u[2*i] << 8) | u[2*i+1];
+	}
+	else               // ASCII : des entiers
+	{
+		for (size_t i = 0; i < nPixels; i++)
+		{
+			long long v = 0;
+			if (!pgmInt (p, e, v) || v < 0)
+			{
+				printf ("truncated PGM data in \"%s\"\n", filename);
+				return -1;
+			}
+			data[i] = (int)v;
+		}
 	}
 
-  for (j=0; j<height-1; j++)
-    for (i=0; i<width-1; i++)
+	// equalization
+	int min = data[0];
+	int max = data[0];
+	for (size_t i=0; i<nPixels; i++)
 	{
-		auto f1 = mesh.FaceAt (2*(j*(width-1)+i));     // reuse faces allocated by mesh.Init (no leak)
-		f1->SetVertex (0, j*width+i);
-		f1->SetVertex (1, (j+1)*width+i);
-		f1->SetVertex (2, j*width+i+1);
-		auto f2 = mesh.FaceAt (2*(j*(width-1)+i)+1);
-		f2->SetVertex (0, (j+1)*width+i+1);
-		f2->SetVertex (1, j*width+i+1);
-		f2->SetVertex (2, (j+1)*width+i);
+		if (data[i] > max) max = data[i];
+		if (data[i] < min) min = data[i];
 	}
+	if (max > min)
+		for (size_t i=0; i<nPixels; i++)
+			data[i] = 255*(data[i]-min)/(max-min);
 
-	free (data);
+	// translation to center
+	const int w = (int)width, h = (int)height;
+	const float x_trans = -w/2.0;
+	const float y_trans = -h/2.0;
+
+	const unsigned int nv = (unsigned int)nPixels;
+	std::vector<float> pos (3 * (size_t)nv);
+	for (int j=0; j<h; j++)
+		for (int i=0; i<w; i++)
+		{
+			const size_t k = (size_t)j*w+i;
+			pos[3*k]   = (float)i+x_trans;
+			pos[3*k+1] = (float)(h-1-j)+y_trans;
+			pos[3*k+2] = (float)(255-data[k]/3.0)-150.0;
+		}
+
+	std::vector<unsigned int> idx;
+	idx.reserve (6 * (size_t)(w-1) * (size_t)(h-1));
+	for (int j=0; j<h-1; j++)
+		for (int i=0; i<w-1; i++)
+		{
+			idx.push_back (j*w+i);       idx.push_back ((j+1)*w+i);   idx.push_back (j*w+i+1);
+			idx.push_back ((j+1)*w+i+1); idx.push_back (j*w+i+1);     idx.push_back ((j+1)*w+i);
+		}
+
+	// Init dimensionne normales (nulles) et couleurs (0,5) comme avant ;
+	// SetVertices au meme compte les conserve.
+	mesh.Init (nv, 0);
+	mesh.SetVertices (std::move (pos));
+	mesh.SetTriangleFaces (std::move (idx));
 	return 0;
 }
 
 //
-// PTS
+// PTS : x y z r g b
 //
 int MeshIO::import_pts (Mesh& mesh, const char *filename)
 {
-	int i;
-  FILE *ptr = fopen (filename, "r");
-  if (!ptr)
-    {
-      printf ("unable to open %s\n", filename);
-      return -1;
-    }
-
-  char *buffer = (char*)malloc(512*sizeof(char));
-  if (buffer == nullptr)
-  {
-	  fclose(ptr);
-	  return -1;
-  }
-  //
-  unsigned int nPoints = 0;
-  while (1)
-  {
-    fgets (buffer, 512, ptr);
-    if (feof(ptr)) break;
-    nPoints++;
-  }
-  mesh.Init (nPoints, 0);
-  mesh.InitVertexColors ();
-
-  rewind (ptr);
-  unsigned int vertex_walk=0;
-  unsigned int r=0, g=0, b=0;
-  while (1)
-  {
-    fgets (buffer, 512, ptr);
-    if (feof(ptr)) break;
-
-	// sscanf est variadique : pas d'adresse sur la vue const.
-	float px, py, pz;
-	sscanf (buffer, "%f %f %f %d %d %d", &px, &py, &pz, &r, &g, &b);
-	mesh.SetVertex (vertex_walk, px, py, pz);
-	mesh.SetVertexColor (vertex_walk, (float)r/255.0, (float)g/255.0, (float)b/255.0);
-
-	vertex_walk++;
-  }
-  fclose (ptr);
-
-  free (buffer);
-
-  return 0;
-}
-
-int MeshIO::export_pts (const Mesh& mesh, const char *filename)
-{
-  FILE *ptr = fopen (filename, "w");
-  if (!ptr)
+	std::vector<char> buf;
+	if (!readWholeFile (filename, buf))
 	{
-	  printf ("unable to open %s\n", filename);
-	  return false;
+		printf ("unable to open %s\n", filename);
+		return -1;
 	}
 
-  if (!mesh.GetVertices ().empty() && !mesh.GetVertexColors ().empty())
-  {
-	  for (int i=0; i<mesh.GetNVertices (); i++)
-	  {
-		  fprintf (ptr, "%f %f %f %d %d %d\n",
-			  mesh.GetVertices ()[3*i], mesh.GetVertices ()[3*i+1], mesh.GetVertices ()[3*i+2],
-			  (int)(mesh.GetVertexColors ()[3*i]*255.0), (int)(mesh.GetVertexColors ()[3*i+1]*255.0), (int)(mesh.GetVertexColors ()[3*i+2]*255.0));
-	  }
-  }
-  else
-  {
-	  fclose(ptr);
-	  return false;
-  }
+	std::vector<float> v;
+	const size_t n = readNumberRecords (buf, "fffiii", v);
+	buf.clear (); buf.shrink_to_fit ();
 
-  fclose (ptr);
+	std::vector<float> pos (3 * n), col (3 * n);
+	for (size_t i = 0; i < n; ++i)
+		for (int k = 0; k < 3; ++k)
+		{
+			pos[3 * i + k] = v[6 * i + k];
+			col[3 * i + k] = (float)((float)(int)v[6 * i + 3 + k] / 255.0);
+		}
 
-  return true;
+	mesh.Init (0, 0);
+	mesh.SetVertices (std::move (pos));
+	mesh.SetVertexColors (std::move (col));
+	mesh.SetVertexNormals (std::vector<float> (3 * n, 0.0f));   // nulles, comme apres Init
+	return 0;
+}
+
+// 0 en cas de succes, -1 sinon (convention des autres ecrivains ; rendait
+// true/false, soit 1 au succes). Le format porte des couleurs : un maillage
+// sans couleurs par sommet est refuse.
+int MeshIO::export_pts (const Mesh& mesh, const char *filename)
+{
+	if (mesh.GetVertices ().empty () || mesh.GetVertexColors ().size () != mesh.GetVertices ().size ())
+		return -1;
+
+	FILE *ptr = fopen (filename, "w");
+	if (!ptr)
+	{
+		printf ("unable to open %s\n", filename);
+		return -1;
+	}
+
+	for (unsigned int i=0; i<mesh.GetNVertices (); i++)
+	{
+		fprintf (ptr, "%f %f %f %d %d %d\n",
+			mesh.GetVertices ()[3*i], mesh.GetVertices ()[3*i+1], mesh.GetVertices ()[3*i+2],
+			(int)(mesh.GetVertexColors ()[3*i]*255.0), (int)(mesh.GetVertexColors ()[3*i+1]*255.0), (int)(mesh.GetVertexColors ()[3*i+2]*255.0));
+	}
+
+	fclose (ptr);
+	return 0;
 }
 
 //
@@ -903,22 +1024,497 @@ int MeshIO::export_pts (const Mesh& mesh, const char *filename)
 #include "mesh_io_rply.h"
 
 // Contexte de lecture PLY. RPly appelle les rappels UNE COMPOSANTE A LA FOIS, et
-// il faut donc suivre le sommet (resp. la face) en cours de remplissage. Ce
-// curseur vit ici, et non dans le maillage : `Mesh::GetNVertices()` est un
-// NOMBRE de sommets, pas une position d'ecriture.
+// il faut donc suivre le sommet (resp. la face) en cours de remplissage.
 //
 // La convention de RPly qu'on exploite : pour un sommet, `dim == 0` marque la
 // premiere composante ; pour une face, `value_index == -1` annonce son arite.
+//
+// Les rappels remplissent des TABLEAUX LOCAUX, poses en bloc dans le maillage a
+// la fin (auparavant : un accesseur par composante, chacun incrementant la
+// revision, et un FaceAt par indice). Et ils VALIDENT ce qui vient du fichier
+// (debt_cgmesh.md A#1) : un indice de sommet hors bornes ou une arite aberrante
+// font echouer l'import -- un indice forge devenait plus loin une ecriture hors
+// bornes (Che_mesh::create_half_edge).
 namespace {
+
+// Arite maximale acceptee pour une face PLY (la liste est prefixee par un compte
+// lu dans le fichier : un compte forge allouait autant de coins).
+constexpr long kPlyMaxFaceArity = 1 << 16;
 
 struct PlyReadContext
 {
-    Mesh         *mesh          = nullptr;
-    unsigned int  vertexCursor  = 0;   // sommet en cours de remplissage
-    unsigned int  nVerticesRead = 0;   // sommets commences
-    unsigned int  faceCursor    = 0;
-    unsigned int  nFacesRead    = 0;
+    long          nVertices     = 0;
+    long          nFaces        = 0;
+    std::vector<float> pos, nor, col;
+    long          vertexCursor  = -1;  // sommet en cours de remplissage
+    std::vector<unsigned int> arity;   // une entree par face
+    std::vector<unsigned int> corners; // coins, faces bout a bout
+    unsigned int  cornersExpected = 0; // coins restant a lire pour la face en cours
+    bool          error = false;
+    std::string   message;
 };
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+//  Chemin rapide PLY (2026-12-01)
+// ---------------------------------------------------------------------------
+//
+// RPly appelle une fonction par VALEUR, en passant par un double : 0,7 s pour
+// un PLY binaire de 3,5 M sommets et 7 M faces, 1,9 s en ASCII. Pour la
+// disposition de loin la plus courante -- un element `vertex` aux proprietes
+// scalaires, puis eventuellement un element `face` -- le fichier est lu d'un
+// bloc et decode directement : sommets en parallele, faces en sequentiel (leurs
+// lignes sont de longueur variable). Les valeurs sont converties EXACTEMENT
+// comme par RPly et ses rappels (double puis float ; couleurs / 255. ; meme
+// lecture ASCII que ascii_word_double / ascii_word_int, memes bornes par type),
+// et validees de meme (A#1) : le maillage obtenu est identique.
+//
+// Toute autre disposition (autre element, liste dans `vertex`, en-tete
+// inattendu) rend PlyFast::NotHandled et la lecture passe par RPly.
+namespace {
+
+enum class PlyType { Int8, UInt8, Int16, UInt16, Int32, UInt32, Float32, Float64, Invalid };
+
+PlyType plyTypeFromName (const std::string &n)
+{
+	if (n == "char"   || n == "int8")    return PlyType::Int8;
+	if (n == "uchar"  || n == "uint8")   return PlyType::UInt8;
+	if (n == "short"  || n == "int16")   return PlyType::Int16;
+	if (n == "ushort" || n == "uint16")  return PlyType::UInt16;
+	if (n == "int"    || n == "int32")   return PlyType::Int32;
+	if (n == "uint"   || n == "uint32")  return PlyType::UInt32;
+	if (n == "float"  || n == "float32") return PlyType::Float32;
+	if (n == "double" || n == "float64") return PlyType::Float64;
+	return PlyType::Invalid;
+}
+
+size_t plyTypeSize (PlyType t)
+{
+	switch (t)
+	{
+	case PlyType::Int8: case PlyType::UInt8: return 1;
+	case PlyType::Int16: case PlyType::UInt16: return 2;
+	case PlyType::Int32: case PlyType::UInt32: case PlyType::Float32: return 4;
+	case PlyType::Float64: return 8;
+	default: return 0;
+	}
+}
+
+bool plyIsFloat (PlyType t) { return t == PlyType::Float32 || t == PlyType::Float64; }
+
+// Bornes de RPly (PLY_*_MAX / MIN) pour une valeur lue en ASCII.
+bool plyInRange (PlyType t, double v)
+{
+	switch (t)
+	{
+	case PlyType::Int8:    return v >= -128 && v <= 127;
+	case PlyType::UInt8:   return v >= 0 && v <= 255;
+	case PlyType::Int16:   return v >= -32768 && v <= 32767;
+	case PlyType::UInt16:  return v >= 0 && v <= 65535;
+	case PlyType::Int32:   return v >= -2147483648.0 && v <= 2147483647.0;
+	case PlyType::UInt32:  return v >= 0 && v <= 4294967295.0;
+	case PlyType::Float32: return v >= -FLT_MAX && v <= FLT_MAX;
+	case PlyType::Float64: return v >= -DBL_MAX && v <= DBL_MAX;
+	default: return false;
+	}
+}
+
+// Valeur binaire, comme ibinary_* de RPly (ply_read_chunk_reverse si
+// l'ordre des octets du fichier differe de celui de la machine).
+double plyBinaryValue (const unsigned char *p, PlyType t, bool swap)
+{
+	unsigned char b[8];
+	const size_t n = plyTypeSize (t);
+	if (swap) { for (size_t i = 0; i < n; i++) b[i] = p[n - 1 - i]; }
+	else      { memcpy (b, p, n); }
+	switch (t)
+	{
+	case PlyType::Int8:    { int8_t v;   memcpy (&v, b, 1); return v; }
+	case PlyType::UInt8:   { uint8_t v;  memcpy (&v, b, 1); return v; }
+	case PlyType::Int16:   { int16_t v;  memcpy (&v, b, 2); return v; }
+	case PlyType::UInt16:  { uint16_t v; memcpy (&v, b, 2); return v; }
+	case PlyType::Int32:   { int32_t v;  memcpy (&v, b, 4); return v; }
+	case PlyType::UInt32:  { uint32_t v; memcpy (&v, b, 4); return v; }
+	case PlyType::Float32: { float v;    memcpy (&v, b, 4); return v; }
+	case PlyType::Float64: { double v;   memcpy (&v, b, 8); return v; }
+	default: return 0.0;
+	}
+}
+
+// Mot ASCII, comme iascii_* : mot entier consomme, puis bornes du type.
+bool plyAsciiValue (const char *w, const char *we, PlyType t, double &out)
+{
+	if (plyIsFloat (t))
+	{
+		const char *stop = nullptr;
+		if (!cgmesh_internal::ParseDouble (w, we, out, stop) || stop != we)
+			return false;
+	}
+	else
+	{
+		if (w < we && *w == '+') w++;
+		long long v = 0;
+		const std::from_chars_result r = std::from_chars (w, we, v);
+		if (r.ec != std::errc () || r.ptr != we)
+			return false;
+		out = (double)v;
+	}
+	return plyInRange (t, out);
+}
+
+struct PlyProperty
+{
+	std::string name;
+	bool        isList = false;
+	PlyType     type = PlyType::Invalid;       // scalaire, ou type des elements
+	PlyType     countType = PlyType::Invalid;  // liste
+};
+
+struct PlyElement
+{
+	std::string name;
+	long long   count = 0;
+	std::vector<PlyProperty> props;
+};
+
+enum class PlyFast { Done, NotHandled, Failed };
+
+// Role d'une propriete de sommet : 0..2 position, 3..5 normale, 6..8 couleur,
+// -1 ignoree (memes noms que les rappels RPly).
+int plyVertexRole (const std::string &n)
+{
+	static const char *kNames[9] = { "x", "y", "z", "nx", "ny", "nz", "red", "green", "blue" };
+	for (int i = 0; i < 9; i++)
+		if (n == kNames[i]) return i;
+	return -1;
+}
+
+PlyFast plyFastRead (const char *filename, PlyReadContext &ctx, bool &hasColors)
+{
+	std::vector<char> buf;
+	if (!readWholeFile (filename, buf))
+		return PlyFast::NotHandled;   // RPly signalera l'erreur d'ouverture
+	const char *p = buf.data ();
+	const char *const e = p + buf.size ();
+
+	// --- En-tete --------------------------------------------------------
+	auto nextLine = [&] (std::string &line) -> bool
+	{
+		if (p >= e) return false;
+		const char *nl = static_cast<const char *> (memchr (p, '\n', (size_t)(e - p)));
+		const char *le = nl ? nl : e;
+		line.assign (p, le);
+		if (!line.empty () && line.back () == '\r') line.pop_back ();
+		p = nl ? nl + 1 : e;
+		return true;
+	};
+	std::string line;
+	if (!nextLine (line) || line != "ply")
+		return PlyFast::NotHandled;
+	int format = -1;   // 0 ascii, 1 binaire petit-boutiste, 2 gros-boutiste
+	std::vector<PlyElement> elements;
+	bool endHeader = false;
+	while (nextLine (line))
+	{
+		std::istringstream ss (line);
+		std::string kw;
+		ss >> kw;
+		if (kw.empty () || kw == "comment" || kw == "obj_info")
+			continue;
+		if (kw == "format")
+		{
+			std::string f, version;
+			ss >> f >> version;
+			if (f == "ascii") format = 0;
+			else if (f == "binary_little_endian") format = 1;
+			else if (f == "binary_big_endian") format = 2;
+			else return PlyFast::NotHandled;
+		}
+		else if (kw == "element")
+		{
+			PlyElement el;
+			if (!(ss >> el.name >> el.count) || el.count < 0)
+				return PlyFast::NotHandled;
+			elements.push_back (el);
+		}
+		else if (kw == "property")
+		{
+			if (elements.empty ())
+				return PlyFast::NotHandled;
+			PlyProperty pr;
+			std::string t;
+			ss >> t;
+			if (t == "list")
+			{
+				std::string ct, it;
+				ss >> ct >> it >> pr.name;
+				pr.isList = true;
+				pr.countType = plyTypeFromName (ct);
+				pr.type = plyTypeFromName (it);
+				if (pr.countType == PlyType::Invalid || plyIsFloat (pr.countType))
+					return PlyFast::NotHandled;
+			}
+			else
+			{
+				pr.type = plyTypeFromName (t);
+				ss >> pr.name;
+			}
+			if (pr.type == PlyType::Invalid || pr.name.empty ())
+				return PlyFast::NotHandled;
+			elements.back ().props.push_back (pr);
+		}
+		else if (kw == "end_header")
+		{
+			endHeader = true;
+			break;
+		}
+		else
+			return PlyFast::NotHandled;
+	}
+	if (!endHeader || format < 0 || elements.empty () || elements[0].name != "vertex")
+		return PlyFast::NotHandled;
+	if (elements.size () > 2 || (elements.size () == 2 && elements[1].name != "face"))
+		return PlyFast::NotHandled;
+	const PlyElement &vel = elements[0];
+	for (const PlyProperty &pr : vel.props)
+		if (pr.isList)
+			return PlyFast::NotHandled;
+	const PlyElement *fel = elements.size () == 2 ? &elements[1] : nullptr;
+	int faceList = -1;   // indice de la propriete vertex_indices
+	if (fel)
+		for (size_t i = 0; i < fel->props.size (); i++)
+			if (fel->props[i].isList && fel->props[i].name == "vertex_indices")
+				faceList = (int)i;
+	if (vel.count > (1LL << 30) || (fel && fel->count > (1LL << 30)))
+		return PlyFast::Failed;
+
+	ctx.nVertices = (long)vel.count;
+	ctx.nFaces = (fel && faceList >= 0) ? (long)fel->count : 0;
+	const size_t nv = (size_t)ctx.nVertices;
+	hasColors = false;
+	std::vector<int> roles;
+	for (const PlyProperty &pr : vel.props)
+	{
+		roles.push_back (plyVertexRole (pr.name));
+		if (pr.name == "red") hasColors = true;   // comme bColors de RPly
+	}
+	ctx.pos.assign (3 * nv, 0.0f);
+	ctx.nor.assign (3 * nv, 0.0f);
+	ctx.col.assign (3 * nv, hasColors ? 0.0f : 0.5f);
+	auto store = [&ctx, &roles] (size_t v, size_t prop, double value)
+	{
+		const int r = roles[prop];
+		if (r < 0) return;
+		if (r < 3)      ctx.pos[3 * v + r]     = (float)value;
+		else if (r < 6) ctx.nor[3 * v + r - 3] = (float)value;
+		else            ctx.col[3 * v + r - 6] = (float)(value / 255.);
+	};
+	auto addFaceCount = [&ctx] (double value) -> bool
+	{
+		if ((long)ctx.arity.size () >= ctx.nFaces || value < 0 || value > kPlyMaxFaceArity)
+		{
+			ctx.error = true; ctx.message = "arite de face invalide";
+			return false;
+		}
+		ctx.arity.push_back ((unsigned int)value);
+		return true;
+	};
+	auto addCorner = [&ctx] (double value) -> bool
+	{
+		if (value < 0 || value >= (double)ctx.nVertices)
+		{
+			ctx.error = true; ctx.message = "indice de sommet hors bornes";
+			return false;
+		}
+		ctx.corners.push_back ((unsigned int)value);
+		return true;
+	};
+	ctx.arity.reserve ((size_t)ctx.nFaces);
+	ctx.corners.reserve (3 * (size_t)ctx.nFaces);
+
+	if (format != 0)
+	{
+		// --- Binaire ------------------------------------------------------
+		const uint16_t one = 1;
+		const bool hostLittle = *(const unsigned char *)&one == 1;
+		const bool swap = (format == 1) != hostLittle;
+		std::vector<size_t> offs;
+		size_t stride = 0;
+		for (const PlyProperty &pr : vel.props) { offs.push_back (stride); stride += plyTypeSize (pr.type); }
+		if ((size_t)(e - p) / (stride ? stride : 1) < nv)
+			return PlyFast::Failed;   // fichier tronque
+		const unsigned char *vb = (const unsigned char *)p;
+		cgmesh_internal::ParallelRanges ((unsigned int)nv, 1u << 16, [&] (unsigned int b, unsigned int en)
+		{
+			for (size_t v = b; v < en; v++)
+				for (size_t k = 0; k < vel.props.size (); k++)
+					if (roles[k] >= 0)
+						store (v, k, plyBinaryValue (vb + v * stride + offs[k], vel.props[k].type, swap));
+		});
+		const unsigned char *q = vb + nv * stride;
+		const unsigned char *const qe = (const unsigned char *)e;
+		if (fel)
+			for (long long f = 0; f < fel->count; f++)
+				for (size_t k = 0; k < fel->props.size (); k++)
+				{
+					const PlyProperty &pr = fel->props[k];
+					if (!pr.isList)
+					{
+						if ((size_t)(qe - q) < plyTypeSize (pr.type)) return PlyFast::Failed;
+						q += plyTypeSize (pr.type);
+						continue;
+					}
+					if ((size_t)(qe - q) < plyTypeSize (pr.countType)) return PlyFast::Failed;
+					const double cnt = plyBinaryValue (q, pr.countType, swap);
+					q += plyTypeSize (pr.countType);
+					if (cnt < 0) return PlyFast::Failed;
+					const size_t isz = plyTypeSize (pr.type);
+					if ((size_t)(qe - q) / isz < (size_t)cnt) return PlyFast::Failed;
+					if ((int)k == faceList)
+					{
+						if (!addFaceCount (cnt)) return PlyFast::Failed;
+						for (size_t c = 0; c < (size_t)cnt; c++)
+							if (!addCorner (plyBinaryValue (q + c * isz, pr.type, swap))) return PlyFast::Failed;
+					}
+					q += (size_t)cnt * isz;
+				}
+		return PlyFast::Done;
+	}
+
+	// --- ASCII -----------------------------------------------------------
+	// Sommets : nv * np mots, analyses en parallele par blocs coupes sur un
+	// blanc, chacun connaissant le rang global de son premier mot.
+	const size_t np = vel.props.size ();
+	const size_t nVertexTokens = nv * np;
+	const char *const dataBegin = p;
+	const size_t nChunks = cgmesh_internal::ChunkCount ((size_t)(e - dataBegin));
+	std::vector<const char *> cuts (1, dataBegin);
+	for (size_t k = 1; k < nChunks; ++k)
+	{
+		const char *c = (std::max) (cuts.back (), dataBegin + (size_t)(e - dataBegin) * k / nChunks);
+		while (c < e && !recBlank (*c)) c++;
+		if (c > cuts.back () && c < e) cuts.push_back (c);
+	}
+	cuts.push_back (e);
+	const unsigned int n = (unsigned int)(cuts.size () - 1);
+	std::vector<size_t> counts (n, 0);
+	cgmesh_internal::ParallelRanges (n, 1u, [&] (unsigned int b, unsigned int en)
+	{
+		for (unsigned int k = b; k < en; ++k)
+		{
+			size_t c = 0;
+			for (const char *s = cuts[k]; s < cuts[k + 1]; )
+			{
+				while (s < cuts[k + 1] && recBlank (*s)) s++;
+				if (s >= cuts[k + 1]) break;
+				c++;
+				while (s < cuts[k + 1] && !recBlank (*s)) s++;
+			}
+			counts[k] = c;
+		}
+	});
+	std::vector<size_t> first (n + 1, 0);
+	for (unsigned int k = 0; k < n; ++k) first[k + 1] = first[k] + counts[k];
+	if (first[n] < nVertexTokens)
+		return PlyFast::Failed;   // fichier tronque
+
+	std::vector<char> bad (n, 0);
+	std::vector<const char *> faceStart (n, nullptr);   // premier mot de face dans le bloc
+	cgmesh_internal::ParallelRanges (n, 1u, [&] (unsigned int b, unsigned int en)
+	{
+		for (unsigned int k = b; k < en; ++k)
+		{
+			size_t idx = first[k];
+			for (const char *s = cuts[k]; s < cuts[k + 1]; )
+			{
+				while (s < cuts[k + 1] && recBlank (*s)) s++;
+				if (s >= cuts[k + 1]) break;
+				if (idx >= nVertexTokens) { faceStart[k] = s; break; }
+				const char *t = s;
+				while (s < cuts[k + 1] && !recBlank (*s)) s++;
+				double value;
+				if (!plyAsciiValue (t, s, vel.props[idx % np].type, value)) { bad[k] = 1; break; }
+				store (idx / np, idx % np, value);
+				idx++;
+			}
+		}
+	});
+	for (char b : bad)
+		if (b) return PlyFast::Failed;
+
+	if (fel)
+	{
+		const char *s = nullptr;
+		for (const char *fs : faceStart)
+			if (fs) { s = fs; break; }
+		auto word = [&] (const char *&w, const char *&we) -> bool
+		{
+			while (s && s < e && recBlank (*s)) s++;
+			if (!s || s >= e) return false;
+			w = s;
+			while (s < e && !recBlank (*s)) s++;
+			we = s;
+			return true;
+		};
+		for (long long f = 0; f < fel->count; f++)
+			for (size_t k = 0; k < fel->props.size (); k++)
+			{
+				const PlyProperty &pr = fel->props[k];
+				const char *w, *we;
+				double value;
+				if (!word (w, we) || !plyAsciiValue (w, we, pr.isList ? pr.countType : pr.type, value))
+					return PlyFast::Failed;
+				if (!pr.isList)
+					continue;
+				const long long cnt = (long long)value;
+				if (cnt < 0) return PlyFast::Failed;
+				if ((int)k == faceList && !addFaceCount (value)) return PlyFast::Failed;
+				for (long long c = 0; c < cnt; c++)
+				{
+					if (!word (w, we) || !plyAsciiValue (w, we, pr.type, value))
+						return PlyFast::Failed;
+					if ((int)k == faceList && !addCorner (value)) return PlyFast::Failed;
+				}
+			}
+	}
+	return PlyFast::Done;
+}
+
+// Pose dans le maillage ce que la lecture (rapide ou RPly) a rempli.
+void plyAssemble (Mesh &mesh, PlyReadContext &ctx)
+{
+	mesh.Init (0, 0);
+	mesh.SetVertices (std::move (ctx.pos));
+	mesh.SetVertexColors (std::move (ctx.col));
+	mesh.SetVertexNormals (std::move (ctx.nor));
+
+	// Faces : triangles seuls (cas courant) en bloc ; sinon face par face.
+	// Une face sans liste dans le fichier garde l'arite 3 et les indices 0,
+	// comme le faisait l'ancien Init (nv, nf).
+	const size_t nf = (size_t)ctx.nFaces;
+	bool allTriangles = (ctx.arity.size () == nf);
+	for (unsigned int a : ctx.arity)
+		if (a != 3) { allTriangles = false; break; }
+	if (allTriangles)
+	{
+		mesh.SetTriangleFaces (std::move (ctx.corners));
+	}
+	else
+	{
+		mesh.SetTriangleFaces (std::vector<unsigned int> (3 * nf, 0u));
+		size_t c = 0;
+		for (size_t f = 0; f < ctx.arity.size (); f++)
+		{
+			auto face = mesh.FaceAt ((unsigned int)f);
+			const unsigned int a = ctx.arity[f];
+			if (a != 3)
+				face->SetNVertices (a);
+			for (unsigned int k = 0; k < a && c < ctx.corners.size (); k++, c++)
+				face->SetVertex (k, ctx.corners[c]);
+		}
+	}
+}
 
 } // namespace
 
@@ -929,10 +1525,10 @@ static int vertex_cb_coords(p_ply_argument argument) {
     PlyReadContext *ctx = (PlyReadContext*)ud;
 
     if (dim == 0)   // nouveau sommet
-        ctx->vertexCursor = ctx->nVerticesRead++;
-
-    ctx->mesh->SetVertexComponent (ctx->vertexCursor, (unsigned int)dim,
-                                  (float)ply_get_argument_value(argument));
+        ctx->vertexCursor++;
+    if (ctx->vertexCursor < 0 || ctx->vertexCursor >= ctx->nVertices)
+        return 0;
+    ctx->pos[3 * (size_t)ctx->vertexCursor + dim] = (float)ply_get_argument_value(argument);
     return 1;
 }
 
@@ -942,8 +1538,9 @@ static int vertex_cb_normals(p_ply_argument argument) {
     ply_get_argument_user_data(argument, &ud, &dim);
     PlyReadContext *ctx = (PlyReadContext*)ud;
 
-    ctx->mesh->SetVertexNormalComponent (ctx->vertexCursor, (unsigned int)dim,
-                                         (float)ply_get_argument_value(argument));
+    if (ctx->vertexCursor < 0 || ctx->vertexCursor >= ctx->nVertices)
+        return 0;
+    ctx->nor[3 * (size_t)ctx->vertexCursor + dim] = (float)ply_get_argument_value(argument);
     return 1;
 }
 
@@ -953,8 +1550,9 @@ static int vertex_cb_colors(p_ply_argument argument) {
     ply_get_argument_user_data(argument, &ud, &dim);
     PlyReadContext *ctx = (PlyReadContext*)ud;
 
-    ctx->mesh->SetVertexColorComponent (ctx->vertexCursor, (unsigned int)dim,
-                                        (float)(ply_get_argument_value(argument)/255.));
+    if (ctx->vertexCursor < 0 || ctx->vertexCursor >= ctx->nVertices)
+        return 0;
+    ctx->col[3 * (size_t)ctx->vertexCursor + dim] = (float)(ply_get_argument_value(argument)/255.);
     return 1;
 }
 
@@ -965,27 +1563,52 @@ static int face_cb(p_ply_argument argument) {
 
     long length, value_index;
     ply_get_argument_property(argument, nullptr, &length, &value_index);
+    const double value = ply_get_argument_value(argument);
 
     if (value_index == -1)   // nouvelle face : la valeur est son arite
     {
-        ctx->faceCursor = ctx->nFacesRead++;
-        // L'emplacement est deja dimensionne : ne rien allouer ici.
-        if (auto f = ctx->mesh->FaceAt (ctx->faceCursor))
-            f->SetNVertices ((unsigned int)ply_get_argument_value(argument));
+        if ((long)ctx->arity.size () >= ctx->nFaces || value < 0 || value > kPlyMaxFaceArity)
+        {
+            ctx->error = true;
+            ctx->message = "arite de face invalide";
+            return 0;
+        }
+        ctx->arity.push_back ((unsigned int)value);
+        ctx->cornersExpected = (unsigned int)value;
     }
     else
     {
-        if (auto f = ctx->mesh->FaceAt (ctx->faceCursor))
-            f->SetVertex ((unsigned int)value_index,
-                          (unsigned int)ply_get_argument_value(argument));
+        if (ctx->cornersExpected == 0 || value < 0 || value >= (double)ctx->nVertices)
+        {
+            ctx->error = true;
+            ctx->message = "indice de sommet hors bornes";
+            return 0;
+        }
+        ctx->corners.push_back ((unsigned int)value);
+        ctx->cornersExpected--;
     }
     return 1;
 }
 
 int MeshIO::import_ply (Mesh& mesh, const char *filename)
 {
-	int i;
-	long nvertices, ntriangles;
+	// Chemin rapide pour la disposition courante (vertex puis face) ; RPly sinon.
+	{
+		PlyReadContext fast;
+		bool hasColors = false;
+		const PlyFast r = plyFastRead (filename, fast, hasColors);
+		if (r == PlyFast::Failed)
+		{
+			fprintf (stderr, "import_ply: %s\n", fast.error ? fast.message.c_str () : "fichier PLY invalide ou tronque");
+			return -1;
+		}
+		if (r == PlyFast::Done)
+		{
+			plyAssemble (mesh, fast);
+			return 0;
+		}
+	}
+
 	p_ply ply = ply_open(filename, nullptr, 0, nullptr);
 	if (!ply)
 	{
@@ -993,36 +1616,54 @@ int MeshIO::import_ply (Mesh& mesh, const char *filename)
 		return -1;
 	}
 	if (!ply_read_header(ply))
+	{
+		ply_close(ply);   // fuyait sur un en-tete illisible
 		return -1;
-	
-	PlyReadContext ctx;
-	ctx.mesh = &mesh;
+	}
 
-	nvertices = ply_set_read_cb(ply, "vertex", "x", vertex_cb_coords, &ctx, 0);
+	PlyReadContext ctx;
+
+	ctx.nVertices = ply_set_read_cb(ply, "vertex", "x", vertex_cb_coords, &ctx, 0);
 	ply_set_read_cb(ply, "vertex", "y", vertex_cb_coords, &ctx, 1);
 	ply_set_read_cb(ply, "vertex", "z", vertex_cb_coords, &ctx, 2);
 
-	int bNormals = ply_set_read_cb(ply, "vertex", "nx", vertex_cb_normals, &ctx, 0);
+	ply_set_read_cb(ply, "vertex", "nx", vertex_cb_normals, &ctx, 0);
 	ply_set_read_cb(ply, "vertex", "ny", vertex_cb_normals, &ctx, 1);
 	ply_set_read_cb(ply, "vertex", "nz", vertex_cb_normals, &ctx, 2);
 
-	int bColors = ply_set_read_cb(ply, "vertex", "red", vertex_cb_colors, &ctx, 0);
+	const long bColors = ply_set_read_cb(ply, "vertex", "red", vertex_cb_colors, &ctx, 0);
 	ply_set_read_cb(ply, "vertex", "green", vertex_cb_colors, &ctx, 1);
 	ply_set_read_cb(ply, "vertex", "blue", vertex_cb_colors, &ctx, 2);
 
-	ntriangles = ply_set_read_cb(ply, "face", "vertex_indices", face_cb, &ctx, 0);
+	ctx.nFaces = ply_set_read_cb(ply, "face", "vertex_indices", face_cb, &ctx, 0);
 
-	// Init pose les comptes ET alloue. Ils restent justes de bout en bout : les
-	// rappels ecrivent a travers les accesseurs, en suivant leur propre curseur.
-	mesh.Init (nvertices, ntriangles);
-	if (bColors)
-		mesh.InitVertexColors ();
-
-	if (!ply_read(ply))
+	// Comptes de l'en-tete : negatifs ou demesures, ils dimensionnaient
+	// directement les tableaux.
+	if (ctx.nVertices < 0 || ctx.nFaces < 0 || ctx.nVertices > (1L << 30) || ctx.nFaces > (1L << 30))
+	{
+		ply_close(ply);
 		return -1;
+	}
 
-	ply_close(ply);
+	// Memes valeurs initiales que l'ancien Init (nv, nf) (+ InitVertexColors ()
+	// si le fichier porte des couleurs) : normales nulles, couleurs 0,5 ou 0.
+	const size_t nv = (size_t)ctx.nVertices;
+	ctx.pos.assign (3 * nv, 0.0f);
+	ctx.nor.assign (3 * nv, 0.0f);
+	ctx.col.assign (3 * nv, bColors ? 0.0f : 0.5f);
+	ctx.arity.reserve ((size_t)ctx.nFaces);
+	ctx.corners.reserve (3 * (size_t)ctx.nFaces);
 
+	const int ok = ply_read(ply);
+	ply_close(ply);   // fuyait quand ply_read echouait
+	if (!ok || ctx.error)
+	{
+		if (ctx.error)
+			fprintf (stderr, "import_ply: %s\n", ctx.message.c_str ());
+		return -1;
+	}
+
+	plyAssemble (mesh, ctx);
 	return 0;
 }
 
@@ -1189,11 +1830,7 @@ int MeshIO::import_stl_ascii (Mesh& mesh, const char *filename)
 	// exactement ce que faisait la lecture sequentielle.
 	const char *const begin = buf.data ();
 	const char *const e = begin + buf.size ();
-	size_t nChunks = 1;
-#ifndef __EMSCRIPTEN__
-	nChunks = (std::max) ((size_t)1, (std::min) ((size_t)std::thread::hardware_concurrency (),
-	                                            buf.size () / ((size_t)4 << 20)));
-#endif
+	const size_t nChunks = cgmesh_internal::ChunkCount (buf.size ());
 	std::vector<const char *> cuts (1, begin);
 	for (size_t k = 1; k < nChunks; ++k)
 	{

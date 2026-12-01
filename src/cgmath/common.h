@@ -27,11 +27,15 @@
 #define M_LN2 0.693147180559945309417
 #endif // M_LN2
 
+#ifndef M_LN10
 #define M_LN10 2.30258509299404568402
+#endif // M_LN10
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif // M_PI
+#ifndef M_PI_2
 #define M_PI_2 1.57079632679489661923
+#endif // M_PI_2
 
 #ifndef M_PI_4
 #define M_PI_4 0.785398163397448309616
@@ -45,13 +49,18 @@
 #define M_2_PI 0.636619772367581343076
 #endif // M_2_PI
 
+#ifndef M_1_SQRTPI
 #define M_1_SQRTPI 0.564189583547756286948
+#endif // M_1_SQRTPI
+#ifndef M_2_SQRTPI
 #define M_2_SQRTPI 1.12837916709551257390
+#endif // M_2_SQRTPI
+#ifndef M_SQRT2
 #define M_SQRT2 1.41421356237309504880
+#endif // M_SQRT2
+#ifndef M_SQRT_2
 #define M_SQRT_2 0.707106781186547524401
-
-#define DEGTORAD(x) ((x)*M_PI/180.)
-#define RADTODEG(x) ((x)*180./M_PI)
+#endif // M_SQRT_2
 
 #ifndef DBL_EPSILON
 #define DBL_EPSILON 2.2204460492503131e-16
@@ -59,45 +68,16 @@
 #ifndef FLT_EPSILON
 #define FLT_EPSILON 1.1920928955078125e-07
 #endif
-#define EPSILON FLT_EPSILON
 
-/* standard macros */
-#ifndef ABS
-#define ABS(a) (((a) < 0) ? -(a) : (a))
-#endif
-#ifndef MIN
-#define MIN(a, b)  (((a) < (b)) ? (a) : (b))
-#endif
-#ifndef MAX
-#define MAX(a, b)  (((a) > (b)) ? (a) : (b))
-#endif
-#ifndef MIN3
-#define MIN3(a, b, c)  (MIN (MIN( (a) , (b) ) , (c) ))
-#endif
-#ifndef MAX3
-#define MAX3(a, b, c)  (MAX (MAX( (a) , (b) ) , (c) ))
-#endif
-
-#define CLAMP(x, low, high)  (((x) > (high)) ? (high) : (((x) < (low)) ? (low) : (x)))
-
-#ifdef WIN32
-#define SWAP(a, b) do { decltype(a) __tmp = a; a = b; b = __tmp; } while(0)
-#else
-#define SWAP(a, b) do { __typeof__(a) __tmp = a; a = b; b = __tmp; } while(0)
-#endif
-
-#define SAFE_DELETE(pointer)       if ((pointer) != nullptr) { delete (pointer);    (pointer) = nullptr; }
-#define SAFE_ARRAY_DELETE(pointer) if ((pointer) != nullptr) { delete [] (pointer); (pointer) = nullptr; }
-#define SAFE_FREE(pointer)         if ((pointer) != nullptr) { free (pointer);      (pointer) = nullptr; }
-
-
-#ifdef _DEBUG
-#define DASSERT(x) assert(x)
-#define DPRINTF(x) printf(x)
-#else
-#define DASSERT(x)
-#define DPRINTF(x)
-#endif
+// (Retirees le 2026-12-01, debt_cgmath.md n° 4 : les macros globales ABS, MIN,
+//  MAX, MIN3, MAX3, CLAMP, SWAP, SAFE_DELETE, SAFE_ARRAY_DELETE, SAFE_FREE,
+//  DASSERT, DPRINTF, DEGTORAD, RADTODEG et EPSILON. Diffusees par cgmath.h dans
+//  la plupart des unites de cgmesh, cgimg et cgarchi, elles reecrivaient tout
+//  identifiant homonyme -- un `static constexpr float EPSILON` local, une
+//  enumeration MAX... Leurs usages sont passes a std::min, std::max,
+//  std::clamp, std::abs, FLT_EPSILON et a l'expression en clair (x*M_PI/180.).
+//  Les constantes M_* sont toutes gardees par #ifndef : definies a la meme
+//  valeur par <cmath> sous _USE_MATH_DEFINES, elles ne se redefinissent plus.)
 
 static inline int sign(float number)
 {

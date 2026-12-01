@@ -1,4 +1,5 @@
 #include "surface_implicit_tandem.h"
+#include <cfloat>
 
 #include <stdlib.h>
 #include <algorithm>
@@ -133,7 +134,7 @@ static int tandem_update_vertex_quadric (mc_triangulation_t *pTri, int vi)
 			pTri->faces[3*f], pTri->faces[3*f+1], pTri->faces[3*f+2],
 			pTri->farea[f]);
 */
-		if (pTri->farea[f] > EPSILON)
+		if (pTri->farea[f] > FLT_EPSILON)
 		{
 			quadric_t qf;
 
@@ -186,8 +187,8 @@ static int tandem_update_edge_quadric (mc_triangulation_t *pTri, int he_idx, flo
 		return -1;
 	
 	// clamp to small non-zero value for log()
-	if (error < EPSILON)
-		error = EPSILON;
+	if (error < FLT_EPSILON)
+		error = FLT_EPSILON;
 
 	// does the edge contraction flip a triangle ?
 	//
@@ -196,7 +197,7 @@ static int tandem_update_edge_quadric (mc_triangulation_t *pTri, int he_idx, flo
 	// every edge whose QEM error already exceeds the threshold (the vast
 	// majority on any curved surface) the result is irrelevant: skip it. After
 	// the clamp above, error <= EPSILON is exactly the "candidate" case.
-	if (error <= EPSILON &&
+	if (error <= FLT_EPSILON &&
 	    !he_mesh->is_border (v0) && !he_mesh->is_border (v1) &&
 	    !he_mesh->vertex_is_near_border (v0) && !he_mesh->vertex_is_near_border (v1))
 	{
@@ -209,7 +210,7 @@ static int tandem_update_edge_quadric (mc_triangulation_t *pTri, int he_idx, flo
 		{
 			int vi0 = vis[i];
 			vec0.Set (vertices[3*vi0], vertices[3*vi0+1], vertices[3*vi0+2]);
-			if ((vec0).getDistance (vnew) < EPSILON)
+			if ((vec0).getDistance (vnew) < FLT_EPSILON)
 				continue;
 			std::map<int,int>::iterator it = he_mesh->VertexEdgeMap ()->find (vi0);
 			int eidx = it->second;
@@ -235,7 +236,7 @@ static int tandem_update_edge_quadric (mc_triangulation_t *pTri, int he_idx, flo
 						//printf ("%f %f %f\n", n[0], n[1], n[2]);
 						//printf (" -> %f %f %f\n", nnew[0], nnew[1], nnew[2]);
 						//printf ("dot = %f\n", (n).DotProduct (nnew) );
-						if ((n).getLength () < EPSILON || (nnew).getLength () < EPSILON || (n).DotProduct (nnew) < 0.)
+						if ((n).getLength () < FLT_EPSILON || (nnew).getLength () < FLT_EPSILON || (n).DotProduct (nnew) < 0.)
 						{
 							bFlip = true;
 							break;
@@ -340,7 +341,7 @@ static void tandem_simplify (mc_triangulation_t *pTri)
 			// std::map). edata is null for edges the quadric pass skipped
 			// (degenerate / border) -- treat those as non-candidates.
 			edge_data_t *edata = (edge_data_t*)he.m_data;
-			if (!edata || edata->m_error > EPSILON)
+			if (!edata || edata->m_error > FLT_EPSILON)
 				continue;
 
 			if (he_mesh->is_border(he.m_v_begin) || he_mesh->is_border(he.m_v_end))

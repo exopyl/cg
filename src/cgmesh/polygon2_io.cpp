@@ -1,4 +1,6 @@
 #include <stdlib.h>
+#include <cfloat>
+#include <algorithm>
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
@@ -157,7 +159,7 @@ static void _Arc(float x1, float y1, float x2, float y2,
 	rx = fabs(rx);
 	ry = fabs(ry);
 
-	if (rx < EPSILON && ry < EPSILON) {
+	if (rx < FLT_EPSILON && ry < FLT_EPSILON) {
 		_AddPointToCurrentContour (x2, y2, 0.);
 		return;
 	}
@@ -215,14 +217,14 @@ static void _Arc(float x1, float y1, float x2, float y2,
 
 	// compute || (1,0) || || (v1,v2) ||
 	float v5 = sqrtf(v1 * v1 + v2 * v2);
-	if (v5 < EPSILON) {
+	if (v5 < FLT_EPSILON) {
 		_AddPointToCurrentContour (x2, y2, 0.);
 		return;
 	}
 
 	// compute (1,0) . (v1,v2) / (|| (1,0) || || (v1,v2) ||)
 	v5 = v1 / v5;
-	v5 = CLAMP(v5, -1.0f, 1.0f);
+	v5 = std::clamp(v5, -1.0f, 1.0f);
 	float theta_1 = acosf(v5);
 	// invert depending on sign(det((1,0),(v1,v2)))
 	if (v2 < 0.0f)
@@ -230,14 +232,14 @@ static void _Arc(float x1, float y1, float x2, float y2,
 
 	// compute || (v1,v2) || || (v3,v4) ||
 	v5 = sqrtf((v1 * v1 + v2 * v2) * (v3 * v3 + v4 * v4)); 
-	if (v5 < EPSILON) {
+	if (v5 < FLT_EPSILON) {
 		_AddPointToCurrentContour (x2, y2, 0.);
 		return;
 	}
 
 	// compute (v1,v2) . (v3,v4) / (|| (v1,v2) || || (v1,v2) ||)
 	v5 = (v1 * v3 + v2 * v4) / v5; 
-	v5 = CLAMP(v5, -1.0f, 1.0f);
+	v5 = std::clamp(v5, -1.0f, 1.0f);
 	float delta_theta = acos(v5);
 	// invert depending on sign(det((v1,v2),(v3,v4)))
 	if (v1 * v4 - v3 * v2 < 0.0f)

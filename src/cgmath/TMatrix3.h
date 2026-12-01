@@ -4,7 +4,7 @@
 
 #include <cmath>
 #include <cstring>
-#include <iostream>
+#include <iosfwd>   // operator<< / >> : gabarits sur le flux, corps compile a l'usage seulement
 
 // TMatrix3[n][m] addresses the following element :
 // n = row
@@ -222,8 +222,8 @@ public:
 	*/
 	void SetRotation_X( TValue angle )
 	{
-		TValue s = (TValue)std::sin(DEGTORAD(angle));
-		TValue c = (TValue)std::cos(DEGTORAD(angle));
+		TValue s = (TValue)std::sin(((angle)*M_PI/180.));
+		TValue c = (TValue)std::cos(((angle)*M_PI/180.));
 
 		SetIdentity();
 
@@ -236,8 +236,8 @@ public:
 	*/
 	void SetRotation_Y( TValue angle )
 	{
-		TValue s = (TValue)std::sin(DEGTORAD(angle));
-		TValue c = (TValue)std::cos(DEGTORAD(angle));
+		TValue s = (TValue)std::sin(((angle)*M_PI/180.));
+		TValue c = (TValue)std::cos(((angle)*M_PI/180.));
 
 		SetIdentity();
 
@@ -250,8 +250,8 @@ public:
 	*/
 	void SetRotation_Z( TValue angle )
 	{
-		TValue s = (TValue)std::sin(DEGTORAD(angle));
-		TValue c = (TValue)std::cos(DEGTORAD(angle));
+		TValue s = (TValue)std::sin(((angle)*M_PI/180.));
+		TValue c = (TValue)std::cos(((angle)*M_PI/180.));
 
 		SetIdentity();
 
@@ -675,10 +675,11 @@ int SolveEigensystem (TVector3<TValue>& e1, TVector3<TValue>& e2, TVector3<TValu
 	// IOstream
 	//
 
-	friend std::ostream & operator << ( std::ostream & out, const TMatrix3<TValue> &right)
+	template <class CharT, class Traits>
+	friend std::basic_ostream<CharT, Traits> & operator << ( std::basic_ostream<CharT, Traits> & out, const TMatrix3<TValue> &right)
 	{
-		return out << "( " << right.m_Mat[0][0] << " , " << right.m_Mat[0][1] << " , " << right.m_Mat[0][2] << " )" << std::endl \
-			<< "( " << right.m_Mat[1][0] << " , " << right.m_Mat[1][1] << " , " << right.m_Mat[1][2] << " )" << std::endl \
+		return out << "( " << right.m_Mat[0][0] << " , " << right.m_Mat[0][1] << " , " << right.m_Mat[0][2] << " )" << '\n' \
+			<< "( " << right.m_Mat[1][0] << " , " << right.m_Mat[1][1] << " , " << right.m_Mat[1][2] << " )" << '\n' \
 			<< "( " << right.m_Mat[2][0] << " , " << right.m_Mat[2][1] << " , " << right.m_Mat[2][2] << " )";
 	}
 

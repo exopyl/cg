@@ -856,7 +856,10 @@ TEST (TEST_cgmesh_crease_normals, cache_is_invalidated_by_init)
 	EXPECT_NEAR (a->cornerNormals[2], 1.f, kTol);
 
 	fill (m, true);    // plan XZ : normale -Y
-	ASSERT_EQ (m.GetRevision (), revision) << "le cas suppose une revision identique";
+	// Autrefois (revision par instance) le second Init retombait sur la MEME
+	// revision, et le cache devait s'en garder. Revisions globales
+	// (debt_cgmesh.md A#2) : un Init donne toujours une revision neuve.
+	EXPECT_NE (m.GetRevision (), revision);
 	const V3 expected = TriangleNormal (m, 0);
 	const auto b = m.GetCreaseNormals (kDefaultCreaseAngleDeg);
 	ASSERT_EQ (b->GetNCorners (), 3u);

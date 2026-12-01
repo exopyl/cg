@@ -3,8 +3,9 @@
 #include <cmath>     // std::fabs, std::sqrt
 #include <cstdio>    // std::printf
 #include <cstring>   // std::memcpy
-#include <iostream>  // std::ostream (operator<<)
+#include <iosfwd>   // operator<< / >> : gabarits sur le flux, corps compile a l'usage seulement
 #include <utility>   // std::swap  (<algorithm> ne le declare plus depuis C++11)
+#include <vector>
 
 #include "common.h"
 
@@ -28,63 +29,59 @@ class TSquareMatrix
 {
 public:
 
+	// STOCKAGE. La matrice, les valeurs propres et les vecteurs propres sont
+	// possedes par des std::vector contigus (m_aData, m_dData, m_vData) ; `a`,
+	// `d` et `v` n'en sont que des VUES (tableaux de pointeurs de lignes), que
+	// rebind () recalcule apres toute copie ou tout deplacement. Les algorithmes
+	// (Numerical Recipes) gardent ainsi leur ecriture a[i][j] inchangee.
+	//
+	// Le stockage etait auparavant fait de malloc par ligne, sans constructeur
+	// de copie : une copie partageait les tampons (double liberation, dont la
+	// copie temporaire de l'ancien operator+= renvoye par valeur), toute
+	// affectation a dimension egale fuyait, et operator+ ecrivait n^2 valeurs
+	// dans un tampon de n. Cf. debt_cgmath.md n° 1.
+
 	void initnullptr ()
 	{
-		a = nullptr;
+		m_aData.clear (); m_dData.clear (); m_vData.clear ();
+		m_aRows.clear (); m_vRows.clear ();
 		m_dimension = 0;
-
-		d = nullptr;
-		v = nullptr;
 		nrot = 0;
+		rebind ();
 	}
 
+	// Dimension n, contenu remis a zero (l'ancienne version laissait un contenu
+	// indetermine ; tous ses appelants le remplissaient ensuite).
 	void alloc (int n)
 	{
-		// matrix
-		if (m_dimension != n)
-		{
-			desalloc ();
-		}
+		if (n < 0) n = 0;
 		m_dimension = n;
-		a = (TValue**)malloc(n*sizeof(TValue*));
-		for (int i=0; i<n; i++)
-			a[i] = (TValue*)malloc(n*sizeof(TValue));
-
-		// eigensystem
-		d = (TValue*)malloc(n*sizeof(TValue));
-		v = (TValue**)malloc(n*sizeof(TValue*));
-		for (int i=0; i<n; i++)
-			v[i] = (TValue*)malloc(n*sizeof(TValue));
-
+		const size_t nn = (size_t)n * (size_t)n;
+		m_aData.assign (nn, TValue (0));
+		m_vData.assign (nn, TValue (0));
+		m_dData.assign ((size_t)n, TValue (0));
+		rebind ();
 	}
 
 	void desalloc ()
 	{
-		if (a)
+		initnullptr ();
+	}
+
+	// Recalcule les vues a, d, v sur le stockage courant.
+	void rebind ()
+	{
+		const int n = m_dimension;
+		m_aRows.resize ((size_t)n);
+		m_vRows.resize ((size_t)n);
+		for (int i=0; i<n; i++)
 		{
-			for (int i=0; i<m_dimension; i++)
-			{
-				free (a[i]);
-				a[i] = nullptr;
-			}
-			free (a);
-			a = nullptr;
+			m_aRows[i] = m_aData.data () + (size_t)i * n;
+			m_vRows[i] = m_vData.data () + (size_t)i * n;
 		}
-		if (d)
-		{
-			free (d);
-			d = nullptr;
-		}
-		if (v)
-		{
-			for (int i=0; i<m_dimension; i++)
-			{
-				free (v[i]);
-				v[i] = nullptr;
-			}
-			free (v);
-			v = nullptr;
-		}
+		a = n ? m_aRows.data () : nullptr;
+		v = n ? m_vRows.data () : nullptr;
+		d = n ? m_dData.data () : nullptr;
 	}
 
 
@@ -119,29 +116,59 @@ public:
 			}
 	}
 
+	// Copie PROFONDE : matrice, valeurs et vecteurs propres.
+	TSquareMatrix<TValue>(const TSquareMatrix<TValue> &src)
+		: m_dimension (src.m_dimension), nrot (src.nrot),
+		  m_aData (src.m_aData), m_dData (src.m_dData), m_vData (src.m_vData)
+	{
+		rebind ();
+	}
+
+	TSquareMatrix<TValue>(TSquareMatrix<TValue> &&src) noexcept
+		: m_dimension (src.m_dimension), nrot (src.nrot),
+		  m_aData (std::move (src.m_aData)), m_dData (std::move (src.m_dData)),
+		  m_vData (std::move (src.m_vData))
+	{
+		rebind ();
+		src.initnullptr ();
+	}
+
 	//
 	// Destructor
 	//
 
-	~TSquareMatrix<TValue>()
-	{
-		desalloc ();
-	}
+	~TSquareMatrix<TValue>() = default;
 
 	//
 	// Operators
 	//
+	// Affectation PROFONDE (matrice, valeurs et vecteurs propres). Les vecteurs
+	// reutilisent leur capacite : plus d'allocation ni de fuite a dimension
+	// egale.
 	inline TSquareMatrix<TValue>& operator=(const TSquareMatrix<TValue> &src)
 	{
-		alloc (src.m_dimension);
-		for (int i=0; i<m_dimension; i++)
-		{
-			for (int j=0; j<m_dimension; j++)
-			{
-				a[i][j] = src.a[i][j];
-			}
-		}
-			
+		if (this == &src)
+			return *this;
+		m_dimension = src.m_dimension;
+		nrot = src.nrot;
+		m_aData = src.m_aData;
+		m_dData = src.m_dData;
+		m_vData = src.m_vData;
+		rebind ();
+		return *this;
+	}
+
+	inline TSquareMatrix<TValue>& operator=(TSquareMatrix<TValue> &&src) noexcept
+	{
+		if (this == &src)
+			return *this;
+		m_dimension = src.m_dimension;
+		nrot = src.nrot;
+		m_aData = std::move (src.m_aData);
+		m_dData = std::move (src.m_dData);
+		m_vData = std::move (src.m_vData);
+		rebind ();
+		src.initnullptr ();
 		return *this;
 	}
 
@@ -188,20 +215,21 @@ public:
 	//  `res` of dimension 0 with a == nullptr, then dereferenced res.a[i][j]
 	//  over this->m_dimension, crashing at runtime.)
 
-	TSquareMatrix<TValue> operator+ (const TSquareMatrix<TValue> &right)
+	// Somme terme a terme. Les deux matrices doivent avoir la meme dimension ;
+	// sinon le resultat est une copie de *this (aucune lecture hors bornes).
+	TSquareMatrix<TValue> operator+ (const TSquareMatrix<TValue> &right) const
 	{
-		//assert (m_dimension == right.m_dimension);
-		TValue *res = (TValue*) malloc (m_dimension*sizeof(TValue));
-		for (int i=0; i<m_dimension; i++)
-			for (int j=0; j<m_dimension; j++)
-				res[m_dimension*i+j] = a[i][j] + right.a[i][j];
-		return TSquareMatrix (m_dimension, res);
+		TSquareMatrix<TValue> res (*this);
+		res += right;
+		return res;
 	}
 
-	TSquareMatrix<TValue> operator+= (const TSquareMatrix<TValue> &right)
+	TSquareMatrix<TValue>& operator+= (const TSquareMatrix<TValue> &right)
 	{
-		TSquareMatrix res = *this + right;
-		*this = res;
+		if (right.m_dimension != m_dimension)
+			return *this;
+		for (size_t k = 0; k < m_aData.size (); k++)
+			m_aData[k] += right.m_aData[k];
 		return *this;
 	}
 
@@ -225,10 +253,9 @@ public:
 
 	inline void Set(int n, TValue *mat)
 	{
-		m_dimension = n;
-		a = (TValue**)malloc(n*sizeof(TValue*));
-		for (int i=0; i<n; i++)
-			a[i] = (TValue*)malloc(n*sizeof(TValue));
+		// Reallocation par alloc () : l'ancienne version ecrasait `a` sans le
+		// liberer et laissait d et v a l'ancienne dimension.
+		alloc (n);
 
 		for (int i=0; i<n; i++)
 			for (int j=0; j<n; j++)
@@ -556,10 +583,11 @@ public:
 		}
 	  
 	  gaussj (b, 0);
-	  
-	  // init the result
-	  if (!result) result = (TValue*)malloc(m_dimension*sizeof(TValue));
-	  for (i=0; i<m_dimension; i++) result[i] = b[i];
+
+	  // Sans `result`, rien a rendre : l'ancienne version allouait ici un
+	  // tampon local qui fuyait sans jamais etre lu.
+	  if (result)
+		for (i=0; i<m_dimension; i++) result[i] = b[i];
 	  
 	  if (b)
 		{
@@ -576,23 +604,22 @@ public:
 	*/
 	void solve_linear_system_lu_decomposition (TValue *right, TValue *result)
 	{
-	  int i;
-	  
-		TSquareMatrix<TValue> Temp;
-		Temp = *this;
-	  
-	  int *indx = (int*)malloc(m_dimension*sizeof(int));
-	  TValue d;
-	  ludcmp (indx, &d);
-	  lubksb (indx, right);
-	  
-	  // init the result
-	  if (!result) result = (TValue*)malloc(m_dimension*sizeof(TValue));
-	  for (i=0; i<m_dimension; i++) result[i] = right[i];
-	  
-	  if (indx) free (indx);
-	  
-		*this = Temp;
+		// La decomposition se fait sur une COPIE, *this reste intact.
+		TSquareMatrix<TValue> lu (*this);
+		std::vector<int> indx ((size_t)m_dimension);
+		TValue sign;
+		lu.ludcmp (indx.data (), &sign);
+		lu.solve_with_lu (indx.data (), right, result);
+	}
+
+	// `right` et `result` d'une matrice deja decomposee par ludcmp : la solution
+	// est ecrite en place dans `right`, puis copiee dans `result` s'il est
+	// fourni (sans `result`, rien a rendre de plus).
+	void solve_with_lu (int *indx, TValue *right, TValue *result)
+	{
+		lubksb (indx, right);
+		if (result)
+			for (int i=0; i<m_dimension; i++) result[i] = right[i];
 	}
 
 	/*!
@@ -606,16 +633,24 @@ public:
 	*/
 	int SolveLinearSystem (TValue *right, TValue *result, solve_linear_system_method id)
 	{
-	  if (!Determinant ())
+	  // UNE seule decomposition LU, sur une copie : elle donne le determinant --
+	  // meme calcul, donc meme valeur, que Determinant () -- puis, pour la
+	  // methode LU, la solution. L'ancienne version decomposait deux fois.
+	  TSquareMatrix<TValue> lu (*this);
+	  std::vector<int> indx ((size_t)m_dimension);
+	  TValue det;
+	  lu.ludcmp (indx.data (), &det);
+	  for (int i=0; i<m_dimension; i++) det *= lu.a[i][i];
+	  if (!det)
 		{
 		  std::printf ("can't solve linear system (determinant is nil)\n");
 		  return 0;
 		}
-	  
+
 	  switch (id)
 		{
 		case SOLVE_LINEAR_SYSTEM_LU_DECOMPOSITION:
-		  solve_linear_system_lu_decomposition (right, result);
+		  lu.solve_with_lu (indx.data (), right, result);
 		  break;
 		case SOLVE_LINEAR_SYSTEM_GAUSS_JORDAN:
 		  solve_linear_system_gauss_jordan (right, result);
@@ -778,9 +813,11 @@ public:
 	/*! Return a pointer to the array of value used as our matrix
 	\return TValue* - Pointer to a linear array of value
 	*/
+	// Le stockage est desormais CONTIGU, par lignes : la promesse de
+	// « linear array » est tenue. Nul pour une matrice vide.
 	inline TValue *GetMatPtr()
 	{
-		return &a[0][0];
+		return m_aData.empty () ? nullptr : m_aData.data ();
 	}
 
 	/*! Return a pointer to the array of value used as our matrix
@@ -788,14 +825,15 @@ public:
 	*/
 	inline operator TValue* ()
 	{
-		return &a[0][0];
-	}   
+		return GetMatPtr ();
+	}
 
 	//
 	// IOstream
 	//
 
-	friend std::ostream & operator << ( std::ostream & out, const TSquareMatrix<TValue> &right)
+	template <class CharT, class Traits>
+	friend std::basic_ostream<CharT, Traits> & operator << ( std::basic_ostream<CharT, Traits> & out, const TSquareMatrix<TValue> &right)
 	{
 		for (int i=0; i<right.m_dimension; i++)
 		{
@@ -803,7 +841,7 @@ public:
 			{
 				out << right.a[i][j] << " ";
 			}
-			out << std::endl;
+			out << '\n';
 		}
 		return out;
 	}
@@ -818,6 +856,14 @@ public:
   int nrot;
   TValue *d; // eigenvalues
   TValue **v; // eigenvectors
+
+private:
+  // Stockage possede ; a, d et v en sont des vues (cf. rebind).
+  std::vector<TValue>  m_aData;   // n*n, par lignes
+  std::vector<TValue>  m_dData;   // n
+  std::vector<TValue>  m_vData;   // n*n, par lignes
+  std::vector<TValue*> m_aRows;   // n pointeurs de lignes de m_aData
+  std::vector<TValue*> m_vRows;   // n pointeurs de lignes de m_vData
 };
 
 //typedef TSquareMatrix<int>    SquareMatrixi;

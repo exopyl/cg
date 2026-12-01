@@ -1,6 +1,6 @@
 #pragma once
 #include <cstddef>
-#include <iostream>
+#include <iosfwd>   // operator<< / >> : gabarits sur le flux, corps compile a l'usage seulement
 #include <type_traits>
 
 #include "TVector3.h"
@@ -216,12 +216,14 @@ public:
 	// IOstream
 	//
 
-	friend std::ostream & operator<< ( std::ostream & out, const TVector4<TValue> &right)
+	template <class CharT, class Traits>
+	friend std::basic_ostream<CharT, Traits> & operator << ( std::basic_ostream<CharT, Traits> & out, const TVector4<TValue> &right)
 	{
 		return out << "( " << right.x << " , " << right.y << " , " << right.z << " , " << right.w << " )";
 	}
 
-	friend std::istream & operator >> (std::istream & in, TVector4<TValue> &right)
+	template <class CharT, class Traits>
+	friend std::basic_istream<CharT, Traits> & operator >> (std::basic_istream<CharT, Traits> & in, TVector4<TValue> &right)
 	{
 		return in >> right.x >> right.y >> right.z >> right.w;
 	}

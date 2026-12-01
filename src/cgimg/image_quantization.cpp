@@ -1,7 +1,10 @@
+#include <cstring>
 #include <limits.h>
 #include <stdlib.h>
 #include <map>
 #include <vector>
+
+#include <cgmath/TVector3.h>
 
 #include "image.h"
 #include "image_quantization.h"

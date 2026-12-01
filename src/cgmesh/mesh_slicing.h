@@ -82,7 +82,8 @@
 #include <functional>
 #include <vector>
 
-#include <cgmath/cgmath.h>
+#include <cgmath/TVector2.h>
+#include <cgmath/TMatrix4.h>   // en-tetes fins plutot que cgmath.h (debt_cgmath.md n° 4)
 
 #include "extrude_contours.h"   // ExtrudeContour
 #include "slice_linker.h"       // SliceSegment, SliceLinker, traceChains

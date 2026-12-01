@@ -8,7 +8,9 @@
 #include <optional>
 #include <cstdint>
 
-#include <cgmath/cgmath.h>
+#include <cgmath/TVector3.h>
+#include <cgmath/TMatrix3.h>
+#include <cgmath/geometry.h>   // en-tetes fins plutot que cgmath.h (debt_cgmath.md n° 4)
 #include "material.h"
 #include "tensor.h"
 #include "bounding_box.h"
@@ -119,6 +121,12 @@ public:
 	// chaque retouche de ces corps, pour un gain non mesurable. A ne reprendre que
 	// sur une charge de travail ou ces accesseurs sont demontres chauds.
 	uint64_t GetRevision() const;
+
+	// Appele a la destruction de CHAQUE maillage, avec son adresse : permet a
+	// un cache indexe par Mesh* (MeshDataManager) de purger ses entrees. Un
+	// seul crochet ; nullptr le retire. Cf. mesh.cpp, « revisions uniques ».
+	using DestroyCallback = void (*) (Mesh *);
+	static void SetDestroyCallback (DestroyCallback callback);
 	void IncrementRevision();
 
 	// Curvature tensors validity
@@ -482,6 +490,21 @@ public:
 		{ return FaceExists (fi) ? FaceRef (this, fi) : FaceRef (); }
 	ConstFaceRef FaceAt (unsigned int fi) const
 		{ return FaceExists (fi) ? ConstFaceRef (this, fi) : ConstFaceRef (); }
+
+	// COINS EN BLOC, pour qui doit parcourir toutes les faces vite (tampons de
+	// rendu des surcouches, cgre/overlay_geometry.cpp). Rend le pool de coins
+	// quand TOUTES les faces ont la meme arite et qu'aucune n'est retiree : les
+	// coins de la face i sont alors [i * arity, (i + 1) * arity). Sinon nullptr,
+	// et l'appelant passe par FaceAt -- un FaceAt par face coute plusieurs
+	// controles par coin, soit de l'ordre de la seconde sur 28 M de triangles.
+	const unsigned int *UniformFaceCorners (unsigned int &arity) const
+		{
+			if (m_faceArity == 0 || !m_faceRemoved.empty ()
+			    || m_faceVertices.size () < (size_t)m_faceMaterial.size () * m_faceArity)
+				return nullptr;
+			arity = m_faceArity;
+			return m_faceVertices.data ();
+		}
 
 	inline int GetFaceNVertices (unsigned int fi) const { return FaceAt (fi)->GetNVertices (); };
 	inline int GetFaceMaterialId (unsigned int fi) const { return FaceAt (fi)->GetMaterialId (); };
@@ -1033,6 +1056,8 @@ private:
 	std::vector<std::optional<Tensor>>     m_tensors;
 
 	uint64_t m_revision = 0;
+	// Revision suivante d'un compteur GLOBAL : unique entre tous les maillages.
+	static uint64_t NextRevision ();
 
 	// Cache de GetCreaseNormals : resultat, revision et seuil de son calcul.
 	mutable std::shared_ptr<const CreaseNormals> m_creaseNormals;

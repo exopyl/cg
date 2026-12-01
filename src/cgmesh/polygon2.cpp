@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <algorithm>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -404,11 +405,11 @@ int Polygon2::is_point_inside (float x, float y)
 		{
 			p2[0] = pPoints[2*(i % nPointsJ)];
 			p2[1] = pPoints[2*(i % nPointsJ)+1];
-			if (pt[1] > MIN(p1[1],p2[1]))
+			if (pt[1] > std::min(p1[1],p2[1]))
 			{
-				if (pt[1] <= MAX(p1[1],p2[1]))
+				if (pt[1] <= std::max(p1[1],p2[1]))
 				{
-					if (pt[0] <= MAX(p1[0],p2[0]))
+					if (pt[0] <= std::max(p1[0],p2[0]))
 					{
 						if (p1[1] != p2[1])
 						{

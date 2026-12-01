@@ -1,17 +1,16 @@
 #pragma once
 #include "common.h"
+#include <cfloat>
 #include "TVector3.h"
 
 #include <cmath>
 #include <cstddef>
-#include <iostream>
+#include <iosfwd>   // operator<< / >> : gabarits sur le flux, corps compile a l'usage seulement
 #include <type_traits>
 
 template <class TValue>
 class TQuaternion
 {
-	friend class RotationImplTQuaternion;
-
  public:
 
 	 //
@@ -36,7 +35,7 @@ class TQuaternion
 
 		// trace
 		TValue trace = 1 + m[0] + m[5] + m[10];
-		if (trace > EPSILON)
+		if (trace > FLT_EPSILON)
 		{
 			s = 2.0 * std::sqrt (trace);
 			x = (m[9] - m[6]) / s;
@@ -227,15 +226,19 @@ class TQuaternion
 		return std::sqrt (w*w + x*x + y*y + z*z);
 	}
 
-	TQuaternion<TValue> Inverse (void)
-	{
-		Conjugate() / Length();
-	}
+	// (Retire : `Inverse ()`, sans `return` et appliquant `/` au `void` de
+	//  Conjugate () -- il ne compilait pas des qu'on l'instanciait. GetInverse
+	//  le remplace.)
 
+	// Inverse : conjugue / |q|^2 (et non / |q|, faux pour un quaternion non
+	// unitaire). Un quaternion nul n'a pas d'inverse : rend (0, 0, 0, 0).
 	TQuaternion<TValue> GetInverse (void)
 	{
+		const TValue norm2 = w*w + x*x + y*y + z*z;
+		if (norm2 == TValue (0))
+			return TQuaternion<TValue> (0, 0, 0, 0);
 		TQuaternion<TValue> res = GetConjugate();
-		res = res / Length();
+		res = res / norm2;
 		return res;
 	}
 
@@ -252,46 +255,55 @@ class TQuaternion
 
 	// Spherical Linear intERPolation
 	// SLERP (p,q,t,theta) = ( p sin((1-t)theta)+q sin(t theta) ) / sin (theta)
+	//
+	// Corrige le 2026-12-01 (debt_cgmath.md n° 3) : les composantes etaient
+	// rangees dans l'ordre (z, x, y, w) ; q et -q representant la meme rotation,
+	// on prend le PLUS COURT chemin (cos theta >= 0) ; cos theta est borne avant
+	// acos ; aux petits angles, interpolation lineaire renormalisee au lieu de
+	// rendre p quel que soit t.
 	void slerp (TQuaternion<TValue>* p, TQuaternion<TValue>* q, TValue t)
 	{
-		//TQuaternion<TValue> *r; // result
+		TValue qx = q->x, qy = q->y, qz = q->z, qw = q->w;
 
-		// Calculate angle beteen them. 
-		TValue costheta = p->w * q->w + p->x * q->x + p->y * q->y + p->z * q->z; 
-		TValue theta = std::acos(costheta); 
-		
-		// if theta = 0 then return q 
-		if (std::fabs(theta) < 0.01)
+		// Calculate angle beteen them.
+		TValue costheta = p->w * qw + p->x * qx + p->y * qy + p->z * qz;
+		if (costheta < TValue (0))
 		{
-			Set (p->x, p->y, p->z, p->w);
-			return;
-		} 
-		
-		// Calculate temporary values. 
-		TValue sinTheta = std::sqrt(1.0 - costheta*costheta); 
-		
-		// if theta*2 = 180 degrees then result is undefined 
-		if (std::fabs(sinTheta) < 0.01)
-		{ 
-			Set (
-				(p->z * 0.5 + q->z * 0.5),
-				(p->x * 0.5 + q->x * 0.5), 
-				(p->y * 0.5 + q->y * 0.5),
-				(p->w * 0.5 + q->w * 0.5)
-				);
-			return;
-		} 
+			qx = -qx; qy = -qy; qz = -qz; qw = -qw;
+			costheta = -costheta;
+		}
+		if (costheta > TValue (1))
+			costheta = TValue (1);
 
-		TValue ratioA = std::sin((1 - t) * theta) / sinTheta; 
-		TValue ratioB = std::sin(t * theta) / sinTheta; 
-		
-		//calculate TQuaternion.
+		TValue ratioA, ratioB;
+		const TValue theta = std::acos (costheta);
+		const TValue sinTheta = std::sin (theta);
+		if (sinTheta < TValue (0.001))
+		{
+			// Quasi alignes : interpolation lineaire, renormalisee plus bas.
+			ratioA = TValue (1) - t;
+			ratioB = t;
+		}
+		else
+		{
+			ratioA = std::sin ((TValue (1) - t) * theta) / sinTheta;
+			ratioB = std::sin (t * theta) / sinTheta;
+		}
+
 		Set (
-			(p->z * ratioA + q->z * ratioB),
-			(p->x * ratioA + q->x * ratioB), 
-			(p->y * ratioA + q->y * ratioB), 
-			(p->w * ratioA + q->w * ratioB)
+			(p->x * ratioA + qx * ratioB),
+			(p->y * ratioA + qy * ratioB),
+			(p->z * ratioA + qz * ratioB),
+			(p->w * ratioA + qw * ratioB)
 			);
+		if (sinTheta < TValue (0.001))
+		{
+			const TValue l = Length ();
+			if (l > TValue (0))
+			{
+				x /= l; y /= l; z /= l; w /= l;
+			}
+		}
 	}
 
 	// Cubic interpolation
@@ -354,26 +366,34 @@ class TQuaternion
 	}
 
 	// Gets the axis and the angle of the rotation represented by the quaternion.
-	void get_axis_angle (TVector3<TValue> axis, TValue *alpha)
+	// L'axe est rendu PAR REFERENCE (il etait pris par valeur : l'appelant ne
+	// recevait rien), et le quaternion n'est plus normalise en place : on
+	// travaille sur une copie normalisee.
+	void get_axis_angle (TVector3<TValue> &axis, TValue *alpha) const
 	{
-		Normalize ();
-		TValue cosa = w;
+		TQuaternion<TValue> u (*this);
+		u.Normalize ();
+		TValue cosa = u.w;
+		if (cosa > TValue (1)) cosa = TValue (1);
+		if (cosa < TValue (-1)) cosa = TValue (-1);
 		*alpha = (TValue)std::acos (cosa) * (TValue)2.0;
 		TValue sina = (TValue)std::sqrt (1.0 - cosa*cosa);
 		if (std::fabs (sina) < 0.0005) sina = 1.0;
-		axis.Set (x / sina, y / sina,  z / sina);
+		axis.Set (u.x / sina, u.y / sina,  u.z / sina);
 	}
 
 	//
 	// IOstream
 	//
 
-	friend std::ostream & operator << ( std::ostream & out, const TQuaternion<TValue> &right)
+	template <class CharT, class Traits>
+	friend std::basic_ostream<CharT, Traits> & operator << ( std::basic_ostream<CharT, Traits> & out, const TQuaternion<TValue> &right)
 	{
 		return out << "TQuaternion ( " << right.x << " , " << right.y << " , " << right.z << " , " << right.w <<" )";
 	}
 
-	friend std::istream & operator >> (std::istream & in, TQuaternion<TValue> &right)
+	template <class CharT, class Traits>
+	friend std::basic_istream<CharT, Traits> & operator >> (std::basic_istream<CharT, Traits> & in, TQuaternion<TValue> &right)
 	{
 		return in >> right.x >> right.y >> right.z >> right.w;
 	}

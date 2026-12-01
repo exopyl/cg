@@ -26,7 +26,7 @@
 
 #include <vector>
 
-#include <cgmath/cgmath.h>
+#include <cgmath/TVector2.h>   // en-tetes fins plutot que cgmath.h (debt_cgmath.md n° 4)
 
 #include "extrude_contours.h"   // ExtrudeContour
 #include "stroke_contours.h"    // StrokeJoin -- meme vocabulaire Clipper2 / SVG

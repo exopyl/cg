@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <cmath>
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <set>
@@ -43,7 +44,7 @@ void Mesh::Init ()
 	m_lines.clear();
 	m_points.clear();
 	m_tensors.clear();
-	m_revision = 0;
+	m_revision = NextRevision ();
 	m_bboxRevision = (uint64_t)-1;
 	m_tensorsRevision = (uint64_t)-1;
 	m_tangentsRevision = (uint64_t)-1;
@@ -447,9 +448,41 @@ Mesh::Mesh (unsigned int nVertices, unsigned int nFaces)
 	Init (nVertices, nFaces);
 }
 
+// REVISIONS UNIQUES ET PURGE DES CACHES (debt_cgmesh.md A#2).
+//
+// Les caches externes (MeshDataManager, cgre) indexent un maillage par son
+// ADRESSE et le valident par sa revision. Chaque maillage numerotait ses
+// revisions a partir de 0 : un maillage detruit puis remplace a la meme
+// adresse, apres le meme nombre de mutations, retrouvait la revision de son
+// predecesseur et heritait de ses donnees derivees (topologie, demi-aretes).
+// Les revisions sont desormais tirees d'un compteur GLOBAL : deux maillages
+// distincts n'ont jamais la meme (une copie garde celle de l'original, ce qui
+// est juste puisque sa geometrie est identique).
+//
+// Et rien ne purgeait ces caches : un crochet, pose par le cache lui-meme, est
+// appele a la destruction de chaque maillage.
+namespace
+{
+	std::atomic<uint64_t> g_lastRevision {0};
+	std::atomic<Mesh::DestroyCallback> g_destroyCallback {nullptr};
+}
+
+uint64_t Mesh::NextRevision ()
+{
+	return g_lastRevision.fetch_add (1, std::memory_order_relaxed) + 1;
+}
+
+void Mesh::SetDestroyCallback (DestroyCallback callback)
+{
+	g_destroyCallback.store (callback);
+}
+
 Mesh::~Mesh ()
 {
-	// Tous les membres sont des types valeur : rien a liberer a la main.
+	// Tous les membres sont des types valeur : rien a liberer a la main. Seuls
+	// les caches externes sont prevenus.
+	if (DestroyCallback callback = g_destroyCallback.load ())
+		callback (this);
 }
 
 void Mesh::Dump () const
@@ -474,7 +507,7 @@ uint64_t Mesh::GetRevision() const
 
 void Mesh::IncrementRevision()
 {
-	m_revision++;
+	m_revision = NextRevision ();
 }
 
 void Mesh::MarkTensorsComputed()
@@ -2173,7 +2206,10 @@ void Mesh::GetTopologicIssues(std::vector<unsigned int>& nonManifoldEdges, std::
 	// Plages de sommets [cut[r], cut[r+1]) : la derniere recoit aussi les
 	// aretes hors bornes.
 	unsigned int nRanges = 1;
+	if (cgmesh_internal::Tuning ().forcedThreads > 0)   // tests : cf. parallel_ranges.h
+		nRanges = (std::min) (cgmesh_internal::Tuning ().forcedThreads, (std::max) (1u, nV));
 #ifndef __EMSCRIPTEN__
+	else
 	{
 		const unsigned int hw = std::thread::hardware_concurrency ();
 		if (hw > 1 && nV >= (1u << 18))

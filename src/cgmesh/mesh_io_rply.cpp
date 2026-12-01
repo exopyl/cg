@@ -6,6 +6,8 @@
  * This library is distributed under the MIT License. See notice
  * at the end of this file.
  * ---------------------------------------------------------------------- */
+#include <charconv>
+#include "parse_number.h"
 #include <stdio.h>
 #include <ctype.h>
 #include <assert.h>
@@ -374,70 +376,90 @@ static int ply_read_header_magic(p_ply ply) {
     return 1;
 }
 
+/* Lecture d'un mot ASCII (cg, 2026-12-01). strtod / strtol, appeles pour chaque
+ * valeur d'un PLY ASCII, coutaient l'essentiel du chargement ; le chemin rapide
+ * de parse_number.h rend la MEME valeur (strtod est correctement arrondi, le
+ * chemin rapide aussi, et from_chars<double> prend le relais ailleurs). Le mot
+ * doit etre consomme en entier, comme le testait `*end`. Un entier est lu sur
+ * 64 bits : strtol (long, 32 bits sous Windows) saturait un uint32 au-dela de
+ * 2^31 sans signaler d'erreur. */
+static int ascii_word_double(p_ply ply, double *value) {
+    const char *w = BWORD(ply);
+    const char *we = w + strlen(w);
+    const char *stop = nullptr;
+    double v = 0.0;
+    if (!cgmesh_internal::ParseDouble(w, we, v, stop) || stop != we) return 0;
+    *value = v;
+    return 1;
+}
+
+static int ascii_word_int(p_ply ply, double *value) {
+    const char *w = BWORD(ply);
+    const char *we = w + strlen(w);
+    if (w < we && *w == '+') w++;
+    long long v = 0;
+    const std::from_chars_result r = std::from_chars(w, we, v);
+    if (r.ec != std::errc() || r.ptr != we) return 0;
+    *value = (double)v;
+    return 1;
+}
+
 /* ----------------------------------------------------------------------
  * Input  handlers
  * ---------------------------------------------------------------------- */
 static int iascii_int8(p_ply ply, double *value) {
-    char *end;
     if (!ply_read_word(ply)) return 0;
-    *value = strtol(BWORD(ply), &end, 10);
-    if (*end || *value > PLY_INT8_MAX || *value < PLY_INT8_MIN) return 0;
+    if (!ascii_word_int(ply, value)) return 0;
+    if ( *value > PLY_INT8_MAX || *value < PLY_INT8_MIN) return 0;
     return 1;
 }
 
 static int iascii_uint8(p_ply ply, double *value) {
-    char *end;
     if (!ply_read_word(ply)) return 0;
-    *value = strtol(BWORD(ply), &end, 10);
-    if (*end || *value > PLY_UINT8_MAX || *value < 0) return 0;
+    if (!ascii_word_int(ply, value)) return 0;
+    if ( *value > PLY_UINT8_MAX || *value < 0) return 0;
     return 1;
 }
 
 static int iascii_int16(p_ply ply, double *value) {
-    char *end;
     if (!ply_read_word(ply)) return 0;
-    *value = strtol(BWORD(ply), &end, 10);
-    if (*end || *value > PLY_INT16_MAX || *value < PLY_INT16_MIN) return 0;
+    if (!ascii_word_int(ply, value)) return 0;
+    if ( *value > PLY_INT16_MAX || *value < PLY_INT16_MIN) return 0;
     return 1;
 }
 
 static int iascii_uint16(p_ply ply, double *value) {
-    char *end;
     if (!ply_read_word(ply)) return 0;
-    *value = strtol(BWORD(ply), &end, 10);
-    if (*end || *value > PLY_UINT16_MAX || *value < 0) return 0;
+    if (!ascii_word_int(ply, value)) return 0;
+    if ( *value > PLY_UINT16_MAX || *value < 0) return 0;
     return 1;
 }
 
 static int iascii_int32(p_ply ply, double *value) {
-    char *end;
     if (!ply_read_word(ply)) return 0;
-    *value = strtol(BWORD(ply), &end, 10);
-    if (*end || *value > PLY_INT32_MAX || *value < PLY_INT32_MIN) return 0;
+    if (!ascii_word_int(ply, value)) return 0;
+    if ( *value > PLY_INT32_MAX || *value < PLY_INT32_MIN) return 0;
     return 1;
 }
 
 static int iascii_uint32(p_ply ply, double *value) {
-    char *end;
     if (!ply_read_word(ply)) return 0;
-    *value = strtol(BWORD(ply), &end, 10);
-    if (*end || *value > PLY_UINT32_MAX || *value < 0) return 0;
+    if (!ascii_word_int(ply, value)) return 0;
+    if ( *value > PLY_UINT32_MAX || *value < 0) return 0;
     return 1;
 }
 
 static int iascii_float32(p_ply ply, double *value) {
-    char *end;
     if (!ply_read_word(ply)) return 0;
-    *value = strtod(BWORD(ply), &end);
-    if (*end || *value < -FLT_MAX || *value > FLT_MAX) return 0;
+    if (!ascii_word_double(ply, value)) return 0;
+    if ( *value < -FLT_MAX || *value > FLT_MAX) return 0;
     return 1;
 }
 
 static int iascii_float64(p_ply ply, double *value) {
-    char *end;
     if (!ply_read_word(ply)) return 0;
-    *value = strtod(BWORD(ply), &end);
-    if (*end || *value < -DBL_MAX || *value > DBL_MAX) return 0;
+    if (!ascii_word_double(ply, value)) return 0;
+    if ( *value < -DBL_MAX || *value > DBL_MAX) return 0;
     return 1;
 }
 

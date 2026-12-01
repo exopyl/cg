@@ -1,7 +1,13 @@
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
+#include <charconv>
+#include <string>
+#include <system_error>
+#include <vector>
 
 #include "bundle.h"
+#include "parse_number.h"
 
 //
 // Apply the rotation stored in a (row-major) camera matrix to a vec3.
@@ -16,17 +22,151 @@ static void apply_rotation (const CameraMatrix &m, const Vector3f &in, Vector3f 
 	out.Set (r.x, r.y, r.z);
 }
 
+// ---------------------------------------------------------------------------
+//  Lecture des fichiers Bundler (debt_cgmesh.md B#3)
+// ---------------------------------------------------------------------------
+//
+// Les anciens lecteurs ignoraient tous les retours de fscanf : un compte de
+// cameras non lu restait INDETERMINE avant `new BundleCamera*[n]`, un indice de
+// camera hors bornes lisait cmap[] au hasard, et Load2 faisait
+// sscanf (buffer, "%s", buffer) (meme tampon en lecture et en ecriture) puis
+// recopiait jusqu'a 4096 octets dans un malloc (256). Ce chemin est celui de
+// reconstruction-cli (recon_pose_bundle.cpp).
+//
+// Le fichier est desormais lu d'un bloc et chaque nombre est verifie ; tout
+// manque ou toute valeur aberrante rend -1. La structure lue est celle de
+// l'ancien code : une ligne d'en-tete, puis des nombres separes par des blancs,
+// et pour chaque point une ligne de visibilite.
+namespace
+{
+	struct BundleText
+	{
+		std::vector<char> buf;
+		const char *p = nullptr;
+		const char *e = nullptr;
+
+		bool open (const char *filename)
+		{
+			FILE *f = fopen (filename, "rb");
+			if (!f)
+				return false;
+			char chunk[1 << 16];
+			size_t n;
+			while ((n = fread (chunk, 1, sizeof (chunk), f)) > 0)
+				buf.insert (buf.end (), chunk, chunk + n);
+			fclose (f);
+			p = buf.data ();
+			e = p + buf.size ();
+			return true;
+		}
+
+		static bool blank (char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'; }
+
+		void skipBlanks () { while (p < e && blank (*p)) p++; }
+
+		// Fin de la ligne courante, saut de ligne compris (ce que lisait fgets).
+		std::string restOfLine ()
+		{
+			const char *b = p;
+			while (p < e && *p != '\n') p++;
+			std::string line (b, p);
+			if (p < e) p++;
+			return line;
+		}
+
+		bool word (const char *&w, const char *&we)
+		{
+			skipBlanks ();
+			if (p >= e) return false;
+			w = p;
+			while (p < e && !blank (*p)) p++;
+			we = p;
+			return true;
+		}
+
+		bool readFloat (float &v)
+		{
+			const char *w, *we, *stop = nullptr;
+			return word (w, we) && cgmesh_internal::ParseFloat (w, we, v, stop) && stop == we;
+		}
+
+		bool readInt (int &v)
+		{
+			const char *w, *we;
+			if (!word (w, we)) return false;
+			if (*w == '+') w++;
+			const std::from_chars_result r = std::from_chars (w, we, v);
+			return r.ec == std::errc () && r.ptr == we;
+		}
+
+		// Comptes de l'en-tete, plafonnes par la taille du fichier : une camera
+		// tient au moins 15 nombres (30 octets), un point au moins 7 (14 octets).
+		bool readCounts (int &nCameras, int &nPoints)
+		{
+			restOfLine ();   // « # Bundle file v0.3 »
+			if (!readInt (nCameras) || !readInt (nPoints) || nCameras < 0 || nPoints < 0)
+				return false;
+			const unsigned long long need = 30ull * (unsigned long long)nCameras + 14ull * (unsigned long long)nPoints;
+			return need <= (unsigned long long)buf.size ();
+		}
+
+		bool readCamera (BundleCamera &cam)
+		{
+			if (!readFloat (cam.f_pxl) || !readFloat (cam.k1) || !readFloat (cam.k2))
+				return false;
+			for (int r = 0; r < 3; r++)
+				for (int c = 0; c < 3; c++)
+					if (!readFloat (cam.R.at (r, c)))
+						return false;
+			return readFloat (cam.T[0]) && readFloat (cam.T[1]) && readFloat (cam.T[2]);
+		}
+	};
+
+	// Mots d'une ligne, separes par des blancs.
+	std::vector<std::string> splitWords (const std::string &line)
+	{
+		std::vector<std::string> words;
+		size_t i = 0;
+		while (i < line.size ())
+		{
+			while (i < line.size () && BundleText::blank (line[i])) i++;
+			const size_t b = i;
+			while (i < line.size () && !BundleText::blank (line[i])) i++;
+			if (i > b) words.push_back (line.substr (b, i - b));
+		}
+		return words;
+	}
+
+	bool parseIntWord (const std::string &w, int &v)
+	{
+		const char *b = w.data (), *e = b + w.size ();
+		if (b < e && *b == '+') b++;
+		const std::from_chars_result r = std::from_chars (b, e, v);
+		return r.ec == std::errc () && r.ptr == e;
+	}
+}
+
 Bundle::Bundle ()
 {
+	mesh = nullptr;
 	cameras_n = 0;
 	cameras = nullptr;
+	n_points = 0;
+	pt_visible_from_cameras = nullptr;
+	n_pt_visible_from_cameras = nullptr;
 }
 
 Bundle::~Bundle ()
 {
-	for (int i=0; i<cameras_n; i++)
-		     delete cameras[i];
+	for (unsigned int i=0; i<cameras_n; i++)
+		delete cameras[i];
 	delete [] cameras;
+	if (pt_visible_from_cameras)
+		for (unsigned int i=0; i<n_points; i++)
+			free (pt_visible_from_cameras[i]);
+	free (pt_visible_from_cameras);
+	free (n_pt_visible_from_cameras);
+	// `mesh` appartient a l'appelant (recon_pose_bundle.cpp le reprend).
 }
 
 int Bundle::Load (char *filename)
@@ -35,63 +175,55 @@ int Bundle::Load (char *filename)
 		return -1;
 
 	printf ("bundle out file : %s\n", filename);
-	FILE *file = fopen (filename, "r");
-	if (!file)
+	BundleText in;
+	if (!in.open (filename))
 	{
 		printf ("unable to open %s", filename);
 		return -1;
 	}
-	const int BUFFER_SIZE = 2048;
 
-	char buffer[BUFFER_SIZE];
-	fgets (buffer, BUFFER_SIZE, file);
-	printf ("%s\n", buffer);
-
-	int nCameras, nPoints;
-	fscanf (file, "%d %d\n", &nCameras, &nPoints);
+	int nCameras = 0, nPoints = 0;
+	if (!in.readCounts (nCameras, nPoints))
+		return -1;
 	printf ("nCameras : %d\n", nCameras);
 	printf ("nPoints : %d\n", nPoints);
-	
-	// cameras
-	cameras_n = nCameras;
-	cameras = new BundleCamera*[cameras_n];
+
+	// cameras : tableau a zero, cameras_n suit les cameras lues (le destructeur
+	// ne libere que celles-la, meme si la lecture echoue en route).
+	cameras = new BundleCamera*[nCameras] ();
+	cameras_n = 0;
 	for (int i=0; i<nCameras; i++)
 	{
 		BundleCamera *cam = new BundleCamera();
-		fscanf (file, "%f %f %f\n", &cam->f_pxl, &cam->k1, &cam->k2);
+		if (!in.readCamera (*cam))
+		{
+			delete cam;
+			return -1;
+		}
 		cam->f_mm = 5.4*cam->f_pxl/640.;
-
-		fscanf (file, "%f %f %f\n", &cam->R.at(0,0), &cam->R.at(0,1), &cam->R.at(0,2));
-		fscanf (file, "%f %f %f\n", &cam->R.at(1,0), &cam->R.at(1,1), &cam->R.at(1,2));
-		fscanf (file, "%f %f %f\n", &cam->R.at(2,0), &cam->R.at(2,1), &cam->R.at(2,2));
 		cam->R.SetInverse ();
-
-		fscanf (file, "%f %f %f\n", &cam->T[0], &cam->T[1], &cam->T[2]);
-
-		//camera_dump (cam);
-		cameras[i] = cam;
+		cameras[cameras_n++] = cam;
 	}
 
-	// points
-	mesh = new Mesh (nPoints, 0);
-	mesh->InitVertexColors ();
-	int r, g, b;
+	// points : position, couleur, puis une ligne de visibilite ignoree.
+	std::vector<float> pos (3 * (size_t)nPoints);
+	std::vector<int> rgb (3 * (size_t)nPoints);
 	for (int i=0; i<nPoints; i++)
 	{
-		// fscanf est variadique : lui passer l'adresse d'un element de la vue const
-		// compilerait sans diagnostic et ecrirait a travers un `const float*`.
-		float px, py, pz;
-		fscanf (file, "%f %f %f\n", &px, &py, &pz);
-		mesh->SetVertex (i, px, py, pz);
-		fscanf (file, "%d %d %d\n", &r, &g, &b);
-		mesh->SetVertexColor (i, (float)r/255., (float)g/255., (float)b/255.);
-		fgets (buffer, BUFFER_SIZE, file);
+		if (!in.readFloat (pos[3*i]) || !in.readFloat (pos[3*i+1]) || !in.readFloat (pos[3*i+2]) ||
+		    !in.readInt (rgb[3*i]) || !in.readInt (rgb[3*i+1]) || !in.readInt (rgb[3*i+2]))
+			return -1;
+		in.skipBlanks ();   // le « \n » de fscanf
+		in.restOfLine ();   // le fgets
 	}
-	//models[imodel] = model;
-	//imodel++;
 
-	fclose (file);
-
+	mesh = new Mesh (nPoints, 0);
+	mesh->InitVertexColors ();
+	for (int i=0; i<nPoints; i++)
+	{
+		mesh->SetVertex (i, pos[3*i], pos[3*i+1], pos[3*i+2]);
+		mesh->SetVertexColor (i, (float)rgb[3*i]/255., (float)rgb[3*i+1]/255., (float)rgb[3*i+2]/255.);
+	}
 	return 0;
 }
 
@@ -100,159 +232,93 @@ int Bundle::Load2 (char *bundlefilename, char *imageslistfilename, char *rootpat
 	if (!bundlefilename || !imageslistfilename)
 		return -1;
 
-	// open the files
-	FILE *bundlefile = fopen (bundlefilename, "r");
-	if (!bundlefile)
+	BundleText in, list;
+	if (!in.open (bundlefilename) || !list.open (imageslistfilename))
 		return -1;
-	FILE *imageslistfile = fopen (imageslistfilename, "r");
-	if (!imageslistfile)
-	{
-		fclose (bundlefile);
+
+	int nCameras = 0, nPoints = 0;
+	if (!in.readCounts (nCameras, nPoints))
 		return -1;
-	}
 
-	// read the files
-	char buffer[4096];
-	fgets (buffer, 4096, bundlefile);
-
-	int nCameras, nPoints;
-	fscanf (bundlefile, "%d %d\n", &nCameras, &nPoints);
-
-	cameras_n = nCameras;
-	n_points = nPoints;
-	cameras = new BundleCamera*[cameras_n];//(camera_t**)malloc(nCameras*sizeof(camera_t*));
-	pt_visible_from_cameras = (unsigned int**)malloc(nPoints*sizeof(unsigned int*));
-	n_pt_visible_from_cameras = (unsigned int*)malloc(nPoints*sizeof(unsigned int));
+	cameras = new BundleCamera*[nCameras] ();
+	cameras_n = 0;
 
 	// cameras
-	int nEffectiveCameras = 0;
-	int *cmap = (int*)malloc(nCameras*sizeof(int));
+	std::vector<int> cmap ((size_t)nCameras, -1);
 	for (int i=0; i<nCameras; i++)
 	{
-		// create a new camera structure
-		BundleCamera *camera = new BundleCamera ();
-
-		fgets (buffer, 4096, imageslistfile);
-		sscanf (buffer, "%s", buffer);
-		char *imgfilename = (char*)malloc(256*sizeof(char));
+		// Nom de l'image : premier mot de la ligne i de la liste. Avec un
+		// repertoire racine, le premier caractere du mot est remplace par '/'
+		// (comportement d'origine : les listes Bundler commencent par « ./ »).
+		const std::vector<std::string> words = splitWords (list.restOfLine ());
+		std::string name = words.empty () ? std::string () : words[0];
 		if (rootpath)
-		{
-			imgfilename = strcpy (imgfilename, rootpath);
-			buffer[0] = '/';
-			imgfilename = strcat (imgfilename, buffer);
-		}
-		else
-			strcpy (imgfilename, buffer);   // copy into the owned buffer (no dangling pointer to the local stack buffer, no leak of imgfilename)
-		camera->filename = imgfilename;
-		if (1)// allinfo)
-		{
-			//texture_t *texture = import_image(imgfilename);
-			//camera->w = texture->width;
-			//camera->h = texture->height;
-			//texture_delete (texture);
-		}
+			name = std::string (rootpath) + "/" + (name.empty () ? std::string () : name.substr (1));
 
-		fscanf (bundlefile, "%f %f %f\n", &camera->f_pxl, &camera->k1, &camera->k2);
+		BundleCamera *camera = new BundleCamera ();
+		camera->filename = (char*)malloc (name.size () + 1);
+		memcpy (camera->filename, name.c_str (), name.size () + 1);
 
-		// get ccd width
-		if (1)//allinfo)
+		if (!in.readCamera (*camera))
 		{
-			//camera->CCDWidth_mm = get_ccd_width (imgfilename);
-			//if (camera->CCDWidth_mm <= 0.)
-			//	camera->CCDWidth_mm = 5.23;
-			//camera->CCDHeight_mm = camera->CCDWidth_mm*camera->h/camera->w;
+			delete camera;
+			return -1;
 		}
 
 		// focal length (mm) = CCD width (mm) * focal length (pxl) / image width (pxl)
-		if (1)//allinfo)
-			camera->f_mm = camera->CCDWidth_mm*camera->f_pxl/camera->w;
-
-		fscanf (bundlefile, "%f %f %f\n", &camera->R.at(0,0), &camera->R.at(0,1), &camera->R.at(0,2));
-		fscanf (bundlefile, "%f %f %f\n", &camera->R.at(1,0), &camera->R.at(1,1), &camera->R.at(1,2));
-		fscanf (bundlefile, "%f %f %f\n", &camera->R.at(2,0), &camera->R.at(2,1), &camera->R.at(2,2));
-		//fmat4_dump (camera->R);
+		camera->f_mm = camera->CCDWidth_mm*camera->f_pxl/camera->w;
 
 		// update Rinv & d with R
-		if (1)//allinfo)
-		{
-			camera->R.GetInverse (camera->Rinv);
-			camera->d.Set (0., 0., -1.);
-			apply_rotation (camera->Rinv, camera->d, camera->d);
-		}
+		camera->R.GetInverse (camera->Rinv);
+		camera->d.Set (0., 0., -1.);
+		apply_rotation (camera->Rinv, camera->d, camera->d);
 
-		fscanf (bundlefile, "%f %f %f\n", &camera->T[0], &camera->T[1], &camera->T[2]);
 		// update pos with T
-		if (1)//allinfo)
-		{
-			camera->pos = (camera->T) * (-1.);
-			apply_rotation (camera->Rinv, camera->pos, camera->pos);
-		}
+		camera->pos = (camera->T) * (-1.);
+		apply_rotation (camera->Rinv, camera->pos, camera->pos);
 
 		if (camera->T[0] == 0. && camera->T[1] == 0. && camera->T[2] == 0.)
 		{
 			printf ("Skip invalid camera\n");
 			delete camera;
-			camera = nullptr;
-			cmap[i] = -1;
 		}
 		else
 		{
-			cameras[nEffectiveCameras] = camera;
-			cmap[i] = nEffectiveCameras;
-			nEffectiveCameras++;
+			cmap[i] = (int)cameras_n;
+			cameras[cameras_n++] = camera;
 		}
 	}
-	
-	// points
-	pt_visible_from_cameras = (unsigned int**) malloc (nPoints*sizeof(unsigned int*));
-	memset (pt_visible_from_cameras, 0, nPoints*sizeof(unsigned int*));
-	n_pt_visible_from_cameras = (unsigned int*) malloc (nPoints*sizeof(unsigned int));
-	memset (n_pt_visible_from_cameras, 0, nPoints*sizeof(unsigned int));
-	float x, y, z;
-	int r, g, b;
+
+	// points : position, couleur, ligne de visibilite
+	//   <n> puis n fois <camera> <cle> <x> <y>
+	n_points = (unsigned int)nPoints;
+	pt_visible_from_cameras = (unsigned int**) calloc ((size_t)nPoints, sizeof(unsigned int*));
+	n_pt_visible_from_cameras = (unsigned int*) calloc ((size_t)nPoints, sizeof(unsigned int));
 	for (int i=0; i<nPoints; i++)
 	{
-		fscanf (bundlefile, "%f %f %f\n", &x, &y, &z);
-		Vector3f pt;
-		pt.Set (x, y, z);
+		float x, y, z;
+		int r, g, b;
+		if (!in.readFloat (x) || !in.readFloat (y) || !in.readFloat (z) ||
+		    !in.readInt (r) || !in.readInt (g) || !in.readInt (b))
+			return -1;
+		in.skipBlanks ();
+		const std::vector<std::string> words = splitWords (in.restOfLine ());
 
-		fscanf (bundlefile, "%d %d %d\n", &r, &g, &b);
-		fgets (buffer, 4096, bundlefile);
-		sscanf (buffer, "%d", &n_pt_visible_from_cameras[i]);
-		//printf ("point %d / %d visible from %d cameras : ", i, nPoints, n_pt_visible_from_cameras[i]);
-		pt_visible_from_cameras[i] = (unsigned int*)malloc(n_pt_visible_from_cameras[i]*sizeof(unsigned int));
-
-		unsigned int j=0;
-		char *pch = strtok (buffer," ");
-		pch = strtok (nullptr, " ");
-		for (unsigned int j=0; j<n_pt_visible_from_cameras[i]; j++)
+		int count = 0;
+		if (words.empty () || !parseIntWord (words[0], count) || count < 0 ||
+		    (size_t)count > (words.size () - 1) / 4)
+			return -1;
+		n_pt_visible_from_cameras[i] = (unsigned int)count;
+		pt_visible_from_cameras[i] = (unsigned int*)malloc ((size_t)count * sizeof(unsigned int) + 1);
+		for (int j=0; j<count; j++)
 		{
-			int ci = cmap[atoi (pch)];
-			pt_visible_from_cameras[i][j] = ci;
-
-			int b = atoi (pch);
-			pch = strtok (nullptr, " ");
-
-			//camera_t *camera = cameras[ci];
-			//fmat4_transform (pt, camera->R, pt);
-			//fpt = pt + camera->T;
-
-			int a = atoi (pch);
-			pch = strtok (nullptr, " ");
-
-			float imgx = atof (pch);
-			pch = strtok (nullptr, " ");
-
-			float imgy = atof (pch);
-			pch = strtok (nullptr, " ");
+			int camera = 0;
+			if (!parseIntWord (words[1 + 4*j], camera) || camera < 0 || camera >= nCameras)
+				return -1;
+			// Camera ecartee (T nul) : -1, range tel quel comme avant.
+			pt_visible_from_cameras[i][j] = (unsigned int)cmap[camera];
 		}
 	}
-	cameras_n = nEffectiveCameras;
-
-	// cleaning
-	free (cmap);
-	fclose (imageslistfile);
-	fclose (bundlefile);
 
 	return 0;
 }

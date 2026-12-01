@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <cmath>
 #include <math.h>
 
 #include "../src/cgmath/TQuaternion.h"
@@ -455,4 +456,93 @@ TEST(TEST_cgmath_TQuaternion, EqualityOnConstOperands)
     EXPECT_FALSE(c == m);
     EXPECT_TRUE(c != m);
     EXPECT_TRUE(a == a);
+}
+
+// ---------------------------------------------------------------------------
+//  slerp, inverse, axe-angle (debt_cgmath.md n° 3). Avant le 2026-12-01 :
+//  slerp rangeait les composantes en (z, x, y, w) et ne prenait pas le plus
+//  court chemin ; GetInverse divisait par |q| au lieu de |q|^2 ;
+//  get_axis_angle recevait l'axe par valeur et normalisait q en place.
+// ---------------------------------------------------------------------------
+
+TEST(TEST_cgmath_TQuaternion, SlerpHalfwayAroundXKeepsComponentsInPlace)
+{
+	TVector3<float> axisX (1.f, 0.f, 0.f);
+	Quaternionf p (0.f, 0.f, 0.f, 1.f);                    // identite
+	Quaternionf q (axisX, (float)(M_PI / 2.0));            // 90 degres autour de X
+
+	Quaternionf r;
+	r.slerp (&p, &q, 0.5f);
+
+	// 45 degres autour de X : (sin 22,5°, 0, 0, cos 22,5°)
+	EXPECT_NEAR (r.x, (float)std::sin (M_PI / 8.0), 1e-5f);
+	EXPECT_NEAR (r.y, 0.f, 1e-6f);
+	EXPECT_NEAR (r.z, 0.f, 1e-6f);
+	EXPECT_NEAR (r.w, (float)std::cos (M_PI / 8.0), 1e-5f);
+}
+
+TEST(TEST_cgmath_TQuaternion, SlerpTakesTheShortestPath)
+{
+	TVector3<float> axisZ (0.f, 0.f, 1.f);
+	Quaternionf p (0.f, 0.f, 0.f, 1.f);
+	Quaternionf q (axisZ, (float)(M_PI / 2.0));
+	Quaternionf qneg (-q.x, -q.y, -q.z, -q.w);   // meme rotation, hemisphere oppose
+
+	Quaternionf r1, r2;
+	r1.slerp (&p, &q, 0.5f);
+	r2.slerp (&p, &qneg, 0.5f);
+
+	EXPECT_NEAR (r1.x, r2.x, 1e-5f);
+	EXPECT_NEAR (r1.y, r2.y, 1e-5f);
+	EXPECT_NEAR (r1.z, r2.z, 1e-5f);
+	EXPECT_NEAR (r1.w, r2.w, 1e-5f);
+}
+
+TEST(TEST_cgmath_TQuaternion, SlerpOfNearlyEqualQuaternionsInterpolates)
+{
+	TVector3<float> axisY (0.f, 1.f, 0.f);
+	Quaternionf p (axisY, 0.f);
+	Quaternionf q (axisY, 0.0004f);
+	Quaternionf r;
+	r.slerp (&p, &q, 1.f);   // t = 1 : q, et non p comme avant
+	EXPECT_NEAR (r.y, q.y, 1e-6f);
+	EXPECT_NEAR (r.w, q.w, 1e-6f);
+}
+
+TEST(TEST_cgmath_TQuaternion, GetInverseOfNonUnitQuaternion)
+{
+	Quaternionf q (1.f, 2.f, 3.f, 4.f);   // |q|^2 = 30
+	Quaternionf inv = q.GetInverse ();
+	Quaternionf product = q * inv;
+	EXPECT_NEAR (product.w, 1.f, 1e-5f);
+	EXPECT_NEAR (product.x, 0.f, 1e-5f);
+	EXPECT_NEAR (product.y, 0.f, 1e-5f);
+	EXPECT_NEAR (product.z, 0.f, 1e-5f);
+}
+
+TEST(TEST_cgmath_TQuaternion, GetInverseOfZeroQuaternionIsZero)
+{
+	Quaternionf q (0.f, 0.f, 0.f, 0.f);
+	Quaternionf inv = q.GetInverse ();
+	EXPECT_EQ (inv.x, 0.f);
+	EXPECT_EQ (inv.w, 0.f);
+}
+
+TEST(TEST_cgmath_TQuaternion, GetAxisAngleReturnsAxisAndLeavesQuaternionUntouched)
+{
+	TVector3<float> axis (0.f, 0.6f, 0.8f);
+	Quaternionf q (axis, 1.2f);
+	q = q * 3.f;   // non unitaire : get_axis_angle normalise une COPIE
+	const Quaternionf before = q;
+
+	TVector3<float> out (9.f, 9.f, 9.f);
+	float angle = 0.f;
+	q.get_axis_angle (out, &angle);
+
+	EXPECT_NEAR (angle, 1.2f, 1e-4f);
+	EXPECT_NEAR (out.x, 0.f, 1e-4f);
+	EXPECT_NEAR (out.y, 0.6f, 1e-4f);
+	EXPECT_NEAR (out.z, 0.8f, 1e-4f);
+	EXPECT_EQ (q.x, before.x);
+	EXPECT_EQ (q.w, before.w);
 }

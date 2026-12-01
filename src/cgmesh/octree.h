@@ -1,5 +1,5 @@
 #pragma once
-#include <cgmath/cgmath.h>
+#include <cgmath/TVector3.h>   // en-tetes fins plutot que cgmath.h (debt_cgmath.md n° 4)
 
 // Octree ne connait pas Mesh : il est bati depuis des tableaux bruts, et
 // interroge en lecture seule (cf. mesh_raycast.h). Ne pas y introduire de

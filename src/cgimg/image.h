@@ -2,7 +2,7 @@
 
 #include <stdio.h>
 #include <vector>
-#include <cgmath/cgmath.h>
+// (cgmath.h retire : aucun type de cgmath utilise ici, debt_cgmath.md n° 4)
 #include "palette.h"
 
 

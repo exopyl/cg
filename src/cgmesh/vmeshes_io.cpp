@@ -3,6 +3,9 @@
 #include <windows.h>
 #endif
 
+#include <cgmath/TMatrix4.h>
+
+#include "parallel_ranges.h"
 #include "vmeshes_io.h"
 #include "vmeshes.h"
 #include "mesh_io.h"
@@ -396,7 +399,9 @@ bool VMeshesIO::import_obj(VMeshes& vm, const char* filename)
 
 	unsigned int nWorkers = 1;
 #ifndef __EMSCRIPTEN__
-	nWorkers = (std::min)({ (std::max)(1u, std::thread::hardware_concurrency()), 8u, (unsigned int)nObjects });
+	nWorkers = cgmesh_internal::Tuning ().forcedThreads
+		? (std::min) (cgmesh_internal::Tuning ().forcedThreads, (unsigned int)nObjects)
+		: (std::min)({ cgmesh_internal::HardwareThreads (), 8u, (unsigned int)nObjects });
 	std::vector<std::future<void>> pending;
 	for (unsigned int w = 1; w < nWorkers; w++)
 	{
@@ -945,24 +950,59 @@ bool DummyLoadImageData(tinygltf::Image* image, const int image_idx, std::string
     (void)req_height;
     (void)user_data;
 
-    int width = 0;
-    int height = 0;
-    int components = 0;
-    unsigned char* decoded = stbi_load_from_memory(bytes, size, &width, &height, &components, STBI_rgb_alpha);
-    if (!decoded)
-    {
-        if (err)
-            *err += "Failed to decode glTF image with stb_image\n";
-        return false;
-    }
+    (void)err;
 
-    image->width = width;
-    image->height = height;
-    image->component = 4;
+    // DECODAGE DIFFERE. tinygltf appelle ce rappel image apres image, en
+    // serie, au milieu de sa lecture : y decoder les JPEG / PNG les decodait
+    // un par un. On n'y garde plus que les octets ENCODES ; DecodeGltfImages
+    // les decode ensuite tous en parallele (cf. import_gltf).
+    if (size < 0)
+        return false;
+    image->width = 0;
+    image->height = 0;
+    image->component = 0;   // 0 : encore encodee
     image->bits = 8;
     image->pixel_type = TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE;
-    image->image.assign(decoded, decoded + static_cast<size_t>(width) * static_cast<size_t>(height) * 4u);
-    stbi_image_free(decoded);
+    image->image.assign(bytes, bytes + size);
+    return true;
+}
+
+// Decode en parallele les images laissees encodees par DummyLoadImageData :
+// RGBA 8 bits, exactement ce que produisait le decodage en serie. Faux si une
+// image ne se decode pas -- la lecture echouait alors aussi.
+static bool DecodeGltfImages(tinygltf::Model& model, std::string& err)
+{
+    std::vector<size_t> pending;
+    for (size_t i = 0; i < model.images.size(); ++i)
+        if (model.images[i].component == 0 && !model.images[i].image.empty())
+            pending.push_back(i);
+    std::vector<char> failed(pending.size(), 0);
+    cgmesh_internal::ParallelRanges((unsigned int)pending.size(), 1u, [&](unsigned int b, unsigned int e)
+    {
+        for (unsigned int k = b; k < e; ++k)
+        {
+            tinygltf::Image& image = model.images[pending[k]];
+            int width = 0, height = 0, components = 0;
+            unsigned char* decoded = stbi_load_from_memory(image.image.data(), (int)image.image.size(),
+                                                           &width, &height, &components, STBI_rgb_alpha);
+            if (!decoded)
+            {
+                failed[k] = 1;
+                continue;
+            }
+            image.width = width;
+            image.height = height;
+            image.component = 4;
+            image.image.assign(decoded, decoded + static_cast<size_t>(width) * static_cast<size_t>(height) * 4u);
+            stbi_image_free(decoded);
+        }
+    });
+    for (char f : failed)
+        if (f)
+        {
+            err += "Failed to decode glTF image with stb_image\n";
+            return false;
+        }
     return true;
 }
 
@@ -1455,6 +1495,22 @@ std::vector<GltfInstance> GltfSceneInstances(const tinygltf::Model& model)
 }
 }
 
+// Indice k d'un accessor d'indices de type 5121 / 5123 / 5125.
+static size_t GltfIndexAt(const unsigned char* base, int componentType, size_t k)
+{
+    if (componentType == 5121)
+        return base[k];
+    if (componentType == 5123)
+    {
+        uint16_t v;
+        memcpy(&v, base + 2 * k, 2);
+        return v;
+    }
+    uint32_t v;
+    memcpy(&v, base + 4 * k, 4);
+    return v;
+}
+
 bool VMeshesIO::import_gltf(VMeshes& vm, const char* filename)
 {
     tinygltf::Model model;
@@ -1470,7 +1526,7 @@ bool VMeshesIO::import_gltf(VMeshes& vm, const char* filename)
     else
         ret = loader.LoadASCIIFromFile(&model, &err, &warn, filename);
 
-    if (!ret) {
+    if (!ret || !DecodeGltfImages(model, err)) {
         return false;
     }
 
@@ -1582,6 +1638,36 @@ bool VMeshesIO::import_gltf(VMeshes& vm, const char* filename)
                         continue;
                     }
                 }
+                // INDICES BORNES PAR LE NOMBRE DE SOMMETS (debt_cgmesh.md A#1).
+                // Le controle ci-dessus ne borne que la PLACE des indices dans le
+                // tampon, pas leur VALEUR : un indice forge designait un sommet
+                // inexistant, et devenait plus loin une ecriture hors bornes
+                // (Che_mesh::create_half_edge). Une primitive fautive est
+                // ecartee, comme les accessors invalides. Les indices 8 bits
+                // (UNSIGNED_BYTE, permis par glTF) etaient ignores : les faces
+                // restaient a (0, 0, 0) sans message.
+                {
+                    const int ct = indexAccessorPtr->componentType;
+                    if (ct != 5121 && ct != 5123 && ct != 5125)
+                    {
+                        fprintf(stderr, "import_gltf: type d'indices %d non pris en charge, primitive ignoree\n", ct);
+                        continue;
+                    }
+                    const unsigned char* base =
+                        &indexBufferPtr->data[indexViewPtr->byteOffset + indexAccessorPtr->byteOffset];
+                    size_t maxIndex = 0;
+                    for (size_t k = 0; k < indexAccessorPtr->count; ++k)
+                    {
+                        const size_t v = GltfIndexAt(base, ct, k);
+                        if (v > maxIndex) maxIndex = v;
+                    }
+                    if (indexAccessorPtr->count > 0 && maxIndex >= posAccessor.count)
+                    {
+                        fprintf(stderr, "import_gltf: indice %zu hors bornes (%zu sommets), primitive ignoree\n",
+                                maxIndex, (size_t)posAccessor.count);
+                        continue;
+                    }
+                }
                 triangleCount = indexAccessorPtr->count / 3;
             }
             else
@@ -1594,7 +1680,9 @@ bool VMeshesIO::import_gltf(VMeshes& vm, const char* filename)
             }
 
 			auto pMesh = new Mesh();
-            pMesh->Init(posAccessor.count, static_cast<unsigned int>(triangleCount));
+            // Faces posees EN BLOC plus bas (SetTriangleFaces) : rien a allouer ici.
+            pMesh->Init(posAccessor.count, 0);
+            int appliedMaterial = -1;   // reapplique apres la pose des faces
 
             int texCoordSet = 0;
             // Materiau UNE FOIS POSSEDE PAR LE MAILLAGE. Sert a recrire les
@@ -1638,14 +1726,17 @@ bool VMeshesIO::import_gltf(VMeshes& vm, const char* filename)
 
                     const unsigned int matId = pMesh->Material_Add(pMaterial.release());
                     pbrOnMesh = dynamic_cast<MaterialPbr*>(pMesh->GetMaterial(matId));
-                    pMesh->ApplyMaterial(matId); // Set default material for all faces
+                    appliedMaterial = (int)matId;   // applique a toutes les faces une fois posees
                 }
             }
 
-            for (size_t i = 0; i < posAccessor.count; i++) {
-                float p[3];
-                Mat4TransformPoint(instance.xform, &positions[i * 3], p);
-                pMesh->SetVertex(i, p[0], p[1], p[2]);
+            // Positions transformees puis posees EN BLOC (un SetVertex par sommet
+            // incrementait la revision a chaque appel).
+            {
+                std::vector<float> transformed(3 * (size_t)posAccessor.count);
+                for (size_t i = 0; i < posAccessor.count; i++)
+                    Mat4TransformPoint(instance.xform, &positions[i * 3], &transformed[i * 3]);
+                pMesh->SetVertices(std::move(transformed));
             }
 
             // Normals
@@ -1659,6 +1750,7 @@ bool VMeshesIO::import_gltf(VMeshes& vm, const char* filename)
 
                 if (normAccessor.count == posAccessor.count &&
                     CopyFloatAccessorVec3(normals, model, normAccessor)) {
+                    std::vector<float> transformedNormals(3 * (size_t)normAccessor.count);
                     for (size_t i = 0; i < normAccessor.count; i++) {
                         const float* n = &normals[i * 3];
                         double t[3];
@@ -1673,11 +1765,11 @@ bool VMeshesIO::import_gltf(VMeshes& vm, const char* filename)
                         // longueur 1000.
                         const double len = std::sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
                         const double inv = (len > 1e-20) ? 1.0 / len : 0.0;
-                        pMesh->SetVertexNormal ((unsigned int)i,
-                                                (float)(t[0] * inv),
-                                                (float)(t[1] * inv),
-                                                (float)(t[2] * inv));
+                        transformedNormals[3 * i]     = (float)(t[0] * inv);
+                        transformedNormals[3 * i + 1] = (float)(t[1] * inv);
+                        transformedNormals[3 * i + 2] = (float)(t[2] * inv);
                     }
+                    pMesh->SetVertexNormals(std::move(transformedNormals));
                     hasNormals = true;
                 }
             }
@@ -1834,84 +1926,42 @@ bool VMeshesIO::import_gltf(VMeshes& vm, const char* filename)
                 }
             }
 
-            if (!hasIndices)
+            // FACES EN BLOC. Coins lus d'un trait (sans indices, 8, 16 ou 32
+            // bits), deux sommets echanges pour une transformation MIROIR (qui
+            // inverse le sens de parcours, sans quoi le maillage sortirait
+            // retourne), puis poses par SetTriangleFaces. Les indices d'UV par
+            // coin sont ceux des sommets (UV paralleles aux sommets) : InitTexCoord
+            // les recopie, inversion miroir comprise. Auparavant : une douzaine
+            // d'appels FaceAt par triangle, puis une seconde passe pour le miroir.
             {
-                for (size_t i = 0; i < triangleCount; i++) {
-                    pMesh->FaceAt (i)->SetNVertices(3);
-                    pMesh->FaceAt (i)->SetVertex(0, static_cast<unsigned int>(i * 3));
-                    pMesh->FaceAt (i)->SetVertex(1, static_cast<unsigned int>(i * 3 + 1));
-                    pMesh->FaceAt (i)->SetVertex(2, static_cast<unsigned int>(i * 3 + 2));
-                    if (!pMesh->GetTextureCoordinates ().empty())
-                    {
-                        pMesh->FaceAt (i)->SetUsesTextureCoordinates (true);
-                        pMesh->FaceAt (i)->ActivateTextureCoordinatesIndices();
-                        pMesh->FaceAt (i)->SetTexCoord(0, static_cast<unsigned int>(i * 3));
-                        pMesh->FaceAt (i)->SetTexCoord(1, static_cast<unsigned int>(i * 3 + 1));
-                        pMesh->FaceAt (i)->SetTexCoord(2, static_cast<unsigned int>(i * 3 + 2));
-                    }
+                std::vector<unsigned int> corners(3 * triangleCount);
+                if (!hasIndices)
+                {
+                    for (size_t k = 0; k < corners.size(); k++)
+                        corners[k] = static_cast<unsigned int>(k);
                 }
-            }
-            else
-            {
-                const tinygltf::Accessor& indexAccessor = *indexAccessorPtr;
-                const tinygltf::BufferView& indexView = *indexViewPtr;
-                const tinygltf::Buffer& indexBuffer = *indexBufferPtr;
-                if (indexAccessor.componentType == 5123) { // TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT = 5123
-                    const uint16_t* indices = reinterpret_cast<const uint16_t*>(&indexBuffer.data[indexView.byteOffset + indexAccessor.byteOffset]);
-                    for (size_t i = 0; i < triangleCount; i++) {
-                        pMesh->FaceAt (i)->SetNVertices(3);
-                        pMesh->FaceAt (i)->SetVertex(0, indices[i * 3]);
-                        pMesh->FaceAt (i)->SetVertex(1, indices[i * 3 + 1]);
-                        pMesh->FaceAt (i)->SetVertex(2, indices[i * 3 + 2]);
-                        if (!pMesh->GetTextureCoordinates ().empty())
-                        {
-                            pMesh->FaceAt (i)->SetUsesTextureCoordinates (true);
-                            pMesh->FaceAt (i)->ActivateTextureCoordinatesIndices();
-                            pMesh->FaceAt (i)->SetTexCoord(0, indices[i * 3]);
-                            pMesh->FaceAt (i)->SetTexCoord(1, indices[i * 3 + 1]);
-                            pMesh->FaceAt (i)->SetTexCoord(2, indices[i * 3 + 2]);
-                        }
-                    }
-                } else if (indexAccessor.componentType == 5125) { // TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT = 5125
-                    const uint32_t* indices = reinterpret_cast<const uint32_t*>(&indexBuffer.data[indexView.byteOffset + indexAccessor.byteOffset]);
-                    for (size_t i = 0; i < triangleCount; i++) {
-                        pMesh->FaceAt (i)->SetNVertices(3);
-                        pMesh->FaceAt (i)->SetVertex(0, indices[i * 3]);
-                        pMesh->FaceAt (i)->SetVertex(1, indices[i * 3 + 1]);
-                        pMesh->FaceAt (i)->SetVertex(2, indices[i * 3 + 2]);
-                        if (!pMesh->GetTextureCoordinates ().empty())
-                        {
-                            pMesh->FaceAt (i)->SetUsesTextureCoordinates (true);
-                            pMesh->FaceAt (i)->ActivateTextureCoordinatesIndices();
-                            pMesh->FaceAt (i)->SetTexCoord(0, indices[i * 3]);
-                            pMesh->FaceAt (i)->SetTexCoord(1, indices[i * 3 + 1]);
-                            pMesh->FaceAt (i)->SetTexCoord(2, indices[i * 3 + 2]);
-                        }
-                    }
+                else
+                {
+                    const unsigned char* base =
+                        &indexBufferPtr->data[indexViewPtr->byteOffset + indexAccessorPtr->byteOffset];
+                    const int ct = indexAccessorPtr->componentType;
+                    for (size_t k = 0; k < corners.size(); k++)
+                        corners[k] = static_cast<unsigned int>(GltfIndexAt(base, ct, k));
                 }
+                if (mirrored)
+                    for (size_t i = 0; i < triangleCount; i++)
+                        std::swap(corners[3 * i + 1], corners[3 * i + 2]);
+                pMesh->SetTriangleFaces(std::move(corners));
             }
-
-            // Transformation miroir : on rend aux triangles leur orientation en
-            // echangeant deux sommets. Fait ICI, et non aux trois endroits ou les
-            // faces sont ecrites (sans indices, indices 16 bits, indices 32 bits).
-            if (mirrored)
+            if (appliedMaterial >= 0)
+                pMesh->ApplyMaterial((unsigned int)appliedMaterial);
+            if (!pMesh->GetTextureCoordinates ().empty())
             {
                 for (unsigned int i = 0; i < pMesh->GetNFaces(); ++i)
                 {
                     auto face = pMesh->FaceAt (i);
-                    if (!face || face->GetNVertices() != 3)
-                        continue;
-                    const unsigned int v1 = face->GetVertex(1);
-                    const unsigned int v2 = face->GetVertex(2);
-                    face->SetVertex(1, v2);
-                    face->SetVertex(2, v1);
-                    if (face->UsesTextureCoordinates())
-                    {
-                        const int t1 = face->GetTexCoordIndex(1);
-                        const int t2 = face->GetTexCoordIndex(2);
-                        face->SetTexCoord(1, (unsigned int)t2);
-                        face->SetTexCoord(2, (unsigned int)t1);
-                    }
+                    face->SetUsesTextureCoordinates (true);
+                    face->InitTexCoord ();
                 }
             }
 

@@ -1,4 +1,6 @@
+#include <cgmath/random_generator.h>
 #include <stdio.h>
+#include <algorithm>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -250,7 +252,7 @@ Cset_lines::merge_close_lines_mean_shift (float hd, float hp,
 	      /* compute the weight */
 
 	      // anisotropic distance
-	      float dist = MIN (anisotropic_distance (positions[j], directions[j], positions_init[i]),
+	      float dist = std::min (anisotropic_distance (positions[j], directions[j], positions_init[i]),
 				     anisotropic_distance (positions_init[i], directions_init[i], positions[j]));
 
 		  float weight = (dist < hp && fabs(directions[j] * directions_init[i]) > hd)? 1.0 : 0.0;

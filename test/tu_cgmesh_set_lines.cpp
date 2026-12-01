@@ -37,6 +37,7 @@
 #include <cmath>
 
 #include <gtest/gtest.h>
+#include <stdexcept>
 
 #include "../src/cgmesh/cgmesh.h"
 
@@ -153,26 +154,16 @@ TEST(TEST_cgmesh_set_lines, Cantzler_ExtractAndMerge)
 // ---------------------------------------------------------------------------
 // TEST: Extract ridges and valleys on subdivided cube
 // ---------------------------------------------------------------------------
-TEST(TEST_cgmesh_set_lines, DISABLED_RidgesAndValleys_SubdividedCube)
+TEST(TEST_cgmesh_set_lines, RidgesAndValleysIsRefusedNotUndefined)
 {
-	// context -- need more subdivision for curvature estimation
+	// La methode lisait des variables jamais initialisees (debt_cgmesh.md B#2) :
+	// elle refuse desormais explicitement, comme les methodes non implementees
+	// de Cregions_vertices, au lieu d'avoir un comportement indefini.
 	Mesh_half_edge *he = make_subdivided_cube(2);
 	Cset_lines lines(he);
 
-	// action
-	float kappa_epsilon = 0.1f;
-	lines.extract_ridges_and_valleys(kappa_epsilon);
-
-	// expectations -- should detect ridges on cube edges
-	int nLines = lines.get_n_extracted_lines();
-	EXPECT_GT(nLines, 0) << "should detect ridges on a subdivided cube";
-
-	for (int i = 0; i < nLines; i++)
-	{
-		Cextracted_line *line = lines.get_extracted_line(i);
-		EXPECT_GE(line->get_n_vertices(), 1) << "line " << i;
-	}
-
+	EXPECT_THROW(lines.extract_ridges_and_valleys(0.1f), std::logic_error);
+	EXPECT_EQ(lines.get_n_extracted_lines(), 0);
 	delete he;
 }
 

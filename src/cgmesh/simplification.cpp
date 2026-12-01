@@ -1,3 +1,4 @@
+#include <cgmath/quadric.h>
 #include "mesh_half_edge.h"
 #include "bvh.h"
 

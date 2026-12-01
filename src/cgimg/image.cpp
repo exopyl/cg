@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <algorithm>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -345,7 +346,7 @@ void Img::convert_to_grayscale (grayscale_method_type grayscale_method_id, unsig
 			unsigned char r = m_pPixels[4*i];
 			unsigned char g = m_pPixels[4*i+1];
 			unsigned char b = m_pPixels[4*i+2];
-			unsigned char gray = (MIN(MIN(r,g), b) + MAX(MAX(r,g),b))/2.;
+			unsigned char gray = (std::min ({r, g, b}) + std::max ({r, g, b}))/2.;
 			m_pPixels[4*i]   = gray;
 			m_pPixels[4*i+1] = gray;
 			m_pPixels[4*i+2] = gray;

@@ -56,6 +56,22 @@ namespace
 	}
 }
 
+// Nombre de noeuds attendu pour `count` triangles, pour les reserve () de la
+// construction. Une feuille garde de 2 a 4 triangles (un noeud de plus de
+// LEAF triangles se coupe en deux moities d'au moins 2), soit 0,6 noeud par
+// triangle mesure sur un STL de 28 M triangles. L'estimation (5/8) le couvre
+// sans le depasser de beaucoup ; un arbre plus gros fait simplement grandir le
+// vector.
+//
+// L'ancienne reserve -- 2 noeuds par triangle, a la racine ET pour chaque
+// sous-arbre parallele -- engageait 9 Go de plus que necessaire pendant la
+// construction pour 28 M triangles (pic de PagefileUsage 3,15 -> 12,15 Go),
+// charge memoire comptee par Windows meme sans toucher les pages.
+static size_t NodeEstimate (size_t count)
+{
+	return count / 8 * 5 + 16;
+}
+
 void BVH::build (Mesh &mesh)
 {
 	m_verts = mesh.GetVertices ().data ();
@@ -91,7 +107,7 @@ void BVH::build (Mesh &mesh)
 		}
 	});
 	m_nodes.clear ();
-	m_nodes.reserve (2u * nf + 1u);
+	m_nodes.reserve (NodeEstimate (nf));
 	if (nf > 0) buildRange (0u, nf, m_nodes, 0u);
 
 	m_order.resize (nf);
@@ -144,7 +160,7 @@ int BVH::buildRange (unsigned int begin, unsigned int end, std::vector<Node> &no
 		return x;
 	};
 	Box box;
-	if (end - begin < PARALLEL_BOX_MIN)
+	if (end - begin < (cgmesh_internal::Tuning ().forcedThreads ? 2u : PARALLEL_BOX_MIN))
 		box = boxOf (begin, end);
 	else
 	{
@@ -186,10 +202,10 @@ int BVH::buildRange (unsigned int begin, unsigned int end, std::vector<Node> &no
 	    [axis](const Prim &A, const Prim &B) { return A.cmid[axis] < B.cmid[axis]; });
 
 #ifndef __EMSCRIPTEN__
-	if (depth < PARALLEL_DEPTH && count >= PARALLEL_MIN)
+	if (depth < PARALLEL_DEPTH && count >= (cgmesh_internal::Tuning ().forcedThreads ? 2u : PARALLEL_MIN))
 	{
 		std::vector<Node> rightNodes;
-		rightNodes.reserve (2u * (end - mid));   // borne : pas de reallocation en cours de route
+		rightNodes.reserve (NodeEstimate (end - mid));
 		std::future<void> right;
 		try
 		{
@@ -204,7 +220,11 @@ int BVH::buildRange (unsigned int begin, unsigned int end, std::vector<Node> &no
 			right.get ();   // relance une eventuelle exception du fil
 
 			const int off = (int)nodes.size ();
-			nodes.reserve (nodes.size () + rightNodes.size ());
+			// Croissance GEOMETRIQUE : reserver au compte exact ici ferait
+			// reallouer au prochain ajout, a chaque niveau de fusion.
+			const size_t needed = nodes.size () + rightNodes.size ();
+			if (nodes.capacity () < needed)
+				nodes.reserve ((std::max) (needed, 2 * nodes.capacity ()));
 			for (Node n : rightNodes)
 			{
 				if (n.left >= 0) { n.left += off; n.right += off; }

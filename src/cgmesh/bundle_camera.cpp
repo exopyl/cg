@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "bundle_camera.h"
 
@@ -24,6 +25,8 @@ BundleCamera::BundleCamera ()
 
 BundleCamera::~BundleCamera ()
 {
+	// Alloue par malloc dans Bundle::Load2 ; ne fuyait jusqu'ici jamais libere.
+	free (filename);
 }
 
 void BundleCamera::Dump ()
