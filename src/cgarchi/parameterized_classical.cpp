@@ -253,6 +253,33 @@ std::unique_ptr<Mesh> BuildClassicalColumnMesh (const ClassicalColumnSettings &s
 	                                            conflictsOut);
 }
 
+std::string ClassicalColumnWarnings (const ClassicalColumnSettings &settings)
+{
+	const classical::OrderData &order = classical::detail::CheckedOrder (settings, "ClassicalColumnWarnings");
+	// Le chapiteau composite de Vignole, sans volute, est hors perimetre du
+	// module (en-tete) : la regle vise les donnees d'auteur.
+	if (order.source == classical::OrderSource::Vignole)
+		return {};
+	std::string missing;
+	switch (order.order)
+	{
+	case classical::Order::Ionic:
+	case classical::Order::Composite:
+		if (!classical::grammar::OrderHasData (order, "volute"))
+			missing = "volutes non tracees, absentes des donnees de la source ; Volutes sans effet";
+		break;
+	case classical::Order::Corinthian:
+		if (!classical::grammar::OrderHasData (order, "acanthus"))
+			missing = "acanthe non tracee, absente des donnees de la source ; Volutes et Capital ornaments sans effet";
+		break;
+	default:
+		break;
+	}
+	if (missing.empty ())
+		return {};
+	return classical::SourceOrderLabel (order.source, order.order) + " : chapiteau construit sans ornement : " + missing;
+}
+
 ClassicalColumnLevels ComputeClassicalColumnLevels (const ClassicalColumnSettings &settings)
 {
 	const classical::OrderSource source = classical::detail::CheckedSource (settings, "ComputeClassicalColumnLevels");
@@ -332,9 +359,12 @@ void ParameterizedClassicalColumn::Regenerate ()
 	delete m_pMesh;
 	m_pMesh = nullptr;
 	m_lastError.clear ();
+	m_warnings.clear ();
 	try
 	{
-		m_pMesh = BuildClassicalColumnMesh (m_settings, &m_profile, &m_conflicts).release ();
+		std::unique_ptr<Mesh> mesh = BuildClassicalColumnMesh (m_settings, &m_profile, &m_conflicts);
+		m_warnings = ClassicalColumnWarnings (m_settings);
+		m_pMesh = mesh.release ();
 	}
 	catch (const std::exception &e)
 	{
@@ -462,7 +492,8 @@ void ParameterizedClassicalColonnade::Regenerate ()
 		}
 		std::unique_ptr<Mesh> mesh = AssembleColonnadeMesh (*column, layout.axes, scale, rest);
 		if (mesh->GetNFaces () > kColonnadeFaceWarning)
-			m_warnings = std::to_string (mesh->GetNFaces ()) + " faces (au-dela de " + std::to_string (kColonnadeFaceWarning) +
+			m_warnings = "maillage lourd : " + std::to_string (mesh->GetNFaces ()) + " faces (au-dela de " +
+			             std::to_string (kColonnadeFaceWarning) +
 			             ") : reduire Columns, Radial segments ou Curve segments, decocher Flutes" + CapitalOrnamentsAdvice (order, s);
 		m_pMesh = mesh.release ();
 	}

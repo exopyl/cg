@@ -285,11 +285,18 @@ std::string listShapes(const std::string& category)
 }
 
 // Avertissements de la derniere generation de la forme `id` ("" s'il n'y en a
-// pas, ou si la forme n'en rend pas) : taille du maillage d'une colonnade.
+// pas, ou si la forme n'en rend pas) : chapiteau d'auteur construit sans
+// ornement pour une colonne (ClassicalColumnWarnings), taille du maillage pour
+// une colonnade. Le texte nomme lui-meme sa nature ; l'appelant n'y ajoute pas
+// de titre propre a l'une des deux formes.
 std::string shapeWarnings(int id)
 {
-    const auto* colonnade = dynamic_cast<const cgarchi::ParameterizedClassicalColonnade*>(find(id));
-    return colonnade ? colonnade->Warnings() : std::string();
+    IParameterized* obj = find(id);
+    if (const auto* column = dynamic_cast<const cgarchi::ParameterizedClassicalColumn*>(obj))
+        return column->Warnings();
+    if (const auto* colonnade = dynamic_cast<const cgarchi::ParameterizedClassicalColonnade*>(obj))
+        return colonnade->Warnings();
+    return std::string();
 }
 
 // Message d'echec de la derniere generation de la forme `id` ("" si elle a reussi,

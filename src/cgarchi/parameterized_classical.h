@@ -83,6 +83,23 @@ std::unique_ptr<Mesh> BuildClassicalColumnMeshFromGrammar (const classical::gram
                                                            std::vector<classical::PlanConflict> *conflicts = nullptr,
                                                            classical::grammar::Derivation *details = nullptr);
 
+// Avertissement de la colonne que BuildClassicalColumnMesh construit pour
+// `settings`, vide s'il n'y en a pas. Chapiteau d'auteur construit sans
+// ornement : hors Vignole, un chapiteau ionique ou composite dont les donnees
+// n'ont pas de volute (has_data "volute"), ou corinthien sans les donnees de
+// l'acanthe (has_data "acanthus"), est le seul tour de ses membres ; le message
+// nomme la source, l'ordre, l'ornement non trace et les reglages sans effet :
+//   « <source> <ordre> : chapiteau construit sans ornement : volutes non
+//   tracees, absentes des donnees de la source ; Volutes sans effet »
+//   « <source> <ordre> : chapiteau construit sans ornement : acanthe non
+//   tracee, absente des donnees de la source ; Volutes et Capital ornaments
+//   sans effet »
+// Ne depend que de la source et de l'ordre ; ne construit rien et ne dit pas si
+// la configuration est disponible. Leve std::invalid_argument si
+// settings.source ou settings.order est hors de son enumeration, ou si l'ordre
+// est absent de la source.
+std::string ClassicalColumnWarnings (const ClassicalColumnSettings &settings);
+
 // Cotes z d'une colonne, en unites monde, dans le repere de
 // BuildClassicalColumnMesh (axe Z, pied a z = 0). Chacune est la cote d'un
 // sommet du profil tourne, donc d'un anneau du maillage.
@@ -142,8 +159,9 @@ ClassicalColumnLevels ComputeClassicalColumnLevelsFromGrammar (const classical::
 // Le maillage appartient a l'objet (ParameterizedMesh) : GetMesh () est valide
 // jusqu'au Regenerate suivant ou a la destruction, TakeMesh () en cede la
 // propriete. Regenerate capture toute std::exception de la construction : en
-// echec, le maillage est vide, LastError () non vide, Profile () et
-// PlanConflicts () vides.
+// echec, le maillage est vide, LastError () non vide, Profile (),
+// PlanConflicts () et Warnings () vides. Un chapiteau d'auteur construit sans
+// ornement est signale par Warnings () (ClassicalColumnWarnings).
 //
 // Ionique : « Volutes » ajoute les deux coussinets a volutes du chapiteau
 // (classical_ionic_capital.h), coques fermees concatenees au tour, sans union.
@@ -182,6 +200,10 @@ public:
 	// echec, le maillage est vide.
 	const std::string &LastError () const { return m_lastError; }
 
+	// Avertissement de la derniere generation reussie (ClassicalColumnWarnings) ;
+	// vide sinon, et vide en echec.
+	const std::string &Warnings () const { return m_warnings; }
+
 	// Reglages courants, ceux que GetParameters expose. SetSettings les remplace
 	// en entier, sans regenerer ; Regenerate les borne en place avant de
 	// construire par BuildClassicalColumnMesh.
@@ -192,7 +214,7 @@ private:
 	ClassicalColumnSettings m_settings;
 	classical::ColumnProfile m_profile;
 	std::vector<classical::PlanConflict> m_conflicts;
-	std::string m_lastError;
+	std::string m_lastError, m_warnings;
 };
 
 // Maillage de la colonnade : une copie de `column` par axe, translatee de
@@ -230,7 +252,8 @@ public:
 	const std::string &LastError () const { return m_lastError; }
 
 	// Avertissements de la derniere generation (maillage au-dela de
-	// kColonnadeFaceWarning faces) ; vide sinon. Corinthien a ornements du
+	// kColonnadeFaceWarning faces) : « maillage lourd : <n> faces (au-dela de
+	// <seuil>) : <conseil> » ; vide sinon. Corinthien a ornements du
 	// chapiteau : le conseil sur Capital ornaments descend d'un niveau (Heavy :
 	// Light ; Light : None).
 	const std::string &Warnings () const { return m_warnings; }

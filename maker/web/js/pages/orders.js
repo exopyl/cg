@@ -27,13 +27,15 @@ runPage(async () => {
 
   catalogEl.addEventListener("change", () => selectShape(catalogEl.value));
 
-  // Avertissement de taille d'une colonnade (shapeWarnings, wasm_api.cpp),
-  // relu apres chaque affichage. Un module anterieur au binding n'en a pas.
+  // Avertissement de la forme (shapeWarnings, wasm_api.cpp) : chapiteau d'auteur
+  // sans ornement pour une colonne, nombre de faces pour une colonnade. Le texte
+  // nomme sa nature, d'ou un titre neutre. Relu apres chaque affichage ; un
+  // module anterieur au binding n'en a pas.
   if (typeof ctx.Module.shapeWarnings === "function") {
     ctx.onShapeShown((id) => {
       if (id < 0) return;
       const warning = ctx.Module.shapeWarnings(id);
-      if (warning) ctx.banner.report(`Maillage lourd : ${warning}`);
+      if (warning) ctx.banner.report(`Avertissement : ${warning}`);
       else ctx.banner.clear();
     });
   }

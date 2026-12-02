@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -185,9 +186,9 @@ TEST (TEST_cgarchi_classical_column_sources, every_configuration_builds_a_mesh_i
 						EXPECT_NE (error.find (label + " : configuration indisponible : bloc "), std::string::npos) << error;
 					++refused;
 				}
-	// Vignole 5 x 4 ; Palladio toscan 2 ; Serlio toscan et dorique 2 chacun.
-	EXPECT_EQ (built, 26u);
-	EXPECT_EQ (refused, 74u);
+	// Vignole 5 x 4 ; Palladio toscan 2 ; Serlio toscan et dorique 2 chacun ; Scamozzi 5 x 4.
+	EXPECT_EQ (built, 46u);
+	EXPECT_EQ (refused, 54u);
 	// Vitruve composite (ordre null) : 4 configurations.
 	EXPECT_EQ (absent, 4u);
 }
@@ -232,13 +233,13 @@ TEST (TEST_cgarchi_classical_column_sources, the_parameterized_column_reports_an
 						++refused;
 					}
 				}
-	EXPECT_EQ (built, 26u);
-	EXPECT_EQ (refused, 74u);
+	EXPECT_EQ (built, 46u);
+	EXPECT_EQ (refused, 54u);
 }
 
 // Exclusions nommees : Vitruve ionique (Q4, congés du fut), Palladio dorique
 // (Q3, intervalle), Palladio toscan a entablement (frise vide), Serlio a
-// piedestal, corinthien et composite hors Vignole.
+// piedestal, corinthien et composite de Serlio et de Palladio.
 TEST (TEST_cgarchi_classical_column_sources, the_exclusions_name_their_source_order_and_block)
 {
 	struct Case
@@ -258,8 +259,6 @@ TEST (TEST_cgarchi_classical_column_sources, the_exclusions_name_their_source_or
 		{cl::OrderSource::Serlio, cl::Order::Doric, true, false, "serlio dorique : configuration indisponible : bloc piedestal"},
 		{cl::OrderSource::Serlio, cl::Order::Corinthian, false, false, "serlio corinthien : configuration indisponible : bloc "},
 		{cl::OrderSource::Palladio, cl::Order::Composite, false, false, "palladio composite : configuration indisponible : bloc "},
-		{cl::OrderSource::Scamozzi, cl::Order::Composite, false, false,
-		 "scamozzi composite (romano) : configuration indisponible : bloc "},
 		{cl::OrderSource::Vitruve, cl::Order::Composite, false, false, "vitruve composite : ordre absent de la source"},
 	};
 	for (const Case &c : cases)
@@ -327,6 +326,105 @@ TEST (TEST_cgarchi_classical_column_sources, flutes_are_refused_and_volutes_abse
 		}
 }
 
+// Chapiteau d'auteur construit sans ornement : la colonne se construit, et
+// l'avertissement nomme l'ornement non trace et les reglages sans effet
+// (debt_cgarchi.md, E11).
+TEST (TEST_cgarchi_classical_column_sources, author_capitals_built_without_ornament_are_reported)
+{
+	const std::string volutes =
+		" : chapiteau construit sans ornement : volutes non tracees, absentes des donnees de la source ; "
+		"Volutes sans effet";
+	const std::string acanthus =
+		" : chapiteau construit sans ornement : acanthe non tracee, absente des donnees de la source ; "
+		"Volutes et Capital ornaments sans effet";
+	const struct
+	{
+		cl::Order order;
+		std::string expected;
+	} cases[] = {
+		{cl::Order::Ionic,      "scamozzi ionique" + volutes},
+		{cl::Order::Corinthian, "scamozzi corinthien" + acanthus},
+		{cl::Order::Composite,  "scamozzi composite (romano)" + volutes},
+	};
+	for (const auto &c : cases)
+	{
+		ClassicalColumnSettings s = Settings (cl::OrderSource::Scamozzi, c.order, false, false);
+		s.capitalOrnaments = 2;
+		SCOPED_TRACE (Label (s));
+		EXPECT_EQ (cgarchi::ClassicalColumnWarnings (s), c.expected);
+		cgarchi::ParameterizedClassicalColumn column;
+		column.SetSettings (s);
+		column.Regenerate ();
+		ASSERT_EQ (column.LastError (), "");
+		ASSERT_GT (column.GetMesh ()->GetNFaces (), 0u);
+		EXPECT_EQ (column.Warnings (), c.expected);
+	}
+}
+
+TEST (TEST_cgarchi_classical_column_sources, no_ornament_warning_for_scamozzi_tuscan_doric_nor_vignole)
+{
+	for (const cl::Order order : {cl::Order::Tuscan, cl::Order::Doric})
+	{
+		const ClassicalColumnSettings s = Settings (cl::OrderSource::Scamozzi, order, false, false);
+		SCOPED_TRACE (Label (s));
+		EXPECT_EQ (cgarchi::ClassicalColumnWarnings (s), "");
+		cgarchi::ParameterizedClassicalColumn column;
+		column.SetSettings (s);
+		column.Regenerate ();
+		ASSERT_EQ (column.LastError (), "");
+		EXPECT_EQ (column.Warnings (), "");
+	}
+	for (int i = 0; i < cl::kOrderCount; ++i)
+	{
+		ClassicalColumnSettings s = Settings (cl::OrderSource::Vignole, static_cast<cl::Order> (i), false, false);
+		s.capitalOrnaments = 2;
+		SCOPED_TRACE (Label (s));
+		EXPECT_EQ (cgarchi::ClassicalColumnWarnings (s), "");
+		cgarchi::ParameterizedClassicalColumn column;
+		column.SetSettings (s);
+		column.Regenerate ();
+		ASSERT_EQ (column.LastError (), "");
+		EXPECT_EQ (column.Warnings (), "");
+	}
+}
+
+// L'avertissement suit la derniere generation : efface par une configuration
+// sans avertissement, absent d'une generation en echec.
+TEST (TEST_cgarchi_classical_column_sources, ornament_warning_follows_the_last_generation)
+{
+	cgarchi::ParameterizedClassicalColumn column;
+	ClassicalColumnSettings s = Settings (cl::OrderSource::Scamozzi, cl::Order::Ionic, false, false);
+	column.SetSettings (s);
+	column.Regenerate ();
+	ASSERT_NE (column.Warnings (), "");
+	s.flutes = true;
+	column.SetSettings (s);
+	column.Regenerate ();
+	ASSERT_NE (column.LastError (), "");
+	EXPECT_EQ (column.Warnings (), "");
+	column.SetSettings (Settings (cl::OrderSource::Vignole, cl::Order::Ionic, false, false));
+	column.Regenerate ();
+	ASSERT_EQ (column.LastError (), "");
+	EXPECT_EQ (column.Warnings (), "");
+}
+
+// Parmi les colonnes nues disponibles de toutes les sources, seuls les trois
+// chapiteaux ornes de Scamozzi sont avertis : la regle lit les donnees.
+TEST (TEST_cgarchi_classical_column_sources, ornament_warning_covers_exactly_the_available_author_capitals_without_data)
+{
+	std::vector<std::string> warned;
+	for (int src = 0; src < cl::kOrderSourceCount; ++src)
+		for (int i = 0; i < cl::kOrderCount; ++i)
+		{
+			const cl::OrderSource source = static_cast<cl::OrderSource> (src);
+			const cl::OrderData *o = cl::ClassicalOrders (source).Find (static_cast<cl::Order> (i));
+			if (!o || !Available (*o, false, false)) continue;
+			if (!cgarchi::ClassicalColumnWarnings (Settings (source, o->order, false, false)).empty ())
+				warned.push_back (cl::SourceOrderLabel (source, o->order));
+		}
+	EXPECT_EQ (warned, (std::vector<std::string> {"scamozzi ionique", "scamozzi corinthien", "scamozzi composite (romano)"}));
+}
+
 // Corniche a mutules d'un dorique a entablement : refusee si les donnees n'ont
 // pas de bloc corniche_mutules (la grammaire retomberait sur la corniche
 // commune) ; « dentils », valeur par defaut, est neutre. La regle lit la donnee,
@@ -348,6 +446,14 @@ TEST (TEST_cgarchi_classical_column_sources, mutules_are_refused_where_the_data_
 	column.Regenerate ();
 	EXPECT_NE (column.LastError ().find (expected), std::string::npos) << column.LastError ();
 	EXPECT_EQ (column.GetMesh ()->GetNFaces (), 0u);
+
+	// Scamozzi dorique a entablement : construit a denticules, refuse a mutules.
+	ClassicalColumnSettings scamozzi = Settings (cl::OrderSource::Scamozzi, cl::Order::Doric, false, true);
+	ASSERT_EQ (BuildError (scamozzi), "");
+	scamozzi.doricCornice = 1;
+	EXPECT_NE (BuildError (scamozzi).find ("scamozzi dorique : corniche a mutules indisponible : bloc corniche_mutules absent"),
+	           std::string::npos)
+		<< BuildError (scamozzi);
 
 	// Sans entablement, ou hors dorique, le reglage est sans objet.
 	s.entablature = false;
@@ -402,11 +508,14 @@ TEST (TEST_cgarchi_classical_column_sources, a_source_outside_the_enumeration_is
 	cgarchi::ParameterizedClassicalColumn column;
 	ClassicalColumnSettings s = column.Settings ();
 	s.source = 9;
+	// Cannelures refusees hors Vignole : le refus nomme la source bornee.
+	s.flutes = true;
 	column.SetSettings (s);
 	column.Regenerate ();
 	EXPECT_EQ (column.Settings ().source, cl::kOrderSourceCount - 1);
 	EXPECT_NE (column.LastError ().find ("scamozzi toscan"), std::string::npos) << column.LastError ();
 	s.source = -4;
+	s.flutes = false;
 	column.SetSettings (s);
 	column.Regenerate ();
 	EXPECT_EQ (column.Settings ().source, 0);
@@ -540,19 +649,64 @@ TEST (TEST_cgarchi_classical_column_sources, the_levels_of_another_source_are_th
 	}
 }
 
-// R1 : la colonne de Serlio au dorique, congés du fut compris, est un maillage
-// ferme, oriente, sans defaut de ValidateMesh ; de meme pour les cinq autres
-// configurations generees hors Vignole.
+namespace
+{
+
+// Chapiteau portant un ornement noyau/enveloppe : l'option « Ornament envelope »
+// change son trace.
+bool HasCoreEnvelopeCapital (const cl::OrderData &o)
+{
+	const cl::Block *capital = o.FindBlock ("chapiteau");
+	return capital && std::any_of (capital->members.begin (), capital->members.end (), [] (const cl::Member &m) {
+		       return m.projection.kind == cl::ProjectionKind::CoreEnvelope;
+	       });
+}
+
+// Configurations disponibles hors Vignole aux reglages par defaut, dans l'ordre
+// source, ordre, piedestal, entablement ; chacune suivie de sa variante a
+// enveloppe d'ornement si le chapiteau en porte une.
+std::vector<ClassicalColumnSettings> OtherSourceConfigurations ()
+{
+	std::vector<ClassicalColumnSettings> result;
+	for (int src = 1; src < cl::kOrderSourceCount; ++src)
+		for (int i = 0; i < cl::kOrderCount; ++i)
+		{
+			const cl::OrderSource source = static_cast<cl::OrderSource> (src);
+			const cl::OrderData *o = cl::ClassicalOrders (source).Find (static_cast<cl::Order> (i));
+			if (!o) continue;
+			for (const bool pedestal : {false, true})
+				for (const bool entablature : {false, true})
+				{
+					if (!Available (*o, pedestal, entablature)) continue;
+					ClassicalColumnSettings s = Settings (source, o->order, pedestal, entablature);
+					result.push_back (s);
+					if (!HasCoreEnvelopeCapital (*o)) continue;
+					s.envelope = true;
+					result.push_back (s);
+				}
+		}
+	return result;
+}
+
+std::string EnvelopeLabel (const ClassicalColumnSettings &s)
+{
+	return Label (s) + (s.envelope ? " enveloppe" : "");
+}
+
+}  // namespace
+
+// R1 : toute configuration disponible hors Vignole, congés du fut compris, est
+// un maillage ferme, oriente, d'une composante, sans defaut de ValidateMesh,
+// avec et sans enveloppe d'ornement.
 TEST (TEST_cgarchi_classical_column_sources, the_meshes_of_the_other_sources_are_valid_closed_solids)
 {
-	for (const ClassicalColumnSettings &s : {Settings (cl::OrderSource::Palladio, cl::Order::Tuscan, false, false),
-	                                         Settings (cl::OrderSource::Palladio, cl::Order::Tuscan, true, false),
-	                                         Settings (cl::OrderSource::Serlio, cl::Order::Tuscan, false, false),
-	                                         Settings (cl::OrderSource::Serlio, cl::Order::Tuscan, false, true),
-	                                         Settings (cl::OrderSource::Serlio, cl::Order::Doric, false, false),
-	                                         Settings (cl::OrderSource::Serlio, cl::Order::Doric, false, true)})
+	const std::vector<ClassicalColumnSettings> configurations = OtherSourceConfigurations ();
+	// Palladio toscan 2 ; Serlio toscan et dorique 2 chacun ; Scamozzi 5 x 4, et
+	// l'enveloppe des 4 du corinthien et des 4 du romain.
+	ASSERT_EQ (configurations.size (), 34u);
+	for (const ClassicalColumnSettings &s : configurations)
 	{
-		SCOPED_TRACE (Label (s));
+		SCOPED_TRACE (EnvelopeLabel (s));
 		cl::ColumnProfile profile;
 		const std::unique_ptr<Mesh> mesh = cgarchi::BuildClassicalColumnMesh (s, &profile);
 		EXPECT_GT (profile.shaft.footFillet, 0.0);
@@ -566,44 +720,91 @@ TEST (TEST_cgarchi_classical_column_sources, the_meshes_of_the_other_sources_are
 	}
 }
 
-// Empreintes des six configurations generees hors Vignole (tableau du plan §3) aux
-// reglages par defaut (module 1, 48/6, volutes cochees). Comptes, FNV-1a des
-// indices, boite et volume portables ; FNV-1a des octets des sommets sous MSVC
-// seulement (dernier bit, FMA). Donnees de version 2026-11-29.1, references MSVC
-// Release.
+// Empreintes de toutes les configurations generees hors Vignole
+// (OtherSourceConfigurations) aux reglages par defaut (module 1, 48/6, volutes
+// cochees), enveloppe d'ornement comprise. Comptes, FNV-1a des indices, boite et
+// volume portables ; FNV-1a des octets des sommets sous MSVC seulement (dernier
+// bit, FMA). Donnees de version 2026-11-29.1 (Palladio, Serlio) et 2026-12-02.2
+// (Scamozzi), references MSVC Release.
 TEST (TEST_cgarchi_classical_column_sources, the_fingerprints_of_the_configurations_of_the_other_sources_are_frozen)
 {
 	struct Row
 	{
 		cl::OrderSource source;
 		int order;
-		bool pedestal, entablature;
+		bool pedestal, entablature, envelope;
 		unsigned vertices, faces;
 		std::uint64_t faceIndices, vertexBytes;
 		float box[6];
 		double volume;
 	};
 	static const Row kRows[] = {
-		{cl::OrderSource::Palladio, 0, false, false, 3166, 6328, 0xd2939b03ca3f6905ull, 0xe1c4cdf46659136dull, {-1.33333337f, -1.33333337f, 0.f, 1.33333337f, 1.33333337f, 14.000001f}, 42.712173889690099},
-		{cl::OrderSource::Palladio, 0, true, false, 3262, 6520, 0xcf619bde5eec60b9ull, 0xa32ea4d0f39ad3d0ull, {-1.4000001f, -1.4000001f, 0.f, 1.4000001f, 1.4000001f, 16.f}, 58.39217259132004},
-		{cl::OrderSource::Serlio, 0, false, false, 3166, 6328, 0xd2939b03ca3f6905ull, 0xc0f3387cf46d5227ull, {-1.41421342f, -1.41421342f, 0.f, 1.41421342f, 1.41421342f, 12.f}, 37.631580916850652},
-		{cl::OrderSource::Serlio, 0, false, true, 3934, 7864, 0x89b0df558457d345ull, 0x4e860314b39073b5ull, {-1.75f, -1.75f, 0.f, 1.75f, 1.75f, 15.f}, 50.690063787878884},
-		{cl::OrderSource::Serlio, 1, false, false, 4658, 9312, 0xfc4c626d1ce28a65ull, 0xd2806a6e5ec7b1ffull, {-1.5f, -1.5f, 0.f, 1.5f, 1.5f, 14.f}, 45.9461192917706},
-		{cl::OrderSource::Serlio, 1, false, true, 6098, 12192, 0xc2c8d7776311e625ull, 0xe4c8e113d77750cfull, {-2.16250014f, -2.16250014f, 0.f, 2.16250014f, 2.16250014f, 17.7291679f}, 65.845740115715756},
+		{cl::OrderSource::Palladio, 0, false, false, false, 3166, 6328, 0xd2939b03ca3f6905ull, 0xe1c4cdf46659136dull, {-1.33333337f, -1.33333337f, 0.f, 1.33333337f, 1.33333337f, 14.000001f}, 42.712173889690099},
+		{cl::OrderSource::Palladio, 0, true, false, false, 3262, 6520, 0xcf619bde5eec60b9ull, 0xa32ea4d0f39ad3d0ull, {-1.4000001f, -1.4000001f, 0.f, 1.4000001f, 1.4000001f, 16.f}, 58.39217259132004},
+		{cl::OrderSource::Serlio, 0, false, false, false, 3166, 6328, 0xd2939b03ca3f6905ull, 0xc0f3387cf46d5227ull, {-1.41421342f, -1.41421342f, 0.f, 1.41421342f, 1.41421342f, 12.f}, 37.631580916850652},
+		{cl::OrderSource::Serlio, 0, false, true, false, 3934, 7864, 0x89b0df558457d345ull, 0x4e860314b39073b5ull, {-1.75f, -1.75f, 0.f, 1.75f, 1.75f, 15.f}, 50.690063787878884},
+		{cl::OrderSource::Serlio, 1, false, false, false, 4658, 9312, 0xfc4c626d1ce28a65ull, 0xd2806a6e5ec7b1ffull, {-1.5f, -1.5f, 0.f, 1.5f, 1.5f, 14.f}, 45.9461192917706},
+		{cl::OrderSource::Serlio, 1, false, true, false, 6098, 12192, 0xc2c8d7776311e625ull, 0xe4c8e113d77750cfull, {-2.16250014f, -2.16250014f, 0.f, 2.16250014f, 2.16250014f, 17.7291679f}, 65.845740115715756},
+		{cl::OrderSource::Scamozzi, 0, false, false, false, 3650, 7296, 0x61304fa08c4165b5ull, 0xc7a5b356d77bd3faull, {-1.33333337f, -1.33333337f, 0.f, 1.33333337f, 1.33333337f, 15.000001f}, 45.915248523545479},
+		{cl::OrderSource::Scamozzi, 0, true, false, false, 4370, 8736, 0xd5f15b35529171a5ull, 0x7fcf1c5ed74c6e14ull, {-1.56111121f, -1.56111121f, 0.f, 1.56111121f, 1.56111121f, 18.7500019f}, 75.161142700480994},
+		{cl::OrderSource::Scamozzi, 0, false, true, false, 5954, 11904, 0x0ca60f9713efc6e5ull, 0x9355a2da52350fcbull, {-2.05000019f, -2.05000019f, 0.f, 2.05000019f, 2.05000019f, 18.7855568f}, 65.134951765438842},
+		{cl::OrderSource::Scamozzi, 0, true, true, false, 6674, 13344, 0xb9f138ed11b7df3dull, 0x6e2b03eef7bb18b1ull, {-2.05000019f, -2.05000019f, 0.f, 2.05000019f, 2.05000019f, 22.5355568f}, 94.380842592594547},
+		{cl::OrderSource::Scamozzi, 1, false, false, false, 4658, 9312, 0xfc4c626d1ce28a65ull, 0xf49792a4eb4a29feull, {-1.37500012f, -1.37500012f, 0.f, 1.37500012f, 1.37500012f, 17.f}, 52.239197993211242},
+		{cl::OrderSource::Scamozzi, 1, false, true, false, 7202, 14400, 0x0ed1d2e1b79079ddull, 0x1cd780160e13c795ull, {-2.48000002f, -2.48000002f, 0.f, 2.48000002f, 2.48000002f, 21.2333336f}, 79.280082509878596},
+		{cl::OrderSource::Scamozzi, 1, true, false, false, 6818, 13632, 0x8e5074b8d6852655ull, 0x50f2a8e5f9ff5332ull, {-2.02065229f, -2.02065229f, 0.f, 2.02065229f, 2.02065229f, 21.5333347f}, 98.615627807162454},
+		{cl::OrderSource::Scamozzi, 1, true, true, false, 9362, 18720, 0xa1db59a8a528a785ull, 0x9a0d51d7c0585637ull, {-2.48000002f, -2.48000002f, 0.f, 2.48000002f, 2.48000002f, 25.7666683f}, 125.65652912181652},
+		{cl::OrderSource::Scamozzi, 2, false, false, false, 5538, 11072, 0x4e00f26bcffaa3e5ull, 0x7c3ad22cd123c158ull, {-1.38888896f, -1.38888896f, 0.f, 1.38888896f, 1.38888896f, 17.5f}, 59.596290263966353},
+		{cl::OrderSource::Scamozzi, 2, false, true, false, 9234, 18464, 0xcabd790495e8245dull, 0xbe97450249d95e7full, {-2.39583349f, -2.39583349f, 0.f, 2.39583349f, 2.39583349f, 21.0000019f}, 85.221588248356767},
+		{cl::OrderSource::Scamozzi, 2, true, false, false, 9234, 18464, 0x694ab92b049ff7edull, 0x59746983c8368eb0ull, {-1.90303993f, -1.90303993f, 0.f, 1.90303993f, 1.90303993f, 22.5000019f}, 107.66039321468602},
+		{cl::OrderSource::Scamozzi, 2, true, true, false, 12930, 25856, 0xc62cf5eb7896f095ull, 0x1c5c6c66beac36d2ull, {-2.39583349f, -2.39583349f, 0.f, 2.39583349f, 2.39583349f, 26.0000019f}, 133.28568153554579},
+		{cl::OrderSource::Scamozzi, 3, false, false, false, 4894, 9784, 0xc2d4d704b5583c81ull, 0xaca8c5bfe7a22849ull, {-1.37500012f, -1.37500012f, 0.f, 1.37500012f, 1.37500012f, 20.0000019f}, 65.27259390733191},
+		{cl::OrderSource::Scamozzi, 3, false, false, true, 4898, 9792, 0xa1cd24bd7d763685ull, 0xb8432a18046ff71cull, {-2.f, -2.f, 0.f, 2.f, 2.f, 20.0000019f}, 72.208521331100442},
+		{cl::OrderSource::Scamozzi, 3, false, true, false, 8734, 17464, 0xc373ea2502994a91ull, 0xf48fccc4fd3802d8ull, {-2.47500014f, -2.47500014f, 0.f, 2.47500014f, 2.47500014f, 24.0000019f}, 96.086210853645696},
+		{cl::OrderSource::Scamozzi, 3, false, true, true, 8738, 17472, 0x56fa70a29df719bdull, 0x85aecddc77f671a9ull, {-2.47500014f, -2.47500014f, 0.f, 2.47500014f, 2.47500014f, 24.0000019f}, 103.02213827741383},
+		{cl::OrderSource::Scamozzi, 3, true, false, false, 8254, 16504, 0x0207eb50ef1fc5a8ull, 0x38c4e703b14c1e52ull, {-1.94602287f, -1.94602287f, 0.f, 1.94602287f, 1.94602287f, 26.6666679f}, 126.08150198144824},
+		{cl::OrderSource::Scamozzi, 3, true, false, true, 8258, 16512, 0x5080b3e0ac638f35ull, 0x157ef55915c470abull, {-2.f, -2.f, 0.f, 2.f, 2.f, 26.6666679f}, 133.0174228375576},
+		{cl::OrderSource::Scamozzi, 3, true, true, false, 12094, 24184, 0x3d107089053e6120ull, 0x8bfa6e03456e51c3ull, {-2.47500014f, -2.47500014f, 0.f, 2.47500014f, 2.47500014f, 30.6666679f}, 156.8950985229053},
+		{cl::OrderSource::Scamozzi, 3, true, true, true, 12098, 24192, 0x07be51df3b8a95e5ull, 0xbab75dbd8aae451eull, {-2.47500014f, -2.47500014f, 0.f, 2.47500014f, 2.47500014f, 30.6666679f}, 163.83101937901449},
+		{cl::OrderSource::Scamozzi, 4, false, false, false, 4126, 8248, 0x8f1012fcab24d711ull, 0x3b4fa553330f08d4ull, {-1.39583337f, -1.39583337f, 0.f, 1.39583337f, 1.39583337f, 19.5000019f}, 64.213779307859539},
+		{cl::OrderSource::Scamozzi, 4, false, false, true, 4130, 8256, 0x5f6f2073e760e38dull, 0x66608d0619171ae6ull, {-2.f, -2.f, 0.f, 2.f, 2.f, 19.5000019f}, 71.638323619571565},
+		{cl::OrderSource::Scamozzi, 4, false, true, false, 8158, 16312, 0xc4a9072fd622cdd9ull, 0x6e314ff5993aef3bull, {-2.41547632f, -2.41547632f, 0.f, 2.41547632f, 2.41547632f, 23.4000015f}, 91.68109894867402},
+		{cl::OrderSource::Scamozzi, 4, false, true, true, 8162, 16320, 0x1d92eb51ab0b8345ull, 0x5d26ba44cefbc795ull, {-2.41547632f, -2.41547632f, 0.f, 2.41547632f, 2.41547632f, 23.4000015f}, 99.105643260386074},
+		{cl::OrderSource::Scamozzi, 4, true, false, false, 7246, 14488, 0xdf7fe520d2ccf93dull, 0x9de07f90f3063315ull, {-1.92916679f, -1.92916679f, 0.f, 1.92916679f, 1.92916679f, 25.5000019f}, 121.24699185844331},
+		{cl::OrderSource::Scamozzi, 4, true, false, true, 7250, 14496, 0x11d777fe45734dc5ull, 0x38b7ac1929232477ull, {-2.f, -2.f, 0.f, 2.f, 2.f, 25.5000019f}, 128.67153617015521},
+		{cl::OrderSource::Scamozzi, 4, true, true, false, 11278, 22552, 0x17560867055026a5ull, 0xdb4a790dbdb3d94aull, {-2.41547632f, -2.41547632f, 0.f, 2.41547632f, 2.41547632f, 29.4000015f}, 148.71430351112915},
+		{cl::OrderSource::Scamozzi, 4, true, true, true, 11282, 22560, 0xaa5c07c80957e32dull, 0xeccc5072d121046cull, {-2.41547632f, -2.41547632f, 0.f, 2.41547632f, 2.41547632f, 29.4000015f}, 156.13884782284086},
 	};
-	ASSERT_EQ (sizeof kRows / sizeof kRows[0], 6u);
+	constexpr std::size_t kRowCount = sizeof kRows / sizeof kRows[0];
+	ASSERT_EQ (kRowCount, 34u);
+	// La table couvre exactement les configurations generees hors Vignole.
+	const std::vector<ClassicalColumnSettings> configurations = OtherSourceConfigurations ();
+	ASSERT_EQ (configurations.size (), kRowCount);
+	for (const ClassicalColumnSettings &s : configurations)
+		EXPECT_EQ (std::count_if (std::begin (kRows), std::end (kRows),
+		                          [&] (const Row &row) {
+			                          return static_cast<int> (row.source) == s.source && row.order == s.order &&
+			                                 row.pedestal == s.pedestal && row.entablature == s.entablature &&
+			                                 row.envelope == s.envelope;
+		                          }),
+		           1)
+			<< EnvelopeLabel (s);
 	for (const Row &row : kRows)
 	{
-		ASSERT_EQ (cl::ClassicalOrders (row.source).version, "2026-11-29.1");
-		const ClassicalColumnSettings s = Settings (row.source, static_cast<cl::Order> (row.order), row.pedestal, row.entablature);
-		SCOPED_TRACE (Label (s));
+		ASSERT_EQ (cl::ClassicalOrders (row.source).version,
+		           row.source == cl::OrderSource::Scamozzi ? "2026-12-02.2" : "2026-11-29.1");
+		ClassicalColumnSettings s = Settings (row.source, static_cast<cl::Order> (row.order), row.pedestal, row.entablature);
+		s.envelope = row.envelope;
+		SCOPED_TRACE (EnvelopeLabel (s));
 		const std::unique_ptr<Mesh> mesh = cgarchi::BuildClassicalColumnMesh (s);
 		const Fingerprint f = FingerprintOf (*mesh);
 		char line[512];
 		std::snprintf (line, sizeof line,
-		               "{cl::OrderSource::%s, %d, %s, %s, %u, %u, 0x%016llxull, 0x%016llxull, {%.9gf, %.9gf, %.9gf, %.9gf, %.9gf, %.9gf}, %.17g},",
-		               row.source == cl::OrderSource::Palladio ? "Palladio" : "Serlio", row.order, row.pedestal ? "true" : "false",
-		               row.entablature ? "true" : "false", f.vertices, f.faces, static_cast<unsigned long long> (f.faceIndices),
+		               "{cl::OrderSource::%s, %d, %s, %s, %s, %u, %u, 0x%016llxull, 0x%016llxull, {%.9gf, %.9gf, %.9gf, %.9gf, %.9gf, %.9gf}, %.17g},",
+		               row.source == cl::OrderSource::Palladio ? "Palladio"
+		               : row.source == cl::OrderSource::Serlio ? "Serlio"
+		                                                       : "Scamozzi",
+		               row.order, row.pedestal ? "true" : "false", row.entablature ? "true" : "false",
+		               row.envelope ? "true" : "false", f.vertices, f.faces, static_cast<unsigned long long> (f.faceIndices),
 		               static_cast<unsigned long long> (f.vertexBytes), f.box[0], f.box[1], f.box[2], f.box[3], f.box[4], f.box[5],
 		               f.volume);
 		SCOPED_TRACE (line);

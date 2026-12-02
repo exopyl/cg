@@ -122,8 +122,8 @@ TEST (TEST_cgarchi_classical_grammar_sources, the_availability_table_agrees_with
 			EXPECT_EQ (grammar.EffectivelyCovers (order), Available (*o, false, false)) << SourceOrderLabel (source, order);
 		}
 	// Vignole 5 x 4 ; Palladio toscan 2 (sans entablement) ; Serlio toscan et
-	// dorique 2 chacun (sans piedestal).
-	EXPECT_EQ (admissible, 26u);
+	// dorique 2 chacun (sans piedestal) ; Scamozzi 5 x 4.
+	EXPECT_EQ (admissible, 46u);
 }
 
 TEST (TEST_cgarchi_classical_grammar_sources, derivation_follows_availability_and_names_the_missing_block)
@@ -153,7 +153,7 @@ TEST (TEST_cgarchi_classical_grammar_sources, derivation_follows_availability_an
 		<< pedestal;
 
 	// Fut : congés impossibles (Vitruve ionique), intervalle (Palladio dorique),
-	// fut_haut absent du fichier (Scamozzi dorique).
+	// fut_haut absent du fichier (Palladio toscan altere, plus bas).
 	const std::string fillet = DeriveError (g::ColumnGrammar (OrderSource::Vitruve),
 	                                        ClassicalOrders (OrderSource::Vitruve).Get (Order::Ionic),
 	                                        Options (Order::Ionic, false, false));
@@ -161,12 +161,10 @@ TEST (TEST_cgarchi_classical_grammar_sources, derivation_follows_availability_an
 	const std::string interval = DeriveError (palladio, ClassicalOrders (OrderSource::Palladio).Get (Order::Doric),
 	                                          Options (Order::Doric, false, false));
 	EXPECT_NE (interval.find ("bloc fut : hauteur du fut : intervalle"), std::string::npos) << interval;
-	// Scamozzi dorique : la base, premiere lacune sur le chemin, avant le fut_haut absent.
-	const std::string scamozzi = DeriveError (g::ColumnGrammar (OrderSource::Scamozzi),
-	                                          ClassicalOrders (OrderSource::Scamozzi).Get (Order::Doric),
-	                                          Options (Order::Doric, false, false));
-	EXPECT_NE (scamozzi.find ("bloc base : saillie null (/ordres/dorique/blocs/base/membres[1]/saillie)"), std::string::npos)
-		<< scamozzi;
+	// Scamozzi dorique : derive, piedestal et entablement compris.
+	EXPECT_EQ (DeriveError (g::ColumnGrammar (OrderSource::Scamozzi), ClassicalOrders (OrderSource::Scamozzi).Get (Order::Doric),
+	                        Options (Order::Doric, true, true)),
+	           "");
 	// Bloc absent du fichier (Q7) de bout en bout : fut_haut retire de Palladio toscan.
 	json document = json::parse (std::string (cgarchi::ClassicalOrdersJson (OrderSource::Palladio)));
 	json &o = document["ordres"]["toscan"];
@@ -215,8 +213,8 @@ TEST (TEST_cgarchi_classical_grammar_sources, every_configuration_derives_if_and
 						++refused;
 					}
 				}
-	EXPECT_EQ (derived, 26u);
-	EXPECT_EQ (refused, 74u);
+	EXPECT_EQ (derived, 46u);
+	EXPECT_EQ (refused, 54u);
 }
 
 TEST (TEST_cgarchi_classical_grammar_sources, a_grammar_refuses_the_orders_of_another_source)
@@ -266,13 +264,14 @@ TEST (TEST_cgarchi_classical_grammar_sources, an_order_absent_from_the_source_st
 	EXPECT_NE (std::find (vitruve.covers.begin (), vitruve.covers.end (), Order::Composite), vitruve.covers.end ());
 	EXPECT_FALSE (vitruve.availability[static_cast<std::size_t> (Order::Composite)].present);
 	EXPECT_FALSE (vitruve.EffectivelyCovers (Order::Composite));
-	// Aucun ordre de Vitruve ni de Scamozzi n'est effectivement couvert ; tous
-	// ceux de Vignole le sont.
+	// Aucun ordre de Vitruve n'est effectivement couvert ; tous ceux de Scamozzi
+	// et de Vignole le sont.
 	for (int i = 0; i < kOrderCount; ++i)
 	{
-		EXPECT_FALSE (vitruve.EffectivelyCovers (static_cast<Order> (i))) << i;
-		EXPECT_FALSE (g::ColumnGrammar (OrderSource::Scamozzi).EffectivelyCovers (static_cast<Order> (i))) << i;
-		EXPECT_TRUE (g::VignoleColumnGrammar ().EffectivelyCovers (static_cast<Order> (i))) << i;
+		const Order order = static_cast<Order> (i);
+		EXPECT_FALSE (vitruve.EffectivelyCovers (order)) << i;
+		EXPECT_TRUE (g::ColumnGrammar (OrderSource::Scamozzi).EffectivelyCovers (order)) << i;
+		EXPECT_TRUE (g::VignoleColumnGrammar ().EffectivelyCovers (order)) << i;
 	}
 }
 

@@ -245,6 +245,9 @@ int CmdColumn (const std::vector<std::string> &args)
 	j["settings"] = json::parse (cgarchi::ExportClassicalColumnJson (s));
 	j["levels"] = LevelsJson (cgarchi::ComputeClassicalColumnLevels (s));
 	j["planConflicts"] = conflicts.size ();
+	const std::string warnings = cgarchi::ClassicalColumnWarnings (s);
+	if (!warnings.empty ())
+		j["warnings"] = warnings;
 	if (opts.count ("--trace")) j["trace"] = TraceJson (derivation);
 	return Emit (j, 0);
 }

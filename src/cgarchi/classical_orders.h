@@ -38,6 +38,10 @@ namespace classical
 //    Vignole), cotes non converties ;
 //  - nombres : « f » s'il est ecrit, sinon « v » (valeur irrationnelle
 //    decimale) ; une valeur ou un statut null est une lacune ;
+//  - saillies : {s}, {s_bas, s_haut}, {attache, s_max}, {s_bas, fond, s_haut},
+//    et {noyau, enveloppe} (CoreEnvelope, lu comme chez Vignole) pour la seule
+//    forme ornement ; statut_saillie de meme forme, imbriquee pour le
+//    noyau/enveloppe ; une section ou un statut imbrique null est une lacune ;
 //  - un bloc est charge entier ou pas du tout : bloc null, sans membre, absent
 //    du fichier, ou portant une lacune (hauteur, saillie, distance_axe, statut
 //    null de hauteur_totale ou saillie_totale) va dans OrderData::gaps et non

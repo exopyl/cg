@@ -1,6 +1,6 @@
 {
  "titre": "Les cinq ordres d'après Scamozzi, L'idea della architettura universale (livre VI, 1615) : données de génération",
- "version": "2026-11-29.1",
+ "version": "2026-12-02.2",
  "source_document": "Antique/Ordres/releve_scamozzi.md ; données saisies dans Antique/Ordres/outils/profils_scamozzi.py",
  "temoins": [
   {
@@ -14,7 +14,7 @@
    "role": "second témoin (mêmes cuivres)"
   }
  ],
- "remarque": "L'ordre « romano » de Scamozzi est rangé sous la clé composite ; Scamozzi le place entre l'ionique et le corinthien. Relevé partiel : piédestaux dorique à corinthien non lus, saillies en grande partie non attribuées.",
+ "remarque": "L'ordre « romano » de Scamozzi est rangé sous la clé composite ; Scamozzi le place entre l'ionique et le corinthien. Planches relues le 2 décembre 2026 : piédestaux, saillies des entablements, haut du fût des cinq ordres et ornement des chapiteaux romain et corinthien relevés ; aucune valeur nulle. Les ornements de chapiteau sont donnés en noyau (campane, mesurée) et enveloppe (droite des feuilles, règle de l'auteur gravée sur les profils), comme chez Vignole.",
  "conventions": {
   "unites": "hauteurs et saillies dans les parties propres à l'ordre (champ « unite ») : parties_par_D parties = 1 diamètre inférieur du fût",
   "valeurs": "chaque nombre est donné en décimal (v) et en fraction exacte (f) ; f = null pour une valeur irrationnelle donnée en décimal",
@@ -28,6 +28,7 @@
    "null": "absent de la source ou non relevé : voir « manques » et la note du membre ou du bloc"
   },
   "formes": "mêmes conventions de tracé que vignole_cinq_ordres.json (conventions.formes) : listel/face/ornement = rectangle ; ove, cavet = quart d'ellipse dans la boîte [s_bas, s_haut] × h ; doucine, talon = deux arcs de 60° ; tore = demi-cercle (attache, s_max) ; scotie = (s_haut, fond, s_bas), fond à 3h/5 ; conge = quart de cercle",
+  "noyau / enveloppe": "ornements de chapiteau dont la saillie est donnée en deux sections, comme dans vignole_cinq_ordres.json : noyau = surface lisse portant le décor (campane), enveloppe = surface extrême atteinte par le décor (pointes des feuilles, cornes de l'abaque), chacune avec s_bas et s_haut et ses statuts",
   "hors_module": "membres d'un bloc listés dans « hors_module » : dessinés mais non comptés dans hauteur_totale (par ex. listel du pied du fût compté dans le fût)",
   "complet": "bloc dont tous les membres ont hauteur et saillies, et dont la distance à l'axe est connue : traçable sans rien générer ; sinon le bloc est dans « blocs_incomplets » de l'ordre",
   "distance_axe": "distance de la face de référence du bloc à l'axe de la colonne, en parties ; statut lu (rayon écrit dans la référence), déduit (rayon du haut du fût, plinthe de la base, face de la frise) ou null"
@@ -40,16 +41,15 @@
     "parties_par_D": 60
    },
    "blocs_complets": [
-    "piedestal"
-   ],
-   "blocs_incomplets": [
     "corniche",
     "frise",
     "architrave",
     "chapiteau",
     "fut_haut",
-    "base"
+    "base",
+    "piedestal"
    ],
+   "blocs_incomplets": [],
    "general": {
     "colonne_avec_base_chapiteau": {
      "min": "450",
@@ -288,9 +288,16 @@
         "f": "3"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "hors base (cap. XI p. 39 : la cimbia appartient au fût). Saillie non relevée : « 6 2/3 » et « m 10 » gravés à côté du listel et du congé, attribution non établie"
+       "saillie": {
+        "s": {
+         "v": 4.3333,
+         "f": "13/3"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "hors base (cap. XI p. 39 : la cimbia appartient au fût). Saillie mesurée : face à 135 px du vif à 31 px/min (zoom 9), ± 1/2 min"
       },
       {
        "nom": "toro (tore)",
@@ -301,17 +308,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 6.6667,
+         "f": "20/3"
+        },
         "s_max": {
          "v": 10.0,
          "f": "10"
         }
        },
        "statut_saillie": {
-        "attache": null,
-        "s_max": "déduit"
+        "attache": "lu",
+        "s_max": "lu"
        },
-       "note": "« 12 » ; saillie max = plinthe (texte) ; point d'attache non relevé"
+       "note": "« 12 » ; « 6 2/3 » gravé = point d'attache haut du tore ; « m 10 » = saillie maximale, égale à la plinthe (texte)"
       },
       {
        "nom": "plinto (plinthe)",
@@ -333,7 +343,7 @@
        "note": "« 18 » ; (80 − 60)/2"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "fut_haut": {
      "reference": "nu supérieur du fût (rayon 45/2)",
@@ -355,9 +365,21 @@
         "f": "11/3"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "« 3 2/3 » ; « 4 1/4 » et « 2 1/8 » gravés près de l'astragale, attribution non établie"
+       "saillie": {
+        "attache": {
+         "v": 2.125,
+         "f": "17/8"
+        },
+        "s_max": {
+         "v": 4.25,
+         "f": "17/4"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "lu"
+       },
+       "note": "« 3 2/3 » ; saillie « 4 1/4 » gravée sous le chapiteau du pilastre de droite (pl. p. 68) ; attache = saillie du membre voisin (convention de tracé)"
       },
       {
        "nom": "listello",
@@ -367,12 +389,19 @@
         "f": "1/2"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "« 1/2 »"
+       "saillie": {
+        "s": {
+         "v": 2.125,
+         "f": "17/8"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« 1/2 » ; saillie « 2 1/8 » gravée à côté du listel"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "chapiteau": {
      "reference": "nu du gorgerin = nu supérieur du fût (rayon 45/2)",
@@ -436,17 +465,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "s_bas": null,
+        "s_bas": {
+         "v": 3.5,
+         "f": "7/2"
+        },
         "s_haut": {
-         "v": 5.5,
-         "f": "11/2"
+         "v": 6.5,
+         "f": "13/2"
         }
        },
        "statut_saillie": {
-        "s_bas": null,
+        "s_bas": "mesuré",
         "s_haut": "lu"
        },
-       "note": "« 7 1/2 » (2 1/2 parti) ; haut de l'ove à 2 sous l'abaque (« 2 » gravé), « 5 1/2 » gravé"
+       "note": "« 7 1/2 » (2 1/2 parti) ; haut de l'ove en retrait de « 2 » min sur l'orlo (pilastre de droite) et de « 2/3 » parte (colonne) : 8 1/2 − 2 = 6 1/2. Le relevé du 28 novembre lisait 5 1/2, mais le « 5 1/2 » gravé est le retrait de la baguette. Bas de l'ove mesuré (2,7 sur la colonne, 4 sur le pilastre)"
       },
       {
        "nom": "tondino sotto l'ovolo (baguette)",
@@ -456,9 +488,21 @@
         "f": "5/2"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "« 2 1/2 » (5/6 parti)"
+       "saillie": {
+        "attache": {
+         "v": 1.5,
+         "f": "3/2"
+        },
+        "s_max": {
+         "v": 3.0,
+         "f": "3"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "lu"
+       },
+       "note": "« 2 1/2 » (5/6 parti) ; saillie 8 1/2 − « 5 1/2 » = 3 (pilastre) = 2 5/6 − « 1 1/2 » parte (colonne) ; attache = saillie du membre voisin (convention de tracé)"
       },
       {
        "nom": "listello",
@@ -468,9 +512,16 @@
         "f": "5/4"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "« 1 1/4 » (5/12 parti)"
+       "saillie": {
+        "s": {
+         "v": 1.5,
+         "f": "3/2"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« 1 1/4 » (5/12 parti) ; saillie 2 5/6 − « 2 1/3 » parte = 1/2 parte (colonne), « 2 » parti sous l'abaque (pilastre)"
       },
       {
        "nom": "collarino (gorgerin)",
@@ -492,7 +543,7 @@
        "note": "« m 8 3/4 » (2 11/12 parti)"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "architrave": {
      "reference": "nu supérieur du fût",
@@ -536,9 +587,16 @@
         "f": "4/3"
        },
        "statut_h": "déduit",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "3/8 parte = 1,37 min ; gravé « 1/3 » dans la colonne des minutes (chiffre 1 probablement effacé) ; 1 1/3 par la somme"
+       "saillie": {
+        "s": {
+         "v": 2.5,
+         "f": "5/2"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "3/8 parte = 1,37 min ; gravé « 1/3 » dans la colonne des minutes (chiffre 1 probablement effacé) ; 1 1/3 par la somme. Saillie mesurée entre l'orlo (« 3 5/6 ») et la grande fasce (« 1 1/2 ») à l'about gauche (1615 et d'Aviler pl. p. 57, PDF 73, 36 px/min) : 2,4 à 2,6 min ; le bout du listel est couvert par un chiffre gravé sur les deux impressions (± 1/2)"
       },
       {
        "nom": "fascia maggiore",
@@ -579,7 +637,7 @@
        "note": "« m 11 » (3 parti)"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "frise": {
      "reference": "nu supérieur du fût",
@@ -604,9 +662,16 @@
         "f": "2"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "« 2 » minutes ; 1/4 parte de corniche"
+       "saillie": {
+        "s": {
+         "v": 1.0,
+         "f": "1"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "« 2 » minutes ; 1/4 parte de corniche ; saillie mesurée sur d'Aviler (pl. p. 57, PDF 73), 34 px/min étalonnés sur la bande « M 1/8 Mod » ; raccordée à la frise par un congé (« 1/4 » gravé)"
       },
       {
        "nom": "fregio (frise lisse)",
@@ -628,12 +693,12 @@
        "note": "41 − 2"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "corniche": {
      "reference": "nu de la frise",
      "source": "pl. p. 68 (PDF 498)",
-     "note": "légende « min 39 in par 4 7/8 » (8 min la parte) et « Sporto min 39 » ; les membres gravés font 5 1/120 parti = 40 1/15 min (divergence de 1,07 min avec la légende). Colonne des minutes de droite, partiellement lisible : 3, 8 1/3?, 2/3, 9, 3 1/3, 6, 1/3, 5 1/3 (corniche) — concordante pour le larmier (9), l'ove (6) et le cavet (5 1/3).",
+     "note": "légende « min 39 in par 4 7/8 » (8 min la parte) et « Sporto min 39 » ; les membres gravés font 5 1/120 parti = 40 1/15 min (divergence de 1,07 min avec la légende). Colonne des minutes de droite, partiellement lisible : 3, 8 1/3?, 2/3, 9, 3 1/3, 6, 1/3, 5 1/3 (corniche) — concordante pour le larmier (9), l'ove (6) et le cavet (5 1/3). Saillies (relecture du 2 décembre 2026, zoom 10, 123 px la parte) : cotes en parti au profil gauche, comptées depuis l'orlo : « 1/8 » (listel), « p 1 1/8 » (listel sous la gola), « p 1 1/3 » (larmier), puis « 1/3 » (retrait du listel pendant sous le larmier), « 5/6 » (bas du cavettino), « p 1 5/12 ½ » (plafond jusqu'à l'ove), « p 1 1/4 » (haut de l'ove au nu), « 5/8 » (ove). Le larmier porte à l'avant un listel et un cavettino pendants ; entre eux et l'ove, le plafond est creusé d'un canal (dessiné, non coté). La chaîne se ferme : 1 1/3 + 5/6 + 1 11/24 + 1 1/4 = 4 7/8.",
      "hauteur_totale": {
       "v": 40.0667,
       "f": "601/15"
@@ -676,9 +741,16 @@
         "f": "4/3"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/6 parte"
+       "saillie": {
+        "s": {
+         "v": 38.0,
+         "f": "38"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/6 parte ; retrait « 1/8 » parte sur l'orlo"
       },
       {
        "nom": "gola diritta (doucine)",
@@ -688,9 +760,21 @@
         "f": "8"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 parte ; saillie non relevée (« p 1 1/8 », « p 1 1/3 »… gravés près du profil, non attribués)"
+       "saillie": {
+        "s_bas": {
+         "v": 31.0,
+         "f": "31"
+        },
+        "s_haut": {
+         "v": 37.5,
+         "f": "75/2"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "mesuré"
+       },
+       "note": "1 parte ; saillies mesurées (3,88 et 4,69 parti)"
       },
       {
        "nom": "listello",
@@ -700,9 +784,16 @@
         "f": "8/3"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/3 parte"
+       "saillie": {
+        "s": {
+         "v": 30.0,
+         "f": "30"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/3 parte ; « p 1 1/8 » depuis l'orlo : 4 7/8 − 1 1/8 = 3 3/4 parti"
       },
       {
        "nom": "gocciolatoio (larmier)",
@@ -712,9 +803,16 @@
         "f": "9"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 1/8 parte = 9 min (« m 9 » gravé)"
+       "saillie": {
+        "s": {
+         "v": 28.3333,
+         "f": "85/3"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1 1/8 parte = 9 min (« m 9 » gravé) ; « p 1 1/3 » depuis l'orlo : 3 13/24 parti"
       },
       {
        "nom": "listello del soffitto",
@@ -724,9 +822,16 @@
         "f": "8/5"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/5 parte"
+       "saillie": {
+        "s": {
+         "v": 25.6667,
+         "f": "77/3"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/5 parte ; listel pendant à l'avant du plafond, en retrait « 1/3 » parte sur le larmier (mesuré 0,325)"
       },
       {
        "nom": "cavettino (sous le plafond)",
@@ -736,9 +841,21 @@
         "f": "8/5"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/5 parte"
+       "saillie": {
+        "s_bas": {
+         "v": 21.6667,
+         "f": "65/3"
+        },
+        "s_haut": {
+         "v": 25.6667,
+         "f": "77/3"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "déduit"
+       },
+       "note": "1/5 parte ; bas à « 5/6 » sous le larmier : 2 17/24 parti"
       },
       {
        "nom": "vuovolo (ove)",
@@ -748,9 +865,21 @@
         "f": "6"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "3/4 parte = 6 min (« 6 » gravé)"
+       "saillie": {
+        "s_bas": {
+         "v": 5.0,
+         "f": "5"
+        },
+        "s_haut": {
+         "v": 10.0,
+         "f": "10"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "lu"
+       },
+       "note": "3/4 parte = 6 min (« 6 » gravé) ; haut « p 1 1/4 » au nu, bas « 5/8 » plus bas"
       },
       {
        "nom": "listello",
@@ -760,9 +889,16 @@
         "f": "4/3"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/6 parte"
+       "saillie": {
+        "s": {
+         "v": 5.0,
+         "f": "5"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/6 parte ; au bas de l'ove (« 5/8 »)"
       },
       {
        "nom": "cauetto inferiore",
@@ -772,12 +908,24 @@
         "f": "16/3"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "2/3 parte = 5 1/3 min (« 5 1/3 » gravé)"
+       "saillie": {
+        "s_bas": {
+         "v": 1.0,
+         "f": "1"
+        },
+        "s_haut": {
+         "v": 5.0,
+         "f": "5"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "déduit"
+       },
+       "note": "2/3 parte = 5 1/3 min (« 5 1/3 » gravé) ; bas mesuré : 0,7 min sur 1615, 1,9 sur d'Aviler"
       }
      ],
-     "complet": false
+     "complet": true
     }
    },
    "blocs_variantes": {},
@@ -789,15 +937,16 @@
     "module": "D (diamètre inférieur) = 60 minuti",
     "parties_par_D": 60
    },
-   "blocs_complets": [],
-   "blocs_incomplets": [
+   "blocs_complets": [
     "corniche",
     "frise",
     "architrave",
     "chapiteau",
+    "fut_haut",
     "base",
     "piedestal"
    ],
+   "blocs_incomplets": [],
    "general": {
     "colonne_avec_base_chapiteau": {
      "min": "510",
@@ -870,20 +1019,21 @@
     "frise",
     "architrave",
     "chapiteau",
+    "fut_haut",
     "base",
     "piedestal"
    ],
    "blocs": {
     "piedestal": {
      "reference": "nu du dé",
-     "source": "pl. p. 81 (PDF 511) ; d'Aviler p. 68 (PDF 84)",
-     "membres_releves": false,
+     "source": "pl. p. 81 (PDF 511), profils de la marge gauche (« Cimacia » et moulures de base) ; d'Aviler p. 68 (PDF 84)",
+     "membres_releves": true,
      "parties": [
       [
        "cimaise",
        "45/2",
        "lu",
-       "« Mod. 3/8 » ; 9 9/12 ½ parti, 6 membres, larmier refouillé (d'Aviler)"
+       "« Mod. 3/8 » ; 4 19/24 parti gravées, 5 membres, larmier refouillé (d'Aviler : « neuf parties & neuf douzièmes », OCR illisible)"
       ],
       [
        "dé",
@@ -895,7 +1045,7 @@
        "moulures de base",
        "15",
        "lu",
-       "1/4 M (cap. XII p. 43) ; 3 parti et ?, 5 membres (d'Aviler)"
+       "1/4 M (cap. XII p. 43) ; « 3 part. & ? », 5 membres (d'Aviler)"
       ],
       [
        "socle",
@@ -904,7 +1054,7 @@
        "« Mod. 1/2 »"
       ]
      ],
-     "note": "non relevé : gravé sur la planche mais non lu dans ce relevé",
+     "note": "relu le 2 décembre 2026. Cimaise : hauteurs gravées en parti (1/3, 1 3/8, 1 1/2, 1/3, 1 1/4 ; 108/23 min la parte) ; saillies cotées depuis le nu du dé : « par. 4 1/8 » (orlo), « 7/12 » (orlo sur larmier), « 2 1/10 » (haut du cavet orné), « 1 » (retrait du listel sur le haut du cavet). Le contrôle par « 1 3/8 » (larmier au haut du cavet) donne 3 19/40 au lieu de 3 13/24 pour le larmier (écart 1/15 parte). Moulures de base : hauteurs illisibles, mesurées en minutes (26,3 px/min) ; saillies cotées depuis l'extrémité : « P 3 7/12 », « 2 7/12 », « 7/12 » (même parte que la cimaise, 123 px/p). Socle à l'aplomb de la bande inférieure (mesuré) ; d'Aviler écrit « un peu moins qu'un quart de Mod. de chaque côté », ce que la planche ne montre pas.",
      "hauteur_totale": {
       "v": 136.0,
       "f": "136"
@@ -915,8 +1065,299 @@
       "statut": "déduit",
       "source": "dé aussi large que la plinthe de la base"
      },
-     "membres": [],
-     "complet": false
+     "membres": [
+      {
+       "nom": "orlo (listel de la cimaise)",
+       "forme": "listel",
+       "h": {
+        "v": 1.5652,
+        "f": "36/23"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 19.3696,
+         "f": "891/46"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/3 parte ; « par. 4 1/8 »"
+      },
+      {
+       "nom": "gocciolatoio (larmier refouillé)",
+       "forme": "face",
+       "h": {
+        "v": 6.4565,
+        "f": "297/46"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 16.6304,
+         "f": "765/46"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "1 3/8 ; 4 1/8 − « 7/12 »"
+      },
+      {
+       "nom": "cavetto orné",
+       "forme": "cavet",
+       "h": {
+        "v": 7.0435,
+        "f": "162/23"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 5.1652,
+         "f": "594/115"
+        },
+        "s_haut": {
+         "v": 9.8609,
+         "f": "1134/115"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "lu"
+       },
+       "note": "1 1/2 ; haut « 2 1/10 » ; feuilles en élévation"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 1.5652,
+        "f": "36/23"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 5.1652,
+         "f": "594/115"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "1/3 ; 2 1/10 − « 1 »"
+      },
+      {
+       "nom": "cavetto",
+       "forme": "cavet",
+       "h": {
+        "v": 5.8696,
+        "f": "135/23"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 1.1739,
+         "f": "27/23"
+        },
+        "s_haut": {
+         "v": 5.1652,
+         "f": "594/115"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "déduit"
+       },
+       "note": "1 1/4 ; petit ressaut sur le dé mesuré"
+      },
+      {
+       "nom": "tronco (dé)",
+       "forme": "face",
+       "h": {
+        "v": 68.5,
+        "f": "137/2"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« Modulo 1 e min 8 1/2 » ; largeur « Modulo 1 3/8 »"
+      },
+      {
+       "nom": "cavetto (sous le dé)",
+       "forme": "cavet",
+       "h": {
+        "v": 3.5,
+        "f": "7/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 4.6957,
+         "f": "108/23"
+        },
+        "s_haut": {
+         "v": 1.0,
+         "f": "1"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "mesuré"
+       },
+       "note": "hauteur mesurée ; bas = listel (« 2 7/12 » depuis l'extrémité 3 7/12)"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 1.0,
+        "f": "1"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 4.6957,
+         "f": "108/23"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "3 7/12 − « 2 7/12 » = 1 parte"
+      },
+      {
+       "nom": "cavetto",
+       "forme": "cavet",
+       "h": {
+        "v": 3.0,
+        "f": "3"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 8.75,
+         "f": "35/4"
+        },
+        "s_haut": {
+         "v": 4.6957,
+         "f": "108/23"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "déduit"
+       },
+       "note": "hauteur et bas mesurés"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 0.75,
+        "f": "3/4"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 8.75,
+         "f": "35/4"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       }
+      },
+      {
+       "nom": "cavetto",
+       "forme": "cavet",
+       "h": {
+        "v": 2.5,
+        "f": "5/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 14.087,
+         "f": "324/23"
+        },
+        "s_haut": {
+         "v": 8.75,
+         "f": "35/4"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "mesuré"
+       },
+       "note": "bas = listel (« 7/12 » depuis l'extrémité)"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 1.0,
+        "f": "1"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 14.087,
+         "f": "324/23"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "3 7/12 − « 7/12 » = 3 parti"
+      },
+      {
+       "nom": "fascia (bande inférieure)",
+       "forme": "face",
+       "h": {
+        "v": 3.25,
+        "f": "13/4"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 16.8261,
+         "f": "387/23"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« P 3 7/12 »"
+      },
+      {
+       "nom": "zocco (socle)",
+       "forme": "face",
+       "h": {
+        "v": 30.0,
+        "f": "30"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 16.8261,
+         "f": "387/23"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "« Mod. 1/2 » ; à l'aplomb de la bande (mesuré)"
+      }
+     ],
+     "complet": true
     },
     "base": {
      "reference": "vif du fût (rayon 30)",
@@ -965,17 +1406,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 4.6324,
+         "f": "315/68"
+        },
         "s_max": {
          "v": 7.0588,
          "f": "120/17"
         }
        },
        "statut_saillie": {
-        "attache": null,
+        "attache": "convention",
         "s_max": "mesuré"
        },
-       "note": "1 parte"
+       "note": "1 parte ; attache = saillie du membre voisin (convention de tracé) (listel inférieur)"
       },
       {
        "nom": "listello",
@@ -1053,17 +1497,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 7.0588,
+         "f": "120/17"
+        },
         "s_max": {
          "v": 11.25,
          "f": "45/4"
         }
        },
        "statut_saillie": {
-        "attache": null,
+        "attache": "convention",
         "s_max": "lu"
        },
-       "note": "1 1/2 parte ; saillie = « min 11 1/4 »"
+       "note": "1 1/2 parte ; saillie = « min 11 1/4 » ; attache = saillie du membre voisin (convention de tracé) (listel supérieur)"
       },
       {
        "nom": "plinto",
@@ -1085,13 +1532,71 @@
        "note": "2 parti ; largeur 1 3/8 M"
       }
      ],
-     "complet": false
+     "complet": true
+    },
+    "fut_haut": {
+     "reference": "nu supérieur du fût (rayon 24)",
+     "source": "pl. p. 84 (PDF 514), colonne sous le chapiteau",
+     "note": "relevé le 2 décembre 2026. Hauteurs non cotées lisiblement (texte muet) : mesurées sur la colonne en élévation (2,72 pt/min, étalonnés sur les 30 min du chapiteau, zoom 8). Cotes gravées sous l'astragale, à gauche du fût : « 3/4 » et « 1 1/2 ». « 1 1/2 » en parti du gorgerin (« par 3 1/2 » pour 10 min, 20/7 min) fait 4 2/7 min, concordant avec la saillie mesurée de l'astragale ; « 3/4 » n'est pas attribué.",
+     "hauteur_totale": null,
+     "distance_axe": {
+      "v": 24.0,
+      "f": "24",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "tondino (astragale)",
+       "forme": "tore",
+       "h": {
+        "v": 3.5,
+        "f": "7/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "attache": {
+         "v": 3.3333,
+         "f": "10/3"
+        },
+        "s_max": {
+         "v": 4.25,
+         "f": "17/4"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "mesuré"
+       },
+       "note": "mesuré 3,45 min de haut, 4,2 de saillie (« 1 1/2 » parte de gorgerin = 4 2/7) ; attache = saillie du membre voisin (convention de tracé)"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 1.0,
+        "f": "1"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 3.3333,
+         "f": "10/3"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "mesuré 1,15 min de haut, 3,3 de saillie"
+      }
+     ],
+     "complet": true
     },
     "chapiteau": {
      "reference": "nu supérieur du fût (rayon 24)",
      "source": "texte cap. XX p. 82 (PDF 512) ; pl. p. 84 (PDF 514), chapiteau de gauche",
      "membres_releves": true,
-     "note": "premier des trois chapiteaux (« di Vitruuio » tel que l'entend Scamozzi) : 1/2 M en trois tiers égaux (abaque avec cimaise / ove et annelets / gorgerin) ; « l'Orlo e Cimacio debbono esser duoi terzi della Fascia dell'Abaco, ma l'Orlo duoi terzi di esso Cimacio, & i Gradetti sono per la metà del Vouolo ». Hauteurs déduites de ces règles (texte lu). Contrôle sur la planche : orlo 2/3, cimacio 1, abaque 2 1/3 ou 2 1/2 parti, tiers supérieur « par 4 1/6 » : concordant à la lecture près. Trois annelets dessinés (hauteur égale : convention). Les deux autres chapiteaux (théâtre de Marcellus, Colisée : 11 7/12 parti pour 7 membres) ne sont pas relevés.",
+     "note": "premier des trois chapiteaux (« di Vitruuio » tel que l'entend Scamozzi) : 1/2 M en trois tiers égaux (abaque avec cimaise / ove et annelets / gorgerin) ; « l'Orlo e Cimacio debbono esser duoi terzi della Fascia dell'Abaco, ma l'Orlo duoi terzi di esso Cimacio, & i Gradetti sono per la metà del Vouolo ». Hauteurs déduites de ces règles (texte lu). Contrôle sur la planche : orlo 2/3, cimacio 1, abaque 2 1/3 ou 2 1/2 parti, tiers supérieur « par 4 1/6 » : concordant à la lecture près. Trois annelets dessinés (hauteur égale : convention). Les deux autres chapiteaux (théâtre de Marcellus, Colisée : 11 7/12 parti pour 7 membres) ne sont pas relevés. Saillies (relecture du 2 décembre 2026, chapiteau de la colonne, pl. p. 84) : cotes en parti depuis la ligne de l'orlo, « 1 » (abaque), « 1 1/3 » (haut de l'ove), « 2 5/6 » (annelets), « par 4 1/4 » (gorgerin) ; parte = 10 min / « par 4 1/6 » (tiers supérieur) = 12/5 min. La planche donne donc un orlo à 10 1/5 min du gorgerin, contre 1/8 M = 7 1/2 dans le texte : la planche est suivie, sinon l'abaque (7 4/5) dépasserait l'orlo.",
      "hauteur_totale": {
       "v": 30.0,
       "f": "30"
@@ -1113,14 +1618,14 @@
        "statut_h": "déduit",
        "saillie": {
         "s": {
-         "v": 7.5,
-         "f": "15/2"
+         "v": 10.2,
+         "f": "51/5"
         }
        },
        "statut_saillie": {
         "s": "lu"
        },
-       "note": "saillie : « vn'ottauo di Modulo » par côté (texte p. 82)"
+       "note": "« par 4 1/4 » ; texte : « vn'ottauo di Modulo » par côté (p. 82), voir la note du bloc"
       },
       {
        "nom": "cimacio (talon)",
@@ -1130,9 +1635,21 @@
         "f": "12/5"
        },
        "statut_h": "déduit",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "forme : convention"
+       "saillie": {
+        "s_bas": {
+         "v": 7.8,
+         "f": "39/5"
+        },
+        "s_haut": {
+         "v": 9.75,
+         "f": "39/4"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "mesuré"
+       },
+       "note": "forme : convention ; bas = abaque, haut mesuré (4,06 parti)"
       },
       {
        "nom": "fascia dell'abaco",
@@ -1142,8 +1659,16 @@
         "f": "6"
        },
        "statut_h": "déduit",
-       "saillie": null,
-       "statut_saillie": null
+       "saillie": {
+        "s": {
+         "v": 7.8,
+         "f": "39/5"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "4 1/4 − « 1 »"
       },
       {
        "nom": "vouolo (échine)",
@@ -1153,8 +1678,21 @@
         "f": "20/3"
        },
        "statut_h": "déduit",
-       "saillie": null,
-       "statut_saillie": null
+       "saillie": {
+        "s_bas": {
+         "v": 3.4,
+         "f": "17/5"
+        },
+        "s_haut": {
+         "v": 7.0,
+         "f": "7"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "lu"
+       },
+       "note": "haut : 4 1/4 − « 1 1/3 » ; bas : 4 1/4 − « 2 5/6 »"
       },
       {
        "nom": "gradetto 1",
@@ -1164,9 +1702,16 @@
         "f": "10/9"
        },
        "statut_h": "déduit",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "3 annelets = moitié de l'ove ; partage égal : convention"
+       "saillie": {
+        "s": {
+         "v": 3.4,
+         "f": "17/5"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "3 annelets = moitié de l'ove ; partage égal : convention ; « 2 5/6 » depuis l'orlo"
       },
       {
        "nom": "gradetto 2",
@@ -1176,8 +1721,16 @@
         "f": "10/9"
        },
        "statut_h": "déduit",
-       "saillie": null,
-       "statut_saillie": null
+       "saillie": {
+        "s": {
+         "v": 3.4,
+         "f": "17/5"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "saillie du premier annelet (convention : pas de gradins cotés)"
       },
       {
        "nom": "gradetto 3",
@@ -1187,8 +1740,16 @@
         "f": "10/9"
        },
        "statut_h": "déduit",
-       "saillie": null,
-       "statut_saillie": null
+       "saillie": {
+        "s": {
+         "v": 3.4,
+         "f": "17/5"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "idem"
       },
       {
        "nom": "collarino (gorgerin)",
@@ -1210,7 +1771,7 @@
        "note": "tiers inférieur"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "architrave": {
      "reference": "nu supérieur du fût",
@@ -1236,9 +1797,16 @@
         "f": "595/92"
        },
        "statut_h": "déduit",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 5/12 portion, par différence ; mesuré ≈ 1,2"
+       "saillie": {
+        "s": {
+         "v": 4.1848,
+         "f": "385/92"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "1 5/12 portion, par différence ; mesuré ≈ 1,2 ; saillie 1/6 + « 3/4 » portion (about gauche, en élévation ; mesuré 5 min)"
       },
       {
        "nom": "fascia superiore",
@@ -1248,9 +1816,16 @@
         "f": "1575/92"
        },
        "statut_h": "déduit",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "3 3/4 portions (règle) ; mesuré ≈ 3,9"
+       "saillie": {
+        "s": {
+         "v": 0.7609,
+         "f": "35/46"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "3 3/4 portions (règle) ; mesuré ≈ 3,9 ; saillie « 1/6 » portion sur la fasce inférieure (attribution par position, mesuré 1,1 min)"
       },
       {
        "nom": "fascia inferiore",
@@ -1272,7 +1847,7 @@
        "note": "2 1/2 portions mesurées"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "frise": {
      "reference": "nu supérieur du fût",
@@ -1298,9 +1873,16 @@
         "f": "5"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "« 5 » ; 2/3 de parte d'entablement ; 3/4 parte de corniche dans la colonne gravée"
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "« 5 » ; 2/3 de parte d'entablement ; « 3/4 » parte de corniche gravé à côté = sa hauteur. Saillie 0 : la bande est la ligne de référence de la corniche (nu de la frise retenu, voir la note de la corniche). « 5/6 → » (parti de corniche, 5,6 min) part de la ligne de rappel du bas de la corniche et finit sur la bande (zoom 8, 2,7 pt/min) : c'est l'avancée de la corniche, non la saillie de la bande"
       },
       {
        "nom": "fregio (triglyphes et métopes)",
@@ -1322,13 +1904,13 @@
        "note": "« 45 »"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "corniche": {
      "reference": "nu de la frise",
      "source": "pl. p. 84 (PDF 514), colonne de gauche ; texte cap. XX p. 83 (PDF 513)",
      "membres_releves": true,
-     "note": "« alta sette decimi di Modulo, diuisa in portioni sei & vn quarto ; le sue membra sono dodeci : Orlo, e Gola diritta, Gradetto, e Cimacio, Giocciolatoio, Listello, e Cauettino del Soffitto … Vouolo, Gradetto, e Dentello, e poi il Gradetto, e Goletta inferiore ». Portions lues : 1/3, 1, 1/2, 1 1/8, 2/3, 3/4, 7/8, 2/3 ; les quatre petits listels (cartouches illisibles) se partagent les 1/3 restants (déduit, partage égal). 6,72 min la portion. Saillie « Lo sporto è parti 7 1/2 » = 50,4 min (texte : « poco più di cinque sesti di Modulo »).",
+     "note": "« alta sette decimi di Modulo, diuisa in portioni sei & vn quarto ; le sue membra sono dodeci : Orlo, e Gola diritta, Gradetto, e Cimacio, Giocciolatoio, Listello, e Cauettino del Soffitto … Vouolo, Gradetto, e Dentello, e poi il Gradetto, e Goletta inferiore ». Portions lues : 1/3, 1, 1/2, 1 1/8, 2/3, 3/4, 7/8, 2/3 ; les quatre petits listels (cartouches illisibles) se partagent les 1/3 restants (déduit, partage égal). 6,72 min la portion. Saillie « Lo sporto è parti 7 1/2 » = 50,4 min (texte : « poco più di cinque sesti di Modulo ») ; « Sporto minuti 51 » gravé en tête de la planche. Saillies intermédiaires (relecture du 2 décembre 2026, zoom 6,5, 134 px la portion) : cotes en portions au profil gauche, depuis l'orlo : « 1 7/12 » (larmier), « 7/12 » (haut du cimacio sur le larmier), « 1/12 » (gradetto sur le cimacio) ; sous le larmier : « 1/2 » (bas du cauettino pendant), « 7/12 », « par 2 3/8 » (plafond à gouttes jusqu'à l'ove), « 5/6 » (ove), « 1 » (denticules), « 7/12 » (haut de la goletta). Comme au toscan, listel et cauettino pendent à l'avant du plafond. Le nu de référence est la face de la frise à l'angle (ligne du chapiteau des triglyphes).",
      "hauteur_totale": {
       "v": 42.0,
       "f": "42"
@@ -1371,9 +1953,21 @@
         "f": "168/25"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1"
+       "saillie": {
+        "s_bas": {
+         "v": 44.8,
+         "f": "224/5"
+        },
+        "s_haut": {
+         "v": 48.16,
+         "f": "1204/25"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "mesuré"
+       },
+       "note": "1 ; saillies mesurées (6,66 et 7,19 portions)"
       },
       {
        "nom": "gradetto",
@@ -1383,9 +1977,16 @@
         "f": "14/25"
        },
        "statut_h": "déduit",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "illisible, déduit"
+       "saillie": {
+        "s": {
+         "v": 44.24,
+         "f": "1106/25"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "illisible, déduit ; « 1/12 » sur le haut du cimacio"
       },
       {
        "nom": "cimacio",
@@ -1395,9 +1996,21 @@
         "f": "84/25"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/2 ; orné"
+       "saillie": {
+        "s_bas": {
+         "v": 39.76,
+         "f": "994/25"
+        },
+        "s_haut": {
+         "v": 43.68,
+         "f": "1092/25"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "lu"
+       },
+       "note": "1/2 ; orné ; haut à « 7/12 » devant le larmier"
       },
       {
        "nom": "giocciolatoio (larmier)",
@@ -1407,9 +2020,16 @@
         "f": "189/25"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 1/8 ; plafond à gouttes"
+       "saillie": {
+        "s": {
+         "v": 39.76,
+         "f": "994/25"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1 1/8 ; plafond à gouttes ; 7 1/2 − « 1 7/12 »"
       },
       {
        "nom": "listello",
@@ -1419,9 +2039,16 @@
         "f": "14/25"
        },
        "statut_h": "déduit",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "illisible, déduit"
+       "saillie": {
+        "s": {
+         "v": 39.2,
+         "f": "196/5"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "illisible, déduit ; listel pendant à l'avant du plafond"
       },
       {
        "nom": "cauettino del soffitto",
@@ -1431,9 +2058,21 @@
         "f": "112/25"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "2/3 ; orné"
+       "saillie": {
+        "s_bas": {
+         "v": 36.4,
+         "f": "182/5"
+        },
+        "s_haut": {
+         "v": 39.2,
+         "f": "196/5"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "déduit"
+       },
+       "note": "2/3 ; orné ; bas « 1/2 » derrière le larmier"
       },
       {
        "nom": "vouolo",
@@ -1443,9 +2082,21 @@
         "f": "126/25"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "3/4"
+       "saillie": {
+        "s_bas": {
+         "v": 10.92,
+         "f": "273/25"
+        },
+        "s_haut": {
+         "v": 16.52,
+         "f": "413/25"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "lu"
+       },
+       "note": "3/4 ; haut : 5 5/12 − « 7/12 » − « 2 3/8 » ; bas : − « 5/6 »"
       },
       {
        "nom": "gradetto",
@@ -1455,9 +2106,16 @@
         "f": "14/25"
        },
        "statut_h": "déduit",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "illisible, déduit"
+       "saillie": {
+        "s": {
+         "v": 10.92,
+         "f": "273/25"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "illisible, déduit ; au bas de l'ove"
       },
       {
        "nom": "dentello (denticules)",
@@ -1467,9 +2125,16 @@
         "f": "147/25"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "7/8 ; orné"
+       "saillie": {
+        "s": {
+         "v": 9.8,
+         "f": "49/5"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "7/8 ; orné ; face à « 1 » sous le haut de l'ove"
       },
       {
        "nom": "gradetto",
@@ -1479,9 +2144,16 @@
         "f": "14/25"
        },
        "statut_h": "déduit",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "illisible, déduit"
+       "saillie": {
+        "s": {
+         "v": 5.88,
+         "f": "147/25"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "illisible, déduit ; au haut de la goletta"
       },
       {
        "nom": "goletta inferiore",
@@ -1491,12 +2163,24 @@
         "f": "112/25"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "2/3 ; forme : convention (goletta = petite gueule)"
+       "saillie": {
+        "s_bas": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_haut": {
+         "v": 5.88,
+         "f": "147/25"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "lu"
+       },
+       "note": "2/3 ; forme : convention (goletta = petite gueule) ; haut à « 7/12 » derrière les denticules ; bas sur le nu (mesuré)"
       }
      ],
-     "complet": false
+     "complet": true
     }
    },
    "blocs_variantes": {},
@@ -1508,8 +2192,7 @@
     "module": "D (diamètre inférieur) = 60 minuti",
     "parties_par_D": 60
    },
-   "blocs_complets": [],
-   "blocs_incomplets": [
+   "blocs_complets": [
     "corniche",
     "frise",
     "architrave",
@@ -1518,6 +2201,7 @@
     "base",
     "piedestal"
    ],
+   "blocs_incomplets": [],
    "general": {
     "colonne_avec_base_chapiteau": {
      "min": "525",
@@ -1598,8 +2282,8 @@
    "blocs": {
     "piedestal": {
      "reference": "nu du dé",
-     "source": "pl. p. 97 (PDF 527) ; cap. XXII p. 87 (PDF 517)",
-     "membres_releves": false,
+     "source": "pl. p. 97 (PDF 527), profils de la marge gauche (« Cimacia » et moulures de base) ; cap. XXII p. 87 (PDF 517)",
+     "membres_releves": true,
      "parties": [
       [
        "cimaise",
@@ -1626,7 +2310,7 @@
        "1/2 M"
       ]
      ],
-     "note": "non relevé : gravé sur la planche mais non lu dans ce relevé",
+     "note": "relu le 2 décembre 2026. Cimaise : hauteurs gravées 2/3, 1, 1 3/8, 1 1/2, 1/2 ; les 1 7/12 restants (listel, cavet, listel) partagés à la mesure, total 6 5/8 = d'Aviler (180/53 min la parte). Saillies cotées en parti depuis le nu du dé : « par. 4 6/12 ½ » (orlo), « 1 » (orlo sur larmier), « 1 3/8 » (larmier sur le haut du cavet), « 1 » (haut du cavet sur le listel), « 5/6 » (tondino), « 1 5/6 » (bas du cavet inférieur), « 2 1/6 » (contrôle, haut du cavet au nu). Moulures de base : 6 membres et 4 1/4 parti (d'Aviler), hauteurs mesurées ; saillies « par 3 2/3 » (tore) et « 1 7/12 » (astragale) lues, « 3 » lu pour le bas de la doucine, le reste mesuré (108 px la parte). Socle à l'aplomb du tore (mesuré).",
      "hauteur_totale": {
       "v": 150.0,
       "f": "150"
@@ -1637,8 +2321,350 @@
       "statut": "déduit",
       "source": "dé aussi large que la plinthe de la base"
      },
-     "membres": [],
-     "complet": false
+     "membres": [
+      {
+       "nom": "orlo (listel de la cimaise)",
+       "forme": "listel",
+       "h": {
+        "v": 2.2642,
+        "f": "120/53"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 15.4245,
+         "f": "1635/106"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "2/3 ; « par. 4 6/12 ½ »"
+      },
+      {
+       "nom": "gola diritta",
+       "forme": "doucine",
+       "h": {
+        "v": 3.3962,
+        "f": "180/53"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 12.4528,
+         "f": "660/53"
+        },
+        "s_haut": {
+         "v": 15.0,
+         "f": "15"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "mesuré"
+       },
+       "note": "1 ; saillies mesurées"
+      },
+      {
+       "nom": "gocciolatoio (larmier)",
+       "forme": "face",
+       "h": {
+        "v": 4.6698,
+        "f": "495/106"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 12.0283,
+         "f": "1275/106"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1 3/8 ; « 1 » sous l'orlo"
+      },
+      {
+       "nom": "cavetto (goutte du larmier comprise)",
+       "forme": "cavet",
+       "h": {
+        "v": 5.0943,
+        "f": "270/53"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 4.5283,
+         "f": "240/53"
+        },
+        "s_haut": {
+         "v": 7.3585,
+         "f": "390/53"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "lu"
+       },
+       "note": "1 1/2 ; haut à « 1 3/8 » derrière le larmier"
+      },
+      {
+       "nom": "tondino",
+       "forme": "tore",
+       "h": {
+        "v": 1.6981,
+        "f": "90/53"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 3.9623,
+         "f": "210/53"
+        },
+        "s_max": {
+         "v": 4.5283,
+         "f": "240/53"
+        }
+       },
+       "statut_saillie": {
+        "attache": "déduit",
+        "s_max": "lu"
+       },
+       "note": "1/2 ; « 5/6 » derrière le haut du cavet"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 0.8491,
+        "f": "45/53"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 3.9623,
+         "f": "210/53"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "hauteur partagée à la mesure ; « 1 » derrière le haut du cavet"
+      },
+      {
+       "nom": "cavetto",
+       "forme": "cavet",
+       "h": {
+        "v": 3.3962,
+        "f": "180/53"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s_bas": {
+         "v": 1.1321,
+         "f": "60/53"
+        },
+        "s_haut": {
+         "v": 3.1132,
+         "f": "165/53"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "mesuré"
+       },
+       "note": "hauteur partagée à la mesure ; bas « 1 5/6 » derrière le haut du cavet supérieur"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 1.1321,
+        "f": "60/53"
+       },
+       "statut_h": "déduit",
+       "saillie": {
+        "s": {
+         "v": 1.1321,
+         "f": "60/53"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "hauteur partagée à la mesure ; au bas du cavet"
+      },
+      {
+       "nom": "tronco (dé)",
+       "forme": "face",
+       "h": {
+        "v": 82.5,
+        "f": "165/2"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« Moduli 1 e min 22 1/2 »"
+      },
+      {
+       "nom": "cavetto (sous le dé)",
+       "forme": "cavet",
+       "h": {
+        "v": 3.5294,
+        "f": "60/17"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 4.5882,
+         "f": "78/17"
+        },
+        "s_haut": {
+         "v": 0.5882,
+         "f": "10/17"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "mesuré"
+       }
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 0.8824,
+        "f": "15/17"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 4.5882,
+         "f": "78/17"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       }
+      },
+      {
+       "nom": "astragalo",
+       "forme": "tore",
+       "h": {
+        "v": 1.7647,
+        "f": "30/17"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "attache": {
+         "v": 4.5882,
+         "f": "78/17"
+        },
+        "s_max": {
+         "v": 5.5882,
+         "f": "95/17"
+        }
+       },
+       "statut_saillie": {
+        "attache": "déduit",
+        "s_max": "lu"
+       },
+       "note": "« 1 7/12 »"
+      },
+      {
+       "nom": "gola",
+       "forme": "doucine",
+       "h": {
+        "v": 5.2941,
+        "f": "90/17"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 10.5882,
+         "f": "180/17"
+        },
+        "s_haut": {
+         "v": 5.0,
+         "f": "5"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "mesuré"
+       },
+       "note": "bas « 3 »"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 0.5882,
+        "f": "10/17"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 10.5882,
+         "f": "180/17"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       }
+      },
+      {
+       "nom": "toro",
+       "forme": "tore",
+       "h": {
+        "v": 2.9412,
+        "f": "50/17"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "attache": {
+         "v": 10.5882,
+         "f": "180/17"
+        },
+        "s_max": {
+         "v": 12.9412,
+         "f": "220/17"
+        }
+       },
+       "statut_saillie": {
+        "attache": "déduit",
+        "s_max": "lu"
+       },
+       "note": "« par 3 2/3 »"
+      },
+      {
+       "nom": "zocco (socle)",
+       "forme": "face",
+       "h": {
+        "v": 30.0,
+        "f": "30"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 12.9412,
+         "f": "220/17"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "1/2 M ; à l'aplomb du tore (mesuré)"
+      }
+     ],
+     "complet": true
     },
     "base": {
      "reference": "vif du fût (rayon 30)",
@@ -1688,17 +2714,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 3.5354,
+         "f": "350/99"
+        },
         "s_max": {
          "v": 4.4192,
          "f": "875/198"
         }
        },
        "statut_saillie": {
-        "attache": null,
+        "attache": "convention",
         "s_max": "mesuré"
        },
-       "note": "hors base"
+       "note": "hors base ; attache = saillie du membre voisin (convention de tracé) (listel du pied)"
       },
       {
        "nom": "toro superiore",
@@ -1709,17 +2738,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 6.3636,
+         "f": "70/11"
+        },
         "s_max": {
          "v": 7.0707,
          "f": "700/99"
         }
        },
        "statut_saillie": {
-        "attache": null,
+        "attache": "convention",
         "s_max": "mesuré"
        },
-       "note": "1"
+       "note": "1 ; attache = saillie du membre voisin (convention de tracé) (listel inférieur)"
       },
       {
        "nom": "listello",
@@ -1797,17 +2829,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 9.9432,
+         "f": "875/88"
+        },
         "s_max": {
          "v": 11.6667,
          "f": "35/3"
         }
        },
        "statut_saillie": {
-        "attache": null,
+        "attache": "convention",
         "s_max": "lu"
        },
-       "note": "1 1/2 ; saillie « m 11 2/3 »"
+       "note": "1 1/2 ; saillie « m 11 2/3 » ; attache = saillie du membre voisin (convention de tracé) (listel supérieur)"
       },
       {
        "nom": "plinto",
@@ -1829,11 +2864,12 @@
        "note": "« par 2 » ; raccordé en quart de cercle à la cimaise du piédestal"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "fut_haut": {
      "reference": "nu supérieur du fût (rayon 25)",
-     "source": "d'Aviler p. 86 (PDF 102)",
+     "source": "d'Aviler p. 86 (PDF 102) ; pl. p. 101 (PDF 531), profil du chapiteau à gauche",
+     "note": "hauteurs gravées à gauche du profil : « 1 » (astragale), « 2/5 » (listel). Saillies gravées sous le listel, depuis le nu du fût : « 7/12 » (listel), « 1 1/6 » (astragale), en parti de 10/3 min ; mesuré 0,53 et 1,15 parte (zoom 8, 10,65 pt la parte, étalonnés sur l'échelle « Modulo della Colonna » de la planche).",
      "hauteur_totale": null,
      "distance_axe": {
       "v": 25.0,
@@ -1850,9 +2886,21 @@
         "f": "10/3"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 parte de 1/18 M, au niveau de l'œil des volutes"
+       "saillie": {
+        "attache": {
+         "v": 1.9444,
+         "f": "35/18"
+        },
+        "s_max": {
+         "v": 3.8889,
+         "f": "35/9"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "lu"
+       },
+       "note": "1 parte de 1/18 M, au niveau de l'œil des volutes ; « 1 1/6 » ; attache = saillie du membre voisin (convention de tracé)"
       },
       {
        "nom": "listello",
@@ -1862,12 +2910,19 @@
         "f": "4/3"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "2/5 de parte"
+       "saillie": {
+        "s": {
+         "v": 1.9444,
+         "f": "35/18"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "2/5 de parte ; « 7/12 »"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "chapiteau": {
      "reference": "nu supérieur du fût (rayon 25)",
@@ -1936,9 +2991,16 @@
         "f": "5/3"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/2 parte"
+       "saillie": {
+        "s": {
+         "v": 6.6667,
+         "f": "20/3"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "1/2 parte ; saillie de révolution : la courbure de l'abaque (fond du creux), le listel courant d'une volute à l'autre sous l'abaque"
       },
       {
        "nom": "cauo della voluta (canal)",
@@ -1948,9 +3010,16 @@
         "f": "5"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 1/2 parte"
+       "saillie": {
+        "s": {
+         "v": 6.6667,
+         "f": "20/3"
+        }
+       },
+       "statut_saillie": {
+        "s": "convention"
+       },
+       "note": "1 1/2 parte ; même convention que le listel"
       },
       {
        "nom": "vouolo (ove)",
@@ -1961,25 +3030,28 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "s_bas": null,
+        "s_bas": {
+         "v": 3.8889,
+         "f": "35/9"
+        },
         "s_haut": {
          "v": 8.3333,
          "f": "25/3"
         }
        },
        "statut_saillie": {
-        "s_bas": null,
+        "s_bas": "mesuré",
         "s_haut": "déduit"
        },
-       "note": "2 parti ; « sporge … meza parte più in fuori della curuatura dell'Abaco »"
+       "note": "2 parti ; « sporge … meza parte più in fuori della curuatura dell'Abaco » ; bas à l'aplomb de l'astragale (« 1 1/6 », mesuré sur le profil de gauche, pl. p. 101)"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "architrave": {
      "reference": "nu supérieur du fût",
      "source": "pl. p. 101 (PDF 531), colonne de gauche",
-     "note": "« min 35 » ; parti gravées 5/8, 1, 5/12, 2 2/3, 2, 1 1/2 (somme 8 5/24) ; texte : « Orlo, Cimacia, Tondino con tre fascie » (cap. XXIII p. 99), fasces croissant d'un tiers",
+     "note": "« min 35 » ; parti gravées 5/8, 1, 5/12, 2 2/3, 2, 1 1/2 (somme 8 5/24) ; texte : « Orlo, Cimacia, Tondino con tre fascie » (cap. XXIII p. 99), fasces croissant d'un tiers. Saillies (relecture du 2 décembre 2026) : cotes en parti au profil gauche, « 5/6 » (orlo sur tondino), « 1 1/12 » (orlo sur fasce supérieure), « 1/4 » (fasce supérieure sur moyenne), « 1/5 » (fasce moyenne sur inférieure).",
      "hauteur_totale": {
       "v": 35.0,
       "f": "35"
@@ -1999,8 +3071,15 @@
         "f": "525/197"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s": {
+         "v": 6.5381,
+         "f": "1288/197"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
        "note": "5/8 parte"
       },
       {
@@ -2011,8 +3090,20 @@
         "f": "840/197"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s_bas": {
+         "v": 2.9848,
+         "f": "588/197"
+        },
+        "s_haut": {
+         "v": 6.5381,
+         "f": "1288/197"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
        "note": "1 parte ; forme : convention (« cimacia »)"
       },
       {
@@ -2023,9 +3114,21 @@
         "f": "350/197"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "5/12 parte"
+       "saillie": {
+        "attache": {
+         "v": 1.9188,
+         "f": "378/197"
+        },
+        "s_max": {
+         "v": 2.9848,
+         "f": "588/197"
+        }
+       },
+       "statut_saillie": {
+        "attache": "déduit",
+        "s_max": "lu"
+       },
+       "note": "5/12 parte ; « 5/6 » sous l'orlo"
       },
       {
        "nom": "fascia superiore",
@@ -2035,8 +3138,15 @@
         "f": "2240/197"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s": {
+         "v": 1.9188,
+         "f": "378/197"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
        "note": "2 2/3 parti"
       },
       {
@@ -2047,8 +3157,15 @@
         "f": "1680/197"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s": {
+         "v": 0.8528,
+         "f": "168/197"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
        "note": "2 parti"
       },
       {
@@ -2071,7 +3188,7 @@
        "note": "1 1/2 parte"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "frise": {
      "reference": "nu supérieur du fût",
@@ -2096,9 +3213,16 @@
         "f": "252/179"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/4 parte de la corniche (gravé en tête de la colonne des parti)"
+       "saillie": {
+        "s": {
+         "v": 1.8771,
+         "f": "336/179"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/4 parte de la corniche (gravé en tête de la colonne des parti) ; saillie « 1/3 », dernier terme de la chaîne de la corniche"
       },
       {
        "nom": "frise",
@@ -2120,12 +3244,12 @@
        "note": "28 − listel"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "corniche": {
      "reference": "nu de la frise",
      "source": "pl. p. 101 (PDF 531), colonne de gauche",
-     "note": "« min 42 in parti 7 5/12 ½ » ; 12 membres (d'Aviler p. 87) ; la somme des parti gravées tombe juste (7 11/24). Formes : convention d'après le dessin (modillons carrés, ove orné).",
+     "note": "« min 42 in parti 7 5/12 ½ » ; 12 membres (d'Aviler p. 87) ; la somme des parti gravées tombe juste (7 11/24). Formes : convention d'après le dessin (modillons carrés, ove orné). Saillie gravée en tête de la planche : « parti 8 1/3 », « Sporto min 46 7/8 » (le relevé du 28 novembre prenait 47 chez d'Aviler). Saillies intermédiaires (relecture du 2 décembre 2026, 87 px la parte à zoom 5) : chaîne de cotes depuis l'orlo, fermée exactement sur la face de la frise : « 1 2/3 » (larmier) + « 5/8 » (face des modillons ; « 1/4 » = bas de la cimaise des modillons) + « par 3 1/4 » (longueur des modillons, jusqu'au haut de l'ove) + « 11/12 » (face du membre de 7/8 ; « 3/4 » = bas de l'ove) + « 2/3 » (haut du membre inférieur) + « 7/8 » (membre inférieur) + « 1/3 » (listel de la frise) = 8 1/3.",
      "hauteur_totale": {
       "v": 42.0,
       "f": "42"
@@ -2147,14 +3271,14 @@
        "statut_h": "lu",
        "saillie": {
         "s": {
-         "v": 47.0,
-         "f": "47"
+         "v": 46.875,
+         "f": "375/8"
         }
        },
        "statut_saillie": {
         "s": "lu"
        },
-       "note": "3/8 ; saillie totale = hauteur + 1/12 M (d'Aviler p. 87 ; italien non vérifié)"
+       "note": "3/8 ; « Sporto min 46 7/8 » (8 1/3 parti = 46,93)"
       },
       {
        "nom": "gola diritta",
@@ -2164,9 +3288,21 @@
         "f": "1008/179"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1"
+       "saillie": {
+        "s_bas": {
+         "v": 41.2961,
+         "f": "7392/179"
+        },
+        "s_haut": {
+         "v": 45.9888,
+         "f": "8232/179"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "mesuré"
+       },
+       "note": "1 ; haut mesuré"
       },
       {
        "nom": "listello",
@@ -2176,9 +3312,16 @@
         "f": "168/179"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/6"
+       "saillie": {
+        "s": {
+         "v": 41.2961,
+         "f": "7392/179"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/6 ; « 1 » derrière l'orlo"
       },
       {
        "nom": "talon orné",
@@ -2188,8 +3331,20 @@
         "f": "504/179"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s_bas": {
+         "v": 37.5419,
+         "f": "6720/179"
+        },
+        "s_haut": {
+         "v": 41.2961,
+         "f": "7392/179"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
        "note": "1/2 ; forme convention"
       },
       {
@@ -2200,9 +3355,16 @@
         "f": "1134/179"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 1/8"
+       "saillie": {
+        "s": {
+         "v": 37.5419,
+         "f": "6720/179"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1 1/8 ; « par 1 2/3 » derrière l'orlo"
       },
       {
        "nom": "cimaise des modillons",
@@ -2212,9 +3374,21 @@
         "f": "420/179"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "5/12 ; forme convention"
+       "saillie": {
+        "s_bas": {
+         "v": 36.1341,
+         "f": "6468/179"
+        },
+        "s_haut": {
+         "v": 37.5419,
+         "f": "6720/179"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "déduit"
+       },
+       "note": "5/12 ; forme convention ; bas « 1/4 » derrière le larmier"
       },
       {
        "nom": "modiglioni",
@@ -2224,9 +3398,16 @@
         "f": "1260/179"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 1/4 ; entraxe des modillons 7/12 M (cap. XXII p. 87)"
+       "saillie": {
+        "s": {
+         "v": 34.0223,
+         "f": "6090/179"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1 1/4 ; entraxe des modillons 7/12 M (cap. XXII p. 87) ; face « 5/8 » derrière le larmier ; longueur « par 3 1/4 »"
       },
       {
        "nom": "ovolo orné d'oves",
@@ -2236,9 +3417,21 @@
         "f": "756/179"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "3/4"
+       "saillie": {
+        "s_bas": {
+         "v": 11.4972,
+         "f": "2058/179"
+        },
+        "s_haut": {
+         "v": 15.7207,
+         "f": "2814/179"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "lu"
+       },
+       "note": "3/4 ; haut au dos des modillons, bas « 3/4 » plus bas"
       },
       {
        "nom": "listello",
@@ -2248,9 +3441,16 @@
         "f": "168/179"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/6"
+       "saillie": {
+        "s": {
+         "v": 11.4972,
+         "f": "2058/179"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "1/6 ; au bas de l'ove"
       },
       {
        "nom": "membre de 7/8",
@@ -2260,9 +3460,16 @@
         "f": "882/179"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "7/8 ; forme non identifiée (bande sous l'ove), convention"
+       "saillie": {
+        "s": {
+         "v": 10.5587,
+         "f": "1890/179"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "7/8 ; forme non identifiée (bande sous l'ove), convention ; face « 11/12 » derrière le haut de l'ove"
       },
       {
        "nom": "listello",
@@ -2272,9 +3479,16 @@
         "f": "168/179"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/6"
+       "saillie": {
+        "s": {
+         "v": 6.8045,
+         "f": "1218/179"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "1/6 ; au haut du membre inférieur"
       },
       {
        "nom": "membre inférieur",
@@ -2284,12 +3498,24 @@
         "f": "672/179"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "2/3 ; forme convention"
+       "saillie": {
+        "s_bas": {
+         "v": 1.8771,
+         "f": "336/179"
+        },
+        "s_haut": {
+         "v": 6.8045,
+         "f": "1218/179"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "lu"
+       },
+       "note": "2/3 ; forme convention ; « 2/3 » et « 7/8 » ; repose sur le listel de la frise"
       }
      ],
-     "complet": false
+     "complet": true
     }
    },
    "blocs_variantes": {},
@@ -2302,16 +3528,15 @@
     "parties_par_D": 60
    },
    "blocs_complets": [
-    "frise"
-   ],
-   "blocs_incomplets": [
     "corniche",
+    "frise",
     "architrave",
     "chapiteau",
     "fut_haut",
     "base",
     "piedestal"
    ],
+   "blocs_incomplets": [],
    "general": {
     "colonne_avec_base_chapiteau": {
      "min": "585",
@@ -2390,8 +3615,8 @@
    "blocs": {
     "piedestal": {
      "reference": "nu du dé",
-     "source": "pl. p. 115 (PDF 545) ; d'Aviler p. 100",
-     "membres_releves": false,
+     "source": "pl. p. 115 (PDF 545), extrémité gauche du piédestal en élévation ; d'Aviler p. 100",
+     "membres_releves": true,
      "parties": [
       [
        "cimaise",
@@ -2402,8 +3627,8 @@
       [
        "dé",
        "225/2",
-       "déduit",
-       "1 7/8 M (d'Aviler) ; 180 − 22 1/2 − 45"
+       "lu",
+       "« Moduli 1 7/8 » gravé sur le dé ; largeur « 1 m. 24 »"
       ],
       [
        "moulures de base",
@@ -2418,7 +3643,7 @@
        "« Mod. 1/2 »"
       ]
      ],
-     "note": "non relevé : gravé sur la planche mais non lu dans ce relevé",
+     "note": "relu le 2 décembre 2026. La planche ne donne ni profil coté de la cimaise ni hauteurs de ses membres : cimaise mesurée en minutes sur l'extrémité gauche du piédestal en élévation (25,6 px/min, étalonnés sur les 22 1/2 min), hauteurs normalisées à 22 1/2, saillies au 1/4 de minute (± 1/2). Moulures de base mesurées de même (6 membres, comme chez d'Aviler) ; saillie du tore « par 3 5/6 » gravée (18/5 min la parte, d'après les 4 1/6 parti de d'Aviler). Socle à l'aplomb du tore (mesuré).",
      "hauteur_totale": {
       "v": 180.0,
       "f": "180"
@@ -2429,8 +3654,326 @@
       "statut": "déduit",
       "source": "dé aussi large que la plinthe de la base"
      },
-     "membres": [],
-     "complet": false
+     "membres": [
+      {
+       "nom": "orlo",
+       "forme": "listel",
+       "h": {
+        "v": 1.25,
+        "f": "5/4"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 16.0,
+         "f": "16"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       }
+      },
+      {
+       "nom": "vuovolo orné",
+       "forme": "ove",
+       "h": {
+        "v": 4.25,
+        "f": "17/4"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 13.0,
+         "f": "13"
+        },
+        "s_haut": {
+         "v": 15.5,
+         "f": "31/2"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "mesuré"
+       },
+       "note": "oves sculptés"
+      },
+      {
+       "nom": "gocciolatoio (larmier)",
+       "forme": "face",
+       "h": {
+        "v": 4.25,
+        "f": "17/4"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 12.75,
+         "f": "51/4"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       }
+      },
+      {
+       "nom": "gola ornée (goutte du larmier comprise)",
+       "forme": "cavet",
+       "h": {
+        "v": 6.0,
+        "f": "6"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 5.0,
+         "f": "5"
+        },
+        "s_haut": {
+         "v": 8.0,
+         "f": "8"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "mesuré"
+       },
+       "note": "feuilles sculptées"
+      },
+      {
+       "nom": "astragalo",
+       "forme": "tore",
+       "h": {
+        "v": 1.5,
+        "f": "3/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "attache": {
+         "v": 3.75,
+         "f": "15/4"
+        },
+        "s_max": {
+         "v": 5.0,
+         "f": "5"
+        }
+       },
+       "statut_saillie": {
+        "attache": "mesuré",
+        "s_max": "mesuré"
+       }
+      },
+      {
+       "nom": "talon orné",
+       "forme": "talon",
+       "h": {
+        "v": 4.75,
+        "f": "19/4"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 0.25,
+         "f": "1/4"
+        },
+        "s_haut": {
+         "v": 3.75,
+         "f": "15/4"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "mesuré"
+       },
+       "note": "feuilles sculptées"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 0.5,
+        "f": "1/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 0.25,
+         "f": "1/4"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       }
+      },
+      {
+       "nom": "tronco (dé)",
+       "forme": "face",
+       "h": {
+        "v": 112.5,
+        "f": "225/2"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« Moduli 1 7/8 »"
+      },
+      {
+       "nom": "cavetto (sous le dé)",
+       "forme": "cavet",
+       "h": {
+        "v": 2.5,
+        "f": "5/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 4.0,
+         "f": "4"
+        },
+        "s_haut": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "mesuré"
+       }
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 1.0,
+        "f": "1"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 5.0,
+         "f": "5"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       }
+      },
+      {
+       "nom": "astragalo",
+       "forme": "tore",
+       "h": {
+        "v": 2.0,
+        "f": "2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "attache": {
+         "v": 5.0,
+         "f": "5"
+        },
+        "s_max": {
+         "v": 5.5,
+         "f": "11/2"
+        }
+       },
+       "statut_saillie": {
+        "attache": "mesuré",
+        "s_max": "mesuré"
+       }
+      },
+      {
+       "nom": "gola",
+       "forme": "doucine",
+       "h": {
+        "v": 5.25,
+        "f": "21/4"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 11.25,
+         "f": "45/4"
+        },
+        "s_haut": {
+         "v": 5.5,
+         "f": "11/2"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "mesuré"
+       },
+       "note": "feuilles sculptées en élévation"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 0.75,
+        "f": "3/4"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 11.5,
+         "f": "23/2"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       }
+      },
+      {
+       "nom": "toro",
+       "forme": "tore",
+       "h": {
+        "v": 3.5,
+        "f": "7/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "attache": {
+         "v": 11.5,
+         "f": "23/2"
+        },
+        "s_max": {
+         "v": 13.8,
+         "f": "69/5"
+        }
+       },
+       "statut_saillie": {
+        "attache": "mesuré",
+        "s_max": "lu"
+       },
+       "note": "« par 3 5/6 »"
+      },
+      {
+       "nom": "zocco (socle)",
+       "forme": "face",
+       "h": {
+        "v": 30.0,
+        "f": "30"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 13.8,
+         "f": "69/5"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "« Mod. 1/2 » ; à l'aplomb du tore (mesuré)"
+      }
+     ],
+     "complet": true
     },
     "base": {
      "reference": "vif du fût (rayon 30)",
@@ -2457,17 +4000,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 5.0,
+         "f": "5"
+        },
         "s_max": {
          "v": 7.0833,
          "f": "85/12"
         }
        },
        "statut_saillie": {
-        "attache": null,
+        "attache": "convention",
         "s_max": "mesuré"
        },
-       "note": "1 ; saillie 1 5/12 parte"
+       "note": "1 ; saillie 1 5/12 parte ; attache = saillie du membre voisin (convention de tracé) (listel inférieur)"
       },
       {
        "nom": "listello",
@@ -2545,17 +4091,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 6.25,
+         "f": "25/4"
+        },
         "s_max": {
          "v": 8.0,
          "f": "8"
         }
        },
        "statut_saillie": {
-        "attache": null,
+        "attache": "convention",
         "s_max": "mesuré"
        },
-       "note": "5/12"
+       "note": "5/12 ; attache = saillie du membre voisin (convention de tracé) (listel supérieur)"
       },
       {
        "nom": "toro inferiore",
@@ -2566,17 +4115,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 8.0,
+         "f": "8"
+        },
         "s_max": {
          "v": 11.875,
          "f": "95/8"
         }
        },
        "statut_saillie": {
-        "attache": null,
+        "attache": "convention",
         "s_max": "lu"
        },
-       "note": "1 1/2 ; saillie 2 3/8 parti"
+       "note": "1 1/2 ; saillie 2 3/8 parti ; attache = saillie du membre voisin (convention de tracé) (tondino)"
       },
       {
        "nom": "plinto",
@@ -2598,11 +4150,12 @@
        "note": "2 ; raccordé en quart de cercle à la cimaise du piédestal"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "fut_haut": {
      "reference": "nu supérieur du fût (rayon 180/7)",
-     "source": "d'Aviler p. 103 (PDF 119)",
+     "source": "d'Aviler p. 103 (PDF 119) ; pl. p. 118 (PDF 548), profil du chapiteau à gauche",
+     "note": "« un filet & un Astragalle par le haut comme par le bas » (d'Aviler p. 102). Parti de 1/20 M (3 min), 28,5 px/min à zoom 9 (étalonnés sur les 70 min du chapiteau en élévation). Cotes gravées sous le listel : « 1 1/4 » (astragale, depuis le nu ; mesuré 3,96 min) et une cote peu lisible (« 1/8 » ou « 1 ») ; le listel est mesuré à 3,05 min du nu.",
      "hauteur_totale": null,
      "distance_axe": {
       "v": 25.7143,
@@ -2619,12 +4172,43 @@
         "f": "3"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 parte de 1/20 M (« l'Astragalle en a une ») ; listel au-dessous : hauteur non donnée"
+       "saillie": {
+        "attache": {
+         "v": 3.0,
+         "f": "3"
+        },
+        "s_max": {
+         "v": 3.75,
+         "f": "15/4"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "lu"
+       },
+       "note": "1 parte de 1/20 M (« l'Astragalle en a une ») ; « 1 1/4 » ; attache = saillie du membre voisin (convention de tracé)"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 1.0,
+        "f": "1"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 3.0,
+         "f": "3"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "« 1/3 » gravé à gauche du profil (mesuré 1,47 min) ; saillie ≈ 1 parte (mesuré)"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "chapiteau": {
      "reference": "nu supérieur du fût (rayon 180/7)",
@@ -2669,9 +4253,39 @@
         "f": "20"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "tiers supérieur de la corbeille ; ove 6 min"
+       "saillie": {
+        "noyau": {
+         "s_bas": {
+          "v": 0.0,
+          "f": "0"
+         },
+         "s_haut": {
+          "v": 9.2857,
+          "f": "65/7"
+         }
+        },
+        "enveloppe": {
+         "s_bas": {
+          "v": 17.1204,
+          "f": "34275/2002"
+         },
+         "s_haut": {
+          "v": 34.2857,
+          "f": "240/7"
+         }
+        }
+       },
+       "statut_saillie": {
+        "noyau": {
+         "s_bas": "mesuré",
+         "s_haut": "déduit"
+        },
+        "enveloppe": {
+         "s_bas": "convention",
+         "s_haut": "lu"
+        }
+       },
+       "note": "tiers supérieur de la corbeille ; ove 6 min. Noyau : la campane monte jusqu'à l'ove de la lèvre, qui finit au fond du creux de l'abaque (65/7). Enveloppe : bas sur la droite des feuilles (convention), haut à la corne de l'abaque (1 M du centre : 60 − 180/7)"
       },
       {
        "nom": "seconde foglie",
@@ -2681,9 +4295,39 @@
         "f": "20"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "saillie : droite du bord de l'astragale au cercle de 1 3/4 M tracé sur l'abaque"
+       "saillie": {
+        "noyau": {
+         "s_bas": {
+          "v": -1.0,
+          "f": "-1"
+         },
+         "s_haut": {
+          "v": 0.0,
+          "f": "0"
+         }
+        },
+        "enveloppe": {
+         "s_bas": {
+          "v": 10.6768,
+          "f": "21375/2002"
+         },
+         "s_haut": {
+          "v": 17.1204,
+          "f": "34275/2002"
+         }
+        }
+       },
+       "statut_saillie": {
+        "noyau": {
+         "s_bas": "mesuré",
+         "s_haut": "mesuré"
+        },
+        "enveloppe": {
+         "s_bas": "déduit",
+         "s_haut": "déduit"
+        }
+       },
+       "note": "enveloppe : droite du bord de l'astragale au cercle de 1 3/4 M tracé sur l'abaque (règle), gravée sur le profil (« Linea … sporto delle foglie ») ; noyau : campane mesurée"
       },
       {
        "nom": "prime foglie",
@@ -2693,17 +4337,47 @@
         "f": "20"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "même règle ; huit petites et huit grandes feuilles (plan)"
+       "saillie": {
+        "noyau": {
+         "s_bas": {
+          "v": -2.25,
+          "f": "-9/4"
+         },
+         "s_haut": {
+          "v": -1.0,
+          "f": "-1"
+         }
+        },
+        "enveloppe": {
+         "s_bas": {
+          "v": 4.2333,
+          "f": "8475/2002"
+         },
+         "s_haut": {
+          "v": 10.6768,
+          "f": "21375/2002"
+         }
+        }
+       },
+       "statut_saillie": {
+        "noyau": {
+         "s_bas": "mesuré",
+         "s_haut": "mesuré"
+        },
+        "enveloppe": {
+         "s_bas": "déduit",
+         "s_haut": "déduit"
+        }
+       },
+       "note": "même règle ; huit petites et huit grandes feuilles (plan) ; noyau : la campane part du fond des cannelures (calcul : −2,6)"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "architrave": {
      "reference": "nu supérieur du fût",
      "source": "pl. p. 118 (PDF 548), colonne de gauche",
-     "note": "« Min 39 » ; 9 parti, 8 membres (d'Aviler) ; somme des parti gravées = 9",
+     "note": "« Min 39 » ; 9 parti, 8 membres (d'Aviler) ; somme des parti gravées = 9. Saillies (relecture du 2 décembre 2026, 83 px la parte à zoom 7) : cotes en parti depuis la ligne de l'orlo, « 1 1/12 » (fasce supérieure), « 1 1/2 » (fasce moyenne), « 1 8/12 » (fasce inférieure) ; cimacia, listel et tondini mesurés.",
      "hauteur_totale": {
       "v": 39.0,
       "f": "39"
@@ -2723,9 +4397,16 @@
         "f": "13/5"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "3/5"
+       "saillie": {
+        "s": {
+         "v": 7.2222,
+         "f": "65/9"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "3/5 ; « 1 8/12 » devant la fasce inférieure"
       },
       {
        "nom": "cimacia",
@@ -2735,8 +4416,20 @@
         "f": "13/3"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s_bas": {
+         "v": 2.8889,
+         "f": "26/9"
+        },
+        "s_haut": {
+         "v": 6.5,
+         "f": "13/2"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "mesuré"
+       },
        "note": "1 ; forme convention"
       },
       {
@@ -2747,8 +4440,15 @@
         "f": "26/15"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s": {
+         "v": 2.8889,
+         "f": "26/9"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
        "note": "2/5"
       },
       {
@@ -2759,9 +4459,16 @@
         "f": "104/9"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "2 2/3"
+       "saillie": {
+        "s": {
+         "v": 2.5278,
+         "f": "91/36"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "2 2/3 ; 1 2/3 − « 1 1/12 »"
       },
       {
        "nom": "tondino",
@@ -2771,8 +4478,20 @@
         "f": "13/6"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "attache": {
+         "v": 0.7222,
+         "f": "13/18"
+        },
+        "s_max": {
+         "v": 2.5278,
+         "f": "91/36"
+        }
+       },
+       "statut_saillie": {
+        "attache": "déduit",
+        "s_max": "mesuré"
+       },
        "note": "1/2"
       },
       {
@@ -2783,9 +4502,16 @@
         "f": "26/3"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "2"
+       "saillie": {
+        "s": {
+         "v": 0.7222,
+         "f": "13/18"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "2 ; 1 2/3 − « 1 1/2 »"
       },
       {
        "nom": "tondino",
@@ -2795,8 +4521,20 @@
         "f": "13/9"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "attache": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_max": {
+         "v": 0.7222,
+         "f": "13/18"
+        }
+       },
+       "statut_saillie": {
+        "attache": "déduit",
+        "s_max": "mesuré"
+       },
        "note": "1/3"
       },
       {
@@ -2819,7 +4557,7 @@
        "note": "1 1/2"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "frise": {
      "reference": "nu supérieur du fût",
@@ -2861,7 +4599,7 @@
     "corniche": {
      "reference": "nu de la frise",
      "source": "pl. p. 118 (PDF 548), colonne de gauche",
-     "note": "« Min 46 3/4 in parti 7 11/12 » ; 16 membres (d'Aviler p. 103) ; somme des parti gravées = 7 11/12. Formes : convention.",
+     "note": "« Min 46 3/4 in parti 7 11/12 » ; 16 membres (d'Aviler p. 103) ; somme des parti gravées = 7 11/12. Formes : convention. Saillies (relecture du 2 décembre 2026, 102 px la parte à zoom 5, échelle étalonnée sur la saillie totale = hauteur) : cotes en parti au profil gauche, « 1 1/12 » (orlo sur listel), « 3/4 » (listel sur larmier), « 1/2 » (larmier sur le bas de la cimaise), « 1 » (larmier sur la face des modillons), « par 2 7/12 ½ » (longueur des modillons), « 3/4 » (ove), « 5/12 » (denticules sur listel), « 2/3 » (membre inférieur). La chaîne se recoupe à la mesure à 1/12 parte près ; les membres non cotés sont mesurés. Le dernier écart (5/12 parte entre le membre inférieur et le nu, mesuré 0,55) correspond au listel de la frise, non détaillé dans le bloc frise.",
      "hauteur_totale": {
       "v": 46.75,
       "f": "187/4"
@@ -2900,8 +4638,20 @@
         "f": "561/95"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s_bas": {
+         "v": 41.3368,
+         "f": "3927/95"
+        },
+        "s_haut": {
+         "v": 46.2579,
+         "f": "8789/190"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "mesuré"
+       },
        "note": "1"
       },
       {
@@ -2912,9 +4662,16 @@
         "f": "187/190"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/6"
+       "saillie": {
+        "s": {
+         "v": 40.3526,
+         "f": "7667/190"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/6 ; « 1 1/12 » derrière l'orlo"
       },
       {
        "nom": "talon",
@@ -2924,8 +4681,20 @@
         "f": "561/190"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s_bas": {
+         "v": 37.4,
+         "f": "187/5"
+        },
+        "s_haut": {
+         "v": 40.3526,
+         "f": "7667/190"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "déduit"
+       },
        "note": "1/2"
       },
       {
@@ -2936,8 +4705,15 @@
         "f": "187/190"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s": {
+         "v": 36.9079,
+         "f": "2805/76"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
        "note": "1/6"
       },
       {
@@ -2948,9 +4724,16 @@
         "f": "5049/760"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 1/8"
+       "saillie": {
+        "s": {
+         "v": 35.9237,
+         "f": "13651/380"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1 1/8 ; « 3/4 » derrière le listel"
       },
       {
        "nom": "cimaise",
@@ -2960,9 +4743,21 @@
         "f": "187/95"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/3"
+       "saillie": {
+        "s_bas": {
+         "v": 32.9711,
+         "f": "12529/380"
+        },
+        "s_haut": {
+         "v": 35.9237,
+         "f": "13651/380"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "déduit"
+       },
+       "note": "1/3 ; bas « 1/2 » derrière le larmier"
       },
       {
        "nom": "listello",
@@ -2972,8 +4767,15 @@
         "f": "187/190"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s": {
+         "v": 32.9711,
+         "f": "12529/380"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
        "note": "1/6"
       },
       {
@@ -2984,9 +4786,16 @@
         "f": "1683/380"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "3/4 ; forme convention"
+       "saillie": {
+        "s": {
+         "v": 30.0184,
+         "f": "11407/380"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "3/4 ; forme convention ; face « 1 » derrière le larmier ; longueur « par 2 7/12 ½ »"
       },
       {
        "nom": "listello",
@@ -2996,9 +4805,16 @@
         "f": "561/380"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/4"
+       "saillie": {
+        "s": {
+         "v": 14.5171,
+         "f": "11033/760"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/4 ; au dos des modillons"
       },
       {
        "nom": "talon",
@@ -3008,8 +4824,20 @@
         "f": "561/190"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s_bas": {
+         "v": 13.2868,
+         "f": "5049/380"
+        },
+        "s_haut": {
+         "v": 14.5171,
+         "f": "11033/760"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "déduit"
+       },
        "note": "1/2"
       },
       {
@@ -3020,9 +4848,21 @@
         "f": "1683/380"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "3/4"
+       "saillie": {
+        "s_bas": {
+         "v": 8.8579,
+         "f": "1683/190"
+        },
+        "s_haut": {
+         "v": 13.2868,
+         "f": "5049/380"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "mesuré"
+       },
+       "note": "3/4 ; saillie de l'ove « 3/4 »"
       },
       {
        "nom": "listello",
@@ -3032,8 +4872,15 @@
         "f": "187/190"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s": {
+         "v": 8.8579,
+         "f": "1683/190"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
        "note": "1/6"
       },
       {
@@ -3044,9 +4891,16 @@
         "f": "3927/760"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "7/8 ; forme convention"
+       "saillie": {
+        "s": {
+         "v": 8.8579,
+         "f": "1683/190"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "7/8 ; forme convention ; mesuré 1,63 parte, ramené au bas de l'ove"
       },
       {
        "nom": "listello",
@@ -3056,9 +4910,16 @@
         "f": "187/190"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/6"
+       "saillie": {
+        "s": {
+         "v": 6.3974,
+         "f": "2431/380"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
+       "note": "1/6 ; « 5/12 » derrière les denticules"
       },
       {
        "nom": "membre inférieur",
@@ -3068,12 +4929,24 @@
         "f": "374/95"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "2/3 ; forme convention"
+       "saillie": {
+        "s_bas": {
+         "v": 2.4605,
+         "f": "187/76"
+        },
+        "s_haut": {
+         "v": 6.3974,
+         "f": "2431/380"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "déduit"
+       },
+       "note": "2/3 ; forme convention ; « 2/3 »"
       }
      ],
-     "complet": false
+     "complet": true
     }
    },
    "blocs_variantes": {},
@@ -3086,15 +4959,15 @@
     "parties_par_D": 60
    },
    "blocs_complets": [
-    "frise"
-   ],
-   "blocs_incomplets": [
     "corniche",
+    "frise",
     "architrave",
     "chapiteau",
+    "fut_haut",
     "base",
     "piedestal"
    ],
+   "blocs_incomplets": [],
    "general": {
     "colonne_avec_base_chapiteau": {
      "min": "600",
@@ -3166,14 +5039,15 @@
     "frise",
     "architrave",
     "chapiteau",
+    "fut_haut",
     "base",
     "piedestal"
    ],
    "blocs": {
     "piedestal": {
      "reference": "nu du dé",
-     "source": "pl. p. 135 (PDF 565) ; d'Aviler p. 116",
-     "membres_releves": false,
+     "source": "pl. p. 135 (PDF 565), profils de la marge gauche (« Cimacia » et moulures de base) ; d'Aviler p. 116",
+     "membres_releves": true,
      "parties": [
       [
        "cimaise",
@@ -3200,7 +5074,7 @@
        "« Mod. 1/2 » ; largeur 1 5/6 M"
       ]
      ],
-     "note": "non relevé : gravé sur la planche mais non lu dans ce relevé",
+     "note": "relu le 2 décembre 2026. Cimaise : hauteurs gravées en parti 2/3, 1, 1/3, 1 3/8, 1/6, 1 1/2, 1/2, 1/6, 1 1/4, 3/8 (somme 7 1/3, contre 7 3/8 chez d'Aviler ; 135/44 min la parte). Saillies cotées : « 1 » (orlo sur larmier), « 1 » (larmier sur la goutte), « 3/4 » (goutte sur le haut du cavet), « 1 3/4 » (goutte sur le listel), « 1 1/2 » (listel sur le listel inférieur), « 1 5/6 » (listel au nu, contrôle) ; 86 px la parte. Moulures de base : hauteurs illisibles, mesurées en minutes (7 membres dessinés, 6 chez d'Aviler) ; saillies mesurées (103 px la parte, 40/11 min) ; « par 3 11/12 » lu pour le socle.",
      "hauteur_totale": {
       "v": 200.0,
       "f": "200"
@@ -3211,8 +5085,404 @@
       "statut": "déduit",
       "source": "dé aussi large que la plinthe de la base"
      },
-     "membres": [],
-     "complet": false
+     "membres": [
+      {
+       "nom": "orlo",
+       "forme": "listel",
+       "h": {
+        "v": 2.0455,
+        "f": "45/22"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 17.1307,
+         "f": "3015/176"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "2/3 ; 4 7/12 + « 1 »"
+      },
+      {
+       "nom": "gola diritta",
+       "forme": "doucine",
+       "h": {
+        "v": 3.0682,
+        "f": "135/44"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 14.8295,
+         "f": "1305/88"
+        },
+        "s_haut": {
+         "v": 16.875,
+         "f": "135/8"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "mesuré"
+       },
+       "note": "1"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 1.0227,
+        "f": "45/44"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 14.8295,
+         "f": "1305/88"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
+       "note": "1/3"
+      },
+      {
+       "nom": "gocciolatoio (larmier)",
+       "forme": "face",
+       "h": {
+        "v": 4.2188,
+        "f": "135/32"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 14.0625,
+         "f": "225/16"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1 3/8 ; 3 7/12 + « 1 »"
+      },
+      {
+       "nom": "goccia (goutte du larmier)",
+       "forme": "listel",
+       "h": {
+        "v": 0.5114,
+        "f": "45/88"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 10.9943,
+         "f": "1935/176"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/6 ; 1 5/6 + « 1 3/4 »"
+      },
+      {
+       "nom": "cavetto",
+       "forme": "cavet",
+       "h": {
+        "v": 4.6023,
+        "f": "405/88"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 6.1364,
+         "f": "135/22"
+        },
+        "s_haut": {
+         "v": 8.6932,
+         "f": "765/88"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "lu"
+       },
+       "note": "1 1/2 ; haut « 3/4 » derrière la goutte"
+      },
+      {
+       "nom": "astragalo",
+       "forme": "tore",
+       "h": {
+        "v": 1.5341,
+        "f": "135/88"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 5.625,
+         "f": "45/8"
+        },
+        "s_max": {
+         "v": 6.6477,
+         "f": "585/88"
+        }
+       },
+       "statut_saillie": {
+        "attache": "déduit",
+        "s_max": "mesuré"
+       },
+       "note": "1/2"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 0.5114,
+        "f": "45/88"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 5.625,
+         "f": "45/8"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/6 ; « 1 5/6 » au nu"
+      },
+      {
+       "nom": "cavetto",
+       "forme": "cavet",
+       "h": {
+        "v": 3.8352,
+        "f": "675/176"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s_bas": {
+         "v": 1.0227,
+         "f": "45/44"
+        },
+        "s_haut": {
+         "v": 5.625,
+         "f": "45/8"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "déduit"
+       },
+       "note": "1 1/4"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 1.1506,
+        "f": "405/352"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 1.0227,
+         "f": "45/44"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "3/8 ; 1 5/6 − « 1 1/2 »"
+      },
+      {
+       "nom": "tronco (dé)",
+       "forme": "face",
+       "h": {
+        "v": 132.5,
+        "f": "265/2"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 0.0,
+         "f": "0"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« Moduli duoi e min. 12 1/2 »"
+      },
+      {
+       "nom": "listello (sous le dé)",
+       "forme": "listel",
+       "h": {
+        "v": 1.0,
+        "f": "1"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 2.4242,
+         "f": "80/33"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       }
+      },
+      {
+       "nom": "toro",
+       "forme": "tore",
+       "h": {
+        "v": 2.5,
+        "f": "5/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "attache": {
+         "v": 2.4242,
+         "f": "80/33"
+        },
+        "s_max": {
+         "v": 4.2424,
+         "f": "140/33"
+        }
+       },
+       "statut_saillie": {
+        "attache": "mesuré",
+        "s_max": "mesuré"
+       }
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 0.5,
+        "f": "1/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 3.0303,
+         "f": "100/33"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       }
+      },
+      {
+       "nom": "cauetto (scotie)",
+       "forme": "scotie",
+       "h": {
+        "v": 3.75,
+        "f": "15/4"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_haut": {
+         "v": 3.0303,
+         "f": "100/33"
+        },
+        "fond": {
+         "v": 2.1212,
+         "f": "70/33"
+        },
+        "s_bas": {
+         "v": 4.2424,
+         "f": "140/33"
+        }
+       },
+       "statut_saillie": {
+        "s_haut": "mesuré",
+        "fond": "mesuré",
+        "s_bas": "mesuré"
+       }
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 0.5,
+        "f": "1/2"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 4.2424,
+         "f": "140/33"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       }
+      },
+      {
+       "nom": "gola",
+       "forme": "doucine",
+       "h": {
+        "v": 6.0,
+        "f": "6"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s_bas": {
+         "v": 13.9394,
+         "f": "460/33"
+        },
+        "s_haut": {
+         "v": 4.2424,
+         "f": "140/33"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "mesuré"
+       },
+       "note": "feuilles sculptées en élévation"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 0.75,
+        "f": "3/4"
+       },
+       "statut_h": "mesuré",
+       "saillie": {
+        "s": {
+         "v": 13.9394,
+         "f": "460/33"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       }
+      },
+      {
+       "nom": "zocco (socle)",
+       "forme": "face",
+       "h": {
+        "v": 30.0,
+        "f": "30"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 14.2424,
+         "f": "470/33"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« Mod. 1/2 » ; « par 3 11/12 »"
+      }
+     ],
+     "complet": true
     },
     "base": {
      "reference": "vif du fût (rayon 30)",
@@ -3262,17 +5532,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 2.7632,
+         "f": "105/38"
+        },
         "s_max": {
          "v": 3.9474,
          "f": "75/19"
         }
        },
        "statut_saillie": {
-        "attache": null,
+        "attache": "convention",
         "s_max": "mesuré"
        },
-       "note": "hors base"
+       "note": "hors base ; attache = saillie du membre voisin (convention de tracé) (listel du pied)"
       },
       {
        "nom": "toro superiore",
@@ -3283,17 +5556,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 4.1447,
+         "f": "315/76"
+        },
         "s_max": {
          "v": 6.3158,
          "f": "120/19"
         }
        },
        "statut_saillie": {
-        "attache": null,
+        "attache": "convention",
         "s_max": "mesuré"
        },
-       "note": "1"
+       "note": "1 ; attache = saillie du membre voisin (convention de tracé) (listel inférieur)"
       },
       {
        "nom": "listello",
@@ -3323,17 +5599,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 4.1447,
+         "f": "315/76"
+        },
         "s_max": {
          "v": 4.7368,
          "f": "90/19"
         }
        },
        "statut_saillie": {
-        "attache": null,
+        "attache": "convention",
         "s_max": "mesuré"
        },
-       "note": "1/3"
+       "note": "1/3 ; attache = saillie du membre voisin (convention de tracé) (listel supérieur)"
       },
       {
        "nom": "cauetto (scotie)",
@@ -3392,17 +5671,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 5.6842,
+         "f": "108/19"
+        },
         "s_max": {
          "v": 6.7105,
          "f": "255/38"
         }
        },
        "statut_saillie": {
-        "attache": null,
+        "attache": "convention",
         "s_max": "mesuré"
        },
-       "note": "5/12"
+       "note": "5/12 ; attache = saillie du membre voisin (convention de tracé) (listel supérieur)"
       },
       {
        "nom": "toro inferiore",
@@ -3413,17 +5695,20 @@
        },
        "statut_h": "lu",
        "saillie": {
-        "attache": null,
+        "attache": {
+         "v": 6.7105,
+         "f": "255/38"
+        },
         "s_max": {
          "v": 11.25,
          "f": "45/4"
         }
        },
        "statut_saillie": {
-        "attache": null,
+        "attache": "convention",
         "s_max": "déduit"
        },
-       "note": "1 1/2"
+       "note": "1 1/2 ; attache = saillie du membre voisin (convention de tracé) (tondino)"
       },
       {
        "nom": "plinto",
@@ -3445,7 +5730,65 @@
        "note": "2 ; largeur 1 3/8 M (d'Aviler)"
       }
      ],
-     "complet": false
+     "complet": true
+    },
+    "fut_haut": {
+     "reference": "nu supérieur du fût (rayon 105/4)",
+     "source": "pl. p. 138 (PDF 568), profil du chapiteau à gauche",
+     "note": "relevé le 2 décembre 2026. Colonne des hauteurs du profil en parti de 1/20 M (3 min) : « 1 » (astragale), « 1/3 » (listel), au-dessous de « par 6 2/3 », « par 6 2/3 », « 3 1/3 », « 3 1/3 », « p 3 », « 1/3 » (23 1/3 parti = 70 min). Saillies gravées sous le listel, depuis le nu du fût : « 1/2 » (listel), « 1 1/6 » (astragale) ; mesuré 1,48 et 3,46 min (9,54 px/min à zoom 3,2).",
+     "hauteur_totale": null,
+     "distance_axe": {
+      "v": 26.25,
+      "f": "105/4",
+      "statut": "lu",
+      "source": "rayon ou demi-largeur écrit dans la référence du bloc"
+     },
+     "membres": [
+      {
+       "nom": "tondino (astragale)",
+       "forme": "tore",
+       "h": {
+        "v": 3.0,
+        "f": "3"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "attache": {
+         "v": 1.5,
+         "f": "3/2"
+        },
+        "s_max": {
+         "v": 3.5,
+         "f": "7/2"
+        }
+       },
+       "statut_saillie": {
+        "attache": "convention",
+        "s_max": "lu"
+       },
+       "note": "« 1 » ; « 1 1/6 » ; attache = saillie du membre voisin (convention de tracé)"
+      },
+      {
+       "nom": "listello",
+       "forme": "listel",
+       "h": {
+        "v": 1.0,
+        "f": "1"
+       },
+       "statut_h": "lu",
+       "saillie": {
+        "s": {
+         "v": 1.5,
+         "f": "3/2"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "« 1/3 » ; « 1/2 »"
+      }
+     ],
+     "complet": true
     },
     "chapiteau": {
      "reference": "nu supérieur du fût (rayon 105/4)",
@@ -3490,9 +5833,39 @@
         "f": "10"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 parte"
+       "saillie": {
+        "noyau": {
+         "s_bas": {
+          "v": 2.0,
+          "f": "2"
+         },
+         "s_haut": {
+          "v": 8.75,
+          "f": "35/4"
+         }
+        },
+        "enveloppe": {
+         "s_bas": {
+          "v": 19.8864,
+          "f": "875/44"
+         },
+         "s_haut": {
+          "v": 33.75,
+          "f": "135/4"
+         }
+        }
+       },
+       "statut_saillie": {
+        "noyau": {
+         "s_bas": "mesuré",
+         "s_haut": "déduit"
+        },
+        "enveloppe": {
+         "s_bas": "convention",
+         "s_haut": "lu"
+        }
+       },
+       "note": "1 parte. Noyau : la lèvre du vase finit au fond du creux de l'abaque (35/4). Enveloppe : bas sur la droite des feuilles (convention), haut à la corne de l'abaque (2 M d'une corne à l'autre : 60 − 105/4)"
       },
       {
        "nom": "caulicoli",
@@ -3502,9 +5875,39 @@
         "f": "10"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 parte"
+       "saillie": {
+        "noyau": {
+         "s_bas": {
+          "v": 0.0,
+          "f": "0"
+         },
+         "s_haut": {
+          "v": 2.0,
+          "f": "2"
+         }
+        },
+        "enveloppe": {
+         "s_bas": {
+          "v": 16.7045,
+          "f": "735/44"
+         },
+         "s_haut": {
+          "v": 19.8864,
+          "f": "875/44"
+         }
+        }
+       },
+       "statut_saillie": {
+        "noyau": {
+         "s_bas": "mesuré",
+         "s_haut": "mesuré"
+        },
+        "enveloppe": {
+         "s_bas": "convention",
+         "s_haut": "convention"
+        }
+       },
+       "note": "1 parte ; enveloppe : droite des feuilles prolongée jusqu'à l'abaque, comme sur le profil gravé (convention)"
       },
       {
        "nom": "seconde foglie",
@@ -3514,9 +5917,39 @@
         "f": "20"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "2 parti ; feuilles d'olivier à cinq folioles"
+       "saillie": {
+        "noyau": {
+         "s_bas": {
+          "v": -1.25,
+          "f": "-5/4"
+         },
+         "s_haut": {
+          "v": 0.0,
+          "f": "0"
+         }
+        },
+        "enveloppe": {
+         "s_bas": {
+          "v": 10.3409,
+          "f": "455/44"
+         },
+         "s_haut": {
+          "v": 16.7045,
+          "f": "735/44"
+         }
+        }
+       },
+       "statut_saillie": {
+        "noyau": {
+         "s_bas": "mesuré",
+         "s_haut": "mesuré"
+        },
+        "enveloppe": {
+         "s_bas": "déduit",
+         "s_haut": "déduit"
+        }
+       },
+       "note": "2 parti ; feuilles d'olivier à cinq folioles ; enveloppe : droite du bord de l'astragale au cercle de 1 3/4 M tracé sur l'abaque (règle), gravée en pointillé sur le profil ; noyau : campane mesurée"
       },
       {
        "nom": "prime foglie",
@@ -3526,17 +5959,47 @@
         "f": "20"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "2 parti"
+       "saillie": {
+        "noyau": {
+         "s_bas": {
+          "v": -2.5,
+          "f": "-5/2"
+         },
+         "s_haut": {
+          "v": -1.25,
+          "f": "-5/4"
+         }
+        },
+        "enveloppe": {
+         "s_bas": {
+          "v": 3.9773,
+          "f": "175/44"
+         },
+         "s_haut": {
+          "v": 10.3409,
+          "f": "455/44"
+         }
+        }
+       },
+       "statut_saillie": {
+        "noyau": {
+         "s_bas": "mesuré",
+         "s_haut": "mesuré"
+        },
+        "enveloppe": {
+         "s_bas": "déduit",
+         "s_haut": "déduit"
+        }
+       },
+       "note": "2 parti ; noyau : la campane part du fond des cannelures (calcul : −2,75)"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "architrave": {
      "reference": "nu supérieur du fût",
      "source": "pl. p. 138 (PDF 568), colonne de gauche",
-     "note": "« Min 40 » ; parti gravées 5/8, 1, 7/8, 3/8, 3 3/8, 2/3, 2 2/3, 1/2, 2 (somme 12 1/12 ; d'Aviler : 12 3/4 pour 9 membres) — minutes au prorata. Formes : convention.",
+     "note": "« Min 40 » ; parti gravées 5/8, 1, 7/8, 3/8, 3 3/8, 2/3, 2 2/3, 1/2, 2 (somme 12 1/12 ; d'Aviler : 12 3/4 pour 9 membres) — minutes au prorata. Formes : convention. Saillies (relecture du 2 décembre 2026, ≈ 56 px la parte à zoom 5) : cotes en parti depuis la ligne de l'orlo, gravées dans la zone de chaque membre : « 2/3 » (bas de la bande d'oves), « 1 1/3 » (fasce supérieure), « 1 5/6 » (fasce moyenne), « 2 1/3 » (fasce inférieure, à l'aplomb de la frise).",
      "hauteur_totale": {
       "v": 40.0,
       "f": "40"
@@ -3556,9 +6019,16 @@
         "f": "60/29"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "5/8"
+       "saillie": {
+        "s": {
+         "v": 7.7241,
+         "f": "224/29"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "5/8 ; « 2 1/3 » devant la fasce inférieure"
       },
       {
        "nom": "membre de 1 parte (ove ?)",
@@ -3568,9 +6038,21 @@
         "f": "96/29"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 ; forme convention"
+       "saillie": {
+        "s_bas": {
+         "v": 5.5172,
+         "f": "160/29"
+        },
+        "s_haut": {
+         "v": 7.4483,
+         "f": "216/29"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "mesuré"
+       },
+       "note": "1 ; forme convention ; bas « 2/3 » derrière l'orlo"
       },
       {
        "nom": "cimacia (talon)",
@@ -3580,8 +6062,20 @@
         "f": "84/29"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s_bas": {
+         "v": 3.3103,
+         "f": "96/29"
+        },
+        "s_haut": {
+         "v": 5.5172,
+         "f": "160/29"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "déduit"
+       },
        "note": "7/8 ; forme convention"
       },
       {
@@ -3592,8 +6086,15 @@
         "f": "36/29"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s": {
+         "v": 3.3103,
+         "f": "96/29"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
        "note": "3/8"
       },
       {
@@ -3604,9 +6105,16 @@
         "f": "324/29"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "3 3/8 (la règle du tiers donnerait 3 5/9)"
+       "saillie": {
+        "s": {
+         "v": 3.3103,
+         "f": "96/29"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "3 3/8 (la règle du tiers donnerait 3 5/9) ; 2 1/3 − « 1 1/3 »"
       },
       {
        "nom": "tondino",
@@ -3616,8 +6124,20 @@
         "f": "64/29"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "attache": {
+         "v": 1.6552,
+         "f": "48/29"
+        },
+        "s_max": {
+         "v": 2.2069,
+         "f": "64/29"
+        }
+       },
+       "statut_saillie": {
+        "attache": "déduit",
+        "s_max": "mesuré"
+       },
        "note": "2/3"
       },
       {
@@ -3628,9 +6148,16 @@
         "f": "256/29"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "2 2/3"
+       "saillie": {
+        "s": {
+         "v": 1.6552,
+         "f": "48/29"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "2 2/3 ; 2 1/3 − « 1 5/6 »"
       },
       {
        "nom": "tondino",
@@ -3640,8 +6167,20 @@
         "f": "48/29"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "attache": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_max": {
+         "v": 0.8276,
+         "f": "24/29"
+        }
+       },
+       "statut_saillie": {
+        "attache": "déduit",
+        "s_max": "mesuré"
+       },
        "note": "1/2"
       },
       {
@@ -3664,7 +6203,7 @@
        "note": "2"
       }
      ],
-     "complet": false
+     "complet": true
     },
     "frise": {
      "reference": "nu supérieur du fût",
@@ -3706,7 +6245,7 @@
     "corniche": {
      "reference": "nu de la frise",
      "source": "pl. p. 138 (PDF 568), colonne de gauche",
-     "note": "« Min 48 in parti 7 1/5 » (lecture ; d'Aviler : 7 1/4, 14 membres) ; somme des parti lues 7 29/120 — minutes au prorata. Saillie = hauteur (d'Aviler). Formes : convention.",
+     "note": "« Min 48 in parti 7 1/5 » (lecture ; d'Aviler : 7 1/4, 14 membres) ; somme des parti lues 7 29/120 — minutes au prorata. Saillie = hauteur (d'Aviler). Formes : convention. Saillies intermédiaires (relecture du 2 décembre 2026, 93 px la parte à zoom 4,5) : cotes en parti au profil gauche, depuis l'orlo : « 1 1/12 » (listel), « 7/12 » (larmier), « 2/3 » (bas de la cimaise des modillons), « p. 1 » (face des modillons), « 5/12 ½ » (volute avant du modillon), « par 2 1/8 » (longueur des modillons), « 7/12 » (ove) ; « p 1 3/12 ½ » (haut de l'ove au nu) contrôle la chaîne à 1/30 parte près.",
      "hauteur_totale": {
       "v": 48.0,
       "f": "48"
@@ -3735,7 +6274,7 @@
        "statut_saillie": {
         "s": "déduit"
        },
-       "note": "1/3 ; saillie totale = hauteur (d'Aviler p. 119)"
+       "note": "1/3 ; saillie totale = hauteur (d'Aviler p. 119) = 7 29/120 parti"
       },
       {
        "nom": "gola diritta",
@@ -3745,8 +6284,20 @@
         "f": "5760/869"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s_bas": {
+         "v": 40.8193,
+         "f": "35472/869"
+        },
+        "s_haut": {
+         "v": 47.5029,
+         "f": "41280/869"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "déduit",
+        "s_haut": "mesuré"
+       },
        "note": "1"
       },
       {
@@ -3757,9 +6308,16 @@
         "f": "960/869"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/6"
+       "saillie": {
+        "s": {
+         "v": 40.8193,
+         "f": "35472/869"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/6 ; « 1 1/12 » derrière l'orlo"
       },
       {
        "nom": "talon",
@@ -3769,8 +6327,20 @@
         "f": "2880/869"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s_bas": {
+         "v": 38.1128,
+         "f": "33120/869"
+        },
+        "s_haut": {
+         "v": 40.8193,
+         "f": "35472/869"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "déduit"
+       },
        "note": "1/2"
       },
       {
@@ -3781,8 +6351,15 @@
         "f": "1152/869"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s": {
+         "v": 38.1128,
+         "f": "33120/869"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
        "note": "1/5"
       },
       {
@@ -3793,9 +6370,16 @@
         "f": "6480/869"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 1/8"
+       "saillie": {
+        "s": {
+         "v": 36.9528,
+         "f": "32112/869"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1 1/8 ; « 7/12 » derrière le listel"
       },
       {
        "nom": "listello",
@@ -3805,8 +6389,15 @@
         "f": "960/869"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s": {
+         "v": 36.4557,
+         "f": "2880/79"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
        "note": "1/6"
       },
       {
@@ -3817,9 +6408,21 @@
         "f": "2880/869"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "6/12"
+       "saillie": {
+        "s_bas": {
+         "v": 32.5339,
+         "f": "28272/869"
+        },
+        "s_haut": {
+         "v": 36.4557,
+         "f": "2880/79"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "déduit"
+       },
+       "note": "6/12 ; bas « 2/3 » derrière le larmier"
       },
       {
        "nom": "modiglioni",
@@ -3829,9 +6432,16 @@
         "f": "7200/869"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1 1/4 ; modillons ornés de feuilles d'olivier"
+       "saillie": {
+        "s": {
+         "v": 25.9056,
+         "f": "22512/869"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1 1/4 ; modillons ornés de feuilles d'olivier ; face « p. 1 » derrière la cimaise ; longueur « 5/12 ½ » + « par 2 1/8 »"
       },
       {
        "nom": "listello",
@@ -3841,9 +6451,16 @@
         "f": "960/869"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "1/6"
+       "saillie": {
+        "s": {
+         "v": 8.5616,
+         "f": "7440/869"
+        }
+       },
+       "statut_saillie": {
+        "s": "lu"
+       },
+       "note": "1/6 ; au dos des modillons ; « p 1 3/12 ½ »"
       },
       {
        "nom": "ovolo",
@@ -3853,9 +6470,21 @@
         "f": "4320/869"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
-       "note": "3/4"
+       "saillie": {
+        "s_bas": {
+         "v": 4.6951,
+         "f": "4080/869"
+        },
+        "s_haut": {
+         "v": 8.5616,
+         "f": "7440/869"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "lu",
+        "s_haut": "lu"
+       },
+       "note": "3/4 ; saillie « 7/12 »"
       },
       {
        "nom": "listello",
@@ -3865,8 +6494,15 @@
         "f": "1440/869"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s": {
+         "v": 4.6951,
+         "f": "4080/869"
+        }
+       },
+       "statut_saillie": {
+        "s": "déduit"
+       },
        "note": "1/4"
       },
       {
@@ -3877,8 +6513,15 @@
         "f": "960/869"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s": {
+         "v": 3.8665,
+         "f": "3360/869"
+        }
+       },
+       "statut_saillie": {
+        "s": "mesuré"
+       },
        "note": "1/6"
       },
       {
@@ -3889,12 +6532,24 @@
         "f": "3840/869"
        },
        "statut_h": "lu",
-       "saillie": null,
-       "statut_saillie": null,
+       "saillie": {
+        "s_bas": {
+         "v": 0.0,
+         "f": "0"
+        },
+        "s_haut": {
+         "v": 3.8665,
+         "f": "3360/869"
+        }
+       },
+       "statut_saillie": {
+        "s_bas": "mesuré",
+        "s_haut": "déduit"
+       },
        "note": "2/3 ; forme convention"
       }
      ],
-     "complet": false
+     "complet": true
     }
    },
    "blocs_variantes": {},
@@ -3972,6 +6627,14 @@
   },
   {
    "ordre": "dorique",
+   "bloc": "piedestal",
+   "controle": "somme des hauteurs",
+   "attendu": "136",
+   "obtenu": "136",
+   "ok": true
+  },
+  {
+   "ordre": "dorique",
    "bloc": "base",
    "controle": "somme des hauteurs",
    "attendu": "30",
@@ -4029,6 +6692,14 @@
   },
   {
    "ordre": "ionique",
+   "bloc": "piedestal",
+   "controle": "somme des hauteurs",
+   "attendu": "150",
+   "obtenu": "150",
+   "ok": true
+  },
+  {
+   "ordre": "ionique",
    "bloc": "base",
    "controle": "somme des hauteurs",
    "attendu": "30",
@@ -4073,6 +6744,14 @@
    "controle": "architrave + frise + corniche = entablement du résumé (en D)",
    "attendu": "7/4",
    "obtenu": "7/4",
+   "ok": true
+  },
+  {
+   "ordre": "composite",
+   "bloc": "piedestal",
+   "controle": "somme des hauteurs",
+   "attendu": "180",
+   "obtenu": "180",
    "ok": true
   },
   {
@@ -4125,6 +6804,14 @@
   },
   {
    "ordre": "corinthien",
+   "bloc": "piedestal",
+   "controle": "somme des hauteurs",
+   "attendu": "200",
+   "obtenu": "200",
+   "ok": true
+  },
+  {
+   "ordre": "corinthien",
    "bloc": "base",
    "controle": "somme des hauteurs",
    "attendu": "30",
@@ -4172,780 +6859,7 @@
    "ok": true
   }
  ],
- "manques": [
-  {
-   "ordre": "toscan",
-   "bloc": "base",
-   "membre": "cimbia (listel du pied du fût)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "base",
-   "membre": "toro (tore)",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "fut_haut",
-   "membre": "tondino (astragale)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "fut_haut",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "chapiteau",
-   "membre": "vuovolo (ove)",
-   "champ": "saillie.s_bas"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "chapiteau",
-   "membre": "tondino sotto l'ovolo (baguette)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "chapiteau",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "architrave",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "frise",
-   "membre": "lista del fregio",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "corniche",
-   "membre": "gola diritta (doucine)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "corniche",
-   "membre": "gocciolatoio (larmier)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "corniche",
-   "membre": "listello del soffitto",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "corniche",
-   "membre": "cavettino (sous le plafond)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "corniche",
-   "membre": "vuovolo (ove)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "toscan",
-   "bloc": "corniche",
-   "membre": "cauetto inferiore",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "piedestal",
-   "membre": null,
-   "champ": "membres",
-   "note": "non relevé : gravé sur la planche mais non lu dans ce relevé"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "base",
-   "membre": "tondino (petit tore)",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "base",
-   "membre": "toro (gros tore)",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "chapiteau",
-   "membre": "cimacio (talon)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "chapiteau",
-   "membre": "fascia dell'abaco",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "chapiteau",
-   "membre": "vouolo (échine)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "chapiteau",
-   "membre": "gradetto 1",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "chapiteau",
-   "membre": "gradetto 2",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "chapiteau",
-   "membre": "gradetto 3",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "architrave",
-   "membre": "cinta (bandeau)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "architrave",
-   "membre": "fascia superiore",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "frise",
-   "membre": "fascia (chapiteau des triglyphes)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "corniche",
-   "membre": "gola diritta",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "corniche",
-   "membre": "gradetto",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "corniche",
-   "membre": "cimacio",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "corniche",
-   "membre": "giocciolatoio (larmier)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "corniche",
-   "membre": "cauettino del soffitto",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "corniche",
-   "membre": "vouolo",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "corniche",
-   "membre": "gradetto",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "corniche",
-   "membre": "dentello (denticules)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "corniche",
-   "membre": "gradetto",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "dorique",
-   "bloc": "corniche",
-   "membre": "goletta inferiore",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "piedestal",
-   "membre": null,
-   "champ": "membres",
-   "note": "non relevé : gravé sur la planche mais non lu dans ce relevé"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "base",
-   "membre": "astragale du pied du fût",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "base",
-   "membre": "toro superiore",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "base",
-   "membre": "toro inferiore",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "fut_haut",
-   "membre": "tondino (astragale)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "fut_haut",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "chapiteau",
-   "membre": "listello della voluta",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "chapiteau",
-   "membre": "cauo della voluta (canal)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "chapiteau",
-   "membre": "vouolo (ove)",
-   "champ": "saillie.s_bas"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "architrave",
-   "membre": "orlo",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "architrave",
-   "membre": "cimacia (talon)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "architrave",
-   "membre": "tondino",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "architrave",
-   "membre": "fascia superiore",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "architrave",
-   "membre": "fascia media",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "frise",
-   "membre": "listel de la frise",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "corniche",
-   "membre": "gola diritta",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "corniche",
-   "membre": "talon orné",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "corniche",
-   "membre": "gocciolatoio (larmier)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "corniche",
-   "membre": "cimaise des modillons",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "corniche",
-   "membre": "modiglioni",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "corniche",
-   "membre": "ovolo orné d'oves",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "corniche",
-   "membre": "membre de 7/8",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "ionique",
-   "bloc": "corniche",
-   "membre": "membre inférieur",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "piedestal",
-   "membre": null,
-   "champ": "membres",
-   "note": "non relevé : gravé sur la planche mais non lu dans ce relevé"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "base",
-   "membre": "toro superiore",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "base",
-   "membre": "tondino",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "base",
-   "membre": "toro inferiore",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "fut_haut",
-   "membre": "tondino (astragale)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "chapiteau",
-   "membre": "volutes et ove",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "chapiteau",
-   "membre": "seconde foglie",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "chapiteau",
-   "membre": "prime foglie",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "architrave",
-   "membre": "orlo",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "architrave",
-   "membre": "cimacia",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "architrave",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "architrave",
-   "membre": "fascia superiore",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "architrave",
-   "membre": "tondino",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "architrave",
-   "membre": "fascia media",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "architrave",
-   "membre": "tondino",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "gola diritta",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "talon",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "gocciolatoio",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "cimaise",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "modiglioni",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "talon",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "ovolo",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "dentelli",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "composite",
-   "bloc": "corniche",
-   "membre": "membre inférieur",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "piedestal",
-   "membre": null,
-   "champ": "membres",
-   "note": "non relevé : gravé sur la planche mais non lu dans ce relevé"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "base",
-   "membre": "astragale du pied du fût",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "base",
-   "membre": "toro superiore",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "base",
-   "membre": "tondino",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "base",
-   "membre": "tondino",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "base",
-   "membre": "toro inferiore",
-   "champ": "saillie.attache"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "chapiteau",
-   "membre": "elici e labbro del vaso",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "chapiteau",
-   "membre": "caulicoli",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "chapiteau",
-   "membre": "seconde foglie",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "chapiteau",
-   "membre": "prime foglie",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "architrave",
-   "membre": "orlo",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "architrave",
-   "membre": "membre de 1 parte (ove ?)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "architrave",
-   "membre": "cimacia (talon)",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "architrave",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "architrave",
-   "membre": "fascia superiore",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "architrave",
-   "membre": "tondino",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "architrave",
-   "membre": "fascia media",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "architrave",
-   "membre": "tondino",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "corniche",
-   "membre": "gola diritta",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "corniche",
-   "membre": "talon",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "corniche",
-   "membre": "gocciolatoio",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "corniche",
-   "membre": "cimaise des modillons",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "corniche",
-   "membre": "modiglioni",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "corniche",
-   "membre": "ovolo",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "corniche",
-   "membre": "listello",
-   "champ": "saillie"
-  },
-  {
-   "ordre": "corinthien",
-   "bloc": "corniche",
-   "membre": "membre inférieur",
-   "champ": "saillie"
-  }
- ],
+ "manques": [],
  "manques_note": "liste mécanique des valeurs null ; leur nature (absent de la source, gravé non relevé, convention) est détaillée dans Antique/Ordres/README.md, section « Manques, par auteur, ordre et bloc »",
  "avertissements": []
 }

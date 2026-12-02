@@ -96,20 +96,45 @@ MouldingForm ParseForm (const std::string &form, const std::string &path)
 	Fail (path, "forme de moulure inconnue \"" + form + "\"");
 }
 
-// Une coupe : {s} ou {s_bas, s_haut}.
-Span ParseCut (const json &cut, const std::string &path, bool allowConstant)
+// Une coupe : {s} ou {s_bas, s_haut}. `read (valeur, chemin)` lit chaque nombre :
+// Number chez Vignole, nombre {v, f} chez les auteurs.
+template <class ReadNumber>
+Span ReadCut (const json &cut, const std::string &path, bool allowConstant, ReadNumber &&read)
 {
 	if (!cut.is_object ())
 		Fail (path, "objet attendu");
 	const std::set<std::string> keys = Keys (cut);
 	if (allowConstant && keys == std::set<std::string> {"s"})
 	{
-		const double s = Number (cut.at ("s"), path + "/s");
+		const double s = read (cut.at ("s"), path + "/s");
 		return {s, s};
 	}
 	if (keys == std::set<std::string> {"s_bas", "s_haut"})
-		return {Number (cut.at ("s_bas"), path + "/s_bas"), Number (cut.at ("s_haut"), path + "/s_haut")};
+		return {read (cut.at ("s_bas"), path + "/s_bas"), read (cut.at ("s_haut"), path + "/s_haut")};
 	Fail (path, "cles de saillie inattendues");
+}
+
+Span ParseCut (const json &cut, const std::string &path, bool allowConstant)
+{
+	return ReadCut (cut, path, allowConstant, Number);
+}
+
+const std::set<std::string> &CoreEnvelopeKeys ()
+{
+	static const std::set<std::string> keys {"noyau", "enveloppe"};
+	return keys;
+}
+
+// Saillie {noyau:{s_bas, s_haut}, enveloppe:{s_bas, s_haut}}, de Vignole et des
+// auteurs. `readCut (coupe, chemin)` lit chacune des deux sections.
+template <class ReadSection>
+Projection ReadCoreEnvelope (const json &saillie, const std::string &path, ReadSection &&readCut)
+{
+	Projection p;
+	p.kind = ProjectionKind::CoreEnvelope;
+	p.main = readCut (saillie.at ("noyau"), path + "/noyau");
+	p.envelope = readCut (saillie.at ("enveloppe"), path + "/enveloppe");
+	return p;
 }
 
 Projection ParseProjection (const json &saillie, const std::string &path)
@@ -142,12 +167,9 @@ Projection ParseProjection (const json &saillie, const std::string &path)
 		p.main = ParseCut (saillie.at ("diagonale"), path + "/diagonale", true);
 		p.face = ParseCut (saillie.at ("face"), path + "/face", true);
 	}
-	else if (keys == std::set<std::string> {"noyau", "enveloppe"})
-	{
-		p.kind = ProjectionKind::CoreEnvelope;
-		p.main     = ParseCut (saillie.at ("noyau"), path + "/noyau", false);
-		p.envelope = ParseCut (saillie.at ("enveloppe"), path + "/enveloppe", false);
-	}
+	else if (keys == CoreEnvelopeKeys ())
+		p = ReadCoreEnvelope (saillie, path,
+		                      [] (const json &cut, const std::string &at) { return ParseCut (cut, at, false); });
 	else
 		Fail (path, "jeu de cles de saillie inconnu");
 	return p;
@@ -723,26 +745,51 @@ bool StatusNull (const json &value)
 }
 
 // Statut d'une valeur (statut_h, statut_saillie) : null, ou un objet de statuts
-// dont l'un est null, marque une lacune.
+// dont l'un est null a quelque profondeur que ce soit (statut imbrique du
+// noyau/enveloppe), marque une lacune.
 bool StatusPresent (const json &status)
 {
 	if (status.is_null ())
 		return false;
 	if (status.is_object ())
-		return std::none_of (status.begin (), status.end (), [] (const json &s) { return s.is_null (); });
+		return std::all_of (status.begin (), status.end (), [] (const json &s) { return StatusPresent (s); });
 	return true;
 }
 
-// Saillie d'un auteur : {s}, {s_bas, s_haut}, {attache, s_max} ou
-// {s_bas, fond, s_haut} ; tout autre jeu de cles fait echouer la lecture. La
-// saillie null, ou l'une de ses valeurs null : lacune.
-std::optional<Projection> AuthorProjection (const json &saillie, const std::string &path)
+// Saillie d'un auteur : {s}, {s_bas, s_haut}, {attache, s_max},
+// {s_bas, fond, s_haut}, ou {noyau:{s_bas, s_haut}, enveloppe:{s_bas, s_haut}}
+// pour la seule forme ornement ; tout autre jeu de cles fait echouer la lecture.
+// La saillie null, l'une de ses sections null ou l'une de ses valeurs null :
+// lacune.
+std::optional<Projection> AuthorProjection (const json &saillie, MouldingForm form, const std::string &path)
 {
 	if (saillie.is_null ())
 		return std::nullopt;
 	if (!saillie.is_object ())
 		Fail (path, "objet ou null attendu");
 	const std::set<std::string> keys = Keys (saillie);
+	bool complete = true;
+	const auto readValue = [&] (const json &value, const std::string &at) {
+		const std::optional<double> n = AuthorNumber (value, at);
+		complete = complete && n.has_value ();
+		return n.value_or (0.0);
+	};
+	if (keys == CoreEnvelopeKeys ())
+	{
+		if (form != MouldingForm::Ornament)
+			Fail (path, "saillie noyau/enveloppe reservee a la forme ornement");
+		const Projection p = ReadCoreEnvelope (saillie, path, [&] (const json &cut, const std::string &at) {
+			if (cut.is_null ())
+			{
+				complete = false;
+				return Span {};
+			}
+			return ReadCut (cut, at, false, readValue);
+		});
+		if (!complete)
+			return std::nullopt;
+		return p;
+	}
 	ProjectionKind kind = ProjectionKind::Constant;
 	if (keys == std::set<std::string> {"s"})
 		kind = ProjectionKind::Constant;
@@ -754,12 +801,7 @@ std::optional<Projection> AuthorProjection (const json &saillie, const std::stri
 		kind = ProjectionKind::Scotia;
 	else
 		Fail (path, "jeu de cles de saillie inconnu");
-	bool complete = true;
-	const auto read = [&] (const char *key) {
-		const std::optional<double> n = AuthorNumber (saillie.at (key), path + "/" + key);
-		complete = complete && n.has_value ();
-		return n.value_or (0.0);
-	};
+	const auto read = [&] (const char *key) { return readValue (saillie.at (key), path + "/" + key); };
 	Projection p;
 	p.kind = kind;
 	switch (kind)
@@ -866,7 +908,7 @@ AuthorBlock ParseAuthorBlock (const std::string &key, const json &b, const std::
 		else if (!(*h > 0.0))
 			Fail (mp + "/h", "hauteur non positive");
 		member.h = h.value_or (0.0);
-		const std::optional<Projection> projection = AuthorProjection (At (m, "saillie", mp), mp + "/saillie");
+		const std::optional<Projection> projection = AuthorProjection (At (m, "saillie", mp), member.form, mp + "/saillie");
 		if (!projection || !StatusPresent (At (m, "statut_saillie", mp)))
 			lacuna (mp + "/saillie", "saillie null");
 		member.projection = projection.value_or (Projection {});
@@ -1004,8 +1046,9 @@ constexpr std::int64_t kMaxAuthorPartsPerD = 100000;
 // fut a sa cote. Ce sommet est le haut du dernier membre de la base empile : les
 // membres dans le module de bas en haut, puis ceux hors module, qui portent le fut
 // de leur hauteur (cote `start`). Les saillies d'auteur sont constantes, de
-// plage, de tore ou de scotie : le haut du trace est main.top (attache du tore,
-// main.bottom = main.top). Lacune du fut, sinon std::nullopt.
+// plage, de tore, de scotie ou noyau/enveloppe : le haut du trace est main.top
+// (attache du tore, main.bottom = main.top ; noyau, le trace par defaut). Lacune
+// du fut, sinon std::nullopt.
 std::optional<BlockGap> ShaftFootGap (const OrderData &data, const Block &base, const std::string &path)
 {
 	std::size_t last = 0;

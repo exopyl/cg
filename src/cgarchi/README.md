@@ -131,10 +131,33 @@ s.pedestal = true;                            // piédestal en lacune chez Serli
 // indisponible : bloc piedestal : saillie null (/ordres/dorique/blocs/piedestal/membres[0]/saillie) »
 ```
 
-Disponible hors Vignole (données de version `2026-11-29.1`) : Palladio toscan, colonne nue et piédestal ; Serlio
-toscan et dorique, colonne nue et entablement ; rien chez Vitruve ni Scamozzi. Les cannelures sont refusées hors
-Vignole (ornements des auteurs non lus). Matrice figée par `the_availability_matrix_is_frozen_for_version_2026_11_29_1`
+Disponible hors Vignole (données de version `2026-11-29.1`, Scamozzi en `2026-12-02.2`) : les cinq ordres de
+Scamozzi, colonne nue, piédestal et entablement ; Palladio toscan, colonne nue et piédestal ; Serlio toscan et
+dorique, colonne nue et entablement ; rien chez Vitruve. Matrice figée par
+`the_availability_matrix_is_frozen_for_the_embedded_versions`
 et `every_configuration_builds_a_mesh_if_and_only_if_it_is_available`.
+
+Ce que la colonne d'un auteur ne porte pas :
+
+- les cannelures sont refusées hors Vignole (section `ornements` des auteurs non lue) ;
+- l'ionique et le romain de Scamozzi sont tracés sans volutes ni coussinets, et le corinthien sans acanthe :
+  les données des auteurs n'ont pas de volute, et `has_data: "acanthus"` exige les noms des membres de Vignole.
+  « Volutes » et « Capital ornaments » sont sans effet, sans refus. La colonne le signale par un avertissement
+  (`ClassicalColumnWarnings`, `ParameterizedClassicalColumn::Warnings ()`, champ `warnings` de
+  `cgarchi-cli column`) : chapiteau d'auteur construit sans ornement, hors Vignole, quand les données n'ont pas
+  la volute (ionique, composite) ou l'acanthe (corinthien) ;
+- les chapiteaux sont tracés selon les plans par position (SO-1) : ni plan orienté ionique, ni abaque concave
+  corinthien.
+
+Les ornements des chapiteaux corinthien et romain de Scamozzi sont lus en noyau/enveloppe, comme chez Vignole.
+Le noyau est la campane, qui part sous le nu du fût (saillies négatives). L'option « Ornament envelope » trace
+l'enveloppe, de révolution : son haut, à la corne de l'abaque, déborde l'abaque carré (`debt_cgarchi.md` E12).
+
+Donnée Scamozzi à vérifier : la chaîne de saillie du chapiteau dorique est lue en *parti* de 12/5 min. Les
+cotes de l'élévation suggèrent des *parti* de 20/7 min, soit des saillies plus grandes d'environ 19 %
+(`Architecture/Antique/Ordres/releve_scamozzi.md`, divergence 18, non corrigée en amont ; ce relevé est dans le
+dépôt amont des données des ordres, hors de ce dépôt, à côté de `scamozzi_cinq_ordres.json`). cgarchi trace la
+donnée telle quelle.
 
 ## Tests
 

@@ -49,6 +49,13 @@ void ExpectParseErrorNaming (std::string text, const std::string &from, const st
 
 const OrderData &Get (Order o) { return ClassicalOrders ().Get (o); }
 
+// Tete de l'avertissement de faces de la colonnade, jusqu'au debut du conseil.
+std::string HeavyMeshBannerHead (unsigned faces)
+{
+	return "maillage lourd : " + std::to_string (faces) + " faces (au-dela de " +
+	       std::to_string (cgarchi::ParameterizedClassicalColonnade::kColonnadeFaceWarning) + ") : reduire ";
+}
+
 }  // namespace
 
 // O1
@@ -757,6 +764,7 @@ TEST (TEST_cgarchi_classical_colonnade, the_corinthian_colonnade_counts_and_bann
 		EXPECT_EQ (!banner.empty (), c.banner) << banner;
 		if (c.banner)
 		{
+			EXPECT_EQ (banner.rfind (HeavyMeshBannerHead (faces), 0), 0u) << banner;
 			EXPECT_NE (banner.find (kAdvice[c.level]), std::string::npos) << banner;
 			EXPECT_EQ (banner.find (kAdvice[3 - c.level]), std::string::npos) << banner;
 		}
@@ -794,7 +802,7 @@ TEST (TEST_cgarchi_classical_colonnade, the_corinthian_colonnade_counts_and_bann
 		const unsigned faces = static_cast<unsigned> (colonnade->GetMesh ()->GetNFaces ());
 		const std::string &banner = colonnade->Warnings ();
 		EXPECT_GT (faces, cgarchi::ParameterizedClassicalColonnade::kColonnadeFaceWarning);
-		EXPECT_FALSE (banner.empty ());
+		EXPECT_EQ (banner.rfind (HeavyMeshBannerHead (faces), 0), 0u) << banner;
 		EXPECT_EQ (banner.find ("Capital ornaments"), std::string::npos) << banner;
 		std::cout << "[ mesure ] K61 " << c.label << " : " << faces << " faces ; banniere : " << banner << '\n';
 	}

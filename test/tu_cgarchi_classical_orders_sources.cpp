@@ -28,6 +28,13 @@ namespace
 constexpr OrderSource kAuthors[] = {OrderSource::Vitruve, OrderSource::Serlio, OrderSource::Palladio,
 	                                OrderSource::Scamozzi};
 
+// Version attendue du fichier d'un auteur : la matrice de disponibilite est
+// figee pour ces versions.
+const char *ExpectedVersion (OrderSource source)
+{
+	return source == OrderSource::Scamozzi ? "2026-12-02.2" : "2026-11-29.1";
+}
+
 json AuthorDocument (OrderSource source)
 {
 	return json::parse (std::string (cgarchi::ClassicalOrdersJson (source)));
@@ -152,7 +159,7 @@ TEST (TEST_cgarchi_classical_orders_sources, every_author_file_is_read_and_marke
 		SCOPED_TRACE (OrderSourceKey (source));
 		const OrdersData &data = Data (source);
 		EXPECT_EQ (data.source, source);
-		EXPECT_EQ (data.version, "2026-11-29.1");
+		EXPECT_EQ (data.version, ExpectedVersion (source));
 		for (const std::optional<OrderData> &o : data.orders)
 			if (o)
 				EXPECT_EQ (o->source, source) << o->key;
@@ -192,11 +199,11 @@ TEST (TEST_cgarchi_classical_orders_sources, vignole_is_not_read_as_an_author)
 //  Matrice de disponibilite, figee pour la version des fichiers
 // ---------------------------------------------------------------------------
 
-TEST (TEST_cgarchi_classical_orders_sources, the_availability_matrix_is_frozen_for_version_2026_11_29_1)
+TEST (TEST_cgarchi_classical_orders_sources, the_availability_matrix_is_frozen_for_the_embedded_versions)
 {
 	// Une nouvelle version des donnees impose de revoir la matrice.
 	for (const OrderSource source : kAuthors)
-		ASSERT_EQ (Data (source).version, "2026-11-29.1") << OrderSourceKey (source);
+		ASSERT_EQ (Data (source).version, ExpectedVersion (source)) << OrderSourceKey (source);
 	ASSERT_EQ (Data (OrderSource::Vignole).version, "2026-11-05.1");
 
 	const std::vector<std::pair<std::string, std::string>> expected = {
@@ -275,48 +282,13 @@ TEST (TEST_cgarchi_classical_orders_sources, the_availability_matrix_is_frozen_f
 		  " | fut_haut=saillie null @/ordres/composite/blocs/fut_haut/membres[0]/saillie"
 		  " | base=saillie null @/ordres/composite/blocs/base/membres[1]/saillie"
 		  " | piedestal=saillie null @/ordres/composite/blocs/piedestal/membres[6]/saillie"},
-		{"scamozzi toscan",
-		 "---"
-		  " | corniche=saillie null @/ordres/toscan/blocs/corniche/membres[1]/saillie"
-		  " | frise=saillie null @/ordres/toscan/blocs/frise/membres[0]/saillie"
-		  " | architrave=saillie null @/ordres/toscan/blocs/architrave/membres[1]/saillie"
-		  " | chapiteau=saillie null @/ordres/toscan/blocs/chapiteau/membres[2]/saillie"
-		  " | fut_haut=saillie null @/ordres/toscan/blocs/fut_haut/membres[0]/saillie"
-		  " | base=saillie null @/ordres/toscan/blocs/base/membres[0]/saillie"},
-		{"scamozzi dorique",
-		 "---"
-		  " | corniche=saillie null @/ordres/dorique/blocs/corniche/membres[1]/saillie"
-		  " | frise=saillie null @/ordres/dorique/blocs/frise/membres[0]/saillie"
-		  " | architrave=saillie null @/ordres/dorique/blocs/architrave/membres[0]/saillie"
-		  " | chapiteau=saillie null @/ordres/dorique/blocs/chapiteau/membres[1]/saillie"
-		  " | base=saillie null @/ordres/dorique/blocs/base/membres[1]/saillie"
-		  " | piedestal=membres vides @/ordres/dorique/blocs/piedestal/membres"
-		  " | fut_haut=bloc absent du fichier @/ordres/dorique/blocs/fut_haut"},
-		{"scamozzi ionique",
-		 "---"
-		  " | corniche=saillie null @/ordres/ionique/blocs/corniche/membres[1]/saillie"
-		  " | frise=saillie null @/ordres/ionique/blocs/frise/membres[0]/saillie"
-		  " | architrave=saillie null @/ordres/ionique/blocs/architrave/membres[0]/saillie"
-		  " | chapiteau=saillie null @/ordres/ionique/blocs/chapiteau/membres[2]/saillie"
-		  " | fut_haut=saillie null @/ordres/ionique/blocs/fut_haut/membres[0]/saillie"
-		  " | base=saillie null @/ordres/ionique/blocs/base/membres[1]/saillie"
-		  " | piedestal=membres vides @/ordres/ionique/blocs/piedestal/membres"},
-		{"scamozzi corinthien",
-		 "---"
-		  " | corniche=saillie null @/ordres/corinthien/blocs/corniche/membres[1]/saillie"
-		  " | architrave=saillie null @/ordres/corinthien/blocs/architrave/membres[0]/saillie"
-		  " | chapiteau=saillie null @/ordres/corinthien/blocs/chapiteau/membres[1]/saillie"
-		  " | base=saillie null @/ordres/corinthien/blocs/base/membres[1]/saillie"
-		  " | piedestal=membres vides @/ordres/corinthien/blocs/piedestal/membres"
-		  " | fut_haut=bloc absent du fichier @/ordres/corinthien/blocs/fut_haut"},
-		{"scamozzi composite (romano)",
-		 "---"
-		  " | corniche=saillie null @/ordres/composite/blocs/corniche/membres[1]/saillie"
-		  " | architrave=saillie null @/ordres/composite/blocs/architrave/membres[0]/saillie"
-		  " | chapiteau=saillie null @/ordres/composite/blocs/chapiteau/membres[1]/saillie"
-		  " | fut_haut=saillie null @/ordres/composite/blocs/fut_haut/membres[0]/saillie"
-		  " | base=saillie null @/ordres/composite/blocs/base/membres[0]/saillie"
-		  " | piedestal=membres vides @/ordres/composite/blocs/piedestal/membres"},
+		// Scamozzi 2026-12-02.2 : aucune lacune, sept blocs dans chaque ordre,
+		// chapiteaux corinthien et romain en noyau/enveloppe.
+		{"scamozzi toscan", "CPE"},
+		{"scamozzi dorique", "CPE"},
+		{"scamozzi ionique", "CPE"},
+		{"scamozzi corinthien", "CPE"},
+		{"scamozzi composite (romano)", "CPE"},
 	};
 	std::vector<std::pair<std::string, std::string>> obtained;
 	for (int s = 0; s < kOrderSourceCount; ++s)
@@ -411,7 +383,10 @@ TEST (TEST_cgarchi_classical_orders_sources, every_computable_control_of_the_aut
 		{OrderSource::Vitruve, 29u, 17u},
 		{OrderSource::Serlio, 39u, 25u},
 		{OrderSource::Palladio, 42u, 19u},
-		{OrderSource::Scamozzi, 33u, 3u},
+		// Scamozzi : 30 sommes des hauteurs et 2 saillies maximales recalculees ;
+		// les 5 controles « architrave + frise + corniche = entablement du resume »
+		// n'ont pas de recalcul.
+		{OrderSource::Scamozzi, 37u, 32u},
 	};
 	for (const Row &r : rows)
 	{
@@ -472,8 +447,8 @@ TEST (TEST_cgarchi_classical_orders_sources, every_available_column_is_geometric
 			for (const std::string &v : GeometryViolations (*o))
 				ADD_FAILURE () << SourceOrderLabel (source, o->order) << " : " << v;
 		}
-	// Vignole 5, Palladio toscan, Serlio toscan et dorique.
-	EXPECT_EQ (columns, 8u);
+	// Vignole 5, Palladio toscan, Serlio toscan et dorique, Scamozzi 5.
+	EXPECT_EQ (columns, 13u);
 }
 
 TEST (TEST_cgarchi_classical_orders_sources, every_loaded_shaft_top_sits_at_the_upper_radius_of_its_author)
@@ -494,8 +469,8 @@ TEST (TEST_cgarchi_classical_orders_sources, every_loaded_shaft_top_sits_at_the_
 				<< SourceOrderLabel (source, o->order) << " : " << top->axisDistance << " != " << o->general.upperDiameter_p / 2.0;
 		}
 	// Vitruve dorique, ionique, corinthien ; Serlio toscan, dorique ; Palladio
-	// toscan, dorique, corinthien.
-	EXPECT_EQ (shafts, 8u);
+	// toscan, dorique, corinthien ; Scamozzi 5.
+	EXPECT_EQ (shafts, 13u);
 }
 
 TEST (TEST_cgarchi_classical_orders_sources, the_coherence_check_sees_an_altered_shaft_or_radius)
@@ -730,6 +705,183 @@ TEST (TEST_cgarchi_classical_orders_sources, a_null_status_in_general_is_a_shaft
 	// Une valeur illisible echoue meme sous un statut null.
 	document["ordres"]["toscan"]["general"]["fut_sans_base_ni_chapiteau"]["D"] = "treize";
 	EXPECT_THROW (read (document), std::runtime_error);
+}
+
+// ---------------------------------------------------------------------------
+//  Ornements des auteurs : saillie noyau/enveloppe
+// ---------------------------------------------------------------------------
+
+namespace
+{
+
+// Premier ornement noyau/enveloppe du chapiteau corinthien de Scamozzi
+// (« elici e labbro del vaso », membres[1]).
+const char *const kScamozziCorinthianCapital = "/ordres/corinthien/blocs/chapiteau";
+
+json &ScamozziCorinthianOrnament (json &document)
+{
+	return document["ordres"]["corinthien"]["blocs"]["chapiteau"]["membres"][1];
+}
+
+OrderData ReadScamozziCorinthian (const json &document)
+{
+	return ParseAuthorOrders (OrderSource::Scamozzi, document.dump ()).Get (Order::Corinthian);
+}
+
+}  // namespace
+
+TEST (TEST_cgarchi_classical_orders_sources, author_ornaments_are_read_as_core_and_envelope)
+{
+	struct Row
+	{
+		Order order;
+		std::size_t member;
+		const char *name;
+		double coreBottom, coreTop, envelopeBottom, envelopeTop;
+	};
+	// Valeurs « f » de scamozzi_cinq_ordres.json ; noyau negatif : la campane part
+	// du fond des cannelures, sous le nu.
+	const Row rows[] = {
+		{Order::Corinthian, 1, "elici e labbro del vaso", 2.0, 35.0 / 4.0, 875.0 / 44.0, 135.0 / 4.0},
+		{Order::Corinthian, 4, "prime foglie", -5.0 / 2.0, -5.0 / 4.0, 175.0 / 44.0, 455.0 / 44.0},
+		{Order::Composite, 1, "volutes et ove", 0.0, 65.0 / 7.0, 34275.0 / 2002.0, 240.0 / 7.0},
+		{Order::Composite, 3, "prime foglie", -9.0 / 4.0, -1.0, 8475.0 / 2002.0, 21375.0 / 2002.0},
+	};
+	for (const Row &r : rows)
+	{
+		SCOPED_TRACE (SourceOrderLabel (OrderSource::Scamozzi, r.order) + " " + r.name);
+		const Block *capital = Data (OrderSource::Scamozzi).Get (r.order).FindBlock ("chapiteau");
+		ASSERT_NE (capital, nullptr);
+		ASSERT_LT (r.member, capital->members.size ());
+		const Member &m = capital->members[r.member];
+		EXPECT_EQ (m.name, r.name);
+		EXPECT_EQ (m.form, MouldingForm::Ornament);
+		ASSERT_EQ (m.projection.kind, ProjectionKind::CoreEnvelope);
+		EXPECT_TRUE (Near (m.projection.main.bottom, r.coreBottom)) << m.projection.main.bottom;
+		EXPECT_TRUE (Near (m.projection.main.top, r.coreTop)) << m.projection.main.top;
+		EXPECT_TRUE (Near (m.projection.envelope.bottom, r.envelopeBottom)) << m.projection.envelope.bottom;
+		EXPECT_TRUE (Near (m.projection.envelope.top, r.envelopeTop)) << m.projection.envelope.top;
+	}
+	// Sept ornements noyau/enveloppe (corinthien 4, romain 3), aucun ailleurs.
+	std::size_t cored = 0;
+	for (int i = 0; i < kOrderCount; ++i)
+		for (const Block &b : Data (OrderSource::Scamozzi).Get (static_cast<Order> (i)).blocks)
+			for (const Member &m : b.members)
+				if (m.projection.kind == ProjectionKind::CoreEnvelope)
+				{
+					++cored;
+					EXPECT_EQ (b.key, "chapiteau") << OrderKey (static_cast<Order> (i));
+				}
+	EXPECT_EQ (cored, 7u);
+}
+
+// Regle E1 : une valeur null dans le noyau ou l'enveloppe, ou une section null,
+// retire le bloc ; une donnee illisible echoue meme dans la section voisine.
+TEST (TEST_cgarchi_classical_orders_sources, a_null_in_the_core_or_the_envelope_is_a_lacuna)
+{
+	const json original = AuthorDocument (OrderSource::Scamozzi);
+	ASSERT_NE (ReadScamozziCorinthian (original).FindBlock ("chapiteau"), nullptr);
+	{
+		json probe = original;
+		ASSERT_EQ (ScamozziCorinthianOrnament (probe)["forme"], "ornement");
+		ASSERT_TRUE (ScamozziCorinthianOrnament (probe)["saillie"].contains ("noyau"));
+	}
+	const auto expectGap = [&] (const std::string &what, const std::function<void (json &)> &alter) {
+		SCOPED_TRACE (what);
+		json document = original;
+		alter (ScamozziCorinthianOrnament (document)["saillie"]);
+		const OrderData o = ReadScamozziCorinthian (document);
+		EXPECT_EQ (o.FindBlock ("chapiteau"), nullptr);
+		const BlockGap *gap = o.FindGap ("chapiteau");
+		ASSERT_NE (gap, nullptr);
+		EXPECT_EQ (gap->path, std::string (kScamozziCorinthianCapital) + "/membres[1]/saillie");
+		EXPECT_EQ (gap->reason, "saillie null");
+		EXPECT_FALSE (AvailabilityOf (o).column);
+	};
+	expectGap ("noyau.s_bas null", [] (json &s) { s["noyau"]["s_bas"] = nullptr; });
+	expectGap ("enveloppe.s_haut f et v null", [] (json &s) { s["enveloppe"]["s_haut"] = {{"v", nullptr}, {"f", nullptr}}; });
+	expectGap ("statut null dans la valeur", [] (json &s) { s["enveloppe"]["s_bas"]["statut"] = nullptr; });
+	expectGap ("noyau null", [] (json &s) { s["noyau"] = nullptr; });
+	expectGap ("enveloppe null", [] (json &s) { s["enveloppe"] = nullptr; });
+
+	// Une lacune dans une section, lue avant ou apres l'autre, n'en dispense pas
+	// la lecture.
+	const auto expectUnreadable = [&] (const std::string &what, const std::function<void (json &)> &alter,
+	                                   const std::string &at) {
+		SCOPED_TRACE (what);
+		json document = original;
+		alter (ScamozziCorinthianOrnament (document)["saillie"]);
+		const std::string error = ReadError (OrderSource::Scamozzi, document);
+		EXPECT_NE (error.find (std::string (kScamozziCorinthianCapital) + "/membres[1]/saillie/" + at + " : nombre illisible"),
+		           std::string::npos)
+			<< error;
+	};
+	expectUnreadable ("enveloppe null, noyau illisible", [] (json &s) {
+		s["enveloppe"] = nullptr;
+		s["noyau"]["s_bas"]["f"] = "deux";
+	}, "noyau/s_bas/f");
+	expectUnreadable ("noyau null, enveloppe illisible", [] (json &s) {
+		s["noyau"] = nullptr;
+		s["enveloppe"]["s_haut"]["f"] = "deux";
+	}, "enveloppe/s_haut/f");
+	expectUnreadable ("valeur null au noyau, enveloppe illisible", [] (json &s) {
+		s["noyau"]["s_bas"] = nullptr;
+		s["enveloppe"]["s_haut"]["f"] = "deux";
+	}, "enveloppe/s_haut/f");
+}
+
+// Le noyau/enveloppe n'est admis que pour la forme ornement ; ses sections ont
+// les cles de Vignole, {s_bas, s_haut}.
+TEST (TEST_cgarchi_classical_orders_sources, core_and_envelope_are_refused_outside_the_ornament_form)
+{
+	const json original = AuthorDocument (OrderSource::Scamozzi);
+	EXPECT_EQ (ReadError (OrderSource::Scamozzi, original), "");
+	const std::string at = std::string (kScamozziCorinthianCapital) + "/membres[1]/saillie";
+	const auto refused = [&] (const std::string &what, const std::function<void (json &)> &alter, const std::string &expected) {
+		SCOPED_TRACE (what);
+		json document = original;
+		alter (ScamozziCorinthianOrnament (document));
+		const std::string error = ReadError (OrderSource::Scamozzi, document);
+		EXPECT_EQ (error.rfind ("scamozzi_cinq_ordres.json ", 0), 0u) << error;
+		EXPECT_NE (error.find (expected), std::string::npos) << error;
+	};
+	for (const char *form : {"face", "listel", "ove", "cavet"})
+		refused (form, [form] (json &m) { m["forme"] = form; }, at + " : saillie noyau/enveloppe reservee a la forme ornement");
+	refused ("section a valeur constante", [] (json &m) {
+		json &core = m["saillie"]["noyau"];
+		core = {{"s", core["s_bas"]}};
+	}, at + "/noyau : cles de saillie inattendues");
+	refused ("section en chaine", [] (json &m) { m["saillie"]["enveloppe"] = "17"; }, at + "/enveloppe : objet attendu");
+}
+
+// statut_saillie imbrique {noyau:{s_bas, s_haut}, enveloppe:{s_bas, s_haut}} :
+// un statut null a toute profondeur est une lacune ; « convention » charge la
+// valeur (SO-19).
+TEST (TEST_cgarchi_classical_orders_sources, a_null_nested_status_of_the_projection_is_a_lacuna)
+{
+	const json original = AuthorDocument (OrderSource::Scamozzi);
+	{
+		json probe = original;
+		const json &status = ScamozziCorinthianOrnament (probe)["statut_saillie"];
+		ASSERT_EQ (status["enveloppe"]["s_bas"], "convention");
+		ASSERT_EQ (status["noyau"]["s_haut"], "d\xC3\xA9" "duit");
+	}
+	ASSERT_NE (ReadScamozziCorinthian (original).FindBlock ("chapiteau"), nullptr);
+	const auto expectGap = [&] (const std::string &what, const std::function<void (json &)> &alter) {
+		SCOPED_TRACE (what);
+		json document = original;
+		alter (ScamozziCorinthianOrnament (document)["statut_saillie"]);
+		const OrderData o = ReadScamozziCorinthian (document);
+		EXPECT_EQ (o.FindBlock ("chapiteau"), nullptr);
+		const BlockGap *gap = o.FindGap ("chapiteau");
+		ASSERT_NE (gap, nullptr);
+		EXPECT_EQ (gap->path, std::string (kScamozziCorinthianCapital) + "/membres[1]/saillie");
+		EXPECT_EQ (gap->reason, "saillie null");
+	};
+	expectGap ("statut enveloppe.s_bas null", [] (json &s) { s["enveloppe"]["s_bas"] = nullptr; });
+	expectGap ("statut noyau.s_haut null", [] (json &s) { s["noyau"]["s_haut"] = nullptr; });
+	expectGap ("statut noyau null", [] (json &s) { s["noyau"] = nullptr; });
+	expectGap ("statut_saillie null", [] (json &s) { s = nullptr; });
 }
 
 // Conge du pied du fut : la lecture applique la condition de la construction
