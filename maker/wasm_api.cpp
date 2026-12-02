@@ -62,7 +62,7 @@
 #include <vector>
 
 #include "parameterized_shapes.h"   // IParameterized + formes a ressource
-#include <cgarchi/parameterized_classical.h>   // ParameterizedClassicalColonnade (shapeWarnings)
+#include <cgarchi/parameterized_classical.h>   // ParameterizedClassicalColumn, ParameterizedClassicalColonnade (shapeWarnings, shapeError)
 #include <cgarchi/parameterized_gothic.h>   // ParameterizedGothicWindow (createGothicFromJson, exportGothicJson)
 #include "print_validation_json.h"  // print-constraints/v1
 #include <cgarchi/gothic_print_json.h>      // GothicPrintVerdictToJson : print-report/v1 de la garde d'impression
@@ -290,6 +290,20 @@ std::string shapeWarnings(int id)
 {
     const auto* colonnade = dynamic_cast<const cgarchi::ParameterizedClassicalColonnade*>(find(id));
     return colonnade ? colonnade->Warnings() : std::string();
+}
+
+// Message d'echec de la derniere generation de la forme `id` ("" si elle a reussi,
+// ou si la forme ne rend pas d'erreur) : Classical Column et Classical Colonnade
+// capturent l'echec de construction et rendent un maillage vide ; ce message en
+// nomme la cause (combinaison absente des donnees de la source, bloc en lacune).
+std::string shapeError(int id)
+{
+    IParameterized* obj = find(id);
+    if (const auto* column = dynamic_cast<const cgarchi::ParameterizedClassicalColumn*>(obj))
+        return column->LastError();
+    if (const auto* colonnade = dynamic_cast<const cgarchi::ParameterizedClassicalColonnade*>(obj))
+        return colonnade->LastError();
+    return std::string();
 }
 
 // Cree une forme du catalogue. Renvoie son id, ou -1 si le nom est inconnu. Les
@@ -1271,6 +1285,7 @@ EMSCRIPTEN_BINDINGS(maker)
 {
     emscripten::function("listShapes",        &listShapes);
     emscripten::function("shapeWarnings",     &shapeWarnings);
+    emscripten::function("shapeError",        &shapeError);
     emscripten::function("createShape",       &createShape);
     emscripten::function("createSvgExtrusion",&createSvgExtrusion);
     emscripten::function("createImageRelief", &createImageRelief);

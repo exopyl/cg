@@ -408,7 +408,8 @@ une source unique de vérité : ajouter une forme n'oblige à éditer qu'un seul
 catégorie inconnue renvoie `[]` (et non tout le catalogue, qui masquerait la faute de frappe).
 
 `"classical"` (2026-11-04) contient `Classical Column` et, depuis le 2026-11-05, `Classical Colonnade`
-(colonnade sous entablement filé ; bannière `shapeWarnings` au-delà de 300 000 faces) (`cgarchi`,
+(colonnade sous entablement filé ; bannière `shapeWarnings` au-delà de 300 000 faces ; `shapeError(id)`
+rend le `LastError ()` de l'une ou l'autre, "" en succès : en échec, `meshData` rend un maillage vide) (`cgarchi`,
 `parameterized_classical.h`), servie par sa page `orders.html` (`js/pages/orders.js`). Comme les
 formes gothiques, elle ne reçoit pas l'option Extrude (`extrudable` est réservé à `"parametric"`) :
 c'est un solide fermé. Les données des cinq ordres (`src/cgarchi/data/cinq_ordres.json`, 238 Ko)
