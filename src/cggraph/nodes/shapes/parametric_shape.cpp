@@ -179,7 +179,15 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  SHAPE_CAVEAT_COMMON " Colonnes, entablement file et familles d'ornements sont "
 		  "des coques fermees concatenees, sans union ; au-dela de 300 000 faces, "
 		  "Warnings () le signale (12 colonnes cannelees a volutes en approchent "
-		  "le million)" }
+		  "le million)" },
+		{ "shape.classical.greek_temple", "Temple grec (monument releve)",
+		  "le constructeur ne construit rien : chaque evaluation ne paie que la "
+		  "generation qui compte. Les bornes vivent dans Parameter, pas dans le "
+		  "ParamSet : c'est l'adaptateur qui les applique. Construit depuis le "
+		  "document embarque du monument (BuildMonumentMesh), en millimetres. "
+		  "Hephaistos complet par defaut : 1 639 140 faces, 1 016 552 sans Interior ; "
+		  "Ares et Parthenon n'ont que leur krepis (48 faces), signalee par "
+		  "Warnings (). Une generation en echec rend un maillage VIDE (LastError)" }
 	};
 	return notes;
 }

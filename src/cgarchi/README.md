@@ -31,6 +31,10 @@ catalogues et leur sérialisation.
 - **plafonds du péristyle grec** : ptéron est (poutres parallèles à l'axe sur le couronnement, corniche à anthémion et bandeau en blocs rectangulaires entre les poutres et au porche ouest, dalles à caissons entre les poutres), ptérons nord et sud (poutres transversales de la face intérieure de l'épicranitis à un jeu de la face intérieure de l'entablement du flanc, en console, dalles à caissons entre leurs faces) ; dalles en solides de grille (`detail::GridSolidMesh`), caissons à deux ressauts ; comble évidé de poches multiples, en tranches le long de Y (`BuildGreekPedimentPieceMeshes` : sans poche, le prisme ; une poche, le comble à poche ; plusieurs, les tranches, sans face entre deux tranches voisines : leur réunion est fermée) ; optionnels dans le temple, après le prolongement est, le plafond est demande le prolongement, ceux des flancs le plafond est, refusés avec un raffinement, gardes nommées contre les pans du comble (`classical_greek_ceiling` ; registre CE-32 à CE-53) ;
 - **documents des monuments** (`monument/v14`, schéma `schemas/monument-v14.schema`, blocs de partie facultatifs ; chaque valeur dans l'unité de sa source, `m`, `mm`, `in`, `ft` ou `ft+in` pour une cote en pieds et pouces, convertie en mètres par le lecteur) : le temple d'Héphaïstos, `data/temple_hephaistos.json` (krépis, péristyle, colonnes, entablement, fronton, cella, porches, intérieur, épicranitis, prolongement est, plafond est et plafonds des flancs ; face intérieure de l'entablement lue, convention EN1 en repli), le temple d'Arès, `data/temple_ares.json` (krépis et péristyle), et le Parthénon, `data/temple_parthenon.json` (krépis et péristyle, cotes de Penrose en pieds décimaux) ; valeurs du README de l'utilisateur avec unité, statut, sources et lieu, écrites par `data/<monument>_from_readme.py` (tables du monument) sur le moteur `data/monument_from_readme.py` (lancés à la main, jamais par la construction ; `--check` compare le JSON à la dérivation du README) et embarquées à la construction (`CMakeLists.txt`, liste explicite `CGARCHI_MONUMENTS`) ; lecteur strict à exception (`ParseMonument`, `EmbeddedMonument`, `HephaistosMonument`) et conversion vers `KrepisSettings`, `PeristyleSettings`, les deux `GreekDoricColumnSettings`, `GreekEntablatureSettings` (`MonumentEntablatureSettings`), `GreekPedimentSettings` (`MonumentPedimentSettings`) `TempleSettings` (`MonumentTempleSettings`, temple extérieur du README), `CellaSettings` (`MonumentCellaSettings`), `GreekPorchColumnsSettings` (`MonumentPorchSettings`) `NaosInteriorSettings` (`MonumentInteriorSettings`), `EpicranitisSettings` (`MonumentEpicranitisSettings`), `PorchExtensionSettings` (`MonumentPorchExtensionSettings`), `EastCeilingSettings` (`MonumentEastCeilingSettings`) et `FlankCeilingSettings` (`MonumentFlankCeilingSettings`), façade est du README en façade du temple ; retrait d'une partie (`MonumentWithoutPart`, `MonumentExterior`) ; mode partiel (`MissingMonumentKeys`, `BuildMonumentMesh` : seules les parties complètement renseignées sont maillées, avec un rapport par partie (`ReportMonumentParts`), douze parties dont la cella, les porches, l'intérieur, l'épicranitis, le prolongement est, le plafond est et les plafonds des flancs, dépendances en table `MonumentPartDependencies` ; registre MO-P1 à MO-P6) (`classical_monument`) ;
 - **démonstrations** : `surface_architecture` (arcs échantillonnés, balayage de moulure, `Rosace`, `ArcBrise`, blocs) ;
+- **monuments au catalogue** : « Greek Temple » (`parameterized_greek_temple.h`), un monument du dépôt (Héphaïstos,
+  Arès, Parthénon) construit par `BuildMonumentMesh` depuis son document embarqué, en millimètres, avec ou sans
+  cella et intérieur ; construction différée au premier `Regenerate` ; avertit d'un monument partiel et d'un
+  maillage lourd (`Warnings ()`) ;
 - **catalogues** : `GothicParametricShapes()` et `ClassicalParametricShapes()`. Une forme paramétrique gothique ou
   classique s'ajoute à l'une de ces deux listes ; la réunion avec celle de `cgmesh` se lit chez le consommateur,
   `cggraph_nodes::CatalogShapes()` (`src/cggraph/nodes/shapes/shape_catalog.h`). Chaque entrée porte aussi son
@@ -43,7 +47,8 @@ catalogues et leur sérialisation.
   leur `Reader`. La colonne classique a son document `"classical-column/v1"` (`parameterized_classical_json.h`,
   schéma `schemas/classical-column-v1.schema`) : `LoadClassicalColumnFromJson` et `ExportClassicalColumnJson`,
   fonctions pures sur `ClassicalColumnSettings`, ordre écrit par sa clé (`classical::OrderKey`), tous les champs
-  requis sauf `capitalOrnaments` (absent : `none`, écrit seulement hors de `none`), clés en double refusées
+  requis sauf `source` (absent : `vignole`), `capitalOrnaments` (absent : `none`, écrit seulement hors de `none`),
+  `slenderness` (absent : 1) et `entasis` (absent : `true`), chacun écrit seulement hors de son défaut, clés en double refusées
   (`ParseRejectingDuplicateKeys`), écriture canonique relue à l'identique.
 
 Ce qui n'y appartient pas : les primitives génériques déjà offertes par `cgmesh` et `cgmath` (`appendMesh`,
@@ -92,8 +97,9 @@ restent dans [`foot`, `top`] (même test). Coût : environ 1/50 à 1/5 de celui 
 
 Les noms, l'ordre et les bornes des `Parameter` sont des clés des documents `cggraph` et des liens profonds de `maker` :
 ils ne changent pas. Un paramètre ajouté s'insère sans déplacer les autres les uns par rapport aux autres
-(« Capital ornaments », puis « Source », en tête des deux formes, choix dans l'ordre de `OrderSource`) ; un graphe
-ou un lien sans « Source » vaut Vignole. Seules les formes classiques ont un test qui fige cette surface
+(« Capital ornaments », puis « Source », en tête des deux formes, choix dans l'ordre de `OrderSource`, puis
+« Slenderness » et « Entasis » après « Module ») ; un graphe ou un lien sans « Source » vaut Vignole, sans
+« Slenderness » ni « Entasis », la colonne de la source. Seules les formes classiques ont un test qui fige cette surface
 (`the_parameter_surface_of_the_classical_shapes_is_pinned`). Ne suivent pas encore la convention : la colonnade
 (`m_settings` sans `Settings ()` ni `SetSettings ()`) et le bloc gothique (réglages en membres).
 
@@ -148,6 +154,18 @@ Ce que la colonne d'un auteur ne porte pas :
   la volute (ionique, composite) ou l'acanthe (corinthien) ;
 - les chapiteaux sont tracés selon les plans par position (SO-1) : ni plan orienté ionique, ni abaque concave
   corinthien.
+
+Forme du fût (`ClassicalColumnSettings::slenderness` et `entasis`, « Slenderness » et « Entasis » de la colonne
+et de la colonnade), conventions du générateur et non des sources (`classical_orders_implementation.md` §10.21) :
+
+- l'élancement s, dans [0,85 ; 1,2], multiplie la hauteur du fût de la source (`fut_M`, du sommet de la base au
+  pied du chapiteau) ; base, chapiteau, entablement et membres de hauteur fixe du fût (listel du pied, `fut_haut`)
+  sont inchangés, seul le vif s'allonge. La méthode de diminution est appliquée à la hauteur allongée
+  (`ShaftProfile`) ;
+- sans entasis, le vif est un tronc de cône de rayon `diam_inf / 2` au pied du fût et `diam_sup / 2` à sa
+  hauteur, sans renflement ; congés et cannelures suivent ce contour ;
+- aux défauts (1, coché), le maillage est celui de la source au bit près ; la disponibilité d'une configuration
+  ne dépend pas de la forme du fût, mesurée aux bornes de l'élancement (`TEST_cgarchi_classical_shaft_shape`).
 
 Les ornements des chapiteaux corinthien et romain de Scamozzi sont lus en noyau/enveloppe, comme chez Vignole.
 Le noyau est la campane, qui part sous le nu du fût (saillies négatives). L'option « Ornament envelope » trace

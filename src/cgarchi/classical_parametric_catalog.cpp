@@ -3,6 +3,7 @@
 #include <memory>
 
 #include <cgarchi/parameterized_classical.h>
+#include <cgarchi/parameterized_greek_temple.h>
 
 namespace cgarchi
 {
@@ -24,7 +25,8 @@ const std::vector<ParametricShapeEntry> &ClassicalParametricShapes ()
 {
 	static const std::vector<ParametricShapeEntry> entries = {
 		{ "shape.classical.column", "Classical Column", kCategory, &Make<ParameterizedClassicalColumn> },
-		{ "shape.classical.colonnade", "Classical Colonnade", kCategory, &Make<ParameterizedClassicalColonnade> }
+		{ "shape.classical.colonnade", "Classical Colonnade", kCategory, &Make<ParameterizedClassicalColonnade> },
+		{ "shape.classical.greek_temple", "Greek Temple", kCategory, &Make<ParameterizedGreekTemple> }
 	};
 	return entries;
 }

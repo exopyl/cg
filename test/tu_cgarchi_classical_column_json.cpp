@@ -89,6 +89,9 @@ namespace
         EXPECT_EQ(a.doricFlutes, e.doricFlutes);
         EXPECT_EQ(a.radialSegments, e.radialSegments);
         EXPECT_EQ(a.curveSegments, e.curveSegments);
+        EXPECT_EQ(std::memcmp(&a.slenderness, &e.slenderness, sizeof a.slenderness), 0)
+            << a.slenderness << " contre " << e.slenderness;
+        EXPECT_EQ(a.entasis, e.entasis);
     }
 
     // Les memes sommets au bit pres et les memes faces.
@@ -142,6 +145,10 @@ namespace
         with(&ClassicalColumnSettings::radialSegments, 64);
         with(&ClassicalColumnSettings::curveSegments, kClassicalCurveSegmentsMin);
         with(&ClassicalColumnSettings::curveSegments, 9);
+        with(&ClassicalColumnSettings::slenderness, kClassicalSlendernessMin);
+        with(&ClassicalColumnSettings::slenderness, 1.07f);
+        with(&ClassicalColumnSettings::slenderness, kClassicalSlendernessMax);
+        with(&ClassicalColumnSettings::entasis, false);
 
         ClassicalColumnSettings all = d;
         all.module = 1.75f;
@@ -150,12 +157,15 @@ namespace
         all.doricCornice = all.doricFlutes = 1;
         all.radialSegments = 40;
         all.curveSegments = 4;
+        all.slenderness = 0.93f;
+        all.entasis = false;
         grid.push_back(all);
 
         ClassicalColumnSettings bounds = all;
         bounds.module = kClassicalModuleMax;
         bounds.radialSegments = kClassicalRadialSegmentsMax;
         bounds.curveSegments = kClassicalCurveSegmentsMax;
+        bounds.slenderness = kClassicalSlendernessMax;
         bounds.flutes = false;
         grid.push_back(bounds);
         return grid;
@@ -394,6 +404,58 @@ TEST(TEST_cgarchi_classical_column_json, capital_ornaments_is_optional_and_round
     EXPECT_THROW(ExportClassicalColumnJson(outside), std::invalid_argument);
 }
 
+// slenderness et entasis : absents valent 1 et true, la colonne de la source ;
+// ecrits seulement hors de ces valeurs ; relus a l'identique. Un document qui
+// les ecrit a leur defaut se lit comme le document qui les omet.
+TEST(TEST_cgarchi_classical_column_json, slenderness_and_entasis_are_optional_and_round_trip)
+{
+    const std::optional<ClassicalColumnSettings> old = LoadClassicalColumnFromJson(fixtureText(kInstancePath));
+    ASSERT_TRUE(old.has_value());
+    EXPECT_EQ(canonical().count("slenderness"), 0u);
+    EXPECT_EQ(canonical().count("entasis"), 0u);
+    EXPECT_EQ(old->slenderness, 1.f);
+    EXPECT_TRUE(old->entasis);
+
+    ClassicalColumnSettings base;
+    base.order = static_cast<int>(classical::Order::Ionic);
+    const json plain = json::parse(ExportClassicalColumnJson(base));
+    EXPECT_EQ(plain.count("slenderness"), 0u);
+    EXPECT_EQ(plain.count("entasis"), 0u);
+
+    for (const float slenderness : {kClassicalSlendernessMin, 1.f, 1.13f, kClassicalSlendernessMax})
+        for (const bool entasis : {true, false})
+        {
+            SCOPED_TRACE(std::to_string(slenderness) + (entasis ? " entasis" : " sans entasis"));
+            ClassicalColumnSettings s = base;
+            s.slenderness = slenderness;
+            s.entasis = entasis;
+            const std::string text = ExportClassicalColumnJson(s);
+            const json doc = json::parse(text);
+            EXPECT_EQ(doc.count("slenderness"), slenderness == 1.f ? 0u : 1u);
+            EXPECT_EQ(doc.count("entasis"), entasis ? 0u : 1u);
+            if (!entasis)
+                EXPECT_FALSE(doc.value("entasis", true));
+            const std::optional<ClassicalColumnSettings> back = LoadClassicalColumnFromJson(text);
+            ASSERT_TRUE(back.has_value());
+            expectSameSettings(*back, s);
+            EXPECT_EQ(ExportClassicalColumnJson(*back), text);
+        }
+
+    json spelled = canonical();
+    spelled["slenderness"] = 1.0;
+    spelled["entasis"] = true;
+    const std::optional<ClassicalColumnSettings> read = LoadClassicalColumnFromJson(spelled.dump());
+    ASSERT_TRUE(read.has_value());
+    expectSameSettings(*read, *old);
+
+    json wrongType = canonical();
+    wrongType["entasis"] = 1;
+    expectRefused(wrongType.dump(), {GothicBuildError::JsonType, "entasis", "expected a boolean, not number"});
+    json outside = canonical();
+    outside["slenderness"] = 1.5;
+    expectRefused(outside.dump(), {GothicBuildError::JsonValue, "slenderness", "1.5 outside [0.85, 1.2]"});
+}
+
 // Un refus par motif : code, chemin JSON et message exacts.
 TEST(TEST_cgarchi_classical_column_json, each_refusal_names_its_code_path_and_message)
 {
@@ -533,6 +595,9 @@ TEST(TEST_cgarchi_classical_column_json, the_writer_refuses_settings_outside_the
     add(&ClassicalColumnSettings::radialSegments, kClassicalRadialSegmentsMax + 1);
     add(&ClassicalColumnSettings::curveSegments, kClassicalCurveSegmentsMin - 1);
     add(&ClassicalColumnSettings::curveSegments, kClassicalCurveSegmentsMax + 1);
+    add(&ClassicalColumnSettings::slenderness, std::numeric_limits<float>::quiet_NaN());
+    add(&ClassicalColumnSettings::slenderness, std::nextafter(kClassicalSlendernessMin, 0.f));
+    add(&ClassicalColumnSettings::slenderness, std::nextafter(kClassicalSlendernessMax, 100.f));
     for (std::size_t i = 0; i < invalid.size(); ++i)
         EXPECT_THROW(ExportClassicalColumnJson(invalid[i]), std::invalid_argument) << "cas " << i;
 }
@@ -634,9 +699,13 @@ TEST(TEST_cgarchi_classical_column_json, the_schema_file_has_the_fields_and_doma
     // "none" et de "vignole".
     EXPECT_EQ(written.count("capitalOrnaments"), 0u);
     EXPECT_EQ(written.count("source"), 0u);
+    EXPECT_EQ(written.count("slenderness"), 0u);
+    EXPECT_EQ(written.count("entasis"), 0u);
     EXPECT_EQ(required, written);
     written.insert("capitalOrnaments");
     written.insert("source");
+    written.insert("slenderness");
+    written.insert("entasis");
     EXPECT_EQ(properties, written);
     EXPECT_EQ(schema["additionalProperties"], false);
     EXPECT_EQ(schema["properties"]["schema"]["const"], kClassicalColumnSchema);
@@ -655,6 +724,7 @@ TEST(TEST_cgarchi_classical_column_json, the_schema_file_has_the_fields_and_doma
         const std::string field = p.GetName() == "Source"            ? "source"
                                 : p.GetName() == "Order"             ? "order"
                                 : p.GetName() == "Module"            ? "module"
+                                : p.GetName() == "Slenderness"       ? "slenderness"
                                 : p.GetName() == "Doric cornice"     ? "doricCornice"
                                 : p.GetName() == "Doric flutes"      ? "doricFlutes"
                                 : p.GetName() == "Capital ornaments" ? "capitalOrnaments"
@@ -687,7 +757,7 @@ TEST(TEST_cgarchi_classical_column_json, the_schema_file_has_the_fields_and_doma
         }
         ++checked;
     }
-    EXPECT_EQ(checked, 8u);
+    EXPECT_EQ(checked, 9u);
 
     // La fixture et les documents ecrits respectent le schema ; un document
     // hors domaine ne le respecte pas.
@@ -724,7 +794,7 @@ TEST(TEST_cgarchi_classical_column_json, the_schema_file_has_the_fields_and_doma
     EXPECT_EQ(integralRead->radialSegments, 64);
 
     // Le lecteur accepte chaque borne du schema et refuse juste au-dela.
-    for (const char *field : {"module", "radialSegments", "curveSegments"})
+    for (const char *field : {"module", "slenderness", "radialSegments", "curveSegments"})
     {
         SCOPED_TRACE(field);
         const json &spec = schema["properties"][field];

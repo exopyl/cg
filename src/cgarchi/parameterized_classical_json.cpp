@@ -94,7 +94,8 @@ namespace
 
 		const std::string root;
 		r.Known(doc, root, {"schema", "source", "order", "module", "pedestal", "entablature", "doricCornice", "envelope",
-		                    "volutes", "capitalOrnaments", "flutes", "doricFlutes", "radialSegments", "curveSegments"});
+		                    "volutes", "capitalOrnaments", "flutes", "doricFlutes", "radialSegments", "curveSegments",
+		                    "slenderness", "entasis"});
 		r.Require(doc, root, {"order", "module", "pedestal", "entablature", "doricCornice", "envelope", "volutes",
 		                      "flutes", "doricFlutes", "radialSegments", "curveSegments"});
 
@@ -119,24 +120,33 @@ namespace
 		r.Enum(doc, root, "doricFlutes", {kDoricFluteNames[0], kDoricFluteNames[1]}, s.doricFlutes);
 		r.Integer(doc, root, "radialSegments", kClassicalRadialSegmentsMin, kClassicalRadialSegmentsMax, s.radialSegments);
 		r.Integer(doc, root, "curveSegments", kClassicalCurveSegmentsMin, kClassicalCurveSegmentsMax, s.curveSegments);
+		// Facultatifs : absents valent 1 et true, la colonne de la source.
+		s.slenderness = 1.f;
+		if (doc.contains("slenderness"))
+			r.Float(doc, root, "slenderness", Interval(kClassicalSlendernessMin, false, kClassicalSlendernessMax, false),
+			        s.slenderness);
+		s.entasis = true;
+		if (doc.contains("entasis"))
+			r.Boolean(doc, root, "entasis", s.entasis);
 	}
 
 	// Double le plus proche de la plus courte ecriture decimale de `f`, celle de
 	// std::to_chars (la plus courte qui redonne `f`, la plus proche de `f` a
 	// longueur egale), relue en locale classique. Leve std::logic_error si
-	// l'ecriture echoue ou si sa relecture, arrondie en float, n'est pas `f`.
-	double shortestDecimal (float f)
+	// l'ecriture echoue ou si sa relecture, arrondie en float, n'est pas `f` ;
+	// le message nomme `field`.
+	double shortestDecimal (float f, const char *field)
 	{
 		char text[64];
 		const std::to_chars_result written = std::to_chars(text, text + sizeof text, f);
 		if (written.ec != std::errc())
-			throw std::logic_error("ExportClassicalColumnJson : module non ecrit par std::to_chars");
+			throw std::logic_error(std::string("ExportClassicalColumnJson : ") + field + " non ecrit par std::to_chars");
 		std::istringstream is(std::string(text, written.ptr));
 		is.imbue(std::locale::classic());
 		double d = 0.0;
 		if (!(is >> d) || static_cast<float>(d) != f)
-			throw std::logic_error("ExportClassicalColumnJson : module " + std::string(text, written.ptr) +
-			                       " ne se relit pas a l'identique");
+			throw std::logic_error(std::string("ExportClassicalColumnJson : ") + field + " " +
+			                       std::string(text, written.ptr) + " ne se relit pas a l'identique");
 		return d;
 	}
 
@@ -201,13 +211,18 @@ std::string ExportClassicalColumnJson (const ClassicalColumnSettings &s)
 		throw std::invalid_argument("ExportClassicalColumnJson : module " + json_reader::NumberText(s.module, kNumberPrecision) +
 		                            " hors de [" + json_reader::NumberText(kClassicalModuleMin, kNumberPrecision) + ", " +
 		                            json_reader::NumberText(kClassicalModuleMax, kNumberPrecision) + "]");
+	if (!(s.slenderness >= kClassicalSlendernessMin && s.slenderness <= kClassicalSlendernessMax))
+		throw std::invalid_argument("ExportClassicalColumnJson : slenderness " +
+		                            json_reader::NumberText(s.slenderness, kNumberPrecision) + " hors de [" +
+		                            json_reader::NumberText(kClassicalSlendernessMin, kNumberPrecision) + ", " +
+		                            json_reader::NumberText(kClassicalSlendernessMax, kNumberPrecision) + "]");
 
 	json j;
 	j["schema"]         = kClassicalColumnSchema;
 	if (s.source != 0)
 		j["source"] = SourceKeyAt(s.source);
 	j["order"]          = OrderKeyAt(s.order);
-	j["module"]         = shortestDecimal(s.module);
+	j["module"]         = shortestDecimal(s.module, "module");
 	j["pedestal"]       = s.pedestal;
 	j["entablature"]    = s.entablature;
 	j["doricCornice"]   = kDoricCorniceNames[s.doricCornice];
@@ -219,6 +234,10 @@ std::string ExportClassicalColumnJson (const ClassicalColumnSettings &s)
 	j["doricFlutes"]    = kDoricFluteNames[s.doricFlutes];
 	j["radialSegments"] = s.radialSegments;
 	j["curveSegments"]  = s.curveSegments;
+	if (s.slenderness != 1.f)
+		j["slenderness"] = shortestDecimal(s.slenderness, "slenderness");
+	if (!s.entasis)
+		j["entasis"] = false;
 	return j.dump(2);
 }
 

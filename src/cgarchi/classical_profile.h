@@ -135,6 +135,13 @@ struct ColumnOptions
 	// Conges du fut (conventions.conges_du_fut). false : le fut rejoint ses
 	// listels par des anneaux plats (raccord sans conge).
 	bool         shaftFillets = true;
+	// Contour du fut (ShaftProfile) : `shaftHeightFactor` multiplie fut_M x P,
+	// membres hors module de la base et fut_haut compris, de hauteurs fixes :
+	// seul le vif s'allonge ; base, chapiteau et entablement sont inchanges.
+	// `shaftEntasis` false : fut tronconique, memes rayons extremes. Conges et
+	// cannelures suivent le contour.
+	double       shaftHeightFactor = 1.0;
+	bool         shaftEntasis = true;
 	// Cannelures (ornements.cannelures), sans effet sur un ordre qui n'en a
 	// pas. `doricFlutes` choisit la section du dorique (A : Segment60,
 	// B : Semicircle). `fluteSamples` : segments d'arc par demi-cannelure (0 :
@@ -210,7 +217,8 @@ struct ColumnProfile
 // module ; membres hors module ; fut (ShaftProfile, y depuis le sommet de la
 // base) jusqu'a H - h(fut_haut) : conge inferieur, vif r(y), conge superieur ;
 // fut_haut ; chapiteau ; architrave, frise, corniche (option). Le fut occupe
-// fut_M x P, membres hors module, conges et fut_haut compris. Les sommets
+// fut_M x P x shaftHeightFactor, membres hors module, conges et fut_haut
+// compris. Les sommets
 // consecutifs identiques sont fusionnes.
 // Derive par la grammaire embarquee de la source de l'ordre (ColumnGrammar
 // (order.source)) ; defini, comme BuildEntablatureProfile, dans

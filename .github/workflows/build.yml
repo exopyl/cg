@@ -518,7 +518,7 @@ jobs:
       EMSDK_VERSION: 6.0.8
       # Cardinalites attendues du catalogue (listShapes) : toute forme ajoutee
       # ou retiree doit les mettre a jour ici.
-      MAKER_EXPECTED_SHAPES: "29"
+      MAKER_EXPECTED_SHAPES: "30"
       MAKER_EXPECTED_GOTHIC: "2"
 
     steps:

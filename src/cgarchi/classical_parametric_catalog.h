@@ -8,8 +8,8 @@ namespace cgarchi
 {
 
 // Formes parametriques de l'architecture classique, sans ressource (les donnees
-// des cinq ordres sont embarquees) : « Classical Column », puis « Classical
-// Colonnade ». Elles ne figurent
+// des cinq ordres et les documents des monuments sont embarques) : « Classical
+// Column », « Classical Colonnade », puis « Greek Temple ». Elles ne figurent
 // ni dans ParametricShapes () ni dans GothicParametricShapes () ; la reunion
 // vit chez les consommateurs (cggraph_nodes : shapes/shape_catalog.h). Ordre
 // stable. Categorie « classical » ; identifiants « shape.classical.* ».

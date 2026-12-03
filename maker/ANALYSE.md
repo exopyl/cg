@@ -410,7 +410,9 @@ catégorie inconnue renvoie `[]` (et non tout le catalogue, qui masquerait la fa
 `"classical"` (2026-11-04) contient `Classical Column` et, depuis le 2026-11-05, `Classical Colonnade`
 (colonnade sous entablement filé ; bannière `shapeWarnings` au-delà de 300 000 faces ; `shapeError(id)`
 rend le `LastError ()` de l'une ou l'autre, "" en succès : en échec, `meshData` rend un maillage vide) (`cgarchi`,
-`parameterized_classical.h`), servie par sa page `orders.html` (`js/pages/orders.js`). Comme les
+`parameterized_classical.h`), et depuis le 2026-12-03 `Greek Temple` (monuments du dépôt, `parameterized_greek_temple.h` ;
+`regenerate` rend "" pour lui, `meshDataCreased(id, angle)` rend sommets dédoublés et normales, `releaseMeshDataCreased()` rend ses
+tampons au tas, `heapSizeBytes()` la taille du tas, `heapUsedBytes()` les octets alloués ; mesures : `maker/tools/check_monuments.mjs`), servie par sa page `orders.html` (`js/pages/orders.js`), qui exclut `Greek Temple` (`EXCLUDED_SHAPES` : ses monuments ne sont pas des ordres ; le module le construit, aucune page ne le sert). Comme les
 formes gothiques, elle ne reçoit pas l'option Extrude (`extrudable` est réservé à `"parametric"`) :
 c'est un solide fermé. Les données des cinq ordres (`src/cgarchi/data/cinq_ordres.json`, 238 Ko)
 sont embarquées dans le binaire, puisqu'une forme du catalogue ne lit aucun fichier. Coût mesuré

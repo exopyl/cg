@@ -184,7 +184,11 @@ bool AcceptedKeys (const std::string &typeName, std::set<std::string> &keys)
 
 // Parametres ajoutes au catalogue apres la fixture gelee (nom ecrit dans le
 // document). Liste fermee : une cle absente d'ici reste comparee a l'octet.
-const std::set<std::string> kKeysAfterQ3 {"Capital ornaments", "Source"};
+const std::set<std::string> kKeysAfterQ3 {"Capital ornaments", "Entasis", "Slenderness", "Source"};
+
+// Types de noeud ajoutes au catalogue apres la fixture gelee : absents du
+// document compare. Liste fermee, comme kKeysAfterQ3.
+const std::set<std::string> kTypesAfterQ3 {"shape.classical.greek_temple"};
 
 // `document` prive des objets de parametre dont le "name" est dans `keys`,
 // ligne a ligne dans la mise en forme de SaveGraph (un objet de parametre
@@ -231,13 +235,24 @@ std::string WithoutParameters (const std::string &document, const std::set<std::
 	return out;
 }
 
-// Un noeud par liaison du catalogue, dans l'ordre de ShapeBindings (), puis la
-// fenetre gothique, qui a son propre descripteur. Valeurs par defaut.
+// Un noeud par liaison du catalogue, dans l'ordre de ShapeBindings (), hors
+// kTypesAfterQ3, puis la fenetre gothique, qui a son propre descripteur. Valeurs
+// par defaut.
 std::string CatalogueDocument ()
 {
 	Graph graph;
+	std::size_t skipped = 0;
 	for (const ShapeBinding &binding : ShapeBindings ())
+	{
+		if (kTypesAfterQ3.count (binding.typeName) != 0)
+		{
+			++skipped;
+			continue;
+		}
 		graph.AddNode (MakeNode (binding.typeName));
+	}
+	// Un type de la liste absent du catalogue ne masquerait plus rien.
+	EXPECT_EQ (skipped, kTypesAfterQ3.size ());
 	graph.AddNode (MakeNode ("shape.gothic.window"));
 	return SaveGraph (graph);
 }
@@ -253,7 +268,7 @@ TEST (TEST_cggraph_parameter_id, the_catalogue_document_is_written_byte_for_byte
 	// masquerait plus rien.
 	std::size_t removed = 0;
 	const std::string current = WithoutParameters (CatalogueDocument (), kKeysAfterQ3, removed);
-	EXPECT_EQ (removed, 4u);   // Capital ornaments et Source de Classical Column et de Classical Colonnade
+	EXPECT_EQ (removed, 8u);   // Capital ornaments, Entasis, Slenderness et Source de Classical Column et de Classical Colonnade
 	EXPECT_EQ (current, before);
 	std::size_t none = 0;
 	EXPECT_EQ (WithoutParameters (before, kKeysAfterQ3, none), before);

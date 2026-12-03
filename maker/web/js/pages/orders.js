@@ -13,9 +13,14 @@ runPage(async () => {
 
   const catalogEl = document.getElementById("catalog");
 
-  // Catalogue de la categorie "classical" (classical_parametric_catalog.cpp) :
-  // Classical Column et Classical Colonnade, liste plate, sans groupe.
-  const shapes = JSON.parse(ctx.Module.listShapes("classical")).map((e) => e.name);
+  // Catalogue de la categorie "classical" (classical_parametric_catalog.cpp),
+  // liste plate, sans groupe : Classical Column et Classical Colonnade. Greek
+  // Temple en est exclu : ses monuments ne sont pas des ordres, et Hephaistos
+  // complet pese 1,6 M de faces.
+  const EXCLUDED_SHAPES = new Set(["Greek Temple"]);
+  const shapes = JSON.parse(ctx.Module.listShapes("classical"))
+    .map((e) => e.name)
+    .filter((name) => !EXCLUDED_SHAPES.has(name));
   for (const s of shapes) catalogEl.appendChild(new Option(s, s));
 
   function selectShape(name, opts) {

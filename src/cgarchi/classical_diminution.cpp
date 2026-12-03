@@ -106,14 +106,17 @@ double SolveConchoidCD (double H, double upperRadius, double lowerRadius)
 	return 0.5 * (lo + hi);
 }
 
-ShaftProfile::ShaftProfile (const OrderData &order)
+ShaftProfile::ShaftProfile (const OrderData &order, double heightFactor, bool entasis)
 {
+	if (!(std::isfinite (heightFactor) && heightFactor > 0.0))
+		throw std::invalid_argument ("ShaftProfile : facteur de hauteur du fut non fini ou non positif : " + order.key);
 	const double P = order.partsPerModule;
-	m_H = order.general.shaft_M * P;
+	m_H = order.general.shaft_M * P * heightFactor;
 	m_lower = order.general.lowerDiameter_p / 2.0;
 	m_upper = order.general.upperDiameter_p / 2.0;
 	m_method = order.general.diminution;
-	if (m_method == DiminutionMethod::Conchoid)
+	m_entasis = entasis;
+	if (m_entasis && m_method == DiminutionMethod::Conchoid)
 	{
 		m_cd = SolveConchoidCD (m_H, m_upper, m_lower);
 		m_conchoid.emplace (m_H, m_upper, m_cd);
@@ -123,6 +126,8 @@ ShaftProfile::ShaftProfile (const OrderData &order)
 double ShaftProfile::Radius (double y) const
 {
 	const double yc = std::clamp (y, 0.0, m_H);
+	if (!m_entasis)
+		return m_lower + (m_upper - m_lower) * (yc / m_H);
 	if (m_conchoid)
 		return m_conchoid->Radius (yc);
 	return CosineShaftRadius (yc, m_H, m_lower, m_upper);

@@ -153,6 +153,12 @@ SETTING_PROPS = {
                     "description": "Section des cannelures du dorique."},
     "radialSegments": {"type": "integer", "minimum": 8, "maximum": 256},
     "curveSegments": {"type": "integer", "minimum": 2, "maximum": 32},
+    "slenderness": {"type": "number", "minimum": 0.85, "maximum": 1.2,
+                    "description": "Facteur de hauteur du fut seul (base et chapiteau inchanges). "
+                                   "Defaut 1, la colonne de la source."},
+    "entasis": {"type": "boolean",
+                "description": "Diminution et renflement de la source ; false : fut tronconique "
+                               "de memes diametres inferieur et superieur. Defaut true."},
 }
 
 ORDER_PROP = {"type": "string", "enum": ORDERS,

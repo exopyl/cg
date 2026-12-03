@@ -283,7 +283,7 @@ TEST (TEST_cggraph_nodes_catalog, the_native_only_entries_are_named_one_by_one)
 		if (std::string (entry.category) == "Image") ++images;
 	}
 
-	EXPECT_EQ (shapes, 29u);      // 28 generiques + la fenetre gothique
+	EXPECT_EQ (shapes, 30u);      // 29 generiques + la fenetre gothique
 	EXPECT_EQ (profiles, 5u);
 	// HUIT depuis le selecteur de profil, qui rejoint ceux de maillage et de
 	// contours : flow.select.mesh et flow.select.contours
@@ -316,11 +316,11 @@ TEST (TEST_cggraph_nodes_catalog, the_native_only_entries_are_named_one_by_one)
 	// la ou svg.contours + shape.extrude sont deux etages. Les deux voies
 	// coexistent -- retirer la premiere casserait les documents enregistres.
 	//
-	// La COLONNE et la COLONNADE CLASSIQUES (shape.classical.*) sont
-	// portables : cgarchi est lie par maker et compile entierement sous
+	// La COLONNE, la COLONNADE et le TEMPLE GREC CLASSIQUES (shape.classical.*)
+	// sont portables : cgarchi est lie par maker et compile entierement sous
 	// Emscripten.
-	EXPECT_EQ (portable.size (), 65u);
-	EXPECT_EQ (Catalog ().size (), 72u);
+	EXPECT_EQ (portable.size (), 66u);
+	EXPECT_EQ (Catalog ().size (), 73u);
 }
 
 TEST (TEST_cggraph_nodes_catalog, every_entry_either_carries_a_caveat_or_declares_it_has_none)
@@ -383,7 +383,10 @@ TEST (TEST_cggraph_nodes_catalog, the_catalog_names_what_the_wrapped_bodies_real
 		{ "mesh.align.icp", true, "POINTEUR NU" },
 		{ "mesh.ambient_occlusion", true, "CABLE" },
 		{ "mesh.thickness", true, "[1, 256]" },
-		{ "mesh.curvature", true, "#if 0" }
+		{ "mesh.curvature", true, "#if 0" },
+		// Construction differee : la reserve commune (constructeur qui regenere)
+		// ne vaut pas pour le temple grec.
+		{ "shape.classical.greek_temple", true, "le constructeur ne construit rien" }
 	};
 
 	for (const Expected &want : expected)
@@ -403,6 +406,13 @@ TEST (TEST_cggraph_nodes_catalog, the_catalog_names_what_the_wrapped_bodies_real
 		EXPECT_NE (std::string (found->caveat).find (want.mustMention), std::string::npos)
 			<< want.typeName;
 	}
+
+	for (const CatalogEntry &entry : Catalog ())
+		if (std::string (entry.typeName) == "shape.classical.greek_temple")
+		{
+			ASSERT_NE (entry.caveat, nullptr);
+			EXPECT_EQ (std::string (entry.caveat).find ("appelle Regenerate"), std::string::npos);
+		}
 }
 
 TEST (TEST_cggraph_nodes_catalog, the_font_type_carries_no_clone_and_the_mesh_type_does)

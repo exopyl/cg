@@ -250,6 +250,8 @@ namespace
 			const std::string &n = p.GetName ();
 			if (n == "Order") p.SetInt (s.order);
 			else if (n == "Module") p.SetFloat (s.module);
+			else if (n == "Slenderness") p.SetFloat (s.slenderness);
+			else if (n == "Entasis") p.SetBool (s.entasis);
 			else if (n == "Pedestal") p.SetBool (s.pedestal);
 			else if (n == "Entablature") p.SetBool (s.entablature);
 			else if (n == "Doric cornice") p.SetInt (s.doricCornice);
@@ -287,6 +289,8 @@ namespace
 		EXPECT_EQ (a.doricFlutes, e.doricFlutes);
 		EXPECT_EQ (a.radialSegments, e.radialSegments);
 		EXPECT_EQ (a.curveSegments, e.curveSegments);
+		EXPECT_EQ (a.slenderness, e.slenderness);
+		EXPECT_EQ (a.entasis, e.entasis);
 	}
 
 	// Valeur d'un Parameter lue sous son nom d'affichage, convertie en double.
@@ -321,6 +325,8 @@ TEST (TEST_cgarchi_classical_column, the_parameter_surface_of_the_classical_shap
 		{"Source",            Parameter::ENUM,  kSourceChoices,     0.0,   0.0,    0.0},
 		{"Order",             Parameter::ENUM,  kOrderChoices,      0.0,   0.0,    0.0},
 		{"Module",            Parameter::FLOAT, {},                 0.1f,  10.f,   1.0},
+		{"Slenderness",       Parameter::FLOAT, {},                 0.85f, 1.2f,   1.0},
+		{"Entasis",           Parameter::BOOL,  {},                 0.0,   0.0,    1.0},
 		{"Pedestal",          Parameter::BOOL,  {},                 0.0,   0.0,    0.0},
 		{"Entablature",       Parameter::BOOL,  {},                 0.0,   0.0,    0.0},
 		{"Doric cornice",     Parameter::ENUM,  kCorniceChoices,    0.0,   0.0,    0.0},
@@ -338,6 +344,8 @@ TEST (TEST_cgarchi_classical_column, the_parameter_surface_of_the_classical_shap
 		{"Source",            Parameter::ENUM,  kSourceChoices,     0.0,   0.0,    0.0},
 		{"Order",             Parameter::ENUM,  kOrderChoices,      0.0,   0.0,    0.0},
 		{"Module",            Parameter::FLOAT, {},                 0.1f,  10.f,   1.0},
+		{"Slenderness",       Parameter::FLOAT, {},                 0.85f, 1.2f,   1.0},
+		{"Entasis",           Parameter::BOOL,  {},                 0.0,   0.0,    1.0},
 		{"Columns",           Parameter::INT,   {},                 1.0,   12.0,   4.0},
 		{"Pedestal",          Parameter::BOOL,  {},                 0.0,   0.0,    0.0},
 		{"Doric cornice",     Parameter::ENUM,  kCorniceChoices,    0.0,   0.0,    0.0},
@@ -375,6 +383,8 @@ TEST (TEST_cgarchi_classical_column, the_parameterized_column_builds_what_the_pu
 		{"(defaut)",          {},                nullptr},
 		{"Order",             {},                [] (ClassicalColumnSettings &s) { s.order = 2; }},
 		{"Module",            {},                [] (ClassicalColumnSettings &s) { s.module = 2.5f; }},
+		{"Slenderness",       WithOrder (3),     [] (ClassicalColumnSettings &s) { s.slenderness = 1.15f; }},
+		{"Entasis",           WithOrder (3),     [] (ClassicalColumnSettings &s) { s.entasis = false; }},
 		{"Pedestal",          {},                [] (ClassicalColumnSettings &s) { s.pedestal = true; }},
 		{"Entablature",       {},                [] (ClassicalColumnSettings &s) { s.entablature = true; }},
 		{"Doric cornice",     doricEntablature,  [] (ClassicalColumnSettings &s) { s.doricCornice = 1; }},
@@ -404,7 +414,7 @@ TEST (TEST_cgarchi_classical_column, the_parameterized_column_builds_what_the_pu
 		const std::unique_ptr<Mesh> pure = BuildClassicalColumnMesh (s, &profile, &conflicts);
 
 		cgarchi::ParameterizedClassicalColumn column;
-		ASSERT_EQ (SetByParameters (column, s), 12);
+		ASSERT_EQ (SetByParameters (column, s), 14);
 		column.Regenerate ();
 		ASSERT_TRUE (column.LastError ().empty ()) << column.LastError ();
 		ASSERT_NE (column.GetMesh (), nullptr);
@@ -472,6 +482,7 @@ TEST (TEST_cgarchi_classical_column, the_settings_are_clamped_to_the_bounds_of_t
 	highEnums.module = 50.f;      highEnumsClamped.module = 10.f;
 	highEnums.radialSegments = 2; highEnumsClamped.radialSegments = 8;
 	highEnums.curveSegments = 0;  highEnumsClamped.curveSegments = 2;
+	highEnums.slenderness = 3.f;  highEnumsClamped.slenderness = kClassicalSlendernessMax;
 	highEnums.pedestal = highEnumsClamped.pedestal = true;
 	highEnums.flutes = highEnumsClamped.flutes = true;
 
@@ -482,6 +493,8 @@ TEST (TEST_cgarchi_classical_column, the_settings_are_clamped_to_the_bounds_of_t
 	highSegments.module = 0.01f;         highSegmentsClamped.module = 0.1f;
 	highSegments.radialSegments = 1000;  highSegmentsClamped.radialSegments = 256;
 	highSegments.curveSegments = 99;     highSegmentsClamped.curveSegments = 32;
+	highSegments.slenderness = 0.1f;     highSegmentsClamped.slenderness = kClassicalSlendernessMin;
+	highSegments.entasis = highSegmentsClamped.entasis = false;
 	highSegments.volutes = highSegmentsClamped.volutes = false;
 	highSegments.envelope = highSegmentsClamped.envelope = true;
 
@@ -503,6 +516,7 @@ TEST (TEST_cgarchi_classical_column, the_settings_are_clamped_to_the_bounds_of_t
 		std::vector<Parameter> ps = colonnade.GetParameters ();
 		SetParameterValue (ps, "Order", c.in.order);
 		SetParameterValue (ps, "Module", c.in.module);
+		SetParameterValue (ps, "Slenderness", c.in.slenderness);
 		SetParameterValue (ps, "Columns", columns[k]);
 		SetParameterValue (ps, "Doric cornice", c.in.doricCornice);
 		SetParameterValue (ps, "Doric flutes", c.in.doricFlutes);
@@ -514,6 +528,7 @@ TEST (TEST_cgarchi_classical_column, the_settings_are_clamped_to_the_bounds_of_t
 		ps = colonnade.GetParameters ();
 		EXPECT_EQ (ParameterValue (ps, "Order"), c.out.order);
 		EXPECT_EQ (ParameterValue (ps, "Module"), static_cast<double> (c.out.module));
+		EXPECT_EQ (ParameterValue (ps, "Slenderness"), static_cast<double> (c.out.slenderness));
 		EXPECT_EQ (ParameterValue (ps, "Columns"), columnsClamped[k]);
 		EXPECT_EQ (ParameterValue (ps, "Doric cornice"), c.out.doricCornice);
 		EXPECT_EQ (ParameterValue (ps, "Doric flutes"), c.out.doricFlutes);

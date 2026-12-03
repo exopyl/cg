@@ -20,10 +20,18 @@ struct Derivation;
 // Reglages d'une colonne, communs a Classical Column et Classical Colonnade.
 // `module` est la longueur du module (demi-diametre inferieur du fut) en unites
 // de la scene. Les classes parametrees bornent les reglages a chaque Regenerate
-// (Module dans [0,1 ; 10], Radial segments dans [8 ; 256], Curve segments dans
-// [2 ; 32], enumerations ramenees dans leur domaine) ; BuildClassicalColumnMesh
-// ne les borne pas et rejette un `source`, un `order` ou un `capitalOrnaments`
-// hors domaine.
+// (Module dans [0,1 ; 10], Slenderness dans [0,85 ; 1,2], Radial segments dans
+// [8 ; 256], Curve segments dans [2 ; 32], enumerations ramenees dans leur
+// domaine) ; BuildClassicalColumnMesh ne les borne pas et rejette un `source`,
+// un `order` ou un `capitalOrnaments` hors domaine, et une `slenderness` non
+// finie ou non positive.
+//
+// `slenderness` multiplie la hauteur du fut de la source (fut_M, du sommet de
+// la base au pied du chapiteau) ; base, chapiteau et entablement gardent leurs
+// hauteurs en modules, seul le vif s'allonge. `entasis` false remplace la
+// diminution de la source (et son renflement) par un fut tronconique de memes
+// diametres inferieur et superieur. Defauts (1, true) : colonne de la source,
+// au bit pres. Conventions du generateur (classical_diminution.h, ShaftProfile).
 struct ClassicalColumnSettings
 {
 	int   source = 0;             // classical::OrderSource : auteur des donnees, 0 Vignole
@@ -39,11 +47,14 @@ struct ClassicalColumnSettings
 	int   doricFlutes = 0;        // 0 : A (Segment60), 1 : B (Semicircle)
 	int   radialSegments = 48;
 	int   curveSegments = 6;
+	float slenderness = 1.f;      // facteur de hauteur du fut
+	bool  entasis = true;         // false : fut tronconique
 };
 
 // Domaine des reglages numeriques : bornes de leurs Parameter, du bornage de
 // Regenerate et du document JSON (parameterized_classical_json.h).
 constexpr float kClassicalModuleMin = 0.1f, kClassicalModuleMax = 10.f;
+constexpr float kClassicalSlendernessMin = 0.85f, kClassicalSlendernessMax = 1.2f;
 constexpr int   kClassicalRadialSegmentsMin = 8, kClassicalRadialSegmentsMax = 256;
 constexpr int   kClassicalCurveSegmentsMin = 2, kClassicalCurveSegmentsMax = 32;
 // Choix de capitalOrnaments (classical::OrnamentDetail).
@@ -169,6 +180,11 @@ ClassicalColumnLevels ComputeClassicalColumnLevelsFromGrammar (const classical::
 // « Flutes » (decoche par defaut : ornements.cannelures.facultatives) creuse le
 // vif du fut ; « Doric flutes » choisit la section du dorique, A (arc de 60
 // degres) ou B (demi-cercle). Les conges du fut sont toujours modelises.
+//
+// « Slenderness » (0,85 a 1,2, defaut 1) multiplie la hauteur du fut seul ;
+// « Entasis » (coche par defaut) garde la diminution et le renflement de la
+// source, decoche il rend le fut tronconique (ClassicalColumnSettings). Conges
+// et cannelures suivent le contour ; la colonnade partage les deux reglages.
 //
 // Corinthien : « Capital ornaments » (None, Light, Heavy) ajoute les feuilles
 // d'acanthe des rangs F et E (classical_acanthus.h), concatenees au tour en un

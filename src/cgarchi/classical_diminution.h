@@ -50,24 +50,36 @@ private:
 // generateur : Vignole ne l'enonce pas, il grave CD = 29/27 M.
 double SolveConchoidCD (double H, double upperRadius, double lowerRadius);
 
-// Contour du fut d'un ordre, en parties : H = fut_M x parties par module,
-// R = diam_inf / 2, r_sup = diam_sup / 2.
+// Contour du fut d'un ordre, en parties : H = fut_M x parties par module x
+// heightFactor, R = diam_inf / 2, r_sup = diam_sup / 2.
+//
+// `heightFactor` (elancement) allonge le fut : la methode de diminution de la
+// source est appliquee a la hauteur H ainsi multipliee (methode 1 : le
+// contour est etire verticalement ; methode 2 : CD est resolu pour H).
+// `entasis` false remplace la methode de la source par le tronc de cone
+// r(y) = R + (r_sup - R) y / H : memes rayons en y = 0 et y = H, sans
+// renflement ni courbure. Defauts (1, true) : contour de la source, au bit pres.
+// Convention du generateur, non tiree des sources (registre des conventions,
+// classical_orders_implementation.md §10.21, EL-1 et EL-2).
+// Leve std::invalid_argument si heightFactor n'est pas fini et > 0.
 class ShaftProfile
 {
 public:
-	explicit ShaftProfile (const OrderData &order);
+	explicit ShaftProfile (const OrderData &order, double heightFactor = 1.0, bool entasis = true);
 
 	double Height () const { return m_H; }
 	double LowerRadius () const { return m_lower; }
 	double UpperRadius () const { return m_upper; }
 	DiminutionMethod Method () const { return m_method; }
-	double ConchoidCd () const { return m_cd; }   // 0 en methode 1
+	bool Entasis () const { return m_entasis; }
+	double ConchoidCd () const { return m_cd; }   // 0 en methode 1 et sans entasis
 
 	double Radius (double y) const;
 
 private:
 	double m_H = 0.0, m_lower = 0.0, m_upper = 0.0, m_cd = 0.0;
 	DiminutionMethod m_method = DiminutionMethod::Cosine;
+	bool m_entasis = true;
 	std::optional<Conchoid> m_conchoid;
 };
 

@@ -456,7 +456,7 @@ std::optional<double> detail::IonicBandOf (const OrderData &order, const ColumnO
 void detail::AppendShaft (detail::ProfileAssembler &as, ColumnProfile &profile, const OrderData &order,
 	                      const ColumnOptions &options, double shaftFoot)
 {
-	const ShaftProfile shaft (order);
+	const ShaftProfile shaft (order, options.shaftHeightFactor, options.shaftEntasis);
 	const double H = shaft.Height ();
 	const Block &shaftTop = detail::RequireBlock (order, "fut_haut");
 	const double start = as.Y () - shaftFoot;

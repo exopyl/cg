@@ -3,7 +3,7 @@
   "$id": "classical-column-v1",
   "title": "Classical Column (v1)",
   "description": "Réglages d'une colonne d'un des cinq ordres, d'après Vignole ou un autre auteur (ClassicalColumnSettings, src/cgarchi/parameterized_classical.h). Lecteur : LoadClassicalColumnFromJson ; écriture canonique : ExportClassicalColumnJson (parameterized_classical_json.h). Chaque domaine est celui du Parameter de même rôle de ParameterizedClassicalColumn.",
-  "$comment": "Tous les champs sont requis sauf source (absent : vignole ; écrit seulement s'il n'est pas vignole) et capitalOrnaments (absent : none ; écrit seulement s'il n'est pas none). Les clés en double sont refusées par le lecteur. `module` est un float : le lecteur compare la valeur arrondie en float aux bornes arrondies en float. Un document valide peut décrire une configuration absente des données de sa source : la construction la refuse en la nommant.",
+  "$comment": "Tous les champs sont requis sauf source (absent : vignole ; écrit seulement s'il n'est pas vignole), capitalOrnaments (absent : none ; écrit seulement s'il n'est pas none), slenderness (absent : 1 ; écrit seulement s'il n'est pas 1) et entasis (absent : true ; écrit seulement s'il est false). Les clés en double sont refusées par le lecteur. `module` et `slenderness` sont des float : le lecteur compare la valeur arrondie en float aux bornes arrondies en float. Un document valide peut décrire une configuration absente des données de sa source : la construction la refuse en la nommant.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "order", "module", "pedestal", "entablature", "doricCornice", "envelope", "volutes",
@@ -29,6 +29,10 @@
     "doricFlutes":    { "type": "string", "enum": ["segment60", "semicircle"],
                         "description": "Section des cannelures du dorique : A, arc de 60 degrés ; B, demi-cercle (classical::FluteSection)." },
     "radialSegments": { "type": "integer", "minimum": 8, "maximum": 256 },
-    "curveSegments":  { "type": "integer", "minimum": 2, "maximum": 32 }
+    "curveSegments":  { "type": "integer", "minimum": 2, "maximum": 32 },
+    "slenderness":    { "type": "number", "minimum": 0.85, "maximum": 1.2,
+                        "description": "Facteur de hauteur du fût seul, du sommet de la base au pied du chapiteau (base et chapiteau inchangés) ; absent : 1, la colonne de la source." },
+    "entasis":        { "type": "boolean",
+                        "description": "Diminution et renflement de la source ; false : fût tronconique de mêmes diamètres inférieur et supérieur ; absent : true." }
   }
 }

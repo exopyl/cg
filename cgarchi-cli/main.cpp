@@ -262,6 +262,8 @@ void ApplyColonnadeSettings (cgarchi::ParameterizedClassicalColonnade &c, const 
 		if (id == "Source") p.SetInt (s.source);
 		else if (id == "Order") p.SetInt (s.order);
 		else if (id == "Module") p.SetFloat (s.module);
+		else if (id == "Slenderness") p.SetFloat (s.slenderness);
+		else if (id == "Entasis") p.SetBool (s.entasis);
 		else if (id == "Columns") p.SetInt (columns);
 		else if (id == "Pedestal") p.SetBool (s.pedestal);
 		else if (id == "Doric cornice") p.SetInt (s.doricCornice);

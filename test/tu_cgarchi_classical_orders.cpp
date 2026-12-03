@@ -686,7 +686,7 @@ TEST (TEST_cgarchi_classical_orders, the_parameterized_column_follows_its_parame
 	          << " triangles, " << column.GetMesh ()->GetNVertices () << " sommets\n";
 
 	std::vector<Parameter> params = column.GetParameters ();
-	ASSERT_EQ (params.size (), 13u);
+	ASSERT_EQ (params.size (), 15u);
 	auto find = [&] (const char *name) -> Parameter & {
 		for (Parameter &p : params)
 			if (p.GetName () == name)

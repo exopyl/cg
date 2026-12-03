@@ -28,8 +28,9 @@ namespace
 {
 
 // Ramene chaque reglage de valeur finie dans le domaine que son Parameter
-// expose : enumerations dans leurs choix, Module, Radial segments et Curve
-// segments dans leurs bornes. Un module NaN reste NaN (std::clamp).
+// expose : enumerations dans leurs choix, Module, Slenderness, Radial segments
+// et Curve segments dans leurs bornes. Un module ou un elancement NaN reste NaN
+// (std::clamp) ; l'elancement NaN fait echouer la construction (ShaftProfile).
 void ClampClassicalColumnSettings (ClassicalColumnSettings &s)
 {
 	s.source = std::clamp (s.source, 0, classical::kOrderSourceCount - 1);
@@ -38,6 +39,7 @@ void ClampClassicalColumnSettings (ClassicalColumnSettings &s)
 	s.doricFlutes = std::clamp (s.doricFlutes, 0, 1);
 	s.capitalOrnaments = std::clamp (s.capitalOrnaments, 0, kCapitalOrnamentsCount - 1);
 	s.module = std::clamp (s.module, kClassicalModuleMin, kClassicalModuleMax);
+	s.slenderness = std::clamp (s.slenderness, kClassicalSlendernessMin, kClassicalSlendernessMax);
 	s.radialSegments = std::clamp (s.radialSegments, kClassicalRadialSegmentsMin, kClassicalRadialSegmentsMax);
 	s.curveSegments = std::clamp (s.curveSegments, kClassicalCurveSegmentsMin, kClassicalCurveSegmentsMax);
 }
@@ -115,6 +117,8 @@ ColumnOptions ColumnOptionsOf (const OrderData &order, const ClassicalColumnSett
 	options.ornamentEnvelope = settings.envelope;
 	options.curveSegments = settings.curveSegments;
 	options.shaftSegments = 4 * settings.curveSegments;
+	options.shaftHeightFactor = settings.slenderness;
+	options.shaftEntasis = settings.entasis;
 	options.ionicVolutes = settings.volutes && order.volute.has_value ();
 	options.flutes = settings.flutes;
 	options.doricFlutes = settings.doricFlutes ? FluteSection::Semicircle : FluteSection::Segment60;
@@ -339,6 +343,8 @@ std::vector<Parameter> ParameterizedClassicalColumn::GetParameters ()
 		Parameter::MakeEnum ("Source", &s.source, SourceChoices ()),
 		Parameter::MakeEnum ("Order", &s.order, {"Tuscan", "Doric", "Ionic", "Corinthian", "Composite"}),
 		Parameter::MakeFloat ("Module", &s.module, kClassicalModuleMin, kClassicalModuleMax),
+		Parameter::MakeFloat ("Slenderness", &s.slenderness, kClassicalSlendernessMin, kClassicalSlendernessMax),
+		Parameter::MakeBool ("Entasis", &s.entasis),
 		Parameter::MakeBool ("Pedestal", &s.pedestal),
 		Parameter::MakeBool ("Entablature", &s.entablature),
 		Parameter::MakeEnum ("Doric cornice", &s.doricCornice, {"Dentils", "Mutules"}),
@@ -435,6 +441,8 @@ std::vector<Parameter> ParameterizedClassicalColonnade::GetParameters ()
 		Parameter::MakeEnum ("Source", &s.source, SourceChoices ()),
 		Parameter::MakeEnum ("Order", &s.order, {"Tuscan", "Doric", "Ionic", "Corinthian", "Composite"}),
 		Parameter::MakeFloat ("Module", &s.module, kClassicalModuleMin, kClassicalModuleMax),
+		Parameter::MakeFloat ("Slenderness", &s.slenderness, kClassicalSlendernessMin, kClassicalSlendernessMax),
+		Parameter::MakeBool ("Entasis", &s.entasis),
 		Parameter::MakeInt ("Columns", &m_columns, 1, 12),
 		Parameter::MakeBool ("Pedestal", &s.pedestal),
 		Parameter::MakeEnum ("Doric cornice", &s.doricCornice, {"Dentils", "Mutules"}),

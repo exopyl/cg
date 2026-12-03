@@ -16,6 +16,11 @@
 //   setParamString(id, paramId, s)
 //                              -> bool : idem pour un parametre TEXTUEL
 //   regenerate(id)             -> string OBJ : Regenerate() puis export du maillage
+//   meshDataCreased(id, angle) -> vues typees : Regenerate(), sommets dedoubles aux
+//                                 aretes vives et normales (BuildCreaseSplitMesh)
+//   releaseMeshDataCreased()   -> rend au tas les tampons de meshDataCreased
+//   heapSizeBytes()            -> taille du tas WebAssembly, en octets
+//   heapUsedBytes()            -> octets alloues dans le tas (mallinfo)
 //   destroyShape(id)           -> libere l'objet
 //
 // Garde d'impression d'une Gothic Window (gothic_implementation.md, M4-d2) :
@@ -63,6 +68,7 @@
 
 #include "parameterized_shapes.h"   // IParameterized + formes a ressource
 #include <cgarchi/parameterized_classical.h>   // ParameterizedClassicalColumn, ParameterizedClassicalColonnade (shapeWarnings, shapeError)
+#include <cgarchi/parameterized_greek_temple.h> // ParameterizedGreekTemple (shapeWarnings, shapeError, regenerate)
 #include <cgarchi/parameterized_gothic.h>   // ParameterizedGothicWindow (createGothicFromJson, exportGothicJson)
 #include "print_validation_json.h"  // print-constraints/v1
 #include <cgarchi/gothic_print_json.h>      // GothicPrintVerdictToJson : print-report/v1 de la garde d'impression
@@ -71,6 +77,7 @@
 #include "image_pixel_blocks.h"      // image_to_pixel_blocks_per_component
 #include "material.h"                // Material::GetName (nommage des groupes OBJ)
 #include "mesh.h"                    // GetNVertices / GetVertex / GetTriangles
+#include "mesh_crease_normals.h"     // BuildCreaseSplitMesh (meshDataCreased)
 #include "mesh_io.h"                 // MeshIO::export_obj (serialisation OBJ+MTL)
 #include "mesh_payload.h"
 #include "graph_host.h"              // maker_graph::host () -- resultat du graphe (graphExportObj)
@@ -79,6 +86,8 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten/bind.h>
+#include <emscripten/heap.h>
+#include <malloc.h>                  // mallinfo (heapUsedBytes)
 #include <emscripten/val.h>
 #endif
 
@@ -287,8 +296,9 @@ std::string listShapes(const std::string& category)
 // Avertissements de la derniere generation de la forme `id` ("" s'il n'y en a
 // pas, ou si la forme n'en rend pas) : chapiteau d'auteur construit sans
 // ornement pour une colonne (ClassicalColumnWarnings), taille du maillage pour
-// une colonnade. Le texte nomme lui-meme sa nature ; l'appelant n'y ajoute pas
-// de titre propre a l'une des deux formes.
+// une colonnade, monument partiel et taille du maillage pour un temple grec (une
+// ligne par avertissement). Le texte nomme lui-meme sa nature ; l'appelant n'y
+// ajoute pas de titre propre a l'une des formes.
 std::string shapeWarnings(int id)
 {
     IParameterized* obj = find(id);
@@ -296,12 +306,14 @@ std::string shapeWarnings(int id)
         return column->Warnings();
     if (const auto* colonnade = dynamic_cast<const cgarchi::ParameterizedClassicalColonnade*>(obj))
         return colonnade->Warnings();
+    if (const auto* temple = dynamic_cast<const cgarchi::ParameterizedGreekTemple*>(obj))
+        return temple->Warnings();
     return std::string();
 }
 
 // Message d'echec de la derniere generation de la forme `id` ("" si elle a reussi,
-// ou si la forme ne rend pas d'erreur) : Classical Column et Classical Colonnade
-// capturent l'echec de construction et rendent un maillage vide ; ce message en
+// ou si la forme ne rend pas d'erreur) : Classical Column, Classical Colonnade et
+// Greek Temple capturent l'echec de construction et rendent un maillage vide ; ce message en
 // nomme la cause (combinaison absente des donnees de la source, bloc en lacune).
 std::string shapeError(int id)
 {
@@ -310,6 +322,8 @@ std::string shapeError(int id)
         return column->LastError();
     if (const auto* colonnade = dynamic_cast<const cgarchi::ParameterizedClassicalColonnade*>(obj))
         return colonnade->LastError();
+    if (const auto* temple = dynamic_cast<const cgarchi::ParameterizedGreekTemple*>(obj))
+        return temple->LastError();
     return std::string();
 }
 
@@ -1069,15 +1083,18 @@ bool setParamString(int id, const std::string& paramId, const std::string& value
 // Reconstruit le maillage depuis les parametres courants et renvoie l'OBJ
 // d'AMORCAGE du viseur (cf. l'en-tete : son `mtllib` ne resout pas). Le shell
 // rebascule aussitot sur meshData(), qui porte la geometrie non soudee ET les
-// materiaux. "" pour une microarchitecture, ou sans maillage.
+// materiaux. "" pour une microarchitecture ou un temple grec, ou sans maillage.
 std::string regenerate(int id)
 {
     IParameterized* obj = find(id);
     if (!obj) return std::string();
-    obj->Regenerate();
     // Microarchitecture : pas d'OBJ texte d'amorcage. Au plafond de triangles, il
-    // porterait le tas au-dela de 1 Gio ; le shell affiche alors par meshData.
+    // porterait le tas au-dela de 1 Gio ; le shell affiche alors par meshData, qui
+    // regenere. Temple grec : meme regle, l'Hephaisteion complet depasse le million
+    // et demi de faces. Ni l'un ni l'autre n'est construit ici.
     if (dynamic_cast<cgarchi::ParameterizedGothicMicroarchitecture*>(obj)) return std::string();
+    if (dynamic_cast<cgarchi::ParameterizedGreekTemple*>(obj)) return std::string();
+    obj->Regenerate();
     Mesh* m = meshOf(obj);
     return m ? MeshIO::export_obj_bytes(*m, "model") : std::string();
 }
@@ -1169,6 +1186,71 @@ emscripten::val meshData(int id)
     out.set("nv", (int)(g_pos.size() / 3));
     out.set("nf", (int)(g_idx.size() / 3));
     return out;
+}
+
+// Regenere puis renvoie la geometrie prete a l'ombrage : sommets dedoubles aux
+// aretes vives et normales par sommet (BuildCreaseSplitMesh, seuil `angleDeg` en
+// degres, borne a [0, 180]), triangles indexes. Meme contrat que meshData pour la
+// duree de vie des vues : elles pointent dans des tampons statiques, valides
+// jusqu'au prochain appel ou a releaseMeshDataCreased, que le JS copie aussitot,
+// avant tout autre appel au module (une allocation peut agrandir le tas et
+// detacher les vues). Pas de couleurs : un maillage a materiaux passe par meshData.
+//
+// Pour un maillage lourd, le JS n'a ainsi ni a souder ni a calculer de normales :
+// c'est la geometrie qu'opus exporte en GLB (opus.cli). `nv` compte les sommets
+// dedoubles ; `nf` les triangles.
+static std::vector<float>        g_cpos;
+static std::vector<unsigned int> g_cidx;
+static std::vector<float>        g_cnrm;
+
+emscripten::val meshDataCreased(int id, double angleDeg)
+{
+    using namespace emscripten;
+    val out = val::object();
+    std::vector<float>().swap(g_cpos);
+    std::vector<unsigned int>().swap(g_cidx);
+    std::vector<float>().swap(g_cnrm);
+
+    IParameterized* obj = find(id);
+    if (obj) {
+        obj->Regenerate();
+        const Mesh* m = meshOf(obj);
+        if (m && m->GetNFaces() > 0) {
+            Mesh split = BuildCreaseSplitMesh(*m, std::isfinite(angleDeg) ? (float)angleDeg : kDefaultCreaseAngleDeg);
+            g_cpos = split.GetVertices();
+            g_cidx = split.GetTriangles();
+            g_cnrm = split.GetVertexNormals();
+        }
+    }
+    out.set("positions", val(typed_memory_view(g_cpos.size(), g_cpos.data())));
+    out.set("indices",   val(typed_memory_view(g_cidx.size(), g_cidx.data())));
+    out.set("normals",   val(typed_memory_view(g_cnrm.size(), g_cnrm.data())));
+    out.set("nv", (int)(g_cpos.size() / 3));
+    out.set("nf", (int)(g_cidx.size() / 3));
+    return out;
+}
+
+// Rend au tas les tampons de meshDataCreased, une fois copies par le JS ; les vues
+// rendues sont invalides ensuite.
+void releaseMeshDataCreased()
+{
+    std::vector<float>().swap(g_cpos);
+    std::vector<unsigned int>().swap(g_cidx);
+    std::vector<float>().swap(g_cnrm);
+}
+
+// Taille courante du tas WebAssembly, en octets (emscripten_get_heap_size). Le
+// tas ne rend jamais sa memoire : la valeur est le plus haut atteint.
+double heapSizeBytes()
+{
+    return (double)emscripten_get_heap_size();
+}
+
+// Octets alloues dans le tas a cet instant (mallinfo, uordblks) : contrairement a
+// heapSizeBytes, la valeur baisse quand la memoire est rendue.
+double heapUsedBytes()
+{
+    return (double)mallinfo().uordblks;
 }
 
 // ---------------------------------------------------------------------------
@@ -1318,6 +1400,10 @@ EMSCRIPTEN_BINDINGS(maker)
     emscripten::function("exportObj",         &exportObj);
     emscripten::function("exportGlb",         &exportGlb);
     emscripten::function("meshData",          &meshData);
+    emscripten::function("meshDataCreased",   &meshDataCreased);
+    emscripten::function("releaseMeshDataCreased", &releaseMeshDataCreased);
+    emscripten::function("heapSizeBytes",     &heapSizeBytes);
+    emscripten::function("heapUsedBytes",     &heapUsedBytes);
     emscripten::function("destroyShape",      &destroyShape);
     emscripten::function("createMicroarchFromJson", &createMicroarchFromJson);
     emscripten::function("microarchTubeReport",     &microarchTubeReport);

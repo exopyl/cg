@@ -3,8 +3,8 @@
 // Document JSON des reglages d'une colonne classique (ClassicalColumnSettings),
 // schema "classical-column/v1" : src/cgarchi/schemas/classical-column-v1.schema.
 //
-// Un objet plat, un champ par reglage, tous requis sauf source et
-// capitalOrnaments :
+// Un objet plat, un champ par reglage, tous requis sauf source,
+// capitalOrnaments, slenderness et entasis :
 //
 //   schema          "classical-column/v1"
 //   source          cle de la source des donnees (classical::OrderSourceKey) :
@@ -26,6 +26,13 @@
 //                   lisible par un lecteur qui ignore le champ
 //   radialSegments  entier, [kClassicalRadialSegmentsMin, kClassicalRadialSegmentsMax]
 //   curveSegments   entier, [kClassicalCurveSegmentsMin, kClassicalCurveSegmentsMax]
+//   slenderness     nombre, [kClassicalSlendernessMin, kClassicalSlendernessMax],
+//                   borne controlee sur la valeur arrondie en float ;
+//                   facultatif : absent vaut 1 ; ecrit seulement s'il n'est pas 1
+//   entasis         booleen ; facultatif : absent vaut true ; ecrit seulement
+//                   s'il est false
+//                   Un document aux deux defauts reste identique a l'octet et
+//                   lisible par un lecteur qui ignore ces champs.
 //
 // Les domaines sont ceux des Parameter de ParameterizedClassicalColumn.
 
@@ -66,7 +73,7 @@ std::optional<ClassicalColumnSettings> LoadClassicalColumnFromJson (const std::s
 // l'identique.
 // Leve std::invalid_argument si un reglage est hors du domaine de son
 // Parameter (module NaN compris) : un document ecrit est toujours relisible.
-// Leve std::logic_error si l'ecriture de `module` ne se relit pas en le meme
+// Leve std::logic_error si l'ecriture de `module` ou de `slenderness` ne se relit pas en le meme
 // float, ce que le contrat de std::to_chars exclut.
 std::string ExportClassicalColumnJson (const ClassicalColumnSettings &settings);
 
