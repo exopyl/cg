@@ -38,7 +38,7 @@
 #include "greek_doric_test_support.h"
 
 // ===========================================================================
-//  Document du monument "monument/v14" : lecteur, schema, conversions, mode partiel
+//  Document du monument "monument/v15" : lecteur, schema, conversions, mode partiel
 // ===========================================================================
 //
 // Donnee : le document embarque, derive du README du temple d'Hephaistos. Les
@@ -93,6 +93,8 @@ constexpr double kReadMetopeTolerance = 0.25e-3 + 0.05 * kMonumentInch + 0.0005 
 // d'execution du compilateur.
 constexpr const char *kMeasured = "mesur\xC3\xA9";
 constexpr const char *kHypothesis = "hypoth\xC3\xA8" "se";
+constexpr const char *kRestitution = "restitution";
+constexpr const char *kRestituted = "restitu\xC3\xA9";
 constexpr const char *kSection = "\xC2\xA7";
 constexpr const char *kDegree = "\xC2\xB0";
 // MO1, facade : W / 2 (0,25 mm), axe d'angle 1,5 n + a (0,75 + 0,5 mm), D_a / 2
@@ -122,7 +124,7 @@ std::string RefusalOf (const std::string &text)
 	return std::string();
 }
 
-// Le document est refuse, et le message porte "monument/v14 <path> : <motif>".
+// Le document est refuse, et le message porte "monument/v15 <path> : <motif>".
 void ExpectRefused (const std::string &text, const std::string &path, const std::string &motif)
 {
 	const std::string message = RefusalOf(text);
@@ -559,7 +561,7 @@ void RequiredPaths (const json &doc, const json &schemaIn, const json &root, std
 
 json SchemaFile ()
 {
-	const std::filesystem::path path = std::filesystem::path("src") / "cgarchi" / "schemas" / "monument-v14.schema";
+	const std::filesystem::path path = std::filesystem::path("src") / "cgarchi" / "schemas" / "monument-v15.schema";
 	std::ifstream in(path, std::ios::binary);
 	if (!in)
 		return json();
@@ -622,7 +624,8 @@ TEST(TEST_cgarchi_classical_monument, every_value_has_a_closed_status_a_readme_p
 		seen.insert(v->status);
 		EXPECT_FALSE(v->readme.empty());
 		EXPECT_EQ(v->value.has_value(), v->status != MonumentStatus::Missing);
-		if (v->status == MonumentStatus::Read || v->status == MonumentStatus::Measured)
+		if (v->status == MonumentStatus::Read || v->status == MonumentStatus::Measured ||
+		    v->status == MonumentStatus::Restitution)
 			EXPECT_FALSE(v->sources.empty());
 		if (v->status == MonumentStatus::Missing)
 			EXPECT_TRUE(v->sources.empty());
@@ -671,12 +674,13 @@ TEST(TEST_cgarchi_classical_monument, the_reader_refuses_a_value_without_a_valid
 	ExpectEditRefused([&](json &d) { d["extra"] = 1; }, "extra", "unknown field");
 	ExpectEditRefused([&](json &d) { d["krepis"]["extra"] = 1; }, "krepis.extra", "unknown field");
 	ExpectEditRefused([&](json &d) { at(d)["extra"] = 1; }, h + ".extra", "unknown field");
-	// Version : seule monument/v14 est lue ; v1 a v13 sont refusees (D2-8).
+	// Version : seule monument/v15 est lue ; v1 a v14 sont refusees (D2-8).
+	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v14"; }, "schema", "unsupported schema \"monument/v14\"");
 	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v13"; }, "schema", "unsupported schema \"monument/v13\"");
 	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v12"; }, "schema", "unsupported schema \"monument/v12\"");
 	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v11"; }, "schema", "unsupported schema \"monument/v11\"");
 	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v10"; }, "schema", "unsupported schema \"monument/v10\"");
-	// Un document de forme v13 (sans plafonds) sous l'etiquette v14 est accepte, de meme un document de forme v12
+	// Un document de forme v13 (sans plafonds) sous l'etiquette v15 est accepte, de meme un document de forme v12
 	// (sans couronnement ni prolongement), un
 	// document de forme v11 (sans interieur) et de forme v10 (sans cella ni interieur) : les blocs sont facultatifs.
 	// Une cle de la cella, de l'interieur ou du couronnement retiree, ou inconnue, est refusee et nommee ; les
@@ -819,11 +823,40 @@ TEST(TEST_cgarchi_classical_monument, the_reader_refuses_a_value_without_a_valid
 	EXPECT_EQ(ParseMonument(measured.dump()).krepis.stylobateHeight.status, MonumentStatus::Measured);
 }
 
+// J3b
+TEST(TEST_cgarchi_classical_monument, a_restitution_with_its_source_is_read_and_converted_like_any_valued_status)
+{
+	const std::string h = "krepis.stylobateHeight";
+	const auto at = [](json &d) -> json & { return d["krepis"]["stylobateHeight"]; };
+
+	// Une restitution cite sa source ; un statut hors de la liste est refuse.
+	ExpectEditRefused([&](json &d) { at(d)["status"] = kRestitution; at(d)["sources"] = json::array(); }, h + ".sources",
+	                  std::string("status \"") + kRestitution + "\" requires a source");
+	ExpectEditRefused([&](json &d) { at(d)["status"] = kRestituted; }, h + ".status",
+	                  std::string("unknown value \"") + kRestituted + "\"");
+
+	// Restitution citant une source a identifiant de deux lettres : acceptee, statut et source lus.
+	json restituted = EmbeddedDocument();
+	restituted["sources"]["Or"] = "Orlandos";
+	at(restituted)["status"] = kRestitution;
+	at(restituted)["sources"] = {"Or"};
+	ASSERT_EQ(RefusalOf(restituted.dump()), "");
+	const MonumentData data = ParseMonument(restituted.dump());
+	EXPECT_EQ(data.krepis.stylobateHeight.status, MonumentStatus::Restitution);
+	EXPECT_EQ(data.krepis.stylobateHeight.sources, std::vector<std::string> {"Or"});
+	EXPECT_EQ(data.sources.count("Or"), 1u);
+
+	// Conversion : la valeur restituee est consommee comme celle de tout statut renseigne, la partie reste complete.
+	const MonumentData &read = HephaistosMonument();
+	EXPECT_EQ(MonumentKrepisSettings(data).stylobateHeight, MonumentKrepisSettings(read).stylobateHeight);
+	EXPECT_TRUE(MissingMonumentKeys(data, MonumentPart::Krepis).empty());
+}
+
 // J4
 TEST(TEST_cgarchi_classical_monument, the_document_conforms_to_its_schema_file_and_every_required_key_is_required_by_the_reader)
 {
 	const json schema = SchemaFile();
-	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v14.schema illisible depuis le repertoire courant";
+	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v15.schema illisible depuis le repertoire courant";
 	const json doc = EmbeddedDocument();
 	EXPECT_EQ(Violation(doc, schema, schema, std::string()), "");
 	// Controle positif : le document complet est accepte, si bien que chaque refus
@@ -838,6 +871,9 @@ TEST(TEST_cgarchi_classical_monument, the_document_conforms_to_its_schema_file_a
 	offSchema["krepis"]["stylobateHeight"]["status"] = kHypothesis;
 	EXPECT_NE(Violation(offSchema, schema, schema, std::string()).find("krepis.stylobateHeight.status : valeur hors enum"),
 	          std::string::npos);
+	json restituted = doc;
+	restituted["krepis"]["stylobateHeight"]["status"] = kRestitution;
+	EXPECT_EQ(Violation(restituted, schema, schema, std::string()), "");
 	// Cote "ft+in" : pieds non entiers, pouces negatifs, un seul nombre, et un nombre seul sous "ft+in", hors schema ;
 	// des pieds decimaux sont une longueur du schema.
 	for (const json &pair : {json::array({2.5, 8.55}), json::array({2, -1}), json::array({2}), json(2.7)})
@@ -4124,12 +4160,12 @@ TEST(TEST_cgarchi_classical_monument, the_dependency_table_gives_back_the_chain_
 	EXPECT_EQ(b2.mesh->GetNFaces(), 1016552u);
 }
 
-// P4 (revue des lots B) : le document d'Ares, a blocs absents, respecte le schema v14 ; dependentRequired lie
+// P4 (revue des lots B) : le document d'Ares, a blocs absents, respecte le schema v15 ; dependentRequired lie
 // chaque bloc de controle a sa partie, et le lecteur refuse ce que le schema refuse.
 TEST(TEST_cgarchi_classical_monument, the_ares_document_conforms_to_the_schema_file_and_its_block_dependencies)
 {
 	const json schema = SchemaFile();
-	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v14.schema illisible depuis le repertoire courant";
+	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v15.schema illisible depuis le repertoire courant";
 	const std::string_view text = cgarchi::TempleAresJson();
 	const json ares = json::parse(text.begin(), text.end());
 	EXPECT_EQ(Violation(ares, schema, schema, std::string()), "");
@@ -4247,11 +4283,11 @@ TEST(TEST_cgarchi_classical_monument, the_temple_of_ares_builds_its_krepis_and_v
 	EXPECT_TRUE(ReportOf(none, MonumentPart::Peristyle).blockedBy == std::optional<MonumentPart>(MonumentPart::Krepis));
 }
 
-// Le document du Parthenon, a blocs absents et cotes en pieds decimaux, respecte le schema v14.
+// Le document du Parthenon, a blocs absents et cotes en pieds decimaux, respecte le schema v15.
 TEST(TEST_cgarchi_classical_monument, the_parthenon_document_conforms_to_the_schema_file)
 {
 	const json schema = SchemaFile();
-	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v14.schema illisible depuis le repertoire courant";
+	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v15.schema illisible depuis le repertoire courant";
 	const std::string_view text = cgarchi::TempleParthenonJson();
 	const json parthenon = json::parse(text.begin(), text.end());
 	EXPECT_EQ(Violation(parthenon, schema, schema, std::string()), "");

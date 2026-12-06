@@ -22,7 +22,7 @@ namespace classical
 {
 
 // ============================================================================
-//  Document du monument "monument/v14" : valeurs du README du monument, avec
+//  Document du monument "monument/v15" : valeurs du README du monument, avec
 //  leur unite, leur statut, leurs sources et leur lieu ; conversion vers les
 //  reglages du temple
 // ============================================================================
@@ -34,12 +34,16 @@ namespace classical
 // stylobate). Il est ecrit par le script du monument (src/cgarchi/data/
 // <monument>_from_readme.py, moteur monument_from_readme.py),
 // jamais a la main, et embarque a la build (classical_monument_data.h). Schema :
-// src/cgarchi/schemas/monument-v14.schema.
+// src/cgarchi/schemas/monument-v15.schema.
 //
 // Statuts : les mots du README, liste fermee. Une valeur "manquant" n'a pas de
-// cle "value" ; toute autre en a une. "lu" et "mesure" citent au moins une
-// source ; "deduit" et "convention" peuvent n'en citer aucune ; "manquant" n'en
-// cite aucune. Toute valeur porte son lieu dans le README ("readme").
+// cle "value" ; toute autre en a une. "lu", "mesure" et "restitution" citent au
+// moins une source ; "deduit" et "convention" peuvent n'en citer aucune ;
+// "manquant" n'en cite aucune. Toute valeur porte son lieu dans le README
+// ("readme"). "restitution" : valeur proposee par l'auteur cite, sans vestige
+// (README du Parthenon, section 13) ; comme tout statut autre que "manquant",
+// elle est consommee par la conversion et rend sa partie complete (registre
+// PA-6, classical_orders_implementation.md section 10.15).
 //
 // Unites (D3-37, amende par D3-52, D3-75, le registre MO, unite "ratio", et le
 // registre section 10.14, unites de longueur) : chaque valeur porte "unit",
@@ -70,7 +74,7 @@ namespace classical
 // long de x ; (X, Y, Z) = (y, -x, z + stylobateTop), quart de tour direct ;
 // cotes : est = Front, nord = Right, ouest = Back, sud = Left.
 
-constexpr const char *kMonumentSchema = "monument/v14";
+constexpr const char *kMonumentSchema = "monument/v15";
 
 // Pouce anglais en metres (README section 1.1).
 constexpr double kMonumentInch = 0.0254;
@@ -79,8 +83,8 @@ constexpr double kMonumentInch = 0.0254;
 constexpr double kMonumentFoot = 0.3048;
 
 // Statuts du README, dans l'ordre : "lu", "déduit", "mesuré", "convention",
-// "manquant".
-enum class MonumentStatus { Read, Deduced, Measured, Convention, Missing };
+// "manquant", "restitution".
+enum class MonumentStatus { Read, Deduced, Measured, Convention, Missing, Restitution };
 
 // Unites du document, dans l'ordre : "m", "in", "mm", "1", "ft", "ft+in", "°",
 // "ratio".
@@ -528,13 +532,13 @@ struct MonumentData
 	MonumentBlocks                     present;
 };
 
-// Lecture stricte d'un document "monument/v14" (json_reader::StrictReader). Leve
+// Lecture stricte d'un document "monument/v15" (json_reader::StrictReader). Leve
 // std::runtime_error si le document est refuse ; le message porte chaque refus,
-// une ligne chacun, "monument/v14 <chemin> : <motif>". Blocs facultatifs (registre
+// une ligne chacun, "monument/v15 <chemin> : <motif>". Blocs facultatifs (registre
 // MO-P2) : krepis, peristyle, columns, entablature, pediment, cella, interior,
 // epicranitis, porchExtension, eastCeiling et flankCeilings ; un bloc present
 // porte toutes ses cles. Refus :
-// texte illisible ; cle en double ; schema autre que "monument/v14" ; cle
+// texte illisible ; cle en double ; schema autre que "monument/v15" ; cle
 // inconnue, a tout niveau ; cle absente d'un
 // bloc present (controls.frontSum et controls.flankSum exceptees) ; peristyle sans
 // controls, controls sans peristyle, krepisControls sans krepis, columnControls
@@ -546,14 +550,14 @@ struct MonumentData
 // flankCeilings sans eastCeiling, flankCeilingsControls sans flankCeilings
 // ("requires block \"<partie>\"") ; controle de cellaControls,
 // d'interiorControls, d'epicranitisControls, de porchExtensionControls,
-// d'eastCeilingControls ou de flankCeilingsControls non fini ; null ; type faux ; status hors des cinq ; unit hors des huit,
+// d'eastCeilingControls ou de flankCeilingsControls non fini ; null ; type faux ; status hors des six ; unit hors des huit,
 // "1", "°" ou "ratio" sur une longueur, "ft+in" ailleurs que sur une valeur de
 // longueur (suite, polygone, controle, profil), autre que "1" sur un compte,
 // autre que "°" sur un angle, autre que "ratio" sur un rapport ; value absente
 // pour un statut autre que manquant, presente pour manquant ; longueur, angle ou
 // rapport non fini ou <= 0 ; compte non entier ou < 1 ; cote "ft+in" qui n'est
 // pas une liste de deux nombres, pieds non entiers ou < 1, pouces < 0 ; source inconnue de la table, ou
-// entree de la table jamais citee ; lu ou mesure sans source ; manquant avec une
+// entree de la table jamais citee ; lu, mesure ou restitution sans source ; manquant avec une
 // source ; readme vide ; sha256 hors de [0-9a-f]{64} ; bytes < 1 ; liste de
 // coordonnees de controle vide, coordonnee non finie, ou coordonnees non
 // strictement croissantes ; controle de longueur non fini ou <= 0, ou sans

@@ -1,5 +1,5 @@
 {
-  "schema": "monument/v14",
+  "schema": "monument/v15",
   "monument": "temple-ares",
   "source": {
     "document": "Architecture/Antique/TempleAres/README.md",

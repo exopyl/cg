@@ -1,4 +1,4 @@
-// Document du monument "monument/v14" : lecteur strict a exception, documents
+// Document du monument "monument/v15" : lecteur strict a exception, documents
 // embarques, conversion vers les reglages du temple et mode partiel.
 #include <cgarchi/classical_monument.h>
 
@@ -40,7 +40,9 @@ namespace
 
 	// Mots de statut du README, dans l'ordre de MonumentStatus, en octets UTF-8 : le texte
 	// ne depend pas du jeu de caracteres d'execution du compilateur (deduit et mesure, accentues).
-	constexpr const char *kStatusNames[] = {"lu", "d\303\251duit", "mesur\303\251", "convention", "manquant"};
+	constexpr const char *kStatusNames[] = {"lu", "d\303\251duit", "mesur\303\251", "convention", "manquant", "restitution"};
+	static_assert(std::size(kStatusNames) == static_cast<std::size_t>(MonumentStatus::Restitution) + 1,
+	              "un nom par MonumentStatus, dans l'ordre");
 
 	// Unites du document, dans l'ordre de MonumentUnit, en octets UTF-8 (degre).
 	constexpr const char *kUnitNames[] = {"m", "in", "mm", "1", "ft", "ft+in", "\302\260", "ratio"};
@@ -195,12 +197,14 @@ namespace
 		return true;
 	}
 
-	// Statut d'une valeur ou d'une suite ; false si absent ou hors des cinq.
+	// Statut d'une valeur ou d'une suite ; false si absent ou hors des six.
 	bool ReadStatus (Reader &r, const json &obj, const std::string &path, MonumentStatus &out)
 	{
 		int status = -1;
 		if (!r.Enum(obj, path, "status",
-		            {kStatusNames[0], kStatusNames[1], kStatusNames[2], kStatusNames[3], kStatusNames[4]}, status))
+		            {kStatusNames[0], kStatusNames[1], kStatusNames[2], kStatusNames[3], kStatusNames[4],
+		             kStatusNames[5]},
+		            status))
 			return false;
 		out = static_cast<MonumentStatus>(status);
 		return true;
@@ -446,10 +450,11 @@ namespace
 			out.inches = in;
 		}
 
-		// "lu" et "mesure" citent une source au moins ; "manquant" n'en cite aucune.
+		// "lu", "mesure" et "restitution" citent une source au moins ; "manquant" n'en cite aucune.
 		void CheckSources (const std::string &path, MonumentStatus status, const std::vector<std::string> &sources)
 		{
-			const bool needsSource = status == MonumentStatus::Read || status == MonumentStatus::Measured;
+			const bool needsSource = status == MonumentStatus::Read || status == MonumentStatus::Measured ||
+			                         status == MonumentStatus::Restitution;
 			if (needsSource && sources.empty())
 				m_r.Error(json_reader::Join(path, "sources"),
 				          std::string("status \"") + kStatusNames[static_cast<int>(status)] + "\" requires a source");

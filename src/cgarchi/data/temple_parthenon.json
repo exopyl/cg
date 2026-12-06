@@ -1,10 +1,10 @@
 {
-  "schema": "monument/v14",
+  "schema": "monument/v15",
   "monument": "temple-parthenon",
   "source": {
     "document": "Architecture/Antique/Parthenon/README.md",
-    "sha256": "9484be88905d68a633021ebb9d643705336cdba425cc364a1d19002efd5165ec",
-    "bytes": 127654,
+    "sha256": "47d9a7fbde15b806274b845801ab46bb92757dfb740a69553c03a16828636a53",
+    "bytes": 184094,
     "derivedBy": "src/cgarchi/data/temple_parthenon_from_readme.py"
   },
   "sources": {
@@ -17,77 +17,77 @@
       "unit": "ft",
       "status": "lu",
       "sources": ["P"],
-      "readme": "§3.2, l. 72"
+      "readme": "§3.2, l. 83"
     },
     "stylobateLength": {
       "value": 228.141,
       "unit": "ft",
       "status": "lu",
       "sources": ["P"],
-      "readme": "§3.2, l. 73"
+      "readme": "§3.2, l. 84"
     },
     "stepCount": {
       "value": 3,
       "unit": "1",
       "status": "lu",
       "sources": ["P"],
-      "readme": "§3.2, l. 74"
+      "readme": "§3.2, l. 85"
     },
     "stylobateHeight": {
       "value": 1.814,
       "unit": "ft",
       "status": "lu",
       "sources": ["P"],
-      "readme": "§3.2, l. 75"
+      "readme": "§3.2, l. 86"
     },
     "secondStepHeight": {
       "value": 1.693,
       "unit": "ft",
       "status": "lu",
       "sources": ["P"],
-      "readme": "§3.2, l. 76"
+      "readme": "§3.2, l. 87"
     },
     "thirdStepHeight": {
       "value": 1.693,
       "unit": "ft",
       "status": "lu",
       "sources": ["P"],
-      "readme": "§3.2, l. 77"
+      "readme": "§3.2, l. 88"
     },
     "secondStepTread": {
       "value": 2.325,
       "unit": "ft",
       "status": "lu",
       "sources": ["P"],
-      "readme": "§3.2, l. 82"
+      "readme": "§3.2, l. 93"
     },
     "thirdStepTread": {
       "value": 2.325,
       "unit": "ft",
       "status": "lu",
       "sources": ["P"],
-      "readme": "§3.2, l. 83"
+      "readme": "§3.2, l. 94"
     },
     "cornerMargin": {
       "value": 0.046,
       "unit": "m",
       "status": "déduit",
       "sources": ["P"],
-      "readme": "§3.2, l. 86"
+      "readme": "§3.2, l. 97"
     },
     "euthynteriaHeight": {
       "value": 0.858,
       "unit": "ft",
       "status": "convention",
       "sources": [],
-      "readme": "§3.2, l. 79"
+      "readme": "§3.2, l. 90"
     },
     "euthynteriaTread": {
       "value": 0.335,
       "unit": "ft",
       "status": "déduit",
       "sources": ["P"],
-      "readme": "§3.2, l. 85"
+      "readme": "§3.2, l. 96"
     }
   },
   "peristyle": {
@@ -96,62 +96,62 @@
       "unit": "1",
       "status": "lu",
       "sources": ["D"],
-      "readme": "§2, l. 52"
+      "readme": "§2, l. 63"
     },
     "flankColumns": {
       "value": 17,
       "unit": "1",
       "status": "lu",
       "sources": ["D"],
-      "readme": "§2, l. 52"
+      "readme": "§2, l. 63"
     },
     "frontSpacing": {
       "value": 14.098,
       "unit": "ft",
       "status": "lu",
       "sources": ["P"],
-      "readme": "§4.1, l. 103"
+      "readme": "§4.1, l. 114"
     },
     "flankSpacing": {
       "value": 14.083,
       "unit": "ft",
       "status": "lu",
       "sources": ["P"],
-      "readme": "§4.1, l. 104"
+      "readme": "§4.1, l. 115"
     },
     "frontCornerSpacing": {
       "value": 12.081,
       "unit": "ft",
       "status": "déduit",
       "sources": ["P"],
-      "readme": "§4.1, l. 106"
+      "readme": "§4.1, l. 117"
     },
     "flankCornerSpacing": {
       "value": 12.145,
       "unit": "ft",
       "status": "déduit",
       "sources": ["P"],
-      "readme": "§4.1, l. 107"
+      "readme": "§4.1, l. 118"
     }
   },
   "controls": {
     "frontAxesY": {
       "values": [-14.425, -10.743, -6.446, -2.149, 2.149, 6.446, 10.743, 14.425],
-      "readme": "§4.2, l. 118"
+      "readme": "§4.2, l. 129"
     },
     "flankAxesX": {
       "values": [-33.749, -30.047, -25.755, -21.462, -17.170, -12.877, -8.585, -4.292, 0, 4.292, 8.585, 12.877, 17.170, 21.462, 25.755, 30.047, 33.749],
-      "readme": "§4.2, l. 123"
+      "readme": "§4.2, l. 134"
     }
   },
   "krepisControls": {
     "footprintWidth": {
       "value": 33.928,
-      "readme": "§12, l. 561"
+      "readme": "§12, l. 593"
     },
     "footprintLength": {
       "value": 72.576,
-      "readme": "§12, l. 562"
+      "readme": "§12, l. 594"
     }
   }
 }

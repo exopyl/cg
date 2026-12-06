@@ -1,4 +1,4 @@
-"""Moteur de derivation d'un document "monument/v14" depuis le README d'un monument.
+"""Moteur de derivation d'un document "monument/v15" depuis le README d'un monument.
 
 Le moteur porte les regles de lecture, l'ordre des cles du format et le rendu ; les
 tables d'un monument (selecteurs, nom, chemin du README, blocs documentes) sont dans
@@ -37,6 +37,12 @@ Regles d'extraction (plan_implementation_03_revision.md, sections 15.3, 18.5, 20
   - statut et sources sont lus dans la premiere clause de la cellule de statut
     (avant le premier « ; »), sauf regles R1, R3 et R4, et compares a ceux du
     selecteur : le script verifie les statuts, il n'en attribue aucun ;
+  - statuts, liste fermee STATUSES ; « lu », « mesuré » et « restitution » citent une
+    source au moins, « manquant » aucune, ce que la table des selecteurs doit respecter ;
+  - une reference est une majuscule suivie de minuscules entre crochets, « [P] »,
+    « [Or] » ; les sources sont les lignes du tableau de la section 1 dont la
+    premiere cellule est la seule reference, en gras, « **[Or]** » ; une reference
+    citee hors de cette table est une source inconnue, refusee ;
   - la valeur est recopiee en texte, virgule decimale changee en point, sans
     passer par un flottant, avec l'unite que le motif exige ("m", "in", "mm", "ft",
     "ft+in" pour une cote en pieds et pouces (regle R6), "°" pour un angle, "ratio"
@@ -107,9 +113,12 @@ if sys.version_info < (3, 10):  # noqa: UP036
     sys.exit(f"monument_from_readme.py demande Python 3.10 ou plus recent, "
              f"lance par {sys.version.split()[0]}")
 
-SCHEMA = "monument/v14"
+SCHEMA = "monument/v15"
 
-STATUSES = ("lu", "déduit", "mesuré", "convention", "manquant")
+STATUSES = ("lu", "déduit", "mesuré", "convention", "manquant", "restitution")
+# Statuts qui citent une source au moins ; « manquant » n'en cite aucune.
+SOURCED_STATUSES = ("lu", "mesuré", "restitution")
+MISSING = "manquant"
 UNITS = ("m", "in", "mm", "ft", "ft+in", "1", "°", "ratio")
 # Regle R12 : rapport « 1 : nombre », le nombre seul recopie.
 RATIO = "ratio"
@@ -133,7 +142,9 @@ FEET_GROUP = r"([1-9]\d*)"
 FEET = rf"(?<![\d,]){FEET_GROUP} ft"
 STATUS_WORD_RE = re.compile(r"\b(" + "|".join(STATUSES) + r")\b")
 STATUS_RE = re.compile(r"^\(?\**\s*(" + "|".join(STATUSES) + r")\b\**")
-REF_RE = re.compile(r"\[([A-Z])\]")
+# Identifiant de reference : une majuscule, puis des minuscules (« P », « Or »).
+REF_ID = r"[A-Z][a-z]*"
+REF_RE = re.compile(rf"\[({REF_ID})\]")
 SIGNED_RE = re.compile(rf"^([{MINUS}+±]?)(\d+(?:,\d+)?)$")
 # R1 : « etiquettes : corps », etiquettes sans ponctuation de reference ni parenthese.
 LABELLED_RE = re.compile(r"^([^:()\[\]`]+?)\s:\s(.*)$", re.S)
@@ -551,7 +562,7 @@ def read_references(lines: list[Line]) -> dict[str, str]:
         if line.section != "1." or not line.text.startswith("|"):
             continue
         cells = cells_of(line.text)
-        m = re.fullmatch(r"\*\*\[([A-Z])\]\*\*", cells[0])
+        m = re.fullmatch(rf"\*\*\[({REF_ID})\]\*\*", cells[0])
         if m and len(cells) > 1:
             refs[m.group(1)] = cells[1]
     return refs
@@ -583,6 +594,17 @@ def check_selectors(tables: ModuleType) -> list[str]:
                 *tables.CONTROLS, *tables.PROFILES):
         name = getattr(sel, "key", None) or ", ".join(sel.keys)
         keys = sel.keys if isinstance(sel, RowSelector) else (sel.key,)
+        status = getattr(sel, "status", None)
+        if status is not None:
+            if status not in STATUSES:
+                errors.append(f"{name} : statut « {status} » hors de {list(STATUSES)}")
+                continue
+            if status in SOURCED_STATUSES and not sel.sources:
+                errors.append(f"{name} : statut « {status} » sans source")
+                continue
+            if status == MISSING and sel.sources:
+                errors.append(f"{name} : statut « {MISSING} » avec les sources {list(sel.sources)}")
+                continue
         if sel.unit not in UNITS:
             errors.append(f"{name} : unite « {sel.unit} » hors de {list(UNITS)}")
             continue
@@ -796,7 +818,7 @@ def apply_prose(tables: ModuleType, lines: list[Line],
         ln, m = hits[0]
         where = f"{sel.key}, README l. {ln.number}"
         after = ln.text[m.end():]
-        st = re.search(r"\(\*(" + "|".join(STATUSES) + r")\*\s*((?:\[[A-Z]\]\s*)*)\)", after)
+        st = re.search(r"\(\*(" + "|".join(STATUSES) + rf")\*\s*((?:\[{REF_ID}\]\s*)*)\)", after)
         if not st:
             errors.append(f"{where} : aucun statut en italique apres la valeur")
             continue
