@@ -29,6 +29,29 @@ namespace
 	bool      g_extrasBuildAttempted = false;
 	GlProgram g_extrasProgram;
 
+	// Variantes « AO par sommet » : memes regles que leurs programmes de base,
+	// une tentative par processus, construction au premier maillage porteur.
+	bool      g_surfaceAOBuildAttempted = false;
+	GlProgram g_surfaceAOProgram;
+
+	bool      g_pbrAOBuildAttempted = false;
+	GlProgram g_pbrAOProgram;
+	int       g_pbrAOTangentLoc = -1;
+
+	bool      g_extrasAOBuildAttempted = false;
+	GlProgram g_extrasAOProgram;
+
+	// Variantes « AO ecran » : memes regles.
+	bool      g_surfaceScreenAOBuildAttempted = false;
+	GlProgram g_surfaceScreenAOProgram;
+	bool      g_pbrScreenAOBuildAttempted = false;
+	GlProgram g_pbrScreenAOProgram;
+	int       g_pbrScreenAOTangentLoc = -1;
+	bool      g_extrasScreenAOBuildAttempted = false;
+	GlProgram g_extrasScreenAOProgram;
+
+	ScreenAOBinding g_screenAOBinding;
+
 	// Canal d'inspection : `off` hors mesure, et c'est ce qui garantit que le
 	// rendu nominal est celui d'avant. Aucune persistance, aucun reglage : une
 	// session qui ne le pose pas ne le voit pas.
@@ -60,11 +83,23 @@ varying vec3 vNormalEye;
 varying vec3 vPosEye;
 varying vec4 vColor;
 
+// VARIANTE « AO PAR SOMMET » (CG_VERTEX_AO), meme regle que CG_PHONG_EXTRAS :
+// sans la definition, le preprocesseur retire ces blocs, et le programme de base
+// ne declare aucun attribut generique. L'attribut est lie a
+// cgre::kVertexAOAttribLocation avant l'edition de liens.
+#ifdef CG_VERTEX_AO
+attribute float aAmbientOcclusion;
+varying float vAmbientOcclusion;
+#endif
+
 void main ()
 {
     vPosEye    = vec3 (gl_ModelViewMatrix * gl_Vertex);
     vNormalEye = gl_NormalMatrix * gl_Normal;
     vColor     = gl_Color;
+#ifdef CG_VERTEX_AO
+    vAmbientOcclusion = aAmbientOcclusion;
+#endif
 
     gl_TexCoord[0] = gl_MultiTexCoord0;
 
@@ -127,6 +162,16 @@ uniform float uAlphaCutoff;         // negatif : pas de decoupe
 float gOcclusion = 1.0;
 #endif
 
+#ifdef CG_VERTEX_AO
+// OCCLUSION AMBIANTE PAR SOMMET : facteur des termes AMBIANTS et DIFFUS, jamais
+// du speculaire ni de l'emission. Appliquee aux FEUILLES des expressions
+// (couleur de materiau, couleur diffuse) et non a leur somme : a AO = 1 le
+// produit est exact et l'arbre d'operations reste celui du programme sans AO,
+// contractions FMA comprises.
+varying float vAmbientOcclusion;
+float gVertexAO = 1.0;
+#endif
+
 varying vec3 vNormalEye;
 varying vec3 vPosEye;
 varying vec4 vColor;
@@ -142,7 +187,12 @@ vec3 lightContribution (int i, vec3 N, vec3 V, vec3 diffuseColor)
     float nDotL = max (dot (N, L), 0.0);
     float nDotH = max (dot (N, H), 0.0);
 
+#ifdef CG_VERTEX_AO
+    vec3 ambient = vec3 (gl_LightSource[i].ambient) * (vec3 (gl_FrontMaterial.ambient) * gVertexAO);
+    diffuseColor *= gVertexAO;
+#else
     vec3 ambient = vec3 (gl_LightSource[i].ambient) * vec3 (gl_FrontMaterial.ambient);
+#endif
 #ifdef CG_PHONG_EXTRAS
     ambient *= gOcclusion;
 #endif
@@ -173,9 +223,9 @@ vec2 sphereMapCoord (vec3 N, vec3 posEye)
 #ifdef CG_PHONG_EXTRAS
 // CARTE DE NORMALES SANS ATTRIBUT TANGENTE : la base est tiree des DERIVEES
 // ECRAN de la position et des UV (« cotangent frame », Schueler ; meme forme que
-// getTangentFrame de three.js). Le programme de surface n'a pas d'attribut
-// generique, et en ajouter un rouvrirait le piege de la location 0, aliasee sur
-// gl_Vertex en profil de compatibilite.
+// getTangentFrame de three.js). Les programmes de surface n'ont pas d'attribut
+// tangente : le programme de base n'a aucun attribut generique, la variante AO
+// n'a que `aAmbientOcclusion`, a location imposee.
 //
 // `N` est la normale DEJA retournee pour les faces vues de dos, et `faceDir`
 // vaut -1 pour elles : le retournement de N inverse aussi T et B, que faceDir
@@ -223,6 +273,10 @@ void main ()
     // de l'application, pas un cas limite.
     if (!gl_FrontFacing)
         N = -N;
+
+#ifdef CG_VERTEX_AO
+    gVertexAO = clamp (vAmbientOcclusion, 0.0, 1.0);
+#endif
 
 #ifdef CG_PHONG_EXTRAS
     // APRES le retournement, comme au programme PBR -- mais la base, elle, est
@@ -294,10 +348,19 @@ void main ()
     // gl_FrontMaterial.emission N'EST PAS LUE : pour un materiau PBR elle porte
     // la projection du MEME facteur emissif (cas non texture), qui compterait
     // alors deux fois. L'emission vient de l'uniforme, dans les deux cas.
+#ifdef CG_VERTEX_AO
+    vec3 color = vec3 (gl_LightModel.ambient) * (vec3 (gl_FrontMaterial.ambient) * gVertexAO) * gOcclusion;
+#else
     vec3 color = vec3 (gl_LightModel.ambient) * vec3 (gl_FrontMaterial.ambient) * gOcclusion;
+#endif
+#else
+#ifdef CG_VERTEX_AO
+    vec3 color = vec3 (gl_LightModel.ambient) * (vec3 (gl_FrontMaterial.ambient) * gVertexAO)
+               + vec3 (gl_FrontMaterial.emission);
 #else
     vec3 color = vec3 (gl_LightModel.ambient) * vec3 (gl_FrontMaterial.ambient)
                + vec3 (gl_FrontMaterial.emission);
+#endif
 #endif
     color += lightContribution (0, N, V, base.rgb);
     color += lightContribution (1, N, V, base.rgb);
@@ -339,8 +402,8 @@ void main ()
 	//  PROGRAMME PBR -- metallic-roughness
 	// ------------------------------------------------------------------------
 	// Le vertex shader duplique celui de surface plutot que de le partager, et
-	// la duplication a paye : il porte l'attribut generique de tangente, que le
-	// programme de surface n'a pas et n'aura pas.
+	// la duplication a paye : il porte l'attribut generique de tangente, que les
+	// programmes de surface n'ont pas.
 	const char* kPbrVertexSource = R"GLSL(
 #version 120
 
@@ -354,10 +417,19 @@ varying vec3 vPosEye;
 varying vec3 vTangentEye;
 varying vec3 vBitangentEye;
 
+// Variante « AO par sommet » : voir le programme de surface.
+#ifdef CG_VERTEX_AO
+attribute float aAmbientOcclusion;
+varying float vAmbientOcclusion;
+#endif
+
 void main ()
 {
     vPosEye    = vec3 (gl_ModelViewMatrix * gl_Vertex);
     vNormalEye = gl_NormalMatrix * gl_Normal;
+#ifdef CG_VERTEX_AO
+    vAmbientOcclusion = aAmbientOcclusion;
+#endif
 
     // ⚠ gl_NormalMatrix N'EST PAS LA TRANSFORMATION JUSTE D'UNE TANGENTE. Une
     // normale est un COVECTEUR et se transporte par l'inverse transposee ; une
@@ -392,12 +464,15 @@ uniform sampler2D uBaseColorMap;
 uniform sampler2D uNormalMap;
 uniform sampler2D uMetallicRoughnessMap;
 uniform sampler2D uEmissiveMap;
+uniform sampler2D uOcclusionMap;
 
 uniform bool  uHasBaseColorMap;
 uniform bool  uHasNormalMap;
 uniform bool  uHasMetallicRoughnessMap;
 uniform bool  uHasEmissiveMap;
+uniform bool  uHasOcclusionMap;
 uniform float uNormalScale;
+uniform float uOcclusionStrength;   // dans [0,1], pose par l'hote
 
 uniform vec4  uBaseColorFactor;
 uniform vec3  uEmissiveFactor;
@@ -441,6 +516,10 @@ varying vec3 vNormalEye;
 varying vec3 vPosEye;
 varying vec3 vTangentEye;
 varying vec3 vBitangentEye;
+
+#ifdef CG_VERTEX_AO
+varying float vAmbientOcclusion;
+#endif
 
 const float kPi = 3.14159265358979;
 
@@ -643,6 +722,22 @@ void main ()
     vec3 f0           = mix (vec3 (0.04), base.rgb, metallic);
     vec3 diffuseColor = base.rgb * (1.0 - metallic);
 
+    // OCCLUSION glTF : canal R de la carte, attenue par la force. Semantique du
+    // format : elle ne touche que l'eclairage INDIRECT -- ambiante constante et
+    // environnement --, jamais les deux lampes. Appliquee aux FEUILLES des
+    // expressions : sans carte, ou a occlusion 1, le facteur vaut exactement 1
+    // et chaque produit qu'il touche est exact.
+    float occlusion = 1.0;
+    if (uHasOcclusionMap)
+        occlusion = mix (1.0, texture2D (uOcclusionMap, gl_TexCoord[0].st).r, uOcclusionStrength);
+
+#ifdef CG_VERTEX_AO
+    // AO PAR SOMMET : multiplie l'occlusion de la carte sur l'indirect, et
+    // module en plus la DIFFUSE directe. Le speculaire direct n'est pas touche.
+    float vertexAO = clamp (vAmbientOcclusion, 0.0, 1.0);
+    occlusion *= vertexAO;
+#endif
+
     // ECLAIRAGE DESACTIVE : la couleur de base seule, emission comprise. Il n'y
     // a pas d'equation a evaluer, et le texel reste l'information utile.
     vec3 color;
@@ -656,7 +751,7 @@ void main ()
         // alimente AUSSI la reflectance speculaire : un metal n'ayant pas de
         // diffuse, une ambiante purement diffuse laisserait les ferrures noires
         // partout hors du point speculaire.
-        color = vec3 (gl_LightModel.ambient) * (diffuseColor + f0);
+        color = (vec3 (gl_LightModel.ambient) * occlusion) * (diffuseColor + f0);
 
         // ENVIRONNEMENT, EN SUS DE L'AMBIANTE CONSTANTE et non a sa place.
         //
@@ -668,7 +763,7 @@ void main ()
         if (uEnvEnabled)
         {
             // Diffus : irradiance exacte du degrade, sans echantillonnage.
-            color += diffuseColor * envIrradiance (N);
+            color += diffuseColor * (envIrradiance (N) * occlusion);
 
             // Speculaire : le degrade evalue dans la direction reflechie, ELARGI
             // PAR LA RUGOSITE -- interpolation vers la moyenne du degrade, qui
@@ -681,11 +776,16 @@ void main ()
 
             float nDotV = max (dot (N, V), 0.0);
             vec2  ab    = envBrdfApprox (nDotV, roughness);
-            color += pref * (f0 * ab.x + ab.y);
+            color += (pref * occlusion) * (f0 * ab.x + ab.y);
         }
 
+#ifdef CG_VERTEX_AO
+        color += lightContribution (0, N, V, diffuseColor * vertexAO, f0, a);
+        color += lightContribution (1, N, V, diffuseColor * vertexAO, f0, a);
+#else
         color += lightContribution (0, N, V, diffuseColor, f0, a);
         color += lightContribution (1, N, V, diffuseColor, f0, a);
+#endif
         color += emissive;
     }
 
@@ -697,6 +797,196 @@ void main ()
     gl_FragColor = vec4 (color, base.a);
 }
 )GLSL";
+
+	// Injecte `#define <name> 1` JUSTE APRES la ligne #version, qui doit rester
+	// la premiere directive. false si la directive est introuvable.
+	bool InjectDefine (std::string& source, const char* name)
+	{
+		const std::string::size_type version = source.find ("#version");
+		const std::string::size_type eol =
+			(version == std::string::npos) ? std::string::npos : source.find ('\n', version);
+		if (eol == std::string::npos)
+			return false;
+		source.insert (eol + 1, std::string ("#define ") + name + " 1\n");
+		return true;
+	}
+
+	// Les unites PBR (2 a 6) doivent exister ; meme garde que PbrProgram.
+	bool EnoughPbrUnits (const char* what)
+	{
+		GLint maxUnits = 0;
+		glGetIntegerv (GL_MAX_TEXTURE_IMAGE_UNITS, &maxUnits);
+		if (maxUnits >= kPbrUnitEmissive + 1)
+			return true;
+		Logf ("%s indisponible : %d unites de texture fragment, %d requises.",
+		      what, (int)maxUnits, (int)kPbrUnitEmissive + 1);
+		return false;
+	}
+
+	// Variante CG_VERTEX_AO d'un couple de sources, `extraDefine` en plus si non
+	// nul. L'attribut d'AO est lie a kVertexAOAttribLocation avant l'edition de
+	// liens : la location n'est donc pas un choix du compilateur, et la question
+	// de l'alias sur gl_Vertex (location 0) ne se pose pas.
+	bool BuildVertexAOVariant (GlProgram& program, const char* vertexSource,
+	                           const char* fragmentSource, const char* extraDefine,
+	                           const char* debugName)
+	{
+		std::string vertex   = vertexSource;
+		std::string fragment = fragmentSource;
+		bool ok = InjectDefine (vertex, "CG_VERTEX_AO") && InjectDefine (fragment, "CG_VERTEX_AO");
+		if (ok && extraDefine)
+			ok = InjectDefine (fragment, extraDefine);
+		if (!ok)
+		{
+			Logf ("Programme %s : directive #version introuvable.", debugName);
+			return false;
+		}
+
+		std::map<GLenum, std::string> sources;
+		sources[GL_VERTEX_SHADER]   = vertex;
+		sources[GL_FRAGMENT_SHADER] = fragment;
+		const std::map<std::string, GLuint> attribs = {
+			{ "aAmbientOcclusion", (GLuint)kVertexAOAttribLocation }
+		};
+		return program.Build (sources, debugName, attribs);
+	}
+
+	const char* kScreenAOSnippet = R"GLSL(
+// AO EN ESPACE ECRAN (variante CG_SCREEN_AO, inseree a la construction).
+uniform sampler2D uScreenAO;        // unite cgre::kScreenAOUnit
+uniform sampler2D uScreenAODepth;   // unite cgre::kScreenAODepthUnit
+uniform vec4  uScreenAOInvSize;     // 1 / taille du viewport (origine en 0, 0)
+uniform vec4  uScreenAOProj;        // P[10], P[11], P[14], P[15]
+uniform float uScreenAOForce;       // >= 0 : valeur imposee
+uniform float uScreenAOMaxTol;      // plafond de la tolerance de silhouette, unites oeil
+
+float screenEyeDistance (float d)
+{
+    float ndc = d * 2.0 - 1.0;
+    return -(uScreenAOProj.z - ndc * uScreenAOProj.w) / (ndc * uScreenAOProj.y - uScreenAOProj.x);
+}
+
+// L'AO du pixel n'est prise que si la pre-passe y a vu la meme surface : ecart
+// de distance au plus egal a la variation de distance entre pixels voisins
+// (2 fwidth) ou a 4 pas de quantification de la profondeur, plafonne par
+// uScreenAOMaxTol. Sinon celle du voisin a 1 pixel le plus proche en distance,
+// et 1 si aucun ne correspond.
+float screenAmbientOcclusion ()
+{
+    float zf  = screenEyeDistance (gl_FragCoord.z);
+    float q   = abs (screenEyeDistance (gl_FragCoord.z + 1.0 / 16777215.0) - zf);
+    float tol = min (max (2.0 * fwidth (zf), 4.0 * q), uScreenAOMaxTol);
+    if (uScreenAOForce >= 0.0)
+        return uScreenAOForce;
+    vec2  uv  = gl_FragCoord.xy * uScreenAOInvSize.xy;
+    if (abs (screenEyeDistance (texture2D (uScreenAODepth, uv).r) - zf) <= tol)
+        return texture2D (uScreenAO, uv).r;
+    float best = tol;
+    float ao   = 1.0;
+    for (int k = 0; k < 4; ++k)
+    {
+        vec2 o = (k == 0) ? vec2 (1.0, 0.0) : (k == 1) ? vec2 (-1.0, 0.0) : (k == 2) ? vec2 (0.0, 1.0) : vec2 (0.0, -1.0);
+        vec2 nuv = (gl_FragCoord.xy + o) * uScreenAOInvSize.xy;
+        float e = abs (screenEyeDistance (texture2D (uScreenAODepth, nuv).r) - zf);
+        if (e <= best)
+        {
+            best = e;
+            ao = texture2D (uScreenAO, nuv).r;
+        }
+    }
+    return ao;
+}
+)GLSL";
+
+	// Variante CG_SCREEN_AO : la variante CG_VERTEX_AO d'un fragment deja passe
+	// par MakeScreenAOFragment.
+	bool BuildScreenAOVariant (GlProgram& program, const char* vertexSource,
+	                           const std::string& screenFragment, const char* extraDefine,
+	                           const char* debugName)
+	{
+		std::string vertex   = vertexSource;
+		std::string fragment = screenFragment;
+		bool ok = InjectDefine (vertex, "CG_VERTEX_AO") && InjectDefine (fragment, "CG_VERTEX_AO");
+		if (ok && extraDefine)
+			ok = InjectDefine (fragment, extraDefine);
+		if (!ok)
+		{
+			Logf ("Programme %s : directive #version introuvable.", debugName);
+			return false;
+		}
+
+		std::map<GLenum, std::string> sources;
+		sources[GL_VERTEX_SHADER]   = vertex;
+		sources[GL_FRAGMENT_SHADER] = fragment;
+		const std::map<std::string, GLuint> attribs = {
+			{ "aAmbientOcclusion", (GLuint)kVertexAOAttribLocation }
+		};
+		return program.Build (sources, debugName, attribs);
+	}
+
+	// Instructions qui posent le facteur d'AO par sommet, sans blanc de tete ni
+	// fin de ligne : l'ancre ne depend ni de l'indentation ni des fins de ligne.
+	const char* kPhongAOAnchor = "gVertexAO = clamp (vAmbientOcclusion, 0.0, 1.0);";
+	const char* kPbrAOAnchor   = "float vertexAO = clamp (vAmbientOcclusion, 0.0, 1.0);";
+
+	int LazyState (bool attempted, const GlProgram& p)
+	{
+		if (!attempted)
+			return -1;
+		return p.IsValid () ? 1 : 0;
+	}
+}
+
+std::string BaseFragmentSource (SurfaceProgramKind kind)
+{
+	return (kind == SurfaceProgramKind::pbr) ? kPbrFragmentSource : kFragmentSource;
+}
+
+bool MakeScreenAOFragmentFrom (const std::string& base, const char* anchor, const char* factor,
+                               std::string& out)
+{
+	const std::string a (anchor);
+	const std::string::size_type at = base.find (a);
+	if (at == std::string::npos || base.find (a, at + 1) != std::string::npos)
+		return false;
+	const std::string::size_type version = base.find ("#version");
+	const std::string::size_type eol =
+		(version == std::string::npos) ? std::string::npos : base.find ('\n', version);
+	if (eol == std::string::npos || eol > at)
+		return false;
+	std::string s = base;
+	s.insert (at + a.size (), std::string (" ") + factor + " *= screenAmbientOcclusion ();");
+	s.insert (eol + 1, kScreenAOSnippet);
+	out = s;
+	return true;
+}
+
+std::string ScreenAOFragmentSnippet ()
+{
+	return kScreenAOSnippet;
+}
+
+bool MakeScreenAOFragment (SurfaceProgramKind kind, std::string& out)
+{
+	const bool pbr = (kind == SurfaceProgramKind::pbr);
+	return MakeScreenAOFragmentFrom (BaseFragmentSource (kind), pbr ? kPbrAOAnchor : kPhongAOAnchor,
+	                                 pbr ? "vertexAO" : "gVertexAO", out);
+}
+
+int ScreenAOProgramState (SurfaceProgramKind kind)
+{
+	switch (kind)
+	{
+	case SurfaceProgramKind::surface:     return LazyState (g_surfaceScreenAOBuildAttempted, g_surfaceScreenAOProgram);
+	case SurfaceProgramKind::pbr:         return LazyState (g_pbrScreenAOBuildAttempted, g_pbrScreenAOProgram);
+	case SurfaceProgramKind::phongExtras: return LazyState (g_extrasScreenAOBuildAttempted, g_extrasScreenAOProgram);
+	}
+	return -1;
+}
+
+namespace
+{
+
 }
 
 const GlProgram* SurfaceProgram ()
@@ -819,15 +1109,11 @@ const GlProgram* PhongExtrasProgram ()
 	// JUSTE APRES la ligne #version -- qui doit rester la premiere directive.
 	// Une copie de la source aurait diverge au premier correctif.
 	std::string fragment = kFragmentSource;
-	const std::string::size_type version = fragment.find ("#version");
-	const std::string::size_type eol =
-		(version == std::string::npos) ? std::string::npos : fragment.find ('\n', version);
-	if (eol == std::string::npos)
+	if (!InjectDefine (fragment, "CG_PHONG_EXTRAS"))
 	{
 		Log ("Programme de Phong enrichi : directive #version introuvable.");
 		return nullptr;
 	}
-	fragment.insert (eol + 1, "#define CG_PHONG_EXTRAS 1\n");
 
 	std::map<GLenum, std::string> sources;
 	sources[GL_VERTEX_SHADER]   = kVertexSource;
@@ -841,6 +1127,140 @@ const GlProgram* PhongExtrasProgram ()
 
 	Log ("Programme de Phong enrichi compile et lie.");
 	return &g_extrasProgram;
+}
+
+const GlProgram* SurfaceAOProgram ()
+{
+	if (g_surfaceAOBuildAttempted)
+		return g_surfaceAOProgram.IsValid () ? &g_surfaceAOProgram : nullptr;
+	g_surfaceAOBuildAttempted = true;
+
+	if (!BuildVertexAOVariant (g_surfaceAOProgram, kVertexSource, kFragmentSource,
+	                           nullptr, "surface-ao"))
+	{
+		Log ("Programme de surface avec AO indisponible : l'AO par sommet ne sera pas rendue.");
+		return nullptr;
+	}
+	Logf ("Programme de surface avec AO compile et lie. Attribut aAmbientOcclusion a la location %d.",
+	      kVertexAOAttribLocation);
+	return &g_surfaceAOProgram;
+}
+
+const GlProgram* PbrAOProgram ()
+{
+	if (g_pbrAOBuildAttempted)
+		return g_pbrAOProgram.IsValid () ? &g_pbrAOProgram : nullptr;
+	g_pbrAOBuildAttempted = true;
+
+	if (!EnoughPbrUnits ("Programme PBR avec AO"))
+		return nullptr;
+	if (!BuildVertexAOVariant (g_pbrAOProgram, kPbrVertexSource, kPbrFragmentSource,
+	                           nullptr, "pbr-ao"))
+	{
+		Log ("Programme PBR avec AO indisponible : on garde la projection de Phong.");
+		return nullptr;
+	}
+
+	// Meme regle que PbrProgram : la location de la tangente est relevee, et la
+	// location 0 refusee. Elle peut differer de celle du programme sans AO.
+	const GLint loc = glGetAttribLocation (g_pbrAOProgram.Id (), "aTangent");
+	g_pbrAOTangentLoc = (loc <= 0) ? -1 : (int)loc;
+	Logf ("Programme PBR avec AO compile et lie. aTangent a la location %d, "
+	      "aAmbientOcclusion a la location %d.", (int)loc, kVertexAOAttribLocation);
+	return &g_pbrAOProgram;
+}
+
+int PbrAOTangentAttribLocation ()
+{
+	return g_pbrAOTangentLoc;
+}
+
+const GlProgram* PhongExtrasAOProgram ()
+{
+	if (g_extrasAOBuildAttempted)
+		return g_extrasAOProgram.IsValid () ? &g_extrasAOProgram : nullptr;
+	g_extrasAOBuildAttempted = true;
+
+	if (!EnoughPbrUnits ("Programme de Phong enrichi avec AO"))
+		return nullptr;
+	if (!BuildVertexAOVariant (g_extrasAOProgram, kVertexSource, kFragmentSource,
+	                           "CG_PHONG_EXTRAS", "phong-extras-ao"))
+	{
+		Log ("Programme de Phong enrichi avec AO indisponible : on garde le programme de surface avec AO.");
+		return nullptr;
+	}
+	Log ("Programme de Phong enrichi avec AO compile et lie.");
+	return &g_extrasAOProgram;
+}
+
+const GlProgram* SurfaceScreenAOProgram ()
+{
+	if (g_surfaceScreenAOBuildAttempted)
+		return g_surfaceScreenAOProgram.IsValid () ? &g_surfaceScreenAOProgram : nullptr;
+	g_surfaceScreenAOBuildAttempted = true;
+	std::string fragment;
+	if (!MakeScreenAOFragment (SurfaceProgramKind::surface, fragment) ||
+	    !BuildScreenAOVariant (g_surfaceScreenAOProgram, kVertexSource, fragment, nullptr, "surface-screen-ao"))
+	{
+		Log ("Programme de surface avec AO ecran indisponible : l'AO ecran ne sera pas composee.");
+		return nullptr;
+	}
+	Log ("Programme de surface avec AO ecran compile et lie.");
+	return &g_surfaceScreenAOProgram;
+}
+
+const GlProgram* PbrScreenAOProgram ()
+{
+	if (g_pbrScreenAOBuildAttempted)
+		return g_pbrScreenAOProgram.IsValid () ? &g_pbrScreenAOProgram : nullptr;
+	g_pbrScreenAOBuildAttempted = true;
+	if (!EnoughPbrUnits ("Programme PBR avec AO ecran"))
+		return nullptr;
+	std::string fragment;
+	if (!MakeScreenAOFragment (SurfaceProgramKind::pbr, fragment) ||
+	    !BuildScreenAOVariant (g_pbrScreenAOProgram, kPbrVertexSource, fragment, nullptr, "pbr-screen-ao"))
+	{
+		Log ("Programme PBR avec AO ecran indisponible : on garde la projection de Phong.");
+		return nullptr;
+	}
+	const GLint loc = glGetAttribLocation (g_pbrScreenAOProgram.Id (), "aTangent");
+	g_pbrScreenAOTangentLoc = (loc <= 0) ? -1 : (int)loc;
+	Logf ("Programme PBR avec AO ecran compile et lie. aTangent a la location %d.", (int)loc);
+	return &g_pbrScreenAOProgram;
+}
+
+int PbrScreenAOTangentAttribLocation ()
+{
+	return g_pbrScreenAOTangentLoc;
+}
+
+const GlProgram* PhongExtrasScreenAOProgram ()
+{
+	if (g_extrasScreenAOBuildAttempted)
+		return g_extrasScreenAOProgram.IsValid () ? &g_extrasScreenAOProgram : nullptr;
+	g_extrasScreenAOBuildAttempted = true;
+	if (!EnoughPbrUnits ("Programme de Phong enrichi avec AO ecran"))
+		return nullptr;
+	std::string fragment;
+	if (!MakeScreenAOFragment (SurfaceProgramKind::phongExtras, fragment) ||
+	    !BuildScreenAOVariant (g_extrasScreenAOProgram, kVertexSource, fragment, "CG_PHONG_EXTRAS",
+	                           "phong-extras-screen-ao"))
+	{
+		Log ("Programme de Phong enrichi avec AO ecran indisponible.");
+		return nullptr;
+	}
+	Log ("Programme de Phong enrichi avec AO ecran compile et lie.");
+	return &g_extrasScreenAOProgram;
+}
+
+void SetScreenAOBinding (const ScreenAOBinding& binding)
+{
+	g_screenAOBinding = binding;
+}
+
+const ScreenAOBinding& GetScreenAOBinding ()
+{
+	return g_screenAOBinding;
 }
 
 void SetPbrChannel (PbrChannel channel)

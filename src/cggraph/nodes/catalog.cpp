@@ -264,7 +264,7 @@ const std::vector<CatalogEntry> &Catalog ()
 		  "liste pour chaque coin)" },
 		{ "mesh.align.icp", "Recalage ICP", "Analyse", &Make<IcpAlignNode>,
 		  "le BVH construit sur la cible garde un POINTEUR NU sur ses positions "
-		  "(bvh.cpp:56) ; et une entree inutilisable rend un ICPResult par "
+		  "(BVH::build, m_verts) ; et une entree inutilisable rend un ICPResult par "
 		  "defaut -- identite, rmsError = -1 -- indistinguable d'un recalage "
 		  "reussi sur des maillages deja alignes" },
 		{ "mesh.ambient_occlusion", "Occlusion ambiante", "Analyse",

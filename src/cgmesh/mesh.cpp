@@ -48,6 +48,9 @@ void Mesh::Init ()
 	m_bboxRevision = (uint64_t)-1;
 	m_tensorsRevision = (uint64_t)-1;
 	m_tangentsRevision = (uint64_t)-1;
+	m_vertexAO.clear();
+	m_aoRevision = (uint64_t)-1;
+	m_aoKey = NextRevision ();
 	m_creaseNormals.reset ();
 	m_creaseRevision = (uint64_t)-1;
 }
@@ -178,6 +181,7 @@ void Mesh::InitVertices (unsigned int nVertices)
 	// est le signal, pas une valeur par defaut.
 	m_vertexTangents.clear();
 	m_texCoords1.clear();
+	m_vertexAO.clear();
 
 	m_nVertices = nVertices;
 	if (m_nVertices)
@@ -914,6 +918,8 @@ Mesh::PolygonRenderData Mesh::BuildRenderData(bool flat, const CreaseNormals* cr
     // dispose d'une base tangente.
     const bool hasUV1      = !m_texCoords1.empty();
     const bool hasTangents = !m_vertexTangents.empty();
+    // Parallel to the vertices as well, emitted only while still valid.
+    const bool hasAO       = IsVertexAmbientOcclusionValid();
 
     // Per-corner UVs (OBJ f v/vt/vn): a shared vertex carries DIFFERENT UVs in
     // different faces, so the UV cannot be stored per vertex. Such a mesh keeps
@@ -958,6 +964,7 @@ Mesh::PolygonRenderData Mesh::BuildRenderData(bool flat, const CreaseNormals* cr
         if (hasUV1)     out.texCoords1.assign(m_texCoords1.begin(), m_texCoords1.end());
         if (hasTangents) out.tangents.assign(m_vertexTangents.begin(), m_vertexTangents.end());
         if (hasColors)  out.colors.assign   (m_vertexColors.begin(),        m_vertexColors.end());
+        if (hasAO)      out.ambientOcclusion.assign(m_vertexAO.begin(), m_vertexAO.end());
     }
     out.indices.reserve(3u * GetNFaces ());
 
@@ -1135,6 +1142,11 @@ Mesh::PolygonRenderData Mesh::BuildRenderData(bool flat, const CreaseNormals* cr
                     out.colors.push_back(1.0f);
                 }
             }
+
+            // Out-of-range vertex index: 1 (unoccluded) rather than a read
+            // past the array, as for the other per-vertex channels.
+            if (hasAO)
+                out.ambientOcclusion.push_back(vi < m_vertexAO.size() ? m_vertexAO[vi] : 1.0f);
         }
 
         forEachFaceTriangle(*this, fi, tess,
@@ -1275,6 +1287,7 @@ int Mesh::SetVertices (unsigned int nVertices, const float *pVertices)
 		m_vertexNormals.clear();
 		m_vertexTangents.clear();
 		m_texCoords1.clear();
+		m_vertexAO.clear();
 	}
 
 	IncrementRevision ();
@@ -1360,6 +1373,7 @@ int Mesh::SetVertices (std::vector<float> vertices)
 		m_vertexNormals.clear();
 		m_vertexTangents.clear();
 		m_texCoords1.clear();
+		m_vertexAO.clear();
 	}
 
 	IncrementRevision ();
@@ -1502,6 +1516,26 @@ int Mesh::SetVertexTangents (std::vector<float> tangents)
 bool Mesh::AreTangentsValid (void) const
 {
 	return !m_vertexTangents.empty () && m_tangentsRevision == m_revision;
+}
+
+int Mesh::SetVertexAmbientOcclusion (std::vector<float> ao)
+{
+	if (!ao.empty () && ao.size () != (size_t)m_nVertices)
+		return -1;
+	for (const float v : ao)
+		if (!(v >= 0.f && v <= 1.f))   // NaN fails both comparisons
+			return -1;
+	m_vertexAO = std::move (ao);
+	// Same rule as the tangents: a stamp, not a revision increment.
+	m_aoRevision = m_vertexAO.empty () ? (uint64_t)-1 : m_revision;
+	m_aoKey = NextRevision ();
+	return 0;
+}
+
+bool Mesh::IsVertexAmbientOcclusionValid (void) const
+{
+	return !m_vertexAO.empty () && m_vertexAO.size () == (size_t)m_nVertices
+	       && m_aoRevision == m_revision;
 }
 
 int Mesh::SetVertexTangent (unsigned int i, float x, float y, float z, float w)
@@ -1893,6 +1927,7 @@ int Mesh::Append (Mesh *m)
 	m_vertexNormals.clear();
 	m_vertexTangents.clear();
 	m_texCoords1.clear();
+	m_vertexAO.clear();
 
 	m_faceVertices.swap (outVerts);
 	m_faceMaterial.swap (outMaterial);

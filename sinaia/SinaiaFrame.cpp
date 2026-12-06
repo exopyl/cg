@@ -247,6 +247,8 @@ BEGIN_EVENT_TABLE(MyFrame, wxFrame)
     EVT_MENU(ID_VIEW_ROTATION_TURNTABLE, MyFrame::OnRotationModeMenu)
     EVT_UPDATE_UI(ID_VIEW_ROTATION_TRACKBALL, MyFrame::OnUpdateUIRotationMode)
     EVT_UPDATE_UI(ID_VIEW_ROTATION_TURNTABLE, MyFrame::OnUpdateUIRotationMode)
+    EVT_MENU(ID_VIEW_AMBIENT_OCCLUSION, MyFrame::OnAmbientOcclusionMenu)
+    EVT_UPDATE_UI(ID_VIEW_AMBIENT_OCCLUSION, MyFrame::OnUpdateUIAmbientOcclusion)
     EVT_MENU(ID_BUTTON_RENDERING_BGCOLOR, MyFrame::OnBgColor)
 
     EVT_BUTTON(ID_BUTTON_RENDERING_BGCOLOR, MyFrame::OnBgColor)
@@ -509,6 +511,9 @@ MyFrame::MyFrame(wxWindow* parent,
     trackballs_menu->AppendRadioItem(ID_VIEW_ROTATION_TURNTABLE, _("Turntable"),
                                      _("Rotation about the vertical Z axis, level horizon"));
     panel_menu->AppendSubMenu(trackballs_menu, wxT("Trackballs"));
+    // Screen-space AO of all views; new tabs inherit it (OnAmbientOcclusionMenu).
+    panel_menu->AppendCheckItem(ID_VIEW_AMBIENT_OCCLUSION, _("Ambient occlusion"),
+                                _("Screen-space ambient occlusion in all views, recomputed every frame"));
     options_menu->AppendSubMenu(panel_menu, wxT("3D Panel"));
 
     wxMenu* windows_menu = new wxMenu;
@@ -1341,9 +1346,13 @@ void MyFrame::OnNotebookPageClose(wxAuiNotebookEvent& evt)
         return;
     }
 
+    ForgetCanvasState((MyGLCanvas*)page);
+}
+
+void MyFrame::ForgetCanvasState(MyGLCanvas* pCanvas)
+{
     // Drop the per-canvas state tied to the page being closed so a future
     // canvas allocated at the same address cannot inherit stale associations.
-    MyGLCanvas* pCanvas = (MyGLCanvas*)page;
     if (m_pParamPanel)
     {
         auto it = m_paramByCanvas.find(pCanvas);
@@ -2759,11 +2768,16 @@ void MyFrame::OnExportImage(wxCommandEvent& WXUNUSED(event))
         if (w <= 0 || h <= 0)
             return;
 
+        // Meme chemin que MyGLCanvas::SaveScreenshot : rendu dans le tampon
+        // arriere SANS echange, puis relecture de ce tampon. Apres SwapBuffers,
+        // son contenu est indefini.
         pGLCanvas->SetCurrent(*pGLCanvas->m_context);
-        pGLCanvas->Refresh();
-        pGLCanvas->Update();
+        pGLCanvas->ResetProjectionMode();
+        pGLCanvas->DrawGL(false);
+        glFinish();
 
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadBuffer(GL_BACK);
 
         std::vector<unsigned char> pixels(3 * w * h);
         glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
@@ -3526,6 +3540,33 @@ void MyFrame::OnToggleShowFps(wxCommandEvent& event)
 		pGLCanvas->Refresh(false);
 }
 
+bool MyFrame::CloseActiveTab()
+{
+	if (!m_pCtrl) return false;
+	const int sel = m_pCtrl->GetSelection();
+	if (sel < 0) return false;
+	if (MyGLCanvas* canvas = dynamic_cast<MyGLCanvas*>(m_pCtrl->GetPage(sel)))
+		ForgetCanvasState(canvas);
+	return m_pCtrl->DeletePage(sel);
+}
+
+int MyFrame::GetTabCount() const
+{
+	return m_pCtrl ? (int)m_pCtrl->GetPageCount() : 0;
+}
+
+int MyFrame::GetActiveTabIndex() const
+{
+	return m_pCtrl ? m_pCtrl->GetSelection() : -1;
+}
+
+bool MyFrame::ActivateTab(int index)
+{
+	if (!m_pCtrl || index < 0 || index >= (int)m_pCtrl->GetPageCount()) return false;
+	m_pCtrl->SetSelection(index);
+	return m_pCtrl->GetSelection() == index;
+}
+
 MyGLCanvas* MyFrame::GetActiveCanvas()
 {
 	if (!m_pCtrl) return nullptr;
@@ -4003,6 +4044,56 @@ void MyFrame::OnTreatmentMergeVertices(wxCommandEvent& WXUNUSED(event))
 void MyFrame::OnTreatmentNormalize(wxCommandEvent& WXUNUSED(event))
 {
 	NormalizeActiveModel();
+}
+
+int MyFrame::SetScreenSpaceAOForAllViews(bool enabled)
+{
+	m_ssaoEnabled = enabled;
+	int refused = 0;
+	if (m_pCtrl)
+		for (size_t i = 0, n = m_pCtrl->GetPageCount(); i < n; ++i)
+			if (MyGLCanvas* canvas = dynamic_cast<MyGLCanvas*>(m_pCtrl->GetPage(i)))
+				if (canvas->SetScreenSpaceAOEnabled(enabled) != MyGLCanvas::SsaoSwitch::Ok)
+					++refused;
+	if (refused)
+		*m_pWndLogging << wxString::Format(
+			_T("Screen-space ambient occlusion: refused by %d view(s) (see 'ssao status')\n"), refused);
+	return refused;
+}
+
+int MyFrame::SetScreenSpaceAOResolutionForAllViews(cgre::SsaoResolution resolution)
+{
+	m_ssaoParams.resolution = resolution;
+	int refused = 0;
+	if (m_pCtrl)
+		for (size_t i = 0, n = m_pCtrl->GetPageCount(); i < n; ++i)
+			if (MyGLCanvas* canvas = dynamic_cast<MyGLCanvas*>(m_pCtrl->GetPage(i)))
+			{
+				cgre::SsaoParams p = canvas->GetScreenSpaceAOParams();
+				p.resolution = resolution;
+				if (!canvas->SetScreenSpaceAOParams(p))
+					++refused;
+			}
+	if (refused)
+		*m_pWndLogging << wxString::Format(
+			_T("Screen-space ambient occlusion: resolution refused by %d view(s)\n"), refused);
+	return refused;
+}
+
+// Options > 3D Panel > Ambient occlusion : n'allume ou n'eteint que l'AO
+// ecran, dans toutes les vues ouvertes et pour les onglets neufs ; la
+// resolution, le rayon et l'intensite restent ceux du reglage global et de
+// chaque vue.
+void MyFrame::OnAmbientOcclusionMenu(wxCommandEvent& event)
+{
+	SetScreenSpaceAOForAllViews(event.IsChecked());
+}
+
+// La case suit le reglage global, que `ssao global on|off` change aussi ;
+// `ssao on|off` n'agit que sur la vue active, sans toucher au reglage global.
+void MyFrame::OnUpdateUIAmbientOcclusion(wxUpdateUIEvent& event)
+{
+	event.Check(m_ssaoEnabled);
 }
 
 void MyFrame::NormalizeActiveModel()

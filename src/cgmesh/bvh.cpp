@@ -7,6 +7,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
 #ifndef __EMSCRIPTEN__
 #include <future>
 #include <system_error>
@@ -14,14 +15,17 @@
 
 namespace
 {
-	// Möller–Trumbore ray/triangle intersection WITHOUT back-face culling.
-	// orig/dir define the ray (dir is assumed normalised, so the returned t
-	// is the Euclidean distance). Hits at t <= tMin are rejected — this skips
-	// the faces incident to the start vertex (distance ~0). Returns true and
-	// writes *tOut on a valid hit.
-	bool intersectRayTriangleNoCull (const Vector3f &orig, const Vector3f &dir,
-	                                 const float *v0f, const float *v1f, const float *v2f,
-	                                 float tMin, float *tOut)
+	// Möller–Trumbore ray/triangle intersection, WITHOUT back-face culling
+	// unless cullBackFaces is set. orig/dir define the ray (dir is assumed
+	// normalised, so the returned t is the Euclidean distance). Hits at
+	// t <= tMin are rejected — this skips the faces incident to the start
+	// vertex (distance ~0). Returns true and writes *tOut on a valid hit.
+	//
+	// The determinant a = e1 . (dir x e2) equals -dir . (e1 x e2): it is
+	// positive exactly when the ray meets the triangle's front (winding) side.
+	bool intersectRayTriangle (const Vector3f &orig, const Vector3f &dir,
+	                           const float *v0f, const float *v1f, const float *v2f,
+	                           float tMin, bool cullBackFaces, float *tOut)
 	{
 		Vector3f v0, v1, v2, e1, e2, h, s, q;
 		v0.Set (v0f[0], v0f[1], v0f[2]);
@@ -33,8 +37,8 @@ namespace
 
 		h = (dir).CrossProduct (e2);
 		float a = (e1).DotProduct (h);
-		if (fabs (a) < 1e-12f)
-			return false;                 // ray parallel to triangle plane
+		if (cullBackFaces ? (a < 1e-12f) : (fabs (a) < 1e-12f))
+			return false;                 // parallel to the plane, or culled back face
 
 		float invA = 1.f / a;
 		s = orig - v0;
@@ -72,19 +76,31 @@ static size_t NodeEstimate (size_t count)
 	return count / 8 * 5 + 16;
 }
 
-void BVH::build (Mesh &mesh)
+void BVH::build (const Mesh &mesh)
 {
-	m_verts = mesh.GetVertices ().data ();
-	m_nv    = mesh.GetNVertices ();
+	// Le compte se lit sur la TRIANGULATION, jamais sur mesh.GetNFaces () : sur
+	// un maillage polygonal, GetTriangles () developpe un quad en DEUX
+	// triangles, un n-gone en N-2, et tous doivent etre indexes.
+	build (mesh.GetVertices ().data (), (unsigned int)mesh.GetNVertices (), mesh.GetTriangles ());
+}
 
-	m_tri = mesh.GetTriangles ();   // deplace, pas copie
+void BVH::build (const float *verts, unsigned int nv, std::vector<unsigned int> tri)
+{
+	m_verts = verts;
+	m_nv    = nv;
+	m_tri   = std::move (tri);
 
-	// Le compte se lit sur la TRIANGULATION, jamais sur mesh.GetNFaces (). Sur un
-	// maillage polygonal les deux different : GetTriangles () developpe un quad en
-	// DEUX triangles, un n-gone en N-2. Dimensionner sur le nombre de faces
-	// n'indexait alors que la premiere moitie des triangles, et les faces laissees
-	// dehors cessaient silencieusement de repondre -- le cube par defaut de sinaia
-	// (six quads) perdait trois de ses six cotes au picking.
+	// Out-of-range triangles are compacted away: the box computation below
+	// reads their vertices unchecked.
+	size_t kept = 0;
+	for (size_t f = 0; f + 2 < m_tri.size (); f += 3)
+		if (m_tri[f] < nv && m_tri[f+1] < nv && m_tri[f+2] < nv)
+		{
+			m_tri[kept] = m_tri[f]; m_tri[kept+1] = m_tri[f+1]; m_tri[kept+2] = m_tri[f+2];
+			kept += 3;
+		}
+	m_tri.resize (kept);
+
 	const unsigned int nf = (unsigned int)(m_tri.size () / 3u);
 
 	// Tableau NON initialise (new Prim[], pas vector::resize, qui mettrait 1 Go
@@ -271,8 +287,8 @@ float BVH::nearest (const Vector3f &orig, const Vector3f &dir, float tMin) const
 				const unsigned int a = m_tri[3*f], b = m_tri[3*f+1], c = m_tri[3*f+2];
 				if (a >= m_nv || b >= m_nv || c >= m_nv) continue;
 				float t;
-				if (intersectRayTriangleNoCull (orig, dir,
-				        &m_verts[3*a], &m_verts[3*b], &m_verts[3*c], tMin, &t))
+				if (intersectRayTriangle (orig, dir,
+				        &m_verts[3*a], &m_verts[3*b], &m_verts[3*c], tMin, false, &t))
 					if (best < 0.f || t < best) best = t;
 			}
 		}
@@ -290,6 +306,46 @@ float BVH::nearest (const Vector3f &orig, const Vector3f &dir, float tMin) const
 		}
 	}
 	return best;
+}
+
+bool BVH::occluded (const Vector3f &orig, const Vector3f &dir, float tMin, float tMax,
+                    bool cullBackFaces) const
+{
+	if (m_nodes.empty () || !(tMax > tMin)) return false;
+	std::array<int, 64> stack;   // same depth bound as nearest
+	int sp = 0;
+	stack[sp++] = 0;
+	while (sp > 0)
+	{
+		const Node &nd = m_nodes[stack[--sp]];
+		if (!slabHit (nd, orig, dir, tMin, tMax))
+			continue;
+		if (nd.left < 0)
+		{
+			const int e = nd.start + nd.count;
+			for (int i = nd.start; i < e; ++i)
+			{
+				const unsigned int f = m_order[i];
+				const unsigned int a = m_tri[3*f], b = m_tri[3*f+1], c = m_tri[3*f+2];
+				if (a >= m_nv || b >= m_nv || c >= m_nv) continue;
+				float t;
+				if (intersectRayTriangle (orig, dir,
+				        &m_verts[3*a], &m_verts[3*b], &m_verts[3*c], tMin, cullBackFaces, &t)
+				    && t <= tMax)
+					return true;
+			}
+		}
+		else
+		{
+			assert (sp + 2 <= (int)stack.size () && "BVH traversal stack overflow");
+			if (sp + 2 <= (int)stack.size ())
+			{
+				stack[sp++] = nd.left;
+				stack[sp++] = nd.right;
+			}
+		}
+	}
+	return false;
 }
 
 namespace

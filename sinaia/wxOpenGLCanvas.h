@@ -10,6 +10,7 @@
 #include <vector>
 #include "../src/cgre/cgre.h"
 #include "../src/cgmesh/vmodels.h"
+#include "AmbientOcclusionJob.h"
 #include "CuttingMat.h"
 #include "ImportSettings.h"
 #include "ModelFileLoader.h"
@@ -471,11 +472,69 @@ public:
 	void UpdateTopologicIssues();
 
 	void ResetProjectionMode();
-	void DrawGL();
+	// `present` faux : l'image reste dans le tampon arriere, sans SwapBuffers.
+	// C'est la forme de SaveScreenshot : apres un echange, le contenu du tampon
+	// arriere est indefini (en pratique l'image presentee AVANT), et la capture
+	// rendrait l'etat precedent.
+	void DrawGL(bool present = true);
 
 	// Save current GL framebuffer (front buffer) to a PNG. Must be called
 	// on the wx main thread (uses this canvas' GL context).
 	bool SaveScreenshot(const wxString& path);
+
+	// ------------------------------------------------------------------
+	// OCCLUSION AMBIANTE PAR SOMMET, calculee en tache de fond
+	// ------------------------------------------------------------------
+	// Porte sur les maillages de la CIBLE (GetTargetModel), passes ENSEMBLE :
+	// chacun occulte les autres. Le calcul travaille sur une copie
+	// (AmbientOcclusionJob) ; le resultat est applique sur le fil UI, a tous les
+	// maillages ou a aucun, selon sinaia::ApplyAOTargets : le modele doit avoir
+	// exactement les memes maillages, chacun a sa revision de depart. Une
+	// edition ulterieure perime l'AO (Mesh::IsVertexAmbientOcclusionValid), un
+	// rechargement la perd.
+	enum class AOStartStatus { Started, Busy, NoTarget, Failed };
+	AOStartStatus StartAmbientOcclusion (const VertexAOParams& params);
+	// Demande l'arret. Une fois acceptee, aucun resultat de ce calcul n'est
+	// applique, meme si le calcul vient de finir et que son rappel est encore en
+	// file. false si aucun calcul n'est en cours.
+	bool CancelAmbientOcclusion ();
+	bool IsAmbientOcclusionRunning () const { return m_aoJob.IsRunning (); }
+	// Efface l'AO des maillages de la cible et annule un calcul en cours ; rend
+	// le nombre de maillages effaces, -1 sans cible.
+	int  ClearAmbientOcclusion ();
+
+	// Bilan du dernier calcul termine, applique ou non.
+	struct AOReport
+	{
+		bool   finished = false;   // faux tant qu'aucun calcul n'a abouti
+		AmbientOcclusionJob::Status status = AmbientOcclusionJob::Status::Failed;
+		bool   applied  = false;   // faux : annule, en echec, ou scene changee
+		const char* reason = "";   // motif quand applied est faux
+		unsigned meshes = 0;
+		VertexAOParams params;
+		double snapshotSeconds = 0.0;
+		double computeSeconds  = 0.0;
+	};
+	const AOReport& GetLastAmbientOcclusionReport () const { return m_aoReport; }
+
+	// ------------------------------------------------------------------
+	// OCCLUSION AMBIANTE EN ESPACE ECRAN (cgre::ScreenSpaceAO), propre a ce
+	// canvas : sa cible hors ecran contient un FBO, objet du contexte.
+	// ------------------------------------------------------------------
+	// Pose le contexte de ce canvas. Activer echoue si le contexte n'a pas les
+	// FBO de GL 3.0, ou s'il ne peut pas etre rendu courant ; desactiver libere
+	// aussitot les cibles, ou les abandonne si le contexte ne peut pas etre
+	// rendu courant.
+	enum class SsaoSwitch { Ok, Unsupported, NoContext, OffAbandoned };
+	SsaoSwitch SetScreenSpaceAOEnabled (bool enabled);
+	void SetScreenSpaceAOView (cgre::SsaoView view);
+	// Faux, reglages inchanges, si cgre::IsValidSsaoParams refuse.
+	bool SetScreenSpaceAOParams (const cgre::SsaoParams& params);
+	const cgre::SsaoParams& GetScreenSpaceAOParams () const { return m_ssao.Params (); }
+	// INSTRUMENT : AO ecran imposee a la composition (cgre::ScreenSpaceAO::SetForce).
+	bool SetScreenSpaceAOForce (float value);
+	// Releve le support sur le contexte de ce canvas au premier appel.
+	cgre::ScreenSpaceAO::Status GetScreenSpaceAOStatus ();
 
 /*
 	Mesh_half_edge* GetMesh (void) { return m_pMesh; };
@@ -693,6 +752,19 @@ private:
 
 	//ListNPRSegments m_listSegments;
 	float m_fNPRAngleThreshold = 0.f;
+
+	// Occlusion ambiante : rappel de fin, poste par le fil de calcul.
+	void OnAmbientOcclusionFinished ();
+	AmbientOcclusionJob m_aoJob;
+	AOReport            m_aoReport;
+	// Vrai entre une annulation acceptee et le traitement du rappel de fin ;
+	// remis a faux par chaque lancement. Fil UI seulement.
+	bool                m_aoCancelRequested = false;
+
+	// AO en espace ecran. La pre-passe parcourt les memes maillages que la
+	// passe principale : VisitVisibleMeshes est leur source commune.
+	cgre::ScreenSpaceAO m_ssao;
+	template <typename Fn> void VisitVisibleMeshes (Fn&& draw);
 
 	// FPS overlay
 	unsigned int m_fpsFrames = 0;

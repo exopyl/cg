@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 namespace cgre
 {
 
@@ -74,8 +76,14 @@ const GlProgram* SurfaceProgram ();
 // re-encoderait aussi les surcouches, dessinees en fixe-fonction dans le meme
 // tampon.
 //
-// CE QU'IL NE FAIT PAS, et ce n'est pas un oubli : ni alphaMode, ni occlusion,
-// ni eclairage d'environnement.
+// La carte d'OCCLUSION (canal R, force glTF) attenue l'eclairage INDIRECT seul :
+// l'ambiante constante et l'environnement analytique, jamais les deux lampes.
+// Sans carte d'occlusion (ou a occlusion 1) et sans AO, son facteur vaut
+// exactement 1 aux feuilles des expressions : l'image est celle du programme
+// sans occlusion, au pixel pres.
+//
+// CE QU'IL NE FAIT PAS, et ce n'est pas un oubli : ni alphaMode, ni eclairage
+// d'environnement prefiltre.
 //
 // Construit paresseusement AU PREMIER MATERIAU PBR, pas au premier dessin : une
 // session sans aucun materiau PBR ne paie donc rien, et son rendu ne peut pas
@@ -105,6 +113,124 @@ const GlProgram* PbrProgram ();
 // Construit paresseusement au premier materiau PBR rendu dans ce mode ; nullptr
 // si la construction echoue, et l'appelant retombe sur SurfaceProgram.
 const GlProgram* PhongExtrasProgram ();
+
+//
+// VARIANTES « AO PAR SOMMET » des trois programmes.
+//
+// Chacune est la MEME source que son programme de base, compilee avec
+// `#define CG_VERTEX_AO` : le preprocesseur retire les blocs AO du programme de
+// base, et un maillage sans AO est rendu par celui-ci. INVARIANT : sans AO et
+// sans carte d'occlusion glTF, l'image est identique au pixel pres a celle des
+// programmes sans ces deux canaux ; a AO = 1, identique au programme de base.
+// La variante
+// lit l'attribut generique `aAmbientOcclusion` (1 = libre, 0 = occulte) et en
+// module l'ambiante et la diffuse, jamais le speculaire ni l'emission. Au
+// programme PBR, l'AO multiplie aussi l'occlusion de la carte glTF sur
+// l'eclairage indirect.
+//
+// N'EST LIEE QUE POUR UN MAILLAGE DONT LE VBO PORTE LE CANAL (VBOManager).
+// Construites paresseusement, une tentative par processus ; nullptr en cas
+// d'echec, et l'appelant rend alors le maillage sans AO.
+const GlProgram* SurfaceAOProgram ();
+const GlProgram* PbrAOProgram ();
+const GlProgram* PhongExtrasAOProgram ();
+
+// LOCATION IMPOSEE de `aAmbientOcclusion`, par glBindAttribLocation avant
+// l'edition de liens, dans les trois variantes : un seul tableau d'attribut
+// sert donc quel que soit le programme lie.
+//
+// 7 et non une location choisie par le pilote : la 0 est aliasee sur gl_Vertex
+// en profil de compatibilite, et les pilotes qui aliasent les attributs
+// generiques sur les attributs conventionnels (table NVIDIA : 0 position,
+// 1 poids, 2 normale, 3 couleur, 4 couleur secondaire, 5 brouillard, 8 a 15
+// coordonnees de texture) laissent 6 et 7 libres. GL 2.0 garantit au moins 16
+// attributs.
+constexpr int kVertexAOAttribLocation = 7;
+
+// Location de `aTangent` dans PbrAOProgram, memes regles que
+// PbrTangentAttribLocation ; -1 tant que la variante n'est pas construite.
+int PbrAOTangentAttribLocation ();
+
+//
+// VARIANTES « AO EN ESPACE ECRAN » des trois programmes (CG_SCREEN_AO).
+//
+// Chacune est la variante CG_VERTEX_AO de son programme, a laquelle la
+// construction INSERE, dans le seul texte de cette variante, la lecture de
+// l'AO ecran et sa multiplication sur le facteur d'AO par sommet : l'AO ecran
+// module donc exactement les termes que module l'AO par sommet -- ambiante et
+// diffuse, jamais le speculaire direct ni l'emission ; au programme PBR, tout
+// l'indirect, speculaire d'environnement compris -- et le produit des deux est
+// celui des facteurs. Les sources des programmes de base et des variantes
+// CG_VERTEX_AO restent identiques octet pour octet.
+//
+// Un maillage sans AO par sommet est dessine avec l'attribut a 1 (valeur
+// courante, tableau desactive). L'AO ecran est lue par gl_FragCoord dans la
+// texture de ScreenAOBinding ; un fragment dont la profondeur ne correspond
+// pas a celle de la pre-passe au centre du pixel (silhouette sous MSAA) prend
+// l'AO du voisin a 1 pixel le plus proche en profondeur, ou 1 a defaut.
+//
+// Construites paresseusement, une tentative par processus ; nullptr en cas
+// d'echec, et l'appelant rend alors sans AO ecran.
+const GlProgram* SurfaceScreenAOProgram ();
+const GlProgram* PbrScreenAOProgram ();
+const GlProgram* PhongExtrasScreenAOProgram ();
+// Location de `aTangent` dans PbrScreenAOProgram, memes regles que
+// PbrTangentAttribLocation.
+int PbrScreenAOTangentAttribLocation ();
+
+// CONSTRUCTION DU FRAGMENT DE LA VARIANTE, sans GL (testee dans TU).
+enum class SurfaceProgramKind { surface, pbr, phongExtras };
+// Fragment du programme de base (Phong enrichi : celui du programme de surface,
+// la definition CG_PHONG_EXTRAS etant injectee a la construction).
+std::string BaseFragmentSource (SurfaceProgramKind kind);
+// Insere dans `base` la fonction de lecture de l'AO ecran apres la ligne
+// #version, et l'appel `factor *= screenAmbientOcclusion ();` juste apres
+// l'instruction `anchor`, qui doit y figurer une seule fois apres #version.
+// Faux, `out` inchange, sinon. Independant de l'indentation et des fins de
+// ligne.
+bool MakeScreenAOFragmentFrom (const std::string& base, const char* anchor, const char* factor,
+                               std::string& out);
+bool MakeScreenAOFragment (SurfaceProgramKind kind, std::string& out);
+// Le texte insere apres la ligne #version (lecture de l'AO ecran).
+std::string ScreenAOFragmentSnippet ();
+// -1 jamais demande, 0 echec de construction, 1 construit.
+int  ScreenAOProgramState (SurfaceProgramKind kind);
+
+// UNITES DE TEXTURE de l'AO ecran : apres celles du pipeline fixe (0, 1) et du
+// PBR (2 a 6, PbrTextureUnit). `caps` releve 32 unites sur ce materiel.
+constexpr int kScreenAOUnit      = 7;
+constexpr int kScreenAODepthUnit = 8;
+
+// CE QUE LA PASSE PRINCIPALE DOIT LIRE pour composer l'AO ecran de l'image en
+// cours. Pose par l'hote apres la pre-passe, remis a l'etat inactif apres la
+// passe principale : etat GLOBAL du moteur, comme l'environnement PBR, mais
+// valable pour une seule passe d'un seul canvas. CONTRAT : le viewport de la
+// passe principale a son origine en (0, 0) et la taille des textures ;
+// gl_FragCoord y est lu directement.
+struct ScreenAOBinding
+{
+	bool     active = false;
+	unsigned aoTexture    = 0;         // AO finale, R8, taille du viewport
+	unsigned depthTexture = 0;         // profondeur de la pre-passe
+	float    invWidth  = 0.f;          // 1 / taille du viewport
+	float    invHeight = 0.f;
+	float    proj[4] = { 0.f, 0.f, 0.f, 0.f };   // P[10], P[11], P[14], P[15]
+	float    force = -1.f;             // >= 0 : AO imposee (instrument)
+	float    maxTolerance = 0.f;       // plafond de la tolerance de silhouette, unites oeil
+};
+
+void                   SetScreenAOBinding (const ScreenAOBinding& binding);
+const ScreenAOBinding& GetScreenAOBinding ();
+
+// Pose la liaison pour la duree d'une portee, puis la rend inactive.
+class ScreenAOBindingScope
+{
+public:
+	explicit ScreenAOBindingScope (const ScreenAOBinding& binding) { SetScreenAOBinding (binding); }
+	~ScreenAOBindingScope () { SetScreenAOBinding (ScreenAOBinding ()); }
+	ScreenAOBindingScope (const ScreenAOBindingScope&)            = delete;
+	ScreenAOBindingScope& operator= (const ScreenAOBindingScope&) = delete;
+};
 
 // Location de l'attribut generique `aTangent` dans le programme PBR, ou -1 si
 // le programme n'existe pas, si le compilateur l'a elimine, ou s'il l'a place a

@@ -95,6 +95,7 @@ class MyFrame : public wxFrame
         ID_RENDER_SHOW_FPS,
         ID_VIEW_ROTATION_TRACKBALL,
         ID_VIEW_ROTATION_TURNTABLE,
+        ID_VIEW_AMBIENT_OCCLUSION,
         ID_HELP_SHORTCUTS,
 
 	ID_BUTTON_RENDERING_BGCOLOR,
@@ -211,6 +212,35 @@ public:
     // sa construction ; un changement par le menu l'applique a tous les
     // onglets ouverts. `camera mode` ne modifie que la vue active.
     Ctrackball::RotationMode GetRotationMode() const { return m_rotationMode; }
+
+    // Parametres de l'occlusion ambiante par sommet, communs a toutes les vues.
+    // Seule la console les pose (`ao params`) et les emploie (`ao compute`) :
+    // l'AO par sommet n'a pas d'entree de menu. Non persistes.
+    const VertexAOParams& GetAmbientOcclusionParams() const { return m_aoParams; }
+    void SetAmbientOcclusionParams(const VertexAOParams& params) { m_aoParams = params; }
+
+    // AO EN ESPACE ECRAN, reglage global : applique a toutes les vues ouvertes
+    // et herite par un onglet neuf. Eteinte au demarrage, pleine resolution
+    // (defauts de cgre::SsaoParams). La case Options > 3D Panel > Ambient
+    // occlusion n'en pose que l'activation ; `ssao global` pose l'activation
+    // et la resolution. Les autres commandes `ssao` agissent vue par vue sans
+    // le modifier.
+    bool GetScreenSpaceAOEnabled() const { return m_ssaoEnabled; }
+    const cgre::SsaoParams& GetScreenSpaceAOParams() const { return m_ssaoParams; }
+    // Le reglage est pose, puis applique a toutes les vues ouvertes ; chaque
+    // point d'entree ne touche que ce qu'il expose. L'interrupteur allume ou
+    // eteint chaque vue sans toucher a ses reglages ; le choix de resolution ne
+    // change que la resolution de chaque vue, et garde le rayon et l'intensite
+    // poses a la console. Rendent le nombre de vues qui ont refuse.
+    int SetScreenSpaceAOForAllViews(bool enabled);
+    int SetScreenSpaceAOResolutionForAllViews(cgre::SsaoResolution resolution);
+
+    // ONGLETS, pour la console. CloseActiveTab ferme l'onglet actif avec le
+    // meme nettoyage que son bouton de fermeture ; faux s'il n'y en a pas.
+    bool CloseActiveTab();
+    int  GetTabCount() const;
+    int  GetActiveTabIndex() const;
+    bool ActivateTab(int index);
 
     // Load a model file into a new tab. Used by the remote console ('open'):
     // a failure is logged, never shown in a modal box that would stall a script.
@@ -356,6 +386,8 @@ private:
 	void OnToggleShowFps(wxCommandEvent& evt);
 	void OnRotationModeMenu(wxCommandEvent& evt);
 	void OnUpdateUIRotationMode(wxUpdateUIEvent& evt);
+	void OnAmbientOcclusionMenu(wxCommandEvent& evt);
+	void OnUpdateUIAmbientOcclusion(wxUpdateUIEvent& evt);
 
 	void OnBgColor(wxCommandEvent& evt);
 	void UpdateGeometry (void);
@@ -375,6 +407,8 @@ private:
 	void OnTreatmentMakeTriangles(wxCommandEvent& evt);
 	void OnTreatmentMergeVertices(wxCommandEvent& evt);
 	void OnTreatmentNormalize(wxCommandEvent& evt);
+	// Etat par canvas tenu par le cadre, oublie a la fermeture de son onglet.
+	void ForgetCanvasState(MyGLCanvas* canvas);
 	void OnTreatmentSmoothingTaubin(wxCommandEvent& evt);
 	void OnTreatmentSmoothingLaplacian(wxCommandEvent& evt);
 	void OnTreatmentSubdivisionLoop(wxCommandEvent& evt);
@@ -491,6 +525,13 @@ private:
 
     // Voir GetRotationMode. Cle absente ou illisible : le defaut de Ctrackball.
     Ctrackball::RotationMode m_rotationMode = Ctrackball::RotationMode::Trackball;
+
+    // Voir GetAmbientOcclusionParams.
+    VertexAOParams m_aoParams;
+
+    // Voir GetScreenSpaceAOEnabled.
+    bool             m_ssaoEnabled = false;
+    cgre::SsaoParams m_ssaoParams;
 
     // 3D view appearance edited via the "3D Panel" tab of the Settings dialog,
     // applied to every open canvas and to tabs created afterwards.

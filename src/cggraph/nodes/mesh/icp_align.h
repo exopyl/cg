@@ -6,12 +6,13 @@
 // Emballe icp_align (icp.h). Corps lu, et quatre choses en sortent que la
 // declaration ne dit pas :
 //
-//  - la cible est prise par `Mesh&` NON const parce que BVH::build la demande
-//    ainsi ; le corps ne l'ecrit pas, mais la frontiere d'immuabilite oblige
-//    l'adaptateur a en faire une copie profonde ;
+//  - la cible est prise par `Mesh&` NON const par la signature d'icp_align
+//    (BVH::build, lui, accepte un `const Mesh&`) ; le corps ne l'ecrit pas,
+//    mais la frontiere d'immuabilite oblige l'adaptateur a en faire une copie
+//    profonde tant que cette signature reste non const ;
 //  - le BVH construit sur la cible CONSERVE UN POINTEUR NU sur son tableau de
-//    positions (bvh.cpp:56). La cible doit survivre a l'appel, ce que la copie
-//    locale garantit ici ;
+//    positions (BVH::build, m_verts). La cible doit survivre a l'appel, ce que
+//    la copie locale garantit ici ;
 //  - seuls les SOMMETS de la source entrent dans le recalage. Sa topologie n'y
 //    joue aucun role, et la sortie est la source dont les positions ont ete
 //    transformees -- meme faces, memes attributs ;

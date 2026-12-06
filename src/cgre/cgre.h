@@ -24,5 +24,9 @@
 #include "gl_program.h"
 #include "surface_program.h"
 
+// rendu hors ecran : cible FBO et AO en espace ecran
+#include "render_target.h"
+#include "ssao.h"
+
 // camera
 #include "examinator_trackball.h"

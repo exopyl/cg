@@ -61,7 +61,8 @@ bool IcpAlignNode::Compute (cggraph::EvalContext &ctx, const cggraph::ValueList 
 	options.trimFraction = GetFloat (GetParams (), "trimFraction", 0.0f);
 
 	// Copie profonde de la CIBLE : icp_align la prend par reference non const
-	// (BVH::build l'exige) et le BVH garde un pointeur nu sur ses positions.
+	// (sa signature, non BVH::build, qui accepte un const Mesh&), et le BVH
+	// garde un pointeur nu sur ses positions.
 	Mesh targetCopy (*target);
 
 	const std::vector<float> &sourcePoints = source->GetVertices ();

@@ -25,6 +25,7 @@ include_directories(${PROJECT_SOURCE_DIR})
 include_directories(../src/cgre)
 
 set(srcs
+        AmbientOcclusionJob.cpp
         CurvaturePanel.cpp
         CuttingMat.cpp
         DecimationPanel.cpp

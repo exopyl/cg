@@ -23,6 +23,11 @@ typedef struct vboInfo
 	// normales -- parce qu'un attribut televerse et jamais lu est de la bande
 	// passante pure : 16 octets par sommet de rendu, pour rien.
 	GLuint    vboTangents;  // 0 if absent (vec4)
+	// OCCLUSION AMBIANTE PAR SOMMET (float), televersee seulement quand le
+	// maillage en porte une valide (Mesh::IsVertexAmbientOcclusionValid). Lue
+	// par l'attribut generique cgre::kVertexAOAttribLocation des variantes
+	// « AO » des programmes.
+	GLuint    vboAO;        // 0 if absent (float)
 	GLuint    iboIndices;   // GL_ELEMENT_ARRAY_BUFFER
 
 	int       count;        // 3 * m_nFaces — index count for glDrawElements
@@ -30,6 +35,10 @@ typedef struct vboInfo
 	bool      hasColors;
 	bool      hasTexCoords;
 	bool      hasTangents;
+	bool      hasAO;
+	// Mesh::GetVertexAmbientOcclusionKey au dernier televersement : poser ou
+	// effacer l'AO ne change pas la revision, d'ou cette seconde cle.
+	uint64_t  aoKey;
 
 	// One run of the index buffer per material (see Mesh::MaterialRange).
 	// Empty meshes / single-material meshes still draw via 'count'.
@@ -116,7 +125,18 @@ public:
 	void DrawMaterialGroups (int id, const std::vector<int>& rendererIds,
 	                         const SurfaceDrawState& state = {});
 
+	// GEOMETRIE SEULE, pour une pre-passe hors ecran : positions et indices,
+	// tous les triangles d'un seul appel, avec le decalage de profondeur de la
+	// surface. Ni materiau, ni programme, ni autre tableau : le programme lie par
+	// l'appelant sert. `state` est celui du dessin principal, pour que la
+	// decision de reteleversement soit la meme (une pre-passe ne change pas les
+	// tampons que le dessin principal trouvera).
+	void DrawGeometry (int id, const SurfaceDrawState& state);
+
 private:
+	// Reteleverse si la revision, l'AO, le mode plat/lisse ou le seuil d'angle
+	// (en lisse) ont change depuis le dernier televersement.
+	void refreshIfStale (vboInfo& info, const SurfaceDrawState& state);
 	void uploadMesh(Mesh* mesh, vboInfo& info, bool flat, float creaseAngleDeg);
 	void releaseBuffers(vboInfo& info);
 

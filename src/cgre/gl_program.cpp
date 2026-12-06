@@ -87,7 +87,8 @@ void GlProgram::Release ()
 	m_uniformCache.clear ();
 }
 
-bool GlProgram::Build (const std::map<GLenum, std::string>& sources, const char* debugName)
+bool GlProgram::Build (const std::map<GLenum, std::string>& sources, const char* debugName,
+                       const std::map<std::string, GLuint>& attribLocations)
 {
 	const char* name = debugName ? debugName : "sans-nom";
 
@@ -150,6 +151,10 @@ bool GlProgram::Build (const std::map<GLenum, std::string>& sources, const char*
 
 		stages.push_back (shader);
 	}
+
+	// Effective at link time only, hence before glLinkProgram.
+	for (const auto& binding : attribLocations)
+		glBindAttribLocation (program, binding.second, binding.first.c_str ());
 
 	glLinkProgram (program);
 

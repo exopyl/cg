@@ -65,7 +65,8 @@ void VBOManager::releaseBuffers(vboInfo& info)
 {
 	GLuint ids[] = { info.vboPositions, info.vboNormals,
 	                 info.vboColors,    info.vboTexCoords,
-	                 info.vboTangents,  info.iboIndices };
+	                 info.vboTangents,  info.vboAO,
+	                 info.iboIndices };
 	for (GLuint& id : ids)
 	{
 		if (id != 0)
@@ -79,6 +80,7 @@ void VBOManager::releaseBuffers(vboInfo& info)
 	info.vboColors    = 0;
 	info.vboTexCoords = 0;
 	info.vboTangents  = 0;
+	info.vboAO        = 0;
 	info.iboIndices   = 0;
 }
 
@@ -128,6 +130,9 @@ void VBOManager::uploadMesh(Mesh* mesh, vboInfo& info, bool flat, float creaseAn
 	// `rd.tangents` peut etre peuple sans qu'aucun materiau ne les lise : c'est
 	// la demande qui decide, pas la disponibilite.
 	info.hasTangents  = !rd.tangents.empty() && MeshNeedsTangents (mesh);
+	// BuildRenderData n'emet le canal que si l'AO est valide pour la revision
+	// courante : une AO perimee n'atteint jamais le GPU.
+	info.hasAO        = !rd.ambientOcclusion.empty();
 
 	const size_t nRenderVerts = rd.positions.size() / 3;
 
@@ -192,6 +197,19 @@ void VBOManager::uploadMesh(Mesh* mesh, vboInfo& info, bool flat, float creaseAn
 		info.vboTangents = 0;
 	}
 
+	if (info.hasAO)
+	{
+		if (info.vboAO == 0) glGenBuffers(1, &info.vboAO);
+		glBindBuffer(GL_ARRAY_BUFFER, info.vboAO);
+		glBufferData(GL_ARRAY_BUFFER, rd.ambientOcclusion.size() * sizeof(float),
+		             rd.ambientOcclusion.data(), GL_STATIC_DRAW);
+	}
+	else if (info.vboAO != 0)
+	{
+		glDeleteBuffers(1, &info.vboAO);
+		info.vboAO = 0;
+	}
+
 	if (!rd.indices.empty())
 	{
 		if (info.iboIndices == 0) glGenBuffers(1, &info.iboIndices);
@@ -212,6 +230,7 @@ void VBOManager::uploadMesh(Mesh* mesh, vboInfo& info, bool flat, float creaseAn
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 
 	info.revision = mesh->GetRevision();
+	info.aoKey = mesh->GetVertexAmbientOcclusionKey();
 	info.flat = flat;
 	info.creaseAngleDeg = creaseAngleDeg;
 	(void)nRenderVerts;
@@ -362,6 +381,20 @@ static void BindPbrMaps (const cgre::GlProgram* pbr,
 		glActiveTexture (GL_TEXTURE0 + b.unit);
 		glBindTexture (GL_TEXTURE_2D, pbrInfo.mapTex[slot]);
 	}
+
+	// OCCLUSION : la decision du repli de Phong enrichi (MakePhongExtras), pour
+	// que les deux chemins appliquent la carte dans les memes cas -- carte
+	// presente, au jeu d'UV 0 televerse, force non nulle.
+	const cgre::PhongExtras extras = cgre::MakePhongExtras (pbrInfo, hasTexCoords);
+	pbr->SetInt   ("uOcclusionMap",      cgre::kPbrUnitOcclusion);
+	pbr->SetInt   ("uHasOcclusionMap",   extras.useOcclusionMap ? 1 : 0);
+	pbr->SetFloat ("uOcclusionStrength", extras.occlusionStrength);
+	if (extras.useOcclusionMap)
+	{
+		glActiveTexture (GL_TEXTURE0 + cgre::kPbrUnitOcclusion);
+		glBindTexture (GL_TEXTURE_2D,
+		               pbrInfo.mapTex[static_cast<std::size_t> (cgpbr::MapSlot::occlusion)]);
+	}
 	glActiveTexture (GL_TEXTURE0);
 
 	const cgpbr::Factors& f = pbrInfo.factors;
@@ -420,6 +453,46 @@ static void BindPhongExtras (const cgre::GlProgram* p,
 	p->SetFloat ("uAlphaCutoff",       x.alphaCutoff);
 }
 
+void VBOManager::refreshIfStale (vboInfo& info, const SurfaceDrawState& state)
+{
+	// Re-upload if the geometry changed (revision) OR the shading mode changed
+	// (flat vs smooth uses a different vertex/normal layout) OR, in smooth
+	// shading, the crease threshold changed.
+	if (info.pMesh && (info.pMesh->GetRevision() != info.revision || info.flat != state.flat ||
+	                   info.pMesh->GetVertexAmbientOcclusionKey() != info.aoKey ||
+	                   (!state.flat && info.creaseAngleDeg != state.creaseAngleDeg)))
+		uploadMesh(info.pMesh, info, state.flat, state.creaseAngleDeg);
+}
+
+void VBOManager::DrawGeometry (int id, const SurfaceDrawState& state)
+{
+	auto it = m_mapVBO.find(id);
+	if (it == m_mapVBO.end())
+		return;
+	vboInfo& info = it->second;
+
+	refreshIfStale (info, state);
+	if (info.count <= 0 || info.vboPositions == 0 || info.iboIndices == 0)
+		return;
+
+	glEnableClientState(GL_VERTEX_ARRAY);
+	glBindBuffer(GL_ARRAY_BUFFER, info.vboPositions);
+	glVertexPointer(3, GL_FLOAT, 0, nullptr);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, info.iboIndices);
+
+	glEnable(GL_POLYGON_OFFSET_FILL);
+	glPolygonOffset(cgre::kSurfacePolygonOffsetFactor, cgre::kSurfacePolygonOffsetUnits);
+
+	glDrawElements(GL_TRIANGLES, info.count, GL_UNSIGNED_INT, nullptr);
+
+	glDisable(GL_POLYGON_OFFSET_FILL);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glDisableClientState(GL_VERTEX_ARRAY);
+
+	CGRE_CHECK_GL ("VBOManager::DrawGeometry");
+}
+
 void VBOManager::DrawMaterialGroups (int id, const std::vector<int>& rendererIds,
                                      const SurfaceDrawState& state)
 {
@@ -428,13 +501,9 @@ void VBOManager::DrawMaterialGroups (int id, const std::vector<int>& rendererIds
 		return;
 	vboInfo& info = it->second;
 
-	// Re-upload if the geometry changed (revision) OR the shading mode changed
-	// (flat vs smooth uses a different vertex/normal layout) OR, in smooth
-	// shading, the crease threshold changed. Done first so the material-less
-	// fallback below also sees the up-to-date buffers.
-	if (info.pMesh && (info.pMesh->GetRevision() != info.revision || info.flat != state.flat ||
-	                   (!state.flat && info.creaseAngleDeg != state.creaseAngleDeg)))
-		uploadMesh(info.pMesh, info, state.flat, state.creaseAngleDeg);
+	// Done first so the material-less fallback below also sees the up-to-date
+	// buffers.
+	refreshIfStale (info, state);
 
 	// No per-material grouping available: fall back to a single draw (the
 	// caller is expected to have activated the material already).
@@ -507,8 +576,51 @@ void VBOManager::DrawMaterialGroups (int id, const std::vector<int>& rendererIds
 	// continuent en fixe-fonction, ce que le contexte de compatibilite autorise.
 	// Si la construction du programme a echoue, `prog` est nul et l'on reste sur
 	// le pipeline fixe -- degrade, jamais casse.
-	const cgre::GlProgram* prog = cgre::IsSurfaceShaderEnabled () ? cgre::SurfaceProgram ()
-	                                                             : nullptr;
+	//
+	// OCCLUSION AMBIANTE PAR SOMMET : quand le VBO porte le canal, TOUS les
+	// programmes de ce dessin sont les variantes « AO », et le tableau
+	// d'attribut, a location imposee, sert a chacune. Un maillage sans AO prend
+	// les programmes de base. La variante de surface est
+	// le repli commun : si elle ne se construit pas, l'AO n'est pas rendue.
+	// Le pipeline fixe (`shader off`) ne rend jamais l'AO.
+	//
+	// AO EN ESPACE ECRAN : quand l'hote a pose une liaison active, TOUS les
+	// programmes de ce dessin sont les variantes « AO ecran », qui lisent aussi
+	// l'attribut d'AO par sommet ; sans AO par sommet, l'attribut vaut 1
+	// (valeur courante, tableau desactive). Le repli commun est la variante de
+	// surface : si elle ne se construit pas, l'AO ecran n'est pas composee.
+	const cgre::GlProgram* prog = nullptr;
+	bool useAO = false;      // tableau d'AO par sommet actif
+	bool screenAO = false;   // variantes « AO ecran »
+	const cgre::ScreenAOBinding& screenBinding = cgre::GetScreenAOBinding ();
+	if (cgre::IsSurfaceShaderEnabled ())
+	{
+		if (screenBinding.active)
+		{
+			prog     = cgre::SurfaceScreenAOProgram ();
+			screenAO = (prog != nullptr);
+			useAO    = screenAO && info.hasAO && info.vboAO != 0;
+		}
+		if (!prog && info.hasAO && info.vboAO != 0)
+		{
+			prog  = cgre::SurfaceAOProgram ();
+			useAO = (prog != nullptr);
+		}
+		if (!prog)
+			prog = cgre::SurfaceProgram ();
+	}
+	// Uniformes de l'AO ecran, poses sur le programme lie.
+	auto setScreenAOUniforms = [&](const cgre::GlProgram* p) {
+		if (!screenAO)
+			return;
+		p->SetInt   ("uScreenAO", cgre::kScreenAOUnit);
+		p->SetInt   ("uScreenAODepth", cgre::kScreenAODepthUnit);
+		const float invSize[4] = { screenBinding.invWidth, screenBinding.invHeight, 0.f, 0.f };
+		p->SetVec4  ("uScreenAOInvSize", invSize);
+		p->SetVec4  ("uScreenAOProj", screenBinding.proj);
+		p->SetFloat ("uScreenAOForce", screenBinding.force);
+		p->SetFloat ("uScreenAOMaxTol", screenBinding.maxTolerance);
+	};
 	// Programme COURANT, suivi explicitement : la boucle en change quand elle
 	// rencontre un materiau PBR, et doit revenir au programme de surface ensuite.
 	// Les uniformes sont un etat du PROGRAMME, pas du contexte : ceux poses avant
@@ -516,11 +628,9 @@ void VBOManager::DrawMaterialGroups (int id, const std::vector<int>& rendererIds
 	const cgre::GlProgram* current = prog;
 	// Le tableau de tangentes n'est active qu'a la premiere plage PBR qui le
 	// reclame, et desactive une fois apres la boucle : un tableau d'attribut
-	// generique laisse actif serait lu par tout dessin suivant.
-	bool tangentArrayOn = false;
-	// Resolue une fois : glGetAttribLocation est une recherche par chaine cote
-	// pilote, a ne pas refaire par plage.
-	const int tangentLoc = cgre::PbrTangentAttribLocation ();
+	// generique laisse actif serait lu par tout dessin suivant. On retient la
+	// location ACTIVEE (-1 : aucune), c'est elle que la desactivation vise.
+	int tangentLocOn = -1;
 
 	// LE TABLEAU GENERIQUE SE DESACTIVE AU BASCULEMENT DE PROGRAMME, pas
 	// seulement en fin de boucle. En profil de compatibilite, la specification
@@ -530,15 +640,35 @@ void VBOManager::DrawMaterialGroups (int id, const std::vector<int>& rendererIds
 	// gl_MultiTexCoord0. Le materiel de mesure n'aliase pas -- ce qui ne
 	// contraint que lui.
 	auto disableTangentArray = [&]() {
-		if (tangentArrayOn && tangentLoc >= 1)
+		if (tangentLocOn >= 1)
 		{
-			glDisableVertexAttribArray ((GLuint)tangentLoc);
-			tangentArrayOn = false;
+			glDisableVertexAttribArray ((GLuint)tangentLocOn);
+			tangentLocOn = -1;
 		}
 	};
+	if (useAO)
+	{
+		glBindBuffer (GL_ARRAY_BUFFER, info.vboAO);
+		glVertexAttribPointer ((GLuint)cgre::kVertexAOAttribLocation, 1, GL_FLOAT, GL_FALSE, 0, nullptr);
+		glEnableVertexAttribArray ((GLuint)cgre::kVertexAOAttribLocation);
+	}
+	else if (screenAO)
+	{
+		glDisableVertexAttribArray ((GLuint)cgre::kVertexAOAttribLocation);
+		glVertexAttrib1f ((GLuint)cgre::kVertexAOAttribLocation, 1.f);
+	}
+	if (screenAO)
+	{
+		glActiveTexture (GL_TEXTURE0 + cgre::kScreenAOUnit);
+		glBindTexture (GL_TEXTURE_2D, (GLuint)screenBinding.aoTexture);
+		glActiveTexture (GL_TEXTURE0 + cgre::kScreenAODepthUnit);
+		glBindTexture (GL_TEXTURE_2D, (GLuint)screenBinding.depthTexture);
+		glActiveTexture (GL_TEXTURE0);
+	}
 	if (prog)
 	{
 		prog->Use ();
+		setScreenAOUniforms (prog);
 		// Unites d'echantillonnage, fixees une fois : ce sont celles auxquelles
 		// MaterialRenderer::ActivateMaterial lie deja ses textures.
 		prog->SetInt ("uAlbedo", 0);
@@ -578,10 +708,28 @@ void VBOManager::DrawMaterialGroups (int id, const std::vector<int>& rendererIds
 			// `allowPbr` faux -- mode « Materiaux sans PBR » -- et le programme
 			// PBR n'est ni pris ni meme construit : le materiau suit la branche
 			// de Phong ci-dessous, enrichie de ce que sa projection a jete.
-			const cgre::GlProgram* pbr =
-				(prog && pbrInfo.isPbr && state.allowPbr) ? cgre::PbrProgram () : nullptr;
+			// Variante PBR retenue, notee au choix : la location de la tangente
+			// en depend, et la redemander construirait les autres variantes.
+			// Repli symetrique : variante ecran, puis variante AO par sommet,
+			// puis programme de base. Chaque variante n'est demandee que si le
+			// dessin en a besoin.
+			enum class PbrVariant { base, vertexAO, screenAO };
+			PbrVariant pbrVariant = PbrVariant::base;
+			const cgre::GlProgram* pbr = nullptr;
+			if (prog && pbrInfo.isPbr && state.allowPbr)
+			{
+				if (screenAO && (pbr = cgre::PbrScreenAOProgram ()) != nullptr)
+					pbrVariant = PbrVariant::screenAO;
+				else if ((useAO || screenAO) && (pbr = cgre::PbrAOProgram ()) != nullptr)
+					pbrVariant = PbrVariant::vertexAO;
+				else
+					pbr = cgre::PbrProgram ();
+			}
 			const cgre::GlProgram* extras =
-				(prog && pbrInfo.isPbr && !state.allowPbr) ? cgre::PhongExtrasProgram () : nullptr;
+				(prog && pbrInfo.isPbr && !state.allowPbr)
+					? ((screenAO && cgre::PhongExtrasScreenAOProgram ()) ? cgre::PhongExtrasScreenAOProgram ()
+					   : (useAO || screenAO) && cgre::PhongExtrasAOProgram () ? cgre::PhongExtrasAOProgram ()
+					   : cgre::PhongExtrasProgram ()) : nullptr;
 
 			if (pbr)
 			{
@@ -590,14 +738,21 @@ void VBOManager::DrawMaterialGroups (int id, const std::vector<int>& rendererIds
 				// TABLEAU DE TANGENTES, active a la PREMIERE plage PBR qui en a
 				// besoin et desactive apres la boucle. La location est celle que
 				// le compilateur a choisie, jamais 0 -- cf. PbrTangentAttribLocation.
+				// Lue ICI, apres l'obtention de `pbr` : elle n'existe qu'une fois
+				// le programme construit. C'est celle de la variante retenue
+				// (`pbrVariant`), lue en cache, sans appel GL ni construction.
+				const int tangentLoc = (pbrVariant == PbrVariant::screenAO) ? cgre::PbrScreenAOTangentAttribLocation ()
+				                     : (pbrVariant == PbrVariant::vertexAO) ? cgre::PbrAOTangentAttribLocation ()
+				                                                            : cgre::PbrTangentAttribLocation ();
 				const bool useTangents =
 					info.hasTangents && info.vboTangents != 0 && tangentLoc >= 1;
-				if (useTangents && !tangentArrayOn)
+				if (useTangents && tangentLocOn != tangentLoc)
 				{
+					disableTangentArray ();
 					glBindBuffer (GL_ARRAY_BUFFER, info.vboTangents);
 					glVertexAttribPointer ((GLuint)tangentLoc, 4, GL_FLOAT, GL_FALSE, 0, nullptr);
 					glEnableVertexAttribArray ((GLuint)tangentLoc);
-					tangentArrayOn = true;
+					tangentLocOn = tangentLoc;
 				}
 
 				BindPbrMaps (pbr, pbrInfo, info.hasTexCoords, useTangents);
@@ -606,6 +761,7 @@ void VBOManager::DrawMaterialGroups (int id, const std::vector<int>& rendererIds
 				// autres uniformes a chaque plage parce qu'un uniforme n'est
 				// pose que sur le programme lie. `off` hors mesure.
 				pbr->SetInt ("uChannel", (int) cgre::GetPbrChannel ());
+				setScreenAOUniforms (pbr);
 
 				// ENVIRONNEMENT. Pose ici et non dans le bloc d'uniformes qui
 				// precede la boucle : ce bloc lie le programme DE SURFACE, alors
@@ -630,9 +786,12 @@ void VBOManager::DrawMaterialGroups (int id, const std::vector<int>& rendererIds
 				if (current != phong) { disableTangentArray (); phong->Use (); current = phong; }
 
 				if (extras)
+				{
 					BindPhongExtras (extras, pbrInfo,
 					                 cgre::MakePhongExtras (pbrInfo, info.hasTexCoords),
 					                 useColorArray, state.lighting);
+					setScreenAOUniforms (extras);
+				}
 
 				// Sous programme lie, glEnable(GL_TEXTURE_2D) ne decide plus
 				// rien : c'est l'uniforme qui dit au fragment s'il doit
@@ -681,6 +840,16 @@ void VBOManager::DrawMaterialGroups (int id, const std::vector<int>& rendererIds
 	// erreurs -- il dit seulement « dans la boucle » plutot que « a la plage 47 »,
 	// ce qui suffit largement pour localiser.
 	disableTangentArray ();
+	if (useAO)
+		glDisableVertexAttribArray ((GLuint)cgre::kVertexAOAttribLocation);
+	if (screenAO)
+	{
+		glActiveTexture (GL_TEXTURE0 + cgre::kScreenAOUnit);
+		glBindTexture (GL_TEXTURE_2D, 0);
+		glActiveTexture (GL_TEXTURE0 + cgre::kScreenAODepthUnit);
+		glBindTexture (GL_TEXTURE_2D, 0);
+		glActiveTexture (GL_TEXTURE0);
+	}
 
 	if (current) cgre::GlProgram::Unuse ();
 

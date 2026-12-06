@@ -609,6 +609,21 @@ void MeshRenderer::RemoveMesh (Mesh *pMesh)
 	}
 }
 
+// Etat de surface du chemin VBO, deduit des proprietes : source unique du
+// dessin principal et de la pre-passe, qui doivent prendre la meme decision de
+// reteleversement.
+static SurfaceDrawState SurfaceStateOf (const rendering_properties_s& p)
+{
+	SurfaceDrawState state;
+	state.flat             = !p.smooth;
+	state.creaseAngleDeg   = p.crease_angle_deg;
+	state.useMeshMaterials = ShadingUsesMeshMaterials (p.shading);
+	state.allowPbr         = ShadingAllowsPbr (p.shading);
+	state.useVertexColors  = p.shading == CG_shading_mode::VertexColors;
+	state.lighting         = p.light != 0;
+	return state;
+}
+
 void MeshRenderer::Draw (int id)
 {
 	if (id < 0 || id >= (int)m_meshes.size())
@@ -684,14 +699,8 @@ void MeshRenderer::Draw (int id)
 		{
 			// One draw call per material run (handles single- and
 			// multi-material meshes); activates each material in turn.
-			SurfaceDrawState state;
-			state.flat             = !el.properties.smooth;
-			state.creaseAngleDeg   = el.properties.crease_angle_deg;
-			state.useMeshMaterials = ShadingUsesMeshMaterials (el.properties.shading);
-			state.allowPbr         = ShadingAllowsPbr (el.properties.shading);
-			state.useVertexColors  = el.properties.shading == CG_shading_mode::VertexColors;
-			state.lighting         = el.properties.light != 0;
-			m_vboManager->DrawMaterialGroups (el.id, GetMaterialRendererIds(id), state);
+			m_vboManager->DrawMaterialGroups (el.id, GetMaterialRendererIds(id),
+			                                  SurfaceStateOf (el.properties));
 		}
 
 		// Overlays (wireframe, points, vertex normals, warnings) still go
@@ -709,6 +718,30 @@ void MeshRenderer::Draw (int id)
 		glDisable(GL_CLIP_PLANE0);
 
 	CGRE_CHECK_GL ("MeshRenderer::Draw");
+}
+
+void MeshRenderer::DrawSurfaceGeometry (int id)
+{
+	if (id < 0 || id >= (int)m_meshes.size())
+		return;
+
+	const rendering_element_s& el = m_meshes[id];
+	if (!el.pMesh || el.method != CG_RENDERING_VBO || !el.properties.display_fill)
+		return;
+
+	if (el.properties.clipping_plane_active)
+	{
+		GLdouble plane[] = { 0.0, 0.0, -1.0, (GLdouble)el.properties.clipping_plane_z };
+		glClipPlane(GL_CLIP_PLANE0, plane);
+		glEnable(GL_CLIP_PLANE0);
+	}
+
+	m_vboManager->DrawGeometry (el.id, SurfaceStateOf (el.properties));
+
+	if (el.properties.clipping_plane_active)
+		glDisable(GL_CLIP_PLANE0);
+
+	CGRE_CHECK_GL ("MeshRenderer::DrawSurfaceGeometry");
 }
 
 int MeshRenderer::GetMeshId (Mesh *pMesh, CG_rendering_method method)

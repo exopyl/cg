@@ -14,10 +14,14 @@
 #include "../src/cgre/capabilities_manager.h"
 #include "../src/cgre/material_renderer.h"
 #include "../src/cgre/surface_program.h"
+#include "../src/cgre/ssao.h"
+#include "SsaoConsoleParse.h"
 
 #include <wx/app.h>
 #include <wx/string.h>
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -27,6 +31,7 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -783,6 +788,7 @@ std::string cmdCaps(MyFrame* frame)
         std::string profile;
         int         pendingErrors = 0;
         std::string pendingCodes;
+        unsigned    ssaoDrained = 0;
     };
 
     const Caps c = callOnMain([frame]() -> Caps {
@@ -810,6 +816,9 @@ std::string cmdCaps(MyFrame* frame)
             codes << "0x" << std::hex << (unsigned)e << std::dec;
         }
         out.pendingCodes = codes.str();
+        // En vue de diagnostic, la pre-passe de l'AO ecran vide la file avant de
+        // rendre : ces erreurs-la sont comptees par elle, pas ici.
+        out.ssaoDrained = canvas->GetScreenSpaceAOStatus().foreignGlErrors;
 
         auto str = [](GLenum name) -> std::string {
             const GLubyte* s = glGetString(name);
@@ -909,6 +918,8 @@ std::string cmdCaps(MyFrame* frame)
     os << "gl_errors_pending " << c.pendingErrors;
     if (!c.pendingCodes.empty()) os << " " << c.pendingCodes;
     os << "\n";
+    os << "ssao_drained_gl_errors " << c.ssaoDrained
+       << "  (queued errors drained by the screen-space AO pre-pass in a diagnostic view)\n";
     os << "OK\n";
     return os.str();
 }
@@ -1676,6 +1687,651 @@ std::string cmdToggle(MyFrame* frame, const std::string& args)
     return "toggle " + what + " " + (result ? "on" : "off") + "\nOK\n";
 }
 
+// ---------------------------------------------------------------------------
+//  OCCLUSION AMBIANTE PAR SOMMET
+// ---------------------------------------------------------------------------
+// Seul acces a l'AO par sommet (aucune entree de menu), avec deux
+// instruments : `ao fill V`, qui pose une AO CONSTANTE (le cas ou la reponse du
+// rendu est connue : 1 = image sans AO, 0 = ambiante et diffuse eteintes), et
+// `ao wait`, qui attend la fin d'un calcul en mesurant au passage le temps de
+// reponse du fil UI.
+
+// Lecture d'un jeton ENTIER : un caractere restant apres le nombre est un refus.
+bool parseIntToken(const std::string& token, int& out)
+{
+    std::istringstream in(token);
+    char rest = 0;
+    return static_cast<bool>(in >> out) && !(in >> rest);
+}
+
+bool parseDoubleToken(const std::string& token, double& out)
+{
+    std::istringstream in(token);
+    char rest = 0;
+    return static_cast<bool>(in >> out) && !(in >> rest);
+}
+
+std::string aoStatus(MyFrame* frame)
+{
+    struct Res
+    {
+        bool view = false, running = false;
+        MyGLCanvas::AOReport report;
+        VertexAOParams params;
+        const char* targetErr = nullptr;
+        unsigned meshes = 0, meshesWithAO = 0;
+        std::size_t vertices = 0, aoVertices = 0, zeros = 0, ones = 0;
+        double sum = 0.0;
+        float lo = 1.f, hi = 0.f;
+    };
+    const Res r = callOnMain([frame]() -> Res {
+        Res s;
+        s.params = frame->GetAmbientOcclusionParams();
+        MyGLCanvas* c = frame->GetActiveCanvas();
+        if (!c) return s;
+        s.view    = true;
+        s.running = c->IsAmbientOcclusionRunning();
+        s.report  = c->GetLastAmbientOcclusionReport();
+        const TargetMeshes target = getTargetVMeshes(frame);
+        if (!target) { s.targetErr = target.err; return s; }
+        for (Mesh* m : target.meshes->GetMeshes())
+        {
+            if (!m) continue;
+            ++s.meshes;
+            s.vertices += m->GetNVertices();
+            if (!m->IsVertexAmbientOcclusionValid()) continue;
+            ++s.meshesWithAO;
+            for (float v : m->GetVertexAmbientOcclusion())
+            {
+                ++s.aoVertices;
+                s.sum += v;
+                s.zeros += (v == 0.f) ? 1 : 0;
+                s.ones  += (v == 1.f) ? 1 : 0;
+                s.lo = std::min(s.lo, v);
+                s.hi = std::max(s.hi, v);
+            }
+        }
+        return s;
+    });
+
+    if (!r.view) return "ERR no active view\n";
+
+    const char* status = "none";
+    if (r.report.finished)
+        status = r.report.applied ? "applied" : r.report.reason;
+
+    std::ostringstream os;
+    os << "running " << (r.running ? 1 : 0) << "\n";
+    os << "params rays " << r.params.rays << " distance " << r.params.maxDistanceRel
+       << (r.params.twoSided ? " twosided" : " onesided") << "\n";
+    os << "last " << status << "\n";
+    if (r.report.finished)
+    {
+        os << "last_rays " << r.report.params.rays
+           << " last_distance " << r.report.params.maxDistanceRel
+           << (r.report.params.twoSided ? " twosided" : " onesided") << "\n";
+        os << "last_meshes " << r.report.meshes << "\n";
+        os << "last_copy_s " << r.report.snapshotSeconds << "\n";
+        os << "last_compute_s " << r.report.computeSeconds << "\n";
+    }
+    if (r.targetErr)
+    {
+        os << "target none\n";
+    }
+    else
+    {
+        os << "meshes " << r.meshes << " with_ao " << r.meshesWithAO << "\n";
+        os << "vertices " << r.vertices << " with_ao " << r.aoVertices << "\n";
+        if (r.aoVertices > 0)
+        {
+            const double n = (double)r.aoVertices;
+            os << "mean " << r.sum / n << "\n";
+            os << "min " << r.lo << " max " << r.hi << "\n";
+            os << "zeros " << r.zeros << " fraction " << r.zeros / n << "\n";
+            os << "ones " << r.ones << " fraction " << r.ones / n << "\n";
+        }
+    }
+    os << "OK\n";
+    return os.str();
+}
+
+std::string cmdAO(MyFrame* frame, const std::string& args)
+{
+    if (!frame) return "ERR frame unavailable\n";
+
+    static const char* kUsage =
+        "ERR usage: ao [status|params [RAYS DIST [onesided|twosided]]|compute|cancel|wait [SECONDS]|clear|fill V|zeros V]\n";
+
+    // Chaque argument est un jeton lu EN ENTIER : « 0.5junk » ou un jeton de
+    // trop est refuse, et « aucun argument » se distingue d'un argument illisible.
+    std::istringstream iss(args);
+    std::string sub;
+    iss >> sub;
+    std::vector<std::string> toks;
+    for (std::string t; iss >> t; )
+        toks.push_back(t);
+
+    if (sub.empty() || sub == "status")
+        return toks.empty() ? aoStatus(frame) : std::string(kUsage);
+
+    if (sub == "params")
+    {
+        static const char* kParamsUsage = "ERR usage: ao params [RAYS DIST [onesided|twosided]]\n";
+        if (!toks.empty())
+        {
+            int rays = 0;
+            double dist = 0.0;
+            if (toks.size() < 2 || toks.size() > 3
+                || !parseIntToken(toks[0], rays) || !parseDoubleToken(toks[1], dist))
+                return kParamsUsage;
+            if (rays < 1 || rays > 4096) return "ERR RAYS must be in [1, 4096]\n";
+            if (!(dist > 0.0 && dist <= 1.0)) return "ERR DIST must be in ]0, 1] (fraction of the diagonal)\n";
+            const std::string sides = (toks.size() == 3) ? toks[2] : std::string();
+            if (!sides.empty() && sides != "twosided" && sides != "onesided")
+                return kParamsUsage;
+            callOnMain([frame, rays, dist, sides]() {
+                VertexAOParams p = frame->GetAmbientOcclusionParams();
+                p.rays = rays;
+                p.maxDistanceRel = (float)dist;
+                if (!sides.empty())
+                    p.twoSided = (sides == "twosided");
+                frame->SetAmbientOcclusionParams(p);
+            });
+        }
+        return aoStatus(frame);
+    }
+
+    if ((sub == "compute" || sub == "cancel" || sub == "clear") && !toks.empty())
+        return kUsage;
+
+    if (sub == "compute")
+    {
+        struct Res { int code; const char* err; };
+        const Res r = callOnMain([frame]() -> Res {
+            MyGLCanvas* c = frame->GetActiveCanvas();
+            if (!c) return { -1, nullptr };
+            const TargetMeshes target = getTargetVMeshes(frame);
+            if (!target) return { -2, target.err };
+            return { (int)c->StartAmbientOcclusion(frame->GetAmbientOcclusionParams()), nullptr };
+        });
+        if (r.code == -1) return "ERR no active view\n";
+        if (r.code == -2) return r.err;
+        switch ((MyGLCanvas::AOStartStatus)r.code)
+        {
+        case MyGLCanvas::AOStartStatus::Started:  return "ao started\nOK\n";
+        case MyGLCanvas::AOStartStatus::Busy:     return "ERR a computation is already running\n";
+        case MyGLCanvas::AOStartStatus::NoTarget: return "ERR no mesh in the target model\n";
+        case MyGLCanvas::AOStartStatus::Failed:   return "ERR the computation thread could not be started\n";
+        }
+        return "ERR unexpected start status\n";
+    }
+
+    if (sub == "cancel")
+    {
+        const int r = callOnMain([frame]() -> int {
+            MyGLCanvas* c = frame->GetActiveCanvas();
+            if (!c) return -1;
+            return c->CancelAmbientOcclusion() ? 1 : 0;
+        });
+        if (r < 0) return "ERR no active view\n";
+        return r ? "ao cancel requested\nOK\n" : "ERR no computation running\n";
+    }
+
+    // Attend que le calcul soit termine ET son resultat traite sur le fil UI :
+    // IsAmbientOcclusionRunning ne retombe qu'apres Collect. Chaque sondage est
+    // un aller-retour par la file d'evenements du fil UI, dont la duree est
+    // relevee : c'est le temps de reponse de l'interface pendant le calcul.
+    if (sub == "wait")
+    {
+        double timeout = 120.0;
+        if (toks.size() > 1 || (toks.size() == 1 && !parseDoubleToken(toks[0], timeout)))
+            return "ERR usage: ao wait [SECONDS]\n";
+        if (!(timeout > 0.0)) return "ERR SECONDS must be positive\n";
+
+        using Clock = std::chrono::steady_clock;
+        const Clock::time_point t0 = Clock::now();
+        std::vector<double> latencies;
+        int running = 1;
+        while (true)
+        {
+            const Clock::time_point q = Clock::now();
+            running = callOnMain([frame]() -> int {
+                MyGLCanvas* c = frame->GetActiveCanvas();
+                if (!c) return -1;
+                return c->IsAmbientOcclusionRunning() ? 1 : 0;
+            });
+            latencies.push_back(std::chrono::duration<double, std::milli>(Clock::now() - q).count());
+            if (running <= 0) break;
+            if (std::chrono::duration<double>(Clock::now() - t0).count() > timeout) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        if (running < 0) return "ERR no active view\n";
+
+        std::vector<double> sorted = latencies;
+        std::sort(sorted.begin(), sorted.end());
+        std::ostringstream os;
+        os << "waited_s " << std::chrono::duration<double>(Clock::now() - t0).count() << "\n";
+        os << "ui_latency_ms samples " << sorted.size()
+           << " median " << sorted[sorted.size() / 2]
+           << " p95 " << sorted[(sorted.size() * 95) / 100]
+           << " max " << sorted.back() << "\n";
+        if (running > 0) return os.str() + "ERR timeout, still running\n";
+        return os.str() + aoStatus(frame);
+    }
+
+    if (sub == "clear")
+    {
+        const int n = callOnMain([frame]() -> int {
+            MyGLCanvas* c = frame->GetActiveCanvas();
+            if (!c) return -2;
+            return c->ClearAmbientOcclusion();
+        });
+        if (n == -2) return "ERR no active view\n";
+        if (n < 0)   return "ERR no target model\n";
+        return "ao cleared on " + std::to_string(n) + " mesh(es)\nOK\n";
+    }
+
+    if (sub == "fill")
+    {
+        double v = -1.0;
+        if (toks.size() != 1 || !parseDoubleToken(toks[0], v)) return "ERR usage: ao fill V\n";
+        if (!(v >= 0.0 && v <= 1.0)) return "ERR V must be in [0, 1]\n";
+        struct Res { int n; const char* err; };
+        const Res r = callOnMain([frame, v]() -> Res {
+            MyGLCanvas* c = frame->GetActiveCanvas();
+            if (!c) return { -1, "ERR no active view\n" };
+            if (c->IsAmbientOcclusionRunning())
+                return { -1, "ERR a computation is running -- cancel or wait first\n" };
+            const TargetMeshes target = getTargetVMeshes(frame);
+            if (!target) return { -1, target.err };
+            int n = 0;
+            for (Mesh* m : target.meshes->GetMeshes())
+                if (m && m->SetVertexAmbientOcclusion(
+                             std::vector<float>(m->GetNVertices(), (float)v)) == 0)
+                    ++n;
+            c->Refresh(false);
+            return { n, nullptr };
+        });
+        if (r.err) return r.err;
+        std::ostringstream os;
+        os << "ao filled with " << v << " on " << r.n << " mesh(es)\nOK\n";
+        return os.str();
+    }
+
+    // Les sommets a AO EXACTEMENT nulle recoivent V, les autres sont gardes :
+    // l'ecart d'image entre avant et apres est l'empreinte visible de ces
+    // sommets, depuis le point de vue courant.
+    if (sub == "zeros")
+    {
+        double v = -1.0;
+        if (toks.size() != 1 || !parseDoubleToken(toks[0], v)) return "ERR usage: ao zeros V\n";
+        if (!(v >= 0.0 && v <= 1.0)) return "ERR V must be in [0, 1]\n";
+        struct Res { std::size_t n; const char* err; };
+        const Res r = callOnMain([frame, v]() -> Res {
+            MyGLCanvas* c = frame->GetActiveCanvas();
+            if (!c) return { 0, "ERR no active view\n" };
+            if (c->IsAmbientOcclusionRunning())
+                return { 0, "ERR a computation is running -- cancel or wait first\n" };
+            const TargetMeshes target = getTargetVMeshes(frame);
+            if (!target) return { 0, target.err };
+            std::size_t n = 0;
+            for (Mesh* m : target.meshes->GetMeshes())
+            {
+                if (!m || !m->IsVertexAmbientOcclusionValid()) continue;
+                std::vector<float> ao = m->GetVertexAmbientOcclusion();
+                std::size_t changed = 0;
+                for (float& a : ao)
+                    if (a == 0.f) { a = (float)v; ++changed; }
+                if (m->SetVertexAmbientOcclusion(std::move(ao)) == 0)
+                    n += changed;
+            }
+            c->Refresh(false);
+            return { n, nullptr };
+        });
+        if (r.err) return r.err;
+        std::ostringstream os;
+        os << "ao zeros set to " << v << " on " << r.n << " vertices\nOK\n";
+        return os.str();
+    }
+
+    return kUsage;
+}
+
+// ---------------------------------------------------------------------------
+//  OCCLUSION AMBIANTE EN ESPACE ECRAN (vue active)
+// ---------------------------------------------------------------------------
+// `status` releve ce que le contexte fournit (FBO du coeur 3.0, RGBA16F,
+// glBlitFramebuffer) et l'etat des cibles. Les erreurs GL ne sont relevees
+// qu'en vue de diagnostic, apres chaque passe ; `foreign_gl_errors` compte
+// celles deja en file avant la pre-passe, que celle-ci vide (`caps` ne les
+// voit donc plus). `live_*` compte les objets GL possedes par les cibles hors
+// ecran du processus, `abandoned_*` ceux oublies sans destruction.
+std::string ssaoStatus(MyFrame* frame)
+{
+    struct Res { bool ok; cgre::ScreenSpaceAO::Status s; cgre::RenderTargetObjectCounts live; };
+    const Res r = callOnMain([frame]() -> Res {
+        MyGLCanvas* c = frame->GetActiveCanvas();
+        if (!c) return { false, {}, {} };
+        return { true, c->GetScreenSpaceAOStatus(), cgre::LiveRenderTargetObjects() };
+    });
+    if (!r.ok) return "ERR no active view\n";
+
+    auto programState = [](int s) { return s < 0 ? "not_built" : (s ? "ok" : "failed"); };
+    auto targetLine = [](std::ostringstream& os, const char* name, const cgre::ScreenSpaceAO::TargetStatus& t) {
+        os << name << " " << t.desc.width << " " << t.desc.height << " "
+           << cgre::TargetColorFormatName(t.desc.color) << " complete " << (t.complete ? 1 : 0) << "\n";
+    };
+    const cgre::ScreenSpaceAO::Status& s = r.s;
+    std::ostringstream os;
+    os << "ssao " << (s.enabled ? "on" : "off") << "\n";
+    os << "view " << cgre::SsaoViewName(s.view) << "\n";
+    os << "params samples " << s.params.samples << " radius_rel " << s.params.radiusRel
+       << " intensity " << s.params.intensity
+       << " resolution " << cgre::SsaoResolutionName(s.params.resolution)
+       << " blur " << (s.params.blur ? "on" : "off") << "\n";
+    os << "noise " << cgre::SsaoNoiseName(s.params.noise)
+       << " period " << cgre::SsaoNoisePeriod(s.params.noise)
+       << " normalize " << (cgre::SsaoNoiseNormalizesBlur(s.params.noise) ? 1 : 0)
+       << " window " << (2 * cgre::SsaoBlurRadius(s.params.noise) + 1) << "\n";
+    os << "recon qsrc " << cgre::SsaoQSourceName(s.params.qsrc)
+       << " psrc " << cgre::SsaoPSourceName(s.params.psrc) << "\n";
+    os << "radius scene " << s.sceneRadius << " world " << s.radiusWorld << "\n";
+    os << "force ";
+    if (s.force < 0.f) os << "off"; else os << s.force;
+    os << "\n";
+    os << "gl_version " << s.support.glVersion << "\n";
+    os << "fbo_core30 " << (s.support.available ? 1 : 0);
+    if (!s.support.available) os << "  (" << s.support.reason << ")";
+    os << "\n";
+    os << "rgba16f " << (s.support.floatColor ? 1 : 0) << "\n";
+    os << "blit_framebuffer " << (s.support.blit ? 1 : 0) << "\n";
+    os << "max_texture_size " << s.support.maxTextureSize << "\n";
+    os << "program prepass " << programState(s.prepassProgram)
+       << " ao " << programState(s.aoProgram)
+       << " downsample " << programState(s.downsampleProgram)
+       << " blur " << programState(s.blurProgram)
+       << " upsample " << programState(s.upsampleProgram)
+       << " upsample_fallback " << programState(s.upsampleFallbackProgram)
+       << " ao_variant " << s.aoVariant << "\n";
+    os << "composition surface " << programState(cgre::ScreenAOProgramState(cgre::SurfaceProgramKind::surface))
+       << " pbr " << programState(cgre::ScreenAOProgramState(cgre::SurfaceProgramKind::pbr))
+       << " phong_extras " << programState(cgre::ScreenAOProgramState(cgre::SurfaceProgramKind::phongExtras)) << "\n";
+    os << "target " << s.target.width << " " << s.target.height
+       << " normal " << cgre::TargetColorFormatName(s.target.color)
+       << " depth " << (s.target.depthTexture ? "depth24" : "none") << "\n";
+    os << "complete " << (s.complete ? 1 : 0)
+       << " status 0x" << std::hex << (unsigned)s.framebufferStatus << std::dec << "\n";
+    os << "objects framebuffer " << s.framebuffer << " normal_texture " << s.normalTexture
+       << " depth_texture " << s.depthTexture << "\n";
+    targetLine(os, "half_target", s.halfTarget);
+    targetLine(os, "ao_target", s.aoTarget);
+    targetLine(os, "blur_target", s.blurTarget);
+    targetLine(os, "final_target", s.finalTarget);
+    os << "ao_skip " << (s.aoSkip.empty() ? std::string("none") : s.aoSkip) << "\n";
+    os << "builds " << s.builds << "\n";
+    os << "prepasses " << s.prepasses << "\n";
+    os << "ao_passes " << s.aoPasses << "\n";
+    os << "gl_errors " << s.glErrors;
+    if (!s.lastGlError.empty()) os << " last " << s.lastGlError;
+    os << "\n";
+    os << "foreign_gl_errors " << s.foreignGlErrors << "\n";
+    os << "depth_range " << s.depthRange.zNear << " " << s.depthRange.zFar
+       << (s.depthRange.valid ? "" : " (invalid)") << "\n";
+    os << "live_framebuffers " << r.live.framebuffers << "\n";
+    os << "live_textures " << r.live.textures << "\n";
+    os << "abandoned_framebuffers " << r.live.abandonedFramebuffers << "\n";
+    os << "abandoned_textures " << r.live.abandonedTextures << "\n";
+    os << "OK\n";
+    return os.str();
+}
+
+std::string cmdSsao(MyFrame* frame, const std::string& args)
+{
+    if (!frame) return "ERR frame unavailable\n";
+    static const char* kUsage =
+        "ERR usage: ssao [status|on|off|show none|depth|normal|ao|aoraw|fallback|"
+        "params [SAMPLES RADIUS_REL [INTENSITY]] [full|half] [blur on|off]|"
+        "noise bayer4|bayer4n|p2|flat|qsrc half|full|psrc center|sub|force V|off]\n";
+
+    std::istringstream iss(args);
+    std::vector<std::string> toks;
+    for (std::string t; iss >> t; )
+        toks.push_back(t);
+
+    if (toks.empty() || (toks.size() == 1 && toks[0] == "status"))
+        return ssaoStatus(frame);
+
+    if (toks.size() == 1 && (toks[0] == "on" || toks[0] == "off"))
+    {
+        const bool want = (toks[0] == "on");
+        const int r = callOnMain([frame, want]() -> int {
+            MyGLCanvas* c = frame->GetActiveCanvas();
+            if (!c) return -1;
+            return (int)c->SetScreenSpaceAOEnabled(want);
+        });
+        if (r < 0) return "ERR no active view\n";
+        switch ((MyGLCanvas::SsaoSwitch)r)
+        {
+        case MyGLCanvas::SsaoSwitch::Ok:
+            return ssaoStatus(frame);
+        case MyGLCanvas::SsaoSwitch::Unsupported:
+            return "ERR screen-space AO unavailable on this context (see 'ssao status')\n";
+        case MyGLCanvas::SsaoSwitch::NoContext:
+            return "ERR the view's GL context could not be made current\n";
+        case MyGLCanvas::SsaoSwitch::OffAbandoned:
+            return "ssao off: the view's GL context could not be made current, off-screen "
+                   "objects abandoned (see abandoned_* in 'ssao status')\n" + ssaoStatus(frame);
+        }
+        return "ERR unexpected switch status\n";
+    }
+
+    if (toks.size() == 2 && toks[0] == "show")
+    {
+        cgre::SsaoView view = cgre::SsaoView::none;
+        if (!cgre::ParseSsaoView(toks[1], view)) return kUsage;
+        const bool ok = callOnMain([frame, view]() -> bool {
+            MyGLCanvas* c = frame->GetActiveCanvas();
+            if (!c) return false;
+            c->SetScreenSpaceAOView(view);
+            return true;
+        });
+        if (!ok) return "ERR no active view\n";
+        return ssaoStatus(frame);
+    }
+
+    if (!toks.empty() && toks[0] == "params")
+    {
+        if (toks.size() == 1)
+            return ssaoStatus(frame);
+        // Lecture des reglages de la vue, analyse et ecriture en un seul
+        // aller-retour : une autre action ne peut pas s'intercaler.
+        const std::vector<std::string> args(toks.begin() + 1, toks.end());
+        struct Res { int code; std::string err; };
+        const Res r = callOnMain([frame, &args]() -> Res {
+            MyGLCanvas* c = frame->GetActiveCanvas();
+            if (!c) return { -1, std::string() };
+            cgre::SsaoParams p = c->GetScreenSpaceAOParams();
+            std::string err;
+            if (!sinaia::ParseSsaoParams(args, p, err))
+                return { 0, err };
+            return { c->SetScreenSpaceAOParams(p) ? 1 : 0, std::string("ERR parameters refused\n") };
+        });
+        if (r.code < 0) return "ERR no active view\n";
+        if (r.code == 0) return r.err;
+        return ssaoStatus(frame);
+    }
+
+    // MOTIF DE ROTATION de la vue active (cgre::SsaoNoise), lu et ecrit en un
+    // seul aller-retour.
+    if (!toks.empty() && toks[0] == "noise")
+    {
+        cgre::SsaoNoise noise = cgre::SsaoNoise::bayer4;
+        if (!sinaia::ParseSsaoNoiseArgs(std::vector<std::string>(toks.begin() + 1, toks.end()), noise))
+            return "ERR usage: ssao noise bayer4|bayer4n|p2|flat\n";
+        const int r = callOnMain([frame, noise]() -> int {
+            MyGLCanvas* c = frame->GetActiveCanvas();
+            if (!c) return -1;
+            cgre::SsaoParams p = c->GetScreenSpaceAOParams();
+            p.noise = noise;
+            return c->SetScreenSpaceAOParams(p) ? 1 : 0;
+        });
+        if (r < 0) return "ERR no active view\n";
+        if (r == 0) return "ERR parameters refused\n";
+        return ssaoStatus(frame);
+    }
+
+    // LECTURE DE Q ET POSITION DE P en mi-resolution (cgre::SsaoQSource,
+    // cgre::SsaoPSource), lues et ecrites en un seul aller-retour.
+    if (!toks.empty() && (toks[0] == "qsrc" || toks[0] == "psrc"))
+    {
+        const std::vector<std::string> rest(toks.begin() + 1, toks.end());
+        const bool q = (toks[0] == "qsrc");
+        cgre::SsaoQSource qs = cgre::SsaoQSource::half;
+        cgre::SsaoPSource ps = cgre::SsaoPSource::center;
+        if (q ? !sinaia::ParseSsaoQSourceArgs(rest, qs) : !sinaia::ParseSsaoPSourceArgs(rest, ps))
+            return q ? "ERR usage: ssao qsrc half|full\n" : "ERR usage: ssao psrc center|sub\n";
+        const int r = callOnMain([frame, q, qs, ps]() -> int {
+            MyGLCanvas* c = frame->GetActiveCanvas();
+            if (!c) return -1;
+            cgre::SsaoParams p = c->GetScreenSpaceAOParams();
+            if (q) p.qsrc = qs; else p.psrc = ps;
+            return c->SetScreenSpaceAOParams(p) ? 1 : 0;
+        });
+        if (r < 0) return "ERR no active view\n";
+        if (r == 0) return "ERR parameters refused\n";
+        return ssaoStatus(frame);
+    }
+
+    // REGLAGE GLOBAL : toutes les vues, et les onglets neufs. La case
+    // Options > 3D Panel > Ambient occlusion en suit l'activation.
+    if (toks.size() == 2 && toks[0] == "global")
+    {
+        const std::string a = toks[1];
+        if (a != "on" && a != "off" && a != "full" && a != "half")
+            return "ERR usage: ssao global on|off|full|half\n";
+        struct Res { bool enabled; bool half; int tabs; int refused; };
+        const Res r = callOnMain([frame, a]() -> Res {
+            const int refused = (a == "on" || a == "off")
+                ? frame->SetScreenSpaceAOForAllViews(a == "on")
+                : frame->SetScreenSpaceAOResolutionForAllViews(a == "half" ? cgre::SsaoResolution::half
+                                                                           : cgre::SsaoResolution::full);
+            return { frame->GetScreenSpaceAOEnabled(),
+                     frame->GetScreenSpaceAOParams().resolution == cgre::SsaoResolution::half,
+                     frame->GetTabCount(), refused };
+        });
+        std::ostringstream os;
+        os << "global " << (r.enabled ? "on" : "off") << " " << (r.half ? "half" : "full")
+           << " applied to " << r.tabs << " tab(s), refused by " << r.refused << "\n";
+        return os.str() + ssaoStatus(frame);
+    }
+
+    // INSTRUMENT : AO ecran imposee a la composition, `off` pour la texture.
+    if (!toks.empty() && toks[0] == "force")
+    {
+        float v = -1.f;
+        if (!sinaia::ParseSsaoForce(std::vector<std::string>(toks.begin() + 1, toks.end()), v))
+            return "ERR usage: ssao force V|off   (V in [0, 1])\n";
+        const int r = callOnMain([frame, v]() -> int {
+            MyGLCanvas* c = frame->GetActiveCanvas();
+            if (!c) return -1;
+            return c->SetScreenSpaceAOForce(v) ? 1 : 0;
+        });
+        if (r < 0) return "ERR no active view\n";
+        if (r == 0) return "ERR force refused\n";
+        return ssaoStatus(frame);
+    }
+
+    return kUsage;
+}
+
+// ONGLETS. `close` ferme l'onglet actif avec le meme nettoyage que son bouton
+// de fermeture ; `tab` rend le nombre d'onglets et l'actif, `tab N` active le
+// N-ieme (a partir de 0).
+std::string cmdClose(MyFrame* frame, const std::string& args)
+{
+    if (!frame) return "ERR frame unavailable\n";
+    if (!args.empty()) return "ERR usage: close\n";
+    struct Res { bool ok; int count; };
+    const Res r = callOnMain([frame]() -> Res {
+        const bool ok = frame->CloseActiveTab();
+        return { ok, frame->GetTabCount() };
+    });
+    if (!r.ok) return "ERR no tab to close\n";
+    return "closed\ntabs " + std::to_string(r.count) + "\nOK\n";
+}
+
+std::string cmdTab(MyFrame* frame, const std::string& args)
+{
+    if (!frame) return "ERR frame unavailable\n";
+    std::istringstream iss(args);
+    std::vector<std::string> toks;
+    for (std::string t; iss >> t; )
+        toks.push_back(t);
+    int index = -1;
+    if (toks.size() > 1 || (toks.size() == 1 && !parseIntToken(toks[0], index)))
+        return "ERR usage: tab [N]\n";
+    struct Res { int code; int count; int active; };
+    const Res r = callOnMain([frame, &toks, index]() -> Res {
+        if (!toks.empty() && !frame->ActivateTab(index))
+            return { -1, frame->GetTabCount(), frame->GetActiveTabIndex() };
+        return { 0, frame->GetTabCount(), frame->GetActiveTabIndex() };
+    });
+    std::ostringstream os;
+    if (r.code < 0) os << "ERR no tab " << index << " (" << r.count << " tabs)\n";
+    else os << "tabs " << r.count << "\nactive " << r.active << "\nOK\n";
+    return os.str();
+}
+
+// INSTRUMENT DE TEMPS : N rendus de la vue active, chacun suivi de glFinish,
+// sans echange ni relecture. Le temps d'une image est donc CPU + GPU, sans le
+// plafond de la synchronisation verticale ni le cout d'une capture. Deux images
+// de chauffe ne sont pas comptees.
+std::string cmdPerf(MyFrame* frame, const std::string& args)
+{
+    if (!frame) return "ERR frame unavailable\n";
+    static const char* kUsage = "ERR usage: perf frames N   (N in [1, 2000])\n";
+    std::istringstream iss(args);
+    std::vector<std::string> toks;
+    for (std::string t; iss >> t; )
+        toks.push_back(t);
+    int n = 0;
+    if (toks.size() != 2 || toks[0] != "frames" || !parseIntToken(toks[1], n) || n < 1 || n > 2000)
+        return kUsage;
+
+    struct Res { int code; std::vector<double> ms; int w; int h; };
+    const Res r = callOnMain([frame, n]() -> Res {
+        MyGLCanvas* c = frame->GetActiveCanvas();
+        if (!c || !c->m_context || !c->SetCurrent(*c->m_context)) return { -1, {}, 0, 0 };
+        int w = 0, h = 0;
+        c->GetClientSize(&w, &h);
+        std::vector<double> ms;
+        ms.reserve(static_cast<std::size_t>(n));
+        for (int i = 0; i < n + 2; ++i)
+        {
+            const auto t0 = std::chrono::steady_clock::now();
+            c->ResetProjectionMode();
+            c->DrawGL(false);
+            glFinish();
+            const double dt = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            if (i >= 2) ms.push_back(dt);
+        }
+        return { 0, ms, w, h };
+    });
+    if (r.code < 0) return "ERR no active view, or its GL context could not be made current\n";
+
+    std::vector<double> v = r.ms;
+    std::sort(v.begin(), v.end());
+    double sum = 0.0;
+    for (double x : v) sum += x;
+    std::ostringstream os;
+    os << std::fixed << std::setprecision(2);
+    os << "frames " << v.size() << " viewport " << r.w << " " << r.h << "\n";
+    os << "frame_ms median " << v[v.size() / 2] << " p95 " << v[(v.size() * 95) / 100 < v.size() ? (v.size() * 95) / 100 : v.size() - 1]
+       << " min " << v.front() << " max " << v.back() << " mean " << sum / v.size() << "\n";
+    os << "OK\n";
+    return os.str();
+}
+
 // Controle d'erreur GL de cgre. Eteint par defaut : un glGetError par point de
 // controle peut serialiser le pipeline. On l'allume le temps d'un diagnostic,
 // les erreurs partent alors dans la fenetre « Logging Window ».
@@ -1865,6 +2521,100 @@ std::string cmdHelp()
         "                             alpha mask.\n"
         "  toggle WHAT [on|off]       fill|wireframe|points|warning|repere|grid|lighting\n"
         "                             (no on/off: flip it)\n"
+        "  ao [status]                per-vertex ambient occlusion of the TARGET\n"
+        "                             model: running flag, parameters, outcome of the\n"
+        "                             last computation, and statistics of the valid\n"
+        "                             AO (mean, min, max, share of 0 and of 1).\n"
+        "  ao params [RAYS DIST [onesided|twosided]]\n"
+        "                             rays per vertex (1..4096), ray length as a\n"
+        "                             fraction of the scene diagonal (]0, 1]), and\n"
+        "                             whether rays pass through the back side of a\n"
+        "                             triangle (onesided, the default) or are stopped\n"
+        "                             by it (twosided); used by 'ao compute'.\n"
+        "                             Defaults: those of VertexAOParams.\n"
+        "                             No argument: report.\n"
+        "  ao compute                 start the computation in the background, on all\n"
+        "                             the meshes of the target model together; the view\n"
+        "                             stays interactive. Applied when it ends, to all\n"
+        "                             the meshes or to none if the scene changed.\n"
+        "  ao wait [SECONDS]          block until the result is applied (default 120 s)\n"
+        "                             and report the UI thread round-trip latency\n"
+        "                             measured meanwhile, then the status.\n"
+        "  ao cancel                  stop the running computation; nothing is applied\n"
+        "  ao clear                   remove the AO of the target model, and cancel\n"
+        "                             a running computation\n"
+        "  ao fill V                  instrument: constant AO V in [0, 1] on every mesh\n"
+        "                             of the target. 1 renders as without AO; 0 removes\n"
+        "                             ambient and diffuse, specular and emission stay.\n"
+        "                             Editing a mesh afterwards invalidates its AO.\n"
+        "  ao zeros V                 instrument: the vertices whose AO is exactly 0\n"
+        "                             get V, the others are kept. The image difference\n"
+        "                             before / after is the visible footprint of the\n"
+        "                             fully occluded vertices from the current view.\n"
+        "  ssao [status]              screen-space ambient occlusion of the active\n"
+        "                             view: parameters and radius, what the context\n"
+        "                             provides (core 3.0 framebuffer objects, RGBA16F,\n"
+        "                             blit), programs, targets (pre-pass, AO), GL\n"
+        "                             objects, pass counts, GL errors (checked after\n"
+        "                             each pass in a diagnostic view; errors already\n"
+        "                             queued are drained then and counted as\n"
+        "                             foreign_gl_errors), live and abandoned off-screen\n"
+        "                             objects of the process.\n"
+        "  ssao on|off                off (default): no pass, image unchanged; on:\n"
+        "                             depth + normal pre-pass and AO passes every frame,\n"
+        "                             AO composed into ambient and diffuse (GLSL programs,\n"
+        "                             lighting on; skipped otherwise). off releases the\n"
+        "                             off-screen targets.\n"
+        "  ssao show none|depth|normal|ao|aoraw|fallback\n"
+        "                             diagnostic view replacing the scene (needs on):\n"
+        "                             depth = eye distance, near black to far white,\n"
+        "                             background white; normal = view-space geometric\n"
+        "                             normal, facing the eye, encoded n * 0.5 + 0.5;\n"
+        "                             ao = final AO (blurred, full resolution, intensity\n"
+        "                             applied), 1 white, background white; aoraw =\n"
+        "                             linear AO of the AO pass, before the blur and the\n"
+        "                             intensity, at its own resolution (in full\n"
+        "                             resolution without blur it is the final AO);\n"
+        "                             fallback = half resolution only: black where the\n"
+        "                             upsampling finds no compatible texel and falls\n"
+        "                             back on the one nearest the tangent plane.\n"
+        "  ssao params [SAMPLES RADIUS_REL [INTENSITY]] [full|half] [blur on|off]\n"
+        "                             samples per pixel (1..64, default 16), radius as\n"
+        "                             a fraction of the view's depth-sphere radius\n"
+        "                             ([0.001, 1], default 0.05), exponent applied once\n"
+        "                             to the filtered AO (]0, 12], default 2), AO\n"
+        "                             resolution (full by default) and depth-aware blur\n"
+        "                             (on by default). No argument: report.\n"
+        "  ssao noise bayer4|bayer4n|p2|flat\n"
+        "                             rotation pattern of the AO pass and its blur:\n"
+        "                             bayer4 (default) 4x4 pattern, 5x5 blur; bayer4n\n"
+        "                             the same, blur normalised per pattern class; p2\n"
+        "                             2x2 pattern interleaved with the kernel azimuths,\n"
+        "                             3x3 blur normalised per class; flat one angle,\n"
+        "                             3x3 blur (diagnostic). Shown by 'ssao status'.\n"
+        "  ssao qsrc half|full\n"
+        "                             half resolution only: occluder depth read on\n"
+        "                             the half-resolution texel (half, default) or on\n"
+        "                             the full-resolution pre-pass texel (full).\n"
+        "  ssao psrc center|sub\n"
+        "                             half resolution only: shaded point at the centre\n"
+        "                             of the 2x2 block at its nearest depth (center,\n"
+        "                             default) or at the full-resolution texel the\n"
+        "                             reduction kept (sub). Shown by 'ssao status'.\n"
+        "  ssao global on|off|full|half\n"
+        "                             the global setting, applied to all open views and\n"
+        "                             inherited by new tabs (on|off is the check box\n"
+        "                             Options > 3D Panel > Ambient occlusion; full|half\n"
+        "                             only here); then the active view's status\n"
+        "  ssao force V|off           instrument: screen-space AO imposed at V in [0, 1]\n"
+        "                             in the composition instead of the computed AO;\n"
+        "                             off restores the computed AO. Needs ssao on.\n"
+        "  tab [N]                    number of tabs and the active one; N: activate\n"
+        "                             tab N (from 0)\n"
+        "  close                      close the active tab, as its close button does\n"
+        "  perf frames N              N renders of the active view (1..2000), each\n"
+        "                             followed by glFinish, no swap, no read-back;\n"
+        "                             frame time median, p95, min, max, mean in ms.\n"
         "  glcheck [on|off]           cgre OpenGL error checking -> Logging Window\n"
         "  shader [on|off]            surface rendering through the GLSL program\n"
         "                             (on by default; 'off' restores the fixed pipeline)\n"
@@ -2010,6 +2760,36 @@ cgnet::Reply dispatch(const std::string& rawLine, MyFrame* frame)
     }
     if (cmd == "caps")
         return { cmdCaps(frame), false };
+    if (cmd == "ao")
+    {
+        std::string args;
+        std::getline(iss, args);
+        return { cmdAO(frame, trim(args)), false };
+    }
+    if (cmd == "close")
+    {
+        std::string args;
+        std::getline(iss, args);
+        return { cmdClose(frame, trim(args)), false };
+    }
+    if (cmd == "tab")
+    {
+        std::string args;
+        std::getline(iss, args);
+        return { cmdTab(frame, trim(args)), false };
+    }
+    if (cmd == "perf")
+    {
+        std::string args;
+        std::getline(iss, args);
+        return { cmdPerf(frame, trim(args)), false };
+    }
+    if (cmd == "ssao")
+    {
+        std::string args;
+        std::getline(iss, args);
+        return { cmdSsao(frame, trim(args)), false };
+    }
     if (cmd == "append")
     {
         std::string path;

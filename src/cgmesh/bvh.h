@@ -6,15 +6,17 @@
 class Mesh;
 
 //
-// Median-split BVH over a triangle mesh's faces, for nearest-hit ray queries
-// WITHOUT back-face culling (an inward ray must register the opposite,
-// back-facing wall — so this cannot reuse Mesh::GetIntersectionWithRay, which
-// culls for rendering).
+// Median-split BVH over the triangles of a Mesh or of a raw triangle soup.
+// Queries: nearest hit (nearest), any hit within [tMin, tMax] (occluded),
+// closest surface point (closest_distance2). Ray queries see BOTH sides of a
+// triangle -- an inward ray must register the opposite, back-facing wall, so
+// this cannot reuse Mesh::GetIntersectionWithRay, which culls for rendering --
+// except occluded on request (cullBackFaces).
 //
 // Robust to anisotropic (thin / elongated) meshes where a spatial-median
 // octree degenerates: each triangle lands in exactly ONE leaf (no straddling
 // duplication), node AABBs adapt to the geometry, build is O(F log F). Built
-// once from a Mesh, then queried read-only and concurrently from many threads.
+// once, then queried read-only and concurrently from many threads.
 //
 class BVH
 {
@@ -24,13 +26,31 @@ public:
 	// triangle vertex indices are copied. Polygonal meshes are accepted: the
 	// faces go through Mesh::GetTriangles (), so a quad contributes two
 	// triangles and an n-gon N-2 -- all of them indexed, none dropped.
-	void build (Mesh &mesh);
+	void build (const Mesh &mesh);
+	// The positions are referenced: a temporary Mesh would leave them dangling.
+	void build (const Mesh &&) = delete;
+
+	// Build over a raw triangle soup: `verts` holds 3*nv floats and is
+	// referenced (it must outlive the BVH and stay un-reallocated); `tri`
+	// holds 3 vertex indices per triangle and is taken over. A triangle with
+	// an index >= nv is discarded.
+	void build (const float *verts, unsigned int nv, std::vector<unsigned int> tri);
 
 	// Nearest opposite-face distance along the ray (orig, dir); -1 if the ray
 	// hits nothing. dir must be normalised so the result is a Euclidean
 	// distance. Hits at t <= tMin are rejected (skips the faces incident to a
 	// start vertex). const + member-read-only -> safe to call concurrently.
 	float nearest (const Vector3f &orig, const Vector3f &dir, float tMin) const;
+
+	// Any-hit query: true as soon as one triangle is hit at tMin < t <= tMax,
+	// with the same interval convention as nearest (t <= tMin rejected). The
+	// traversal stops at the first such hit and prunes boxes beyond tMax.
+	// dir must be normalised for tMin / tMax to be Euclidean distances.
+	// cullBackFaces = true ignores triangles whose winding normal
+	// (v1-v0) x (v2-v0) faces along dir.
+	// Read-only -> safe to call concurrently.
+	bool occluded (const Vector3f &orig, const Vector3f &dir, float tMin, float tMax,
+	               bool cullBackFaces = false) const;
 
 	// Squared distance from p to the closest point on the mesh surface (any
 	// triangle), found by an AABB-distance-pruned descent. Returns -1 if the

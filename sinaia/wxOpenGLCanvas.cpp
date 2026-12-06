@@ -132,6 +132,9 @@ MyGLCanvas::MyGLCanvas(wxWindow *parent, wxTextCtrl* pCtrlLog, int *args)
 	// la racine n'a pas ete posee, wx recoit nullptr et l'on retombe sur
 	// l'ancien comportement -- un groupe de partage par canvas.
 	m_context = new wxGLContext(this, s_pSharedContext);
+	// Sans racine de partage, les textures de ce contexte ne sont valides que
+	// sous lui : une liberation sous un autre contexte doit les abandonner.
+	m_ssao.SetSharedGroup(s_pSharedContext != nullptr);
 	//m_context->SetCurrent(static_cast<wxGLCanvas>(this));
 
 	wglMakeCurrent(this->GetHDC(), m_context->GetGLRC());
@@ -172,7 +175,13 @@ MyGLCanvas::MyGLCanvas(wxWindow *parent, wxTextCtrl* pCtrlLog, int *args)
 	// Mode de rotation choisi dans Options > 3D Panel > Trackballs : un onglet
 	// neuf le recoit avant tout geste.
 	if (const MyFrame* frame = dynamic_cast<MyFrame*>(wxGetTopLevelParent(parent)))
+	{
 		m_pTrackball->set_rotation_mode (frame->GetRotationMode ());
+		// AO ecran : un onglet neuf herite du reglage global (MyFrame::GetScreenSpaceAOEnabled, contexte courant).
+		m_ssao.SetParams (frame->GetScreenSpaceAOParams ());
+		if (frame->GetScreenSpaceAOEnabled () && !m_ssao.SetEnabled (true) && m_CtrlLog)
+			*m_CtrlLog << _T("Screen-space ambient occlusion: unavailable in the new view (see 'ssao status')\n");
+	}
 
 	// Accepte le glisser-déposer de fichiers : chaque fichier lâché est ajouté à la scène.
 	SetDropTarget(new ModelDropTarget(this));
@@ -183,6 +192,21 @@ MyGLCanvas::MyGLCanvas(wxWindow *parent, wxTextCtrl* pCtrlLog, int *args)
 //
 MyGLCanvas::~MyGLCanvas()
 {
+	// Le fil de calcul de l'AO ne lit que ses copies, mais son rappel de fin
+	// vise ce canvas : il est arrete et joint avant toute liberation.
+	m_aoJob.Cancel();
+	m_aoJob.Collect();
+
+	// La cible de l'AO ecran contient un FBO, objet de CE contexte : elle n'est
+	// detruite que sous lui, et oubliee s'il ne peut pas etre rendu courant.
+	if (m_ssao.HasObjects())
+	{
+		if (m_context && SetCurrent(*m_context))
+			m_ssao.Release();
+		else
+			m_ssao.Abandon();
+	}
+
 	if (m_pVModels)
 	{
 		// RemoveMesh libere desormais les textures des materiaux du maillage : il
@@ -1642,10 +1666,85 @@ void MyGLCanvas::SaveModel(const wxString& filename)
 	VMeshesIO::save(*vm, (char*)((filename).mb_str(wxConvUTF8)).data());
 }
 
+// Parcourt les fichiers (Model) VISIBLES, puis leurs maillages. Le renderer
+// indexe par Mesh* (GetMeshId), donc rien d'autre à gérer côté ids.
+//
+// Un Model passé aux normales du maillage (Traitements > Normales) reçoit
+// les propriétés de la vue avec le seuil d'angle désactivé.
+//
+// CG_RENDERING_VBO: server-side buffers (positions, normals, UVs, colors,
+// indices) bound once and re-drawn from VRAM. VBOManager re-uploads
+// automatically when Mesh::GetRevision() changes, so RemoteConsole edits like
+// `flip` stay visible.
+template <typename Fn>
+void MyGLCanvas::VisitVisibleMeshes(Fn&& draw)
+{
+	if (!m_pVModels)
+		return;
+	rendering_properties_s propMeshNormals = prop;
+	propMeshNormals.crease_angle_deg = kCreaseAngleMeshNormals;
+	for (const auto& mdl : m_pVModels->GetModels())
+	{
+		if (!mdl->m_visible) continue;
+		const rendering_properties_s& modelProp = mdl->m_meshNormals ? propMeshNormals : prop;
+		for (const auto& mesh : mdl->m_meshes.GetMeshes())
+		{
+			const int id = MeshRenderer::getInstance()->GetMeshId(mesh, CG_RENDERING_VBO);
+			MeshRenderer::getInstance()->SetProperties(id, modelProp);
+			draw(id);
+		}
+	}
+}
+
+MyGLCanvas::SsaoSwitch MyGLCanvas::SetScreenSpaceAOEnabled(bool enabled)
+{
+	const bool current = m_context && SetCurrent(*m_context);
+	if (!current)
+	{
+		if (enabled)
+			return SsaoSwitch::NoContext;
+		m_ssao.DisableAndAbandon();
+		Refresh(false);
+		return SsaoSwitch::OffAbandoned;
+	}
+	const bool ok = m_ssao.SetEnabled(enabled);
+	Refresh(false);
+	return ok ? SsaoSwitch::Ok : SsaoSwitch::Unsupported;
+}
+
+bool MyGLCanvas::SetScreenSpaceAOParams(const cgre::SsaoParams& params)
+{
+	if (!m_ssao.SetParams(params))
+		return false;
+	Refresh(false);
+	return true;
+}
+
+bool MyGLCanvas::SetScreenSpaceAOForce(float value)
+{
+	if (!m_ssao.SetForce(value))
+		return false;
+	Refresh(false);
+	return true;
+}
+
+void MyGLCanvas::SetScreenSpaceAOView(cgre::SsaoView view)
+{
+	m_ssao.SetView(view);
+	Refresh(false);
+}
+
+cgre::ScreenSpaceAO::Status MyGLCanvas::GetScreenSpaceAOStatus()
+{
+	if (m_context && SetCurrent(*m_context))
+		m_ssao.QuerySupport();
+	return m_ssao.GetStatus();
+}
+
 //
 //
 //
-void MyGLCanvas::DrawGL()
+void MyGLCanvas::DrawGL(bool present)
 {
 
     // Initialize OpenGL
@@ -1679,6 +1778,49 @@ void MyGLCanvas::DrawGL()
 	else
 		glShadeModel (GL_FLAT);
 	prop.smooth = m_bSmooth;
+
+	// PRE-PASSE DE L'AO ECRAN : matrices de la passe principale en place, avant
+	// tout dessin de la scene. Les surcouches, le repere, la grille, le tapis de
+	// coupe et la boite de survol n'y entrent pas. En vue de diagnostic, la
+	// texture choisie remplace l'image.
+	//
+	// COMPOSITION : l'AO ecran n'est composee que par les programmes GLSL, et
+	// seulement sous eclairage (elle module l'ambiante et la diffuse, comme
+	// l'AO par sommet). Pipeline fixe ou eclairage coupe : aucune passe n'est
+	// payee, sauf pour une vue de diagnostic.
+	cgre::ScreenAOBinding screenAO;
+	if (m_ssao.IsEnabled())
+	{
+		const bool diagnostic = (m_ssao.View() != cgre::SsaoView::none);
+		const char* skip = !cgre::IsSurfaceShaderEnabled() ? "fixed pipeline (shader off): not composed"
+		                 : !prop.light                     ? "lighting off: not composed"
+		                                                   : nullptr;
+		if (skip && !diagnostic)
+		{
+			m_ssao.SkipFrame(skip);
+		}
+		else
+		{
+			m_ssao.SetSceneRadius(m_hasSceneBounds
+			    ? BoundingSphereOfBox(m_sceneBoundsMin, m_sceneBoundsMax).radius
+			    : 0.f);
+			const bool prepassDone = m_ssao.RenderPrepass([this]() {
+				VisitVisibleMeshes([](int id) { MeshRenderer::getInstance()->DrawSurfaceGeometry(id); });
+			});
+			if (prepassDone && diagnostic && m_ssao.DrawView())
+			{
+				glFlush();
+				if (present)
+					wxGLCanvas::SwapBuffers();
+				return;
+			}
+			if (!skip && m_ssao.CompositionBinding(screenAO) && !cgre::SurfaceScreenAOProgram())
+			{
+				m_ssao.SkipFrame("composition program unavailable");
+				screenAO = cgre::ScreenAOBinding();
+			}
+		}
+	}
 
 	if (prop.display_repere)
 	{
@@ -1714,34 +1856,13 @@ void MyGLCanvas::DrawGL()
 		UpdateCuttingMatLevel();
 		m_cuttingMat.Draw(prop.light != 0, m_cuttingMatZ);
 	}
-	// Parcourt les fichiers (Model) VISIBLES, puis leurs maillages. Le renderer
-	// indexe par Mesh* (GetMeshId), donc rien d'autre à gérer côté ids.
-	//
-	// Un Model passé aux normales du maillage (Traitements > Normales) reçoit
-	// les propriétés de la vue avec le seuil d'angle désactivé.
-	rendering_properties_s propMeshNormals = prop;
-	propMeshNormals.crease_angle_deg = kCreaseAngleMeshNormals;
-	if (m_pVModels)
-	for (const auto& mdl : m_pVModels->GetModels())
+	// The overlays (wireframe, vertex normals, points) are still drawn by
+	// mesh_draw inside MeshRenderer::Draw.
+	// La liaison de l'AO ecran ne vaut que pour les maillages de cette passe :
+	// ni le repere, ni la grille, ni le tapis de coupe, absents de la pre-passe.
 	{
-		if (!mdl->m_visible) continue;
-		const rendering_properties_s& modelProp = mdl->m_meshNormals ? propMeshNormals : prop;
-		for (const auto& mesh : mdl->m_meshes.GetMeshes())
-		{
-			// CG_RENDERING_VBO: server-side buffers (positions, normals, UVs,
-			// colors, indices) bound once and re-drawn from VRAM. Avoids the
-			// per-frame CPU->GPU push of CG_RENDERING_VERTEX_ARRAY. VBOManager
-			// re-uploads automatically when Mesh::GetRevision() changes, so
-			// RemoteConsole edits like `flip` stay visible.
-			// The overlays (wireframe, vertex normals, points) are still drawn
-			// by mesh_draw inside MeshRenderer::Draw.
-			int id = MeshRenderer::getInstance()->GetMeshId(mesh, CG_RENDERING_VBO);
-
-			// Update rendering properties from the canvas prop
-			MeshRenderer::getInstance()->SetProperties(id, modelProp);
-
-			MeshRenderer::getInstance()->Draw(id);
-		}
+		const cgre::ScreenAOBindingScope screenAOScope(screenAO);
+		VisitVisibleMeshes([](int id) { MeshRenderer::getInstance()->Draw(id); });
 	}
 
 	// Surbrillance du Model survolé : arêtes de son AABB en jaune (12 arêtes).
@@ -1900,7 +2021,8 @@ void MyGLCanvas::DrawGL()
 */
 
     glFlush();
-    wxGLCanvas::SwapBuffers();
+    if (present)
+        wxGLCanvas::SwapBuffers();
 }
 
 void MyGLCanvas::OnPaint(wxPaintEvent& WXUNUSED(event))
@@ -1953,7 +2075,7 @@ bool MyGLCanvas::SaveScreenshot(const wxString& path)
 	// premier plan. Un rendu a la demande dans le tampon arriere, jamais presente,
 	// ne depend plus de ce qui recouvre la fenetre.
 	ResetProjectionMode();
-	DrawGL();
+	DrawGL(false);
 	glFinish();
 
 	std::vector<unsigned char> pixels(static_cast<size_t>(w) * h * 3);
@@ -1975,6 +2097,134 @@ bool MyGLCanvas::SaveScreenshot(const wxString& path)
 	// registered by wxInitAllImageHandlers() in SinaiaApp::OnInit.
 	wxImage img(w, h, flipped.data(), true);
 	return img.SaveFile(path, wxBITMAP_TYPE_PNG);
+}
+
+// ---------------------------------------------------------------------------
+//  Occlusion ambiante par sommet
+// ---------------------------------------------------------------------------
+
+MyGLCanvas::AOStartStatus MyGLCanvas::StartAmbientOcclusion(const VertexAOParams& params)
+{
+	if (m_aoJob.IsRunning())
+		return AOStartStatus::Busy;
+
+	VMeshes* target = GetTargetMeshes();
+	if (!target || target->GetNMeshes() == 0)
+		return AOStartStatus::NoTarget;
+
+	std::vector<Mesh*> meshes;
+	for (Mesh* m : target->GetMeshes())
+		if (m) meshes.push_back(m);
+	if (meshes.empty())
+		return AOStartStatus::NoTarget;
+
+	// Le rappel vient du fil de calcul : il ne fait que poster. CallAfter passe
+	// par QueueEvent, sur de depuis un autre fil ; un evenement encore en file a
+	// la destruction du canvas est detruit avec lui.
+	const bool started = m_aoJob.Start(meshes, params, [this]() {
+		CallAfter([this]() { OnAmbientOcclusionFinished(); });
+	});
+	if (!started)
+		return AOStartStatus::Failed;
+	m_aoCancelRequested = false;
+
+	if (m_CtrlLog)
+		*m_CtrlLog << wxString::Format(
+			_T("Ambient occlusion: started on %u mesh(es), %d rays, distance %g x diagonal\n"),
+			(unsigned)meshes.size(), params.rays, (double)params.maxDistanceRel);
+	return AOStartStatus::Started;
+}
+
+bool MyGLCanvas::CancelAmbientOcclusion()
+{
+	if (!m_aoJob.IsRunning())
+		return false;
+	m_aoCancelRequested = true;
+	m_aoJob.Cancel();
+	return true;
+}
+
+int MyGLCanvas::ClearAmbientOcclusion()
+{
+	VMeshes* target = GetTargetMeshes();
+	if (!target)
+		return -1;
+	// Un calcul en cours poserait son resultat apres l'effacement.
+	CancelAmbientOcclusion();
+	int n = 0;
+	for (Mesh* m : target->GetMeshes())
+		if (m && !m->GetVertexAmbientOcclusion().empty())
+		{
+			m->SetVertexAmbientOcclusion({});
+			++n;
+		}
+	Refresh(false);
+	return n;
+}
+
+void MyGLCanvas::OnAmbientOcclusionFinished()
+{
+	AmbientOcclusionJob::Result r = m_aoJob.Collect();
+
+	AOReport report;
+	report.finished        = true;
+	report.status          = r.status;
+	report.meshes          = (unsigned)r.targets.size();
+	report.params          = r.params;
+	report.snapshotSeconds = r.snapshotSeconds;
+	report.computeSeconds  = r.computeSeconds;
+
+	// Une annulation acceptee l'emporte sur tout, y compris sur un calcul qui a
+	// fini avant elle et dont ce rappel attendait en file.
+	const bool cancelRequested = m_aoCancelRequested;
+	m_aoCancelRequested = false;
+
+	if (r.status == AmbientOcclusionJob::Status::Cancelled || cancelRequested)
+		report.reason = "cancelled";
+	else if (r.status == AmbientOcclusionJob::Status::Failed)
+		report.reason = "computation failed";
+	else
+	{
+		// Le modele vise est celui qui contient le premier maillage copie, et non
+		// la cible courante : changer de selection pendant le calcul ne doit pas
+		// faire comparer le resultat a un autre modele.
+		std::vector<Mesh*> current;
+		if (m_pVModels && !r.targets.empty())
+			for (const auto& mdl : m_pVModels->GetModels())
+			{
+				if (!mdl) continue;
+				const auto& meshes = mdl->m_meshes.GetMeshes();
+				bool holds = false;
+				for (Mesh* m : meshes)
+					holds = holds || (m == r.targets[0].mesh);
+				if (!holds) continue;
+				for (Mesh* m : meshes)
+					if (m) current.push_back(m);
+				break;
+			}
+
+		const sinaia::AOTargetCheck check =
+			sinaia::ApplyAOTargets(r.targets, r.ao, current, false);
+		if (check == sinaia::AOTargetCheck::Ok)
+		{
+			report.applied = true;
+			Refresh(false);
+		}
+		else
+			report.reason = sinaia::AOTargetCheckReason(check);
+	}
+
+	m_aoReport = report;
+	if (m_CtrlLog)
+	{
+		if (report.applied)
+			*m_CtrlLog << wxString::Format(
+				_T("Ambient occlusion: applied to %u mesh(es) (copy %.3f s, computation %.2f s)\n"),
+				report.meshes, report.snapshotSeconds, report.computeSeconds);
+		else
+			*m_CtrlLog << wxString::Format(_T("Ambient occlusion: not applied (%s)\n"),
+			                               wxString::FromUTF8(report.reason));
+	}
 }
 
 void MyGLCanvas::OnSize(wxSizeEvent& event)

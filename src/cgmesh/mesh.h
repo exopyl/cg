@@ -188,6 +188,9 @@ public:
 		std::vector<float>        texCoords1; // 2 floats per render-vertex (empty if absent)
 		std::vector<float>        tangents;   // 4 floats per render-vertex (empty if absent)
 		std::vector<float>        colors;     // 3 floats per render-vertex (empty if absent)
+		// 1 float per render-vertex, the value of its source vertex. Empty unless
+		// IsVertexAmbientOcclusionValid ().
+		std::vector<float>        ambientOcclusion;
 		std::vector<unsigned int> indices;    // triangle indices into the above,
 		                                      // grouped by material
 		std::vector<MaterialRange> materialRanges; // one run per material
@@ -612,6 +615,34 @@ public:
 	// « perime » coute un recalcul ; un faux « valide » donnerait un eclairage
 	// faux sans signal.
 	bool AreTangentsValid (void) const;
+
+	// Occlusion ambiante par sommet : 1 flottant par sommet dans [0, 1],
+	// 1 = libre, 0 = occulte (ComputeVertexAmbientOcclusion,
+	// vertex_ambient_occlusion.h). OPTIONNELLE, donc VIDE par defaut.
+	//
+	// DONNEE DE RENDU estampillee, sur le modele des tangentes : l'ecrire ne
+	// touche pas la revision de geometrie, et toute ecriture qui l'incremente
+	// (positions, topologie, materiaux) la rend perimee. Elle est videe la ou
+	// les tangentes le sont (Init, InitVertices, SetVertices a compte different,
+	// Append). Les operations qui transportent les tangentes ne la transportent
+	// PAS : elle y devient perimee, et un tableau de taille desaccordee est
+	// refuse par IsVertexAmbientOcclusionValid.
+	//
+	// Consommateurs : lire le tableau seulement si IsVertexAmbientOcclusionValid.
+	// BuildPolygonRenderData n'emet le canal qu'a cette condition.
+	const std::vector<float>& GetVertexAmbientOcclusion (void) const { return m_vertexAO; }
+	// Remplace le tableau entier. Taille acceptee : GetNVertices(), ou 0 (efface).
+	// Valeurs acceptees : [0, 1], NaN exclu. Tout refus rend -1 et laisse le
+	// tableau inchange. Estampille contre la revision courante et change la cle
+	// GetVertexAmbientOcclusionKey.
+	int SetVertexAmbientOcclusion (std::vector<float> ao);
+	// Vrai quand le tableau a un flottant par sommet ET qu'aucune ecriture de
+	// donnees source n'a eu lieu depuis SetVertexAmbientOcclusion.
+	bool IsVertexAmbientOcclusionValid (void) const;
+	// Cle de cache des consommateurs de rendu (VBOManager) : change a chaque
+	// SetVertexAmbientOcclusion, effacement compris, et a Init. La revision de
+	// geometrie ne suffit pas : poser l'AO ne l'incremente pas.
+	uint64_t GetVertexAmbientOcclusionKey (void) const { return m_aoKey; }
 
 	// Remplace TOUTES les faces par nFaces faces de meme arite, en liberant les
 	// anciennes. Incremente la revision.
@@ -1071,4 +1102,10 @@ private:
 	// AreTangentsValid : c'est le seul moyen de distinguer des tangentes
 	// fraiches de tangentes survivantes a un deplacement de sommets.
 	uint64_t m_tangentsRevision = (uint64_t)-1;
+
+	// Voir GetVertexAmbientOcclusion : 1 par sommet ou VIDE, revision de son
+	// ecriture ((uint64_t)-1 : jamais), et cle de cache du rendu.
+	std::vector<float> m_vertexAO;
+	uint64_t m_aoRevision = (uint64_t)-1;
+	uint64_t m_aoKey = 0;
 };

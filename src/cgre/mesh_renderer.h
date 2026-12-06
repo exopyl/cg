@@ -169,6 +169,13 @@ public:
 	void RemoveMesh (Mesh *pMesh);
 	void Draw (int id);
 
+	// SURFACE SEULE, pour une pre-passe hors ecran : les triangles que Draw
+	// remplirait (chemin VBO, remplissage actif), avec le meme plan de coupe et
+	// les memes tampons, sans materiau ni surcouche. Le programme lie par
+	// l'appelant sert. Un maillage sans remplissage (fil de fer, points) ou hors
+	// chemin VBO n'emet rien.
+	void DrawSurfaceGeometry (int id);
+
 	void SetProperties(int id, const rendering_properties_s& prop);
 
 	// Get or update material IDs for a specific rendering element

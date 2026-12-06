@@ -68,6 +68,8 @@ if (EMSCRIPTEN)
         ${PROJECT_SOURCE_DIR}/smoothing_laplacian.cpp
         ${PROJECT_SOURCE_DIR}/simplification.cpp
         ${PROJECT_SOURCE_DIR}/bvh.cpp
+        # Occlusion ambiante par sommet : ne depend que de Mesh, BVH et Context.
+        ${PROJECT_SOURCE_DIR}/vertex_ambient_occlusion.cpp
         # Validateur de maillage : sans dependance hors mesh.h, disponible pour
         # controler un maillage avant export.
         ${PROJECT_SOURCE_DIR}/mesh_validation.cpp

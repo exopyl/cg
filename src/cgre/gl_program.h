@@ -54,8 +54,14 @@ public:
 	// un, est de toute facon detruit. Renvoie false : le silence sur un shader
 	// qui ne compile pas est precisement ce qui rendait l'ancien code
 	// indebogable.
+	//
+	// `attribLocations` : { nom d'attribut, location } imposes par
+	// glBindAttribLocation avant l'edition de liens. Vide : le pilote choisit
+	// toutes les locations. Un nom absent du programme est ignore par GL, sans
+	// erreur.
 	bool Build (const std::map<GLenum, std::string>& sources,
-	            const char* debugName = nullptr);
+	            const char* debugName = nullptr,
+	            const std::map<std::string, GLuint>& attribLocations = {});
 
 	bool   IsValid () const { return m_program != 0; }
 	GLuint Id ()      const { return m_program; }
