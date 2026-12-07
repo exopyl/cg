@@ -181,17 +181,17 @@ std::string RefusalOf (const std::function<void ()> &build)
 } // namespace
 
 // N1 : parties et pieces. Hephaistos : interieur construit, 13 pieces puis 22 colonnes apres les colonnes des porches ;
-// Ares et Parthenon : interieur absent.
+// Ares : interieur absent ; Parthenon : interieur construit par la colonnade du naos (lot P8d), sans bloc interior.
 TEST(TEST_cgarchi_classical_naos_interior, the_interior_is_built_for_hephaistos_after_the_porch_columns)
 {
 	const MonumentBuild heph = BuildMonumentMesh(HephaistosMonument());
 	EXPECT_EQ(heph.report[static_cast<std::size_t>(MonumentPart::Interior)].state, MonumentPartState::Built);
-	for (const char *name : {"temple-ares", "temple-parthenon"})
-	{
-		SCOPED_TRACE(name);
-		EXPECT_EQ(BuildMonumentMesh(EmbeddedMonument(name)).report[static_cast<std::size_t>(MonumentPart::Interior)].state,
-		          MonumentPartState::Absent);
-	}
+	EXPECT_EQ(ReportMonumentParts(EmbeddedMonument("temple-ares"))[static_cast<std::size_t>(MonumentPart::Interior)].state,
+	          MonumentPartState::Absent);
+	const MonumentData &parthenon = EmbeddedMonument("temple-parthenon");
+	EXPECT_TRUE(parthenon.present.naosColonnade && !parthenon.present.interior);
+	EXPECT_EQ(ReportMonumentParts(parthenon)[static_cast<std::size_t>(MonumentPart::Interior)].state,
+	          MonumentPartState::Built);
 
 	const BuiltTemple &t = InteriorTemple();
 	std::size_t last = 0;
@@ -736,6 +736,13 @@ TEST(TEST_cgarchi_classical_naos_interior, the_dependency_table_covers_every_com
 	};
 	for (const auto &[part, dependencies] : table)
 		EXPECT_EQ(MonumentPartDependencies(part), dependencies) << static_cast<int>(part);
+	EXPECT_EQ(MonumentPartDependencies(P::Ceilings),
+	          (std::vector<P> {P::Krepis, P::Peristyle, P::Columns, P::Entablature, P::Cella, P::Porches}));
+	// Les douze premieres parties seulement : l'Hephaisteion n'a ni bloc ceilings ni bloc roof, parties Absent dans
+	// chaque combinaison.
+	constexpr std::size_t kSpoiled = kMonumentPartCount - 2;
+	static_assert(static_cast<std::size_t>(P::Ceilings) == kSpoiled, "Ceilings est l'avant-derniere partie");
+	static_assert(static_cast<std::size_t>(P::Roof) == kMonumentPartCount - 1, "Roof est la derniere partie");
 
 	const MonumentData &heph = HephaistosMonument();
 	const auto spoil = [](MonumentData &d, P part) {
@@ -754,6 +761,8 @@ TEST(TEST_cgarchi_classical_naos_interior, the_dependency_table_covers_every_com
 		case P::PorchExtension: v = &d.porchExtension.eastSpan; break;
 		case P::EastCeiling: v = &d.eastCeiling.beamSpacing; break;
 		case P::FlankCeilings: v = &d.flankCeilings.beamSpacing; break;
+		case P::Ceilings: v = &d.ceilings.pteronEastWest.beamSpacing; break;
+		case P::Roof: v = &d.roof.sima.projection; break;
 		}
 		v->value.reset();
 		v->status = MonumentStatus::Missing;
@@ -761,7 +770,7 @@ TEST(TEST_cgarchi_classical_naos_interior, the_dependency_table_covers_every_com
 	};
 	int cases = 0;
 	const auto start = std::chrono::steady_clock::now();
-	for (unsigned mask = 0; mask < (1u << kMonumentPartCount); ++mask)
+	for (unsigned mask = 0; mask < (1u << kSpoiled); ++mask)
 	{
 		MonumentData d = heph;
 		for (std::size_t i = 0; i < kMonumentPartCount; ++i)
@@ -783,6 +792,11 @@ TEST(TEST_cgarchi_classical_naos_interior, the_dependency_table_covers_every_com
 			SCOPED_TRACE(std::to_string(mask) + " / " + std::to_string(i));
 			const MonumentPartReport &r = report[i];
 			EXPECT_EQ(r.part, part);
+			if (part == P::Ceilings || part == P::Roof)
+			{
+				EXPECT_EQ(r.state, MonumentPartState::Absent);
+				continue;
+			}
 			if (!complete(part))
 			{
 				EXPECT_EQ(r.state, MonumentPartState::Incomplete);

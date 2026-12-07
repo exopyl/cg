@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -673,12 +674,18 @@ TEST (TEST_cgarchi_classical_greek_entablature, invalid_entablature_settings_are
 			{"regulae.guttaGap", [] (GreekEntablatureSettings &e) { e.regulae->guttaGap = 0.0; }},
 			{"regulae.guttaGap", [&] (GreekEntablatureSettings &e) { e.regulae->guttaGap = nan; }},
 			{"regulae.gutta.footDiameter", [] (GreekEntablatureSettings &e) { e.regulae->gutta.footDiameter = 0.0; }},
-			{"regulae.gutta.footDiameter", [] (GreekEntablatureSettings &e) { e.regulae->gutta.footDiameter = 0.03; }},
 			{"regulae.gutta.footProjection", [] (GreekEntablatureSettings &e) { e.regulae->gutta.footProjection = 0.501; }},
 			{"regulae.gutta.footProjection", [&] (GreekEntablatureSettings &e) { e.regulae->gutta.footProjection = nan; }},
+			// Pied de la goutte sur la face de la bande 1 (0,47) : entierement derriere ou sur elle.
+			{"regulae.gutta.footProjection", [] (GreekEntablatureSettings &e) { e.regulae->gutta.footProjection = 0.47; }},
 			{"regulae.gutta.topProjection", [] (GreekEntablatureSettings &e) { e.regulae->gutta.topProjection = 0.5001; }},
 			{"regulae.gutta.topProjection", [] (GreekEntablatureSettings &e) { e.regulae->gutta.topProjection = 0.4875; }},
 			{"regulae.gutta.topProjection", [&] (GreekEntablatureSettings &e) { e.regulae->gutta.topProjection = nan; }},
+			// Tete d'une goutte engagee sur la face de la bande 1 (avant a 0,47, diametre 0,01).
+			{"regulae.gutta.topProjection", [] (GreekEntablatureSettings &e) {
+				 e.regulae->gutta.footDiameter = 0.07;
+				 e.regulae->gutta.topProjection = 0.47;
+			 }},
 			{"regulae.gutta.sides", [] (GreekEntablatureSettings &e) { e.regulae->gutta.sides = 6; }},
 			{"regulae.gutta.sides", [] (GreekEntablatureSettings &e) { e.regulae->gutta.sides = 0; }},
 			{"mutules.band", [] (GreekEntablatureSettings &e) { e.mutules->band = 3; }},
@@ -771,6 +778,52 @@ TEST (TEST_cgarchi_classical_greek_entablature, invalid_entablature_settings_are
 		EXPECT_EQ (refusal.rfind ("Entablement : 'regulae'", 0), 0u) << refusal;
 		EXPECT_NE (refusal.find ("friezeBand >= 3"), std::string::npos) << refusal;
 
+		// Gouttes engagees (EN19) : arriere du pied sur la face de la bande 1 (diametre 0,03) ou derriere (0,032,
+		// tete a 0,495), vide 0,027, acceptees sous les trois strategies ; le haut de la bande 0 au nu de cette face
+		// (0,47) ne forme aucun ressaut. Haut de la bande 0 a 0,471, au-dela de la face : ressaut sous le pied,
+		// refuse. Sous les strategies d'angle, l'arriere des gouttes d'angle est la face (0,47) : vide 0,027, marge
+		// 0,0215, face - marge = 0,4685 accepte ; vide 0,035, marge 0,0015, 0,4885 refuse.
+		auto engagedA = [] (GreekEntablatureSettings &e) {
+			e.regulae->gutta.footDiameter = 0.032;
+			e.regulae->gutta.topProjection = 0.495;
+			e.regulae->guttaGap = 0.027;
+		};
+		for (const DoricCornerStrategy strategy : {DoricCornerStrategy::AxisTriglyph, DoricCornerStrategy::CornerTriglyphEqualMetopes,
+		                                           DoricCornerStrategy::CornerTriglyphMidBay})
+		{
+			SCOPED_TRACE (static_cast<int> (strategy));
+			EXPECT_EQ (validation ([&] (GreekEntablatureSettings &e) {
+				           e.corner = strategy;
+				           e.regulae->gutta.footDiameter = 0.03;
+				           e.regulae->guttaGap = 0.027;
+			           }),
+			           "");
+			EXPECT_EQ (validation ([&] (GreekEntablatureSettings &e) {
+				           e.corner = strategy;
+				           engagedA (e);
+			           }),
+			           "");
+			refusal = validation ([&] (GreekEntablatureSettings &e) {
+				e.corner = strategy;
+				engagedA (e);
+				e.bands[0].topProjection = 0.471;
+			});
+			EXPECT_EQ (refusal.rfind ("Entablement : 'bands[0].topProjection'", 0), 0u) << refusal;
+			EXPECT_NE (refusal.find ("pied des gouttes engagees"), std::string::npos) << refusal;
+			refusal = validation ([&] (GreekEntablatureSettings &e) {
+				e.corner = strategy;
+				engagedA (e);
+				e.regulae->guttaGap = 0.035;
+			});
+			if (strategy == DoricCornerStrategy::AxisTriglyph)
+				EXPECT_EQ (refusal, "");
+			else
+			{
+				EXPECT_EQ (refusal.rfind ("Entablement : 'regulae.guttaGap'", 0), 0u) << refusal;
+				EXPECT_NE (refusal.find ("gouttes d'angle"), std::string::npos) << refusal;
+			}
+		}
+
 		// Bornes d'interface du nombre de gouttes et de leurs cotes, motif nomme.
 		for (const int count : {kGreekMaxGuttae + 1, 1 << 30})
 		{
@@ -783,10 +836,11 @@ TEST (TEST_cgarchi_classical_greek_entablature, invalid_entablature_settings_are
 		EXPECT_NE (refusal.find ("hors de"), std::string::npos) << refusal;
 
 		// Au-dela des seuils exacts de la premiere liste (gardes : une egalite y
-		// est un contact refuse) : arriere de la goutte franchement derriere le
-		// dos, diametre de tete franchement negatif, regula d'angle retournee.
-		refusal = validation ([] (GreekEntablatureSettings &e) { e.regulae->gutta.footDiameter = 0.05; });
-		EXPECT_EQ (refusal.rfind ("Entablement : 'regulae.gutta.footDiameter'", 0), 0u) << refusal;
+		// est un contact refuse) : pied de la goutte franchement derriere le dos,
+		// diametre de tete franchement negatif, regula d'angle retournee.
+		refusal = validation ([] (GreekEntablatureSettings &e) { e.regulae->gutta.footProjection = 0.46; });
+		EXPECT_EQ (refusal.rfind ("Entablement : 'regulae.gutta.footProjection'", 0), 0u) << refusal;
+		EXPECT_NE (refusal.find ("entierement derriere"), std::string::npos) << refusal;
 		refusal = validation ([] (GreekEntablatureSettings &e) { e.regulae->gutta.topProjection = 0.48; });
 		EXPECT_EQ (refusal.rfind ("Entablement : 'regulae.gutta.topProjection'", 0), 0u) << refusal;
 		refusal = validation ([] (GreekEntablatureSettings &e) {
@@ -941,7 +995,7 @@ TEST (TEST_cgarchi_classical_greek_entablature, invalid_entablature_settings_are
 		// face a 0,60, sous rise = 0 et une hauteur de 0,15), et point le plus
 		// bas des pieds au-dessus du pied de l'entablement (hauteur 1,5) ; la
 		// hauteur 0,15 sous la face du jeu (0,49) est acceptee.
-		const std::pair<double, std::string> footCases[] = {{0.60, "triglyphe"}, {0.49, ""}};
+		const std::pair<double, std::string> footCases[] = {{0.60, "met l'arriere du pied"}, {0.49, ""}};
 		for (const auto &fc : footCases)
 		{
 			GreekEntablatureSettings e = cgarchi_test::SyntheticInclinedSoffitSettings ();
@@ -955,6 +1009,125 @@ TEST (TEST_cgarchi_classical_greek_entablature, invalid_entablature_settings_are
 			{
 				EXPECT_EQ (refusal.rfind ("Entablement : 'mutules.guttae' ", 0), 0u) << refusal;
 				EXPECT_NE (refusal.find (fc.second), std::string::npos) << refusal;
+			}
+		}
+		// Garde restreinte (D3-70) : sous rise = 0, le point le plus bas des pieds
+		// est z6 - H (z6 = 1,35). H = 0,05 : 1,30, au-dessus du dessus des
+		// triglyphes (z4 = 1,26) ; leur face (0,60), au-dela de l'arriere du pied
+		// de la derniere goutte (0,78 - 0,268 = 0,512), n'entre pas dans la
+		// garde : accepte, mutules construits. H = 0,10 : 1,25, sous ce dessus :
+		// la face y entre, refuse.
+		for (const double height : {0.05, 0.10})
+		{
+			SCOPED_TRACE (height);
+			GreekEntablatureSettings e = cgarchi_test::SyntheticInclinedSoffitSettings ();
+			e.mutules->rise = 0.0;
+			e.mutules->guttae->height = height;
+			e.triglyph.face = 0.60;
+			refusal = RefusalOf ([&] { ValidateGreekEntablatureSettings (e); });
+			if (height == 0.05)
+			{
+				EXPECT_EQ (refusal, "");
+				if (!refusal.empty ())
+					continue;
+				const OrnamentLayout o = LayoutGreekOrnaments (e, p);
+				int built = 0;
+				for (const OrnamentPiece &m : o.mutules)
+					if (m.rank <= 1)
+					{
+						EXPECT_EQ (RefusalOf ([&] { BuildOrnamentMesh (e, p, o, m, 6.27); }), "") << static_cast<int> (m.side);
+						++built;
+					}
+				EXPECT_EQ (built, 8);
+			}
+			else
+				EXPECT_EQ (refusal.rfind ("Entablement : 'mutules.guttae' met l'arriere du pied", 0), 0u) << refusal;
+		}
+		// Bascule de la garde restreinte, cote par cote (dessus z_b+1 par la somme
+		// courante des hauteurs, comme le code) :
+		// - rise = 0, triglyphe a 0,60 : H = z6 - z4 met le point le plus bas au
+		//   niveau du dessus des triglyphes, la face entre dans la garde, refus ;
+		//   le double juste en dessous l'ecarte, accepte ;
+		// - rise = 0,06, rangs resserres (arriere du pied a ~0,578, devant les
+		//   bandes 4 et 5 et la regula, derriere le triglyphe a 0,60) : seuil
+		//   H* = ((z6 - z4) L - c rise) / D ; H* (1 - 1e-9) accepte,
+		//   H* (1 + 1e-9) refuse ; H* (1 - 3,5e-15), au milieu de la fenetre de
+		//   prudence de la marge (64 eps sur drop, soit ~7,1e-15 relatif sur H),
+		//   refuse ;
+		// - rise = 0, tenia (bande 2) a 0,55, seule piece saillant au-dela de
+		//   l'arriere du pied (0,512) parmi celles qui montent au niveau des
+		//   pieds : H = z6 - z3 refuse, le double juste en dessous accepte.
+		{
+			std::array<double, 8> tops {};
+			double running = 0.0;
+			const GreekEntablatureSettings base = cgarchi_test::SyntheticInclinedSoffitSettings ();
+			for (std::size_t b = 0; b < 6; ++b)
+			{
+				running += base.bands[b].height;
+				tops[b] = running;
+			}
+			const double z6 = tops[5];
+			struct GuardCase
+			{
+				const char *name;
+				double rise, height, triglyphFace, taenia;
+				bool tightRows, refused;
+			};
+			const double atTriglyph = z6 - tops[3], atTaenia = z6 - tops[2];
+			const double D = 0.78 - 0.48, rise = 0.06, L = std::sqrt (D * D + rise * rise);
+			const double threshold = ((z6 - tops[3]) * L - 0.002 * rise) / D;
+			const GuardCase cases[] = {
+				{"triglyphe, rise 0, H = e", 0.0, atTriglyph, 0.60, 0.50, false, true},
+				{"triglyphe, rise 0, H = e - 1 ulp", 0.0, std::nextafter (atTriglyph, 0.0), 0.60, 0.50, false, false},
+				{"triglyphe, rise 0,06, H* (1 - 1e-9)", rise, threshold * (1.0 - 1e-9), 0.60, 0.50, true, false},
+				{"triglyphe, rise 0,06, H* (1 + 1e-9)", rise, threshold * (1.0 + 1e-9), 0.60, 0.50, true, true},
+				{"triglyphe, rise 0,06, H* (1 - 3,5e-15)", rise, threshold * (1.0 - 3.5e-15), 0.60, 0.50, true, true},
+				{"tenia, rise 0, H = e", 0.0, atTaenia, 0.49, 0.55, false, true},
+				{"tenia, rise 0, H = e - 1 ulp", 0.0, std::nextafter (atTaenia, 0.0), 0.49, 0.55, false, false},
+			};
+			for (const GuardCase &gc : cases)
+			{
+				SCOPED_TRACE (gc.name);
+				GreekEntablatureSettings e = base;
+				e.mutules->rise = gc.rise;
+				e.mutules->guttae->height = gc.height;
+				e.triglyph.face = gc.triglyphFace;
+				e.bands[2].projection = gc.taenia;
+				e.bands[2].topProjection = gc.taenia;
+				if (gc.tightRows)
+					e.mutules->guttae->rowGaps = {0.04, 0.05};
+				refusal = RefusalOf ([&] { ValidateGreekEntablatureSettings (e); });
+				if (gc.refused)
+					EXPECT_EQ (refusal.rfind ("Entablement : 'mutules.guttae' met l'arriere du pied", 0), 0u) << refusal;
+				else
+					EXPECT_EQ (refusal, "");
+			}
+			// Construction sous rise = 0, triglyphe a 0,60 : H un ulp sous e,
+			// accepte par la validation, met le pied a la cote float du dessus des
+			// triglyphes (z6 - H et z4 confondus apres zFoot +) : chaque mutule est
+			// refuse a la construction ; H = e - 0,01 laisse les cotes separees.
+			for (const double height : {std::nextafter (atTriglyph, 0.0), atTriglyph - 0.01})
+			{
+				SCOPED_TRACE (height);
+				GreekEntablatureSettings e = base;
+				e.mutules->rise = 0.0;
+				e.mutules->guttae->height = height;
+				e.triglyph.face = 0.60;
+				ASSERT_EQ (RefusalOf ([&] { ValidateGreekEntablatureSettings (e); }), "");
+				const OrnamentLayout o = LayoutGreekOrnaments (e, p);
+				const bool flush = height == std::nextafter (atTriglyph, 0.0);
+				int checked = 0;
+				for (const OrnamentPiece &m : o.mutules)
+					if (m.rank <= 1)
+					{
+						const std::string verdict = RefusalOf ([&] { BuildOrnamentMesh (e, p, o, m, 6.27); });
+						if (flush)
+							EXPECT_EQ (verdict.rfind ("Ornement : 'mutules.guttae.height' met le pied d'une goutte au niveau", 0), 0u) << verdict;
+						else
+							EXPECT_EQ (verdict, "");
+						++checked;
+					}
+				EXPECT_EQ (checked, 8);
 			}
 		}
 		{
@@ -2217,6 +2390,168 @@ TEST (TEST_cgarchi_classical_greek_entablature, a_gutta_is_a_closed_frustum)
 	RecordProperty ("gutta_vertices", 18);
 }
 
+namespace {
+
+// Gouttes engagees (EN19) du jeu a ornements, face de la bande 1 a 0,47, avant
+// du pied a 0,50. A : diametre 0,032, tete a 0,495 (diametre 0,022), vide
+// 0,027 ; seul le sommet arriere du pied (0,468) passe derriere la face. B :
+// diametre 0,034, tete a 0,498 (diametre 0,030), vide 0,024 ; sommets arriere
+// du pied (0,466) et de la tete (0,468) derriere. Sommets de coupe : 3 (A), 4 (B).
+struct EngagedCase
+{
+	const char *name;
+	double diameter, top, gap;
+	unsigned onPlane;
+};
+
+const EngagedCase kEngagedCases[] = {{"A", 0.032, 0.495, 0.027, 3u}, {"B", 0.034, 0.498, 0.024, 4u}};
+
+// Coordonnee du repere du temple perpendiculaire au cote (y sur Front et Back,
+// x sur Right et Left), et sens de l'exterieur : croissant sur Right et Back.
+float AcrossOf (PeristyleSide side, const float q[3])
+{
+	return AlongXSide (side) ? q[1] : q[0];
+}
+
+bool OutwardIncreasing (PeristyleSide side)
+{
+	return side == PeristyleSide::Right || side == PeristyleSide::Back;
+}
+
+}  // namespace
+
+// OR3b : une goutte engagee est le tronc de OR3 coupe par le plan de la face de
+// la bande 1 ; elle reste fermee, d'une composante, sans arete de bord : 18
+// sommets et 32 faces (sphere triangulee, 2V - 4) dans les deux jeux ; ses
+// sommets de coupe sont sur le plan de la face de l'anneau (meme coordonnee
+// float, une addition de part et d'autre), aucun sommet derriere. Jeu A : le
+// volume est celui du tronc d'octogones moins le tetraedre du sommet arriere
+// du pied et des trois points ou ses aretes traversent le plan (fractions
+// l1 = l2 = 0,002 / (rb (1 - s)) le long des aretes du pied, l3 = 0,002 /
+// (rb - rt) le long de la generatrice, s = sin 3pi/4), a la tolerance de OR3.
+// Sous les strategies d'angle, les gouttes des deux bras d'une regula d'angle
+// aussi, chacune coupee par la face de son cote.
+TEST (TEST_cgarchi_classical_greek_entablature, an_engaged_gutta_is_cut_by_the_band_face_and_stays_closed)
+{
+	const PeristyleLayout p = SyntheticPeristyle ();
+	const double zFoot = 6.27, back = 0.47;
+	for (const EngagedCase &c : kEngagedCases)
+		for (const DoricCornerStrategy strategy : kAllStrategies)
+		{
+			SCOPED_TRACE (std::string (c.name) + " / " + std::to_string (static_cast<int> (strategy)));
+			GreekEntablatureSettings e = OrnamentsWith (strategy);
+			e.regulae->gutta.footDiameter = c.diameter;
+			e.regulae->gutta.topProjection = c.top;
+			e.regulae->guttaGap = c.gap;
+			ASSERT_EQ (RefusalOf ([&] { ValidateGreekEntablatureSettings (e); }), "");
+			const OrnamentLayout o = LayoutGreekOrnaments (e, p);
+			int guttae = 0;
+			for (const OrnamentPiece &r : o.regulae)
+			{
+				const bool corner = r.kind == OrnamentElement::CornerRegula;
+				if (!(r.rank == 1 || corner))
+					continue;
+				const unsigned bodyVertices = corner ? 12u : 8u, bodyFaces = corner ? 20u : 12u;
+				const std::unique_ptr<Mesh> m = BuildOrnamentMesh (e, p, o, r, zFoot);
+				ASSERT_EQ (m->GetNVertices (), bodyVertices + static_cast<unsigned> (r.guttaCount) * 18u);
+				ASSERT_EQ (m->GetNFaces (), bodyFaces + static_cast<unsigned> (r.guttaCount) * 32u);
+				for (int k = 0; k < r.guttaCount; ++k)
+				{
+					const GuttaPlacement &g = o.guttae[static_cast<std::size_t> (r.firstGutta + k)];
+					const unsigned u = static_cast<unsigned> (k);
+					const std::unique_ptr<Mesh> gutta = SubMesh (*m, bodyVertices + 18u * u, 18u, bodyFaces + 32u * u, 32u);
+					const MeshValidationReport report = ValidateMesh (*gutta);
+					EXPECT_TRUE (report.IsValid ()) << k;
+					EXPECT_EQ (report.Count (MeshDefect::BoundaryEdge), 0u) << k;
+					EXPECT_EQ (report.components, 1u) << k;
+					const std::array<double, 2> onFace = World (p, g.side, 0.0, back);
+					const float plane = static_cast<float> (AlongXSide (g.side) ? onFace[1] : onFace[0]);
+					unsigned on = 0, behind = 0;
+					for (unsigned i = 0; i < 18u; ++i)
+					{
+						float q[3];
+						gutta->GetVertex (i, q);
+						const float across = AcrossOf (g.side, q);
+						if (across == plane)
+							++on;
+						else if (OutwardIncreasing (g.side) ? across < plane : across > plane)
+							++behind;
+					}
+					EXPECT_EQ (on, c.onPlane) << k;
+					EXPECT_EQ (behind, 0u) << k;
+					if (c.onPlane == 3u)
+					{
+						const double rb = 0.5 * c.diameter, rt = rb - (0.50 - c.top), h = g.z1 - g.z0;
+						const double ab = 2.0 * std::sqrt (2.0) * rb * rb, at = 2.0 * std::sqrt (2.0) * rt * rt;
+						const double frustum = h / 3.0 * (ab + at + std::sqrt (ab * at));
+						const double s = std::sqrt (0.5), gap = back - (0.50 - c.diameter);
+						const double l1 = gap / (rb * (1.0 - s)), l3 = gap / (rb - rt);
+						const double tetrahedron = l1 * l1 * l3 * 2.0 * s * rb * rb * (1.0 - s) * h / 6.0;
+						EXPECT_NEAR (report.signedVolume, frustum - tetrahedron, report.area * FloatUlp ()) << k;
+						if (k == 0)
+							RecordProperty ("engaged_volume_gap_" + std::to_string (static_cast<int> (g.side)),
+							                report.signedVolume - (frustum - tetrahedron));
+					}
+					++guttae;
+				}
+			}
+			EXPECT_EQ (guttae, strategy == DoricCornerStrategy::AxisTriglyph ? 24 : 72);
+		}
+	// Arriere du pied exactement sur la face (diametre 0,03) : rien n'est coupe, le sommet arriere du pied est sur
+	// le plan ; tronc sans centres de bases, faces en eventail : 16 sommets, 28 faces, ferme.
+	GreekEntablatureSettings contact = SyntheticOrnamentSettings ();
+	contact.regulae->gutta.footDiameter = 0.03;
+	const OrnamentLayout oc = LayoutGreekOrnaments (contact, p);
+	for (const OrnamentPiece &r : oc.regulae)
+	{
+		if (r.rank != 1)
+			continue;
+		SCOPED_TRACE (static_cast<int> (r.side));
+		const std::unique_ptr<Mesh> m = BuildOrnamentMesh (contact, p, oc, r, zFoot);
+		ASSERT_EQ (m->GetNVertices (), 8u + 6u * 16u);
+		ASSERT_EQ (m->GetNFaces (), 12u + 6u * 28u);
+		const MeshValidationReport report = ValidateMesh (*SubMesh (*m, 8u, 16u, 12u, 28u));
+		EXPECT_TRUE (report.IsValid ());
+		EXPECT_EQ (report.Count (MeshDefect::BoundaryEdge), 0u);
+		EXPECT_EQ (report.components, 1u);
+	}
+	// Face a moins d'un arrondi float d'un sommet, reglages acceptes par la
+	// validation : arriere du pied a 1e-12 derriere la face (diametre
+	// 0,03 + 1e-12), les deux sommets de coupe voisins du pied se confondent,
+	// refus nommant footDiameter ; arriere de la tete a 1e-12 devant la face
+	// (diametre 0,032, tete a 0,498 - 1e-12), le sommet de coupe du flanc se
+	// confond avec lui, refus nommant topProjection ; regula de 0,07 - 1e-9
+	// dans une bande de 0,07 (diametre 0,032, tronc droit) : gouttes de 1e-9 de
+	// haut, un sommet du pied et un de la tete confondus, refus nommant
+	// regulae.height.
+	struct NearCase
+	{
+		double diameter, top, height;
+		const char *field;
+	};
+	for (const NearCase &nc : {NearCase {0.03 + 1e-12, 0.498, 0.05, "regulae.gutta.footDiameter"},
+	                           NearCase {0.032, 0.498 - 1e-12, 0.05, "regulae.gutta.topProjection"},
+	                           NearCase {0.032, 0.50, 0.07 - 1e-9, "regulae.height"}})
+	{
+		SCOPED_TRACE (nc.field);
+		GreekEntablatureSettings near = SyntheticOrnamentSettings ();
+		near.regulae->gutta.footDiameter = nc.diameter;
+		near.regulae->gutta.topProjection = nc.top;
+		near.regulae->guttaGap = 0.027;
+		near.regulae->height = nc.height;
+		ASSERT_EQ (RefusalOf ([&] { ValidateGreekEntablatureSettings (near); }), "");
+		const OrnamentLayout on = LayoutGreekOrnaments (near, p);
+		int refused = 0;
+		for (const OrnamentPiece &r : on.regulae)
+		{
+			const std::string verdict = RefusalOf ([&] { BuildOrnamentMesh (near, p, on, r, zFoot); });
+			EXPECT_EQ (verdict.rfind (std::string ("Ornement : '") + nc.field + "'", 0), 0u) << verdict;
+			refused += verdict.empty () ? 0 : 1;
+		}
+		EXPECT_EQ (refused, static_cast<int> (on.regulae.size ()));
+	}
+}
+
 // OR4 : la regula d'angle est un prisme en L de 12 sommets et 20 faces ; aire
 // de section (R - dos)(2w + R + dos - 2F) ; coins (R, R) et (dos, dos) du
 // dessus sur des sommets d'onglet de l'anneau, au bit pres.
@@ -2377,8 +2712,10 @@ TEST (TEST_cgarchi_classical_greek_entablature, a_mutule_is_centred_on_each_trig
 
 	// Refus 'mutules.width' : largeur 0,48 (via nulle et recouvrement d'angle) ;
 	// largeur 0,32 (via seule : -0,0125 entre le triglyphe d'angle et la
-	// demi-metope, degagement d'angle 0,0125) ; dos des mutules a 0,44
-	// (recouvrement d'angle de 0,0175, vias intactes).
+	// demi-metope, degagement d'angle 0,0125) ; dos des mutules a 0,15 : le
+	// bout interieur du mutule extreme (demi-metope d'angle, H + 0,1575)
+	// atteint le plan des dos du cote voisin, le traitement d'angle ne le
+	// resout pas.
 	auto refusal = [&] (const GreekEntablatureSettings &e) { return RefusalOf ([&] { LayoutGreekOrnaments (e, p); }); };
 	GreekEntablatureSettings wide = SyntheticOrnamentSettings ();
 	wide.mutules->width = 0.48;
@@ -2388,12 +2725,109 @@ TEST (TEST_cgarchi_classical_greek_entablature, a_mutule_is_centred_on_each_trig
 	const std::string viaRefusal = refusal (viaOnly);
 	EXPECT_EQ (viaRefusal.rfind ("Entablement : 'mutules.width'", 0), 0u) << viaRefusal;
 	EXPECT_NE (viaRefusal.find ("via"), std::string::npos) << viaRefusal;
-	GreekEntablatureSettings deep = SyntheticOrnamentSettings ();
-	deep.bands[6].projection = 0.44;
-	deep.bands[6].topProjection = 0.44;
-	const std::string cornerRefusal = refusal (deep);
+	GreekEntablatureSettings beyond = SyntheticOrnamentSettings ();
+	beyond.bands[6].projection = 0.15;
+	beyond.bands[6].topProjection = 0.15;
+	ASSERT_EQ (RefusalOf ([&] { ValidateGreekEntablatureSettings (beyond); }), "");
+	const std::string cornerRefusal = refusal (beyond);
 	EXPECT_EQ (cornerRefusal.rfind ("Entablement : 'mutules.width'", 0), 0u) << cornerRefusal;
 	EXPECT_NE (cornerRefusal.find ("recouvrent a l'angle"), std::string::npos) << cornerRefusal;
+}
+
+// OR5b (EN21, traitement d'angle) : dos des mutules a 0,44, en deca du bout
+// exterieur du mutule extreme (H + 0,4575 sous AxisTriglyph, demi-metope
+// d'angle ; H + 0,455 sous EqualMetopes, bras d'angle) : ce bout est arrete au
+// plan des dos du cote voisin, H + 0,44, l'autre bout et tous les autres
+// mutules inchanges. Les deux mutules d'angle voisins n'ont en commun que
+// l'arete verticale (dos, dos), dont les deux bouts sont des sommets d'onglet
+// de l'anneau. Avec gouttes (sous-face inclinee) : axes extremes a edgeAxis
+// des bornes du mutule arrete ; dos a 0,30, largeur restante 0,1425 sous
+// AxisTriglyph, trop courte pour 4 pieds (3 x 0,038 >= 0,1425 - 0,08) : refus.
+TEST (TEST_cgarchi_classical_greek_entablature, a_corner_mutule_reaching_the_next_side_stops_at_its_backs)
+{
+	const PeristyleLayout p = SyntheticPeristyle ();
+	const double zFoot = 6.27, dos = 0.44;
+	for (const DoricCornerStrategy strategy : {DoricCornerStrategy::AxisTriglyph, DoricCornerStrategy::CornerTriglyphEqualMetopes})
+	{
+		SCOPED_TRACE (static_cast<int> (strategy));
+		GreekEntablatureSettings reference = OrnamentsWith (strategy);
+		GreekEntablatureSettings e = reference;
+		e.bands[6].projection = e.bands[6].topProjection = dos;
+		const std::string layoutRefusal = RefusalOf ([&] { LayoutGreekOrnaments (e, p); });
+		ASSERT_EQ (layoutRefusal, "");
+		const OrnamentLayout o = LayoutGreekOrnaments (e, p), r = LayoutGreekOrnaments (reference, p);
+		ASSERT_EQ (o.mutules.size (), r.mutules.size ());
+		const std::vector<double> z = GreekEntablatureBandBounds (e);
+		const std::set<std::array<float, 3>> ring =
+			VertexSet (*SweepRectangularRing (GreekEntablatureSection (e), p.halfWidth, p.halfDepth, zFoot));
+		int stopped = 0;
+		for (std::size_t k = 0; k < o.mutules.size (); ++k)
+		{
+			const OrnamentPiece &m = o.mutules[k], &n = r.mutules[k];
+			ASSERT_EQ (m.side, n.side);
+			ASSERT_EQ (m.rank, n.rank);
+			const double limit = AlongHalf (p, m.side) + dos;
+			const int count = static_cast<int> (std::count_if (o.mutules.begin (), o.mutules.end (),
+			                                                    [&] (const OrnamentPiece &q) { return q.side == m.side; }));
+			const bool low = (m.rank == 0 && AscendingSide (m.side)) || (m.rank == count - 1 && !AscendingSide (m.side));
+			const bool high = (m.rank == 0 && !AscendingSide (m.side)) || (m.rank == count - 1 && AscendingSide (m.side));
+			EXPECT_TRUE (SameBits (m.a0, low ? -limit : n.a0)) << k;
+			EXPECT_TRUE (SameBits (m.a1, high ? limit : n.a1)) << k;
+			EXPECT_TRUE (SameBits (m.d0, dos)) << k;
+			stopped += (low ? 1 : 0) + (high ? 1 : 0);
+		}
+		EXPECT_EQ (stopped, 8);
+
+		// Angle (-x, -y) : bout bas du Front (rang 0) et bout bas du Left (dernier rang).
+		const OrnamentPiece *front = nullptr, *left = nullptr;
+		for (const OrnamentPiece &m : o.mutules)
+			if (m.side == PeristyleSide::Front && m.rank == 0)
+				front = &m;
+			else if (m.side == PeristyleSide::Left && SameBits (m.a0, -(p.halfDepth + dos)))
+				left = &m;
+		ASSERT_TRUE (front && left);
+		const std::set<std::array<float, 3>> a = VertexSet (*BuildOrnamentMesh (e, p, o, *front, zFoot)),
+		                                     b = VertexSet (*BuildOrnamentMesh (e, p, o, *left, zFoot));
+		std::vector<std::array<float, 3>> common;
+		std::set_intersection (a.begin (), a.end (), b.begin (), b.end (), std::back_inserter (common));
+		ASSERT_EQ (common.size (), 2u);
+		const std::array<double, 2> corner = World (p, PeristyleSide::Front, -(p.halfWidth + dos), dos);
+		for (const double zc : {z[6], z[7]})
+		{
+			const std::array<float, 3> c = FloatPoint (corner, zFoot + zc);
+			EXPECT_EQ (std::count (common.begin (), common.end (), c), 1) << zc;
+			EXPECT_EQ (ring.count (c), 1u) << zc;
+		}
+	}
+
+	// Avec gouttes : axes extremes a edgeAxis des bornes arretees ; refus quand le mutule arrete ne porte plus ses
+	// quatre pieds.
+	{
+		GreekEntablatureSettings e = cgarchi_test::SyntheticInclinedSoffitSettings ();
+		e.bands[6].projection = e.bands[6].topProjection = dos;
+		ASSERT_EQ (RefusalOf ([&] { ValidateGreekEntablatureSettings (e); }), "");
+		const OrnamentLayout o = LayoutGreekOrnaments (e, p);
+		const OrnamentPiece &front = o.mutules.front ();
+		ASSERT_EQ (front.side, PeristyleSide::Front);
+		ASSERT_EQ (front.rank, 0);
+		ASSERT_TRUE (SameBits (front.a0, -(p.halfWidth + dos)));
+		ASSERT_EQ (front.guttaCount, 12);
+		for (int row = 0; row < 3; ++row)
+		{
+			const MutuleGuttaPlacement &first = o.mutuleGuttae[static_cast<std::size_t> (front.firstGutta + 4 * row)];
+			const MutuleGuttaPlacement &last = o.mutuleGuttae[static_cast<std::size_t> (front.firstGutta + 4 * row + 3)];
+			EXPECT_TRUE (SameBits (first.a, front.a0 + 0.04)) << row;
+			EXPECT_TRUE (SameBits (last.a, front.a1 - 0.04)) << row;
+		}
+		EXPECT_EQ (RefusalOf ([&] { BuildOrnamentMesh (e, p, o, front, zFoot); }), "");
+
+		GreekEntablatureSettings shortOne = cgarchi_test::SyntheticInclinedSoffitSettings ();
+		shortOne.bands[6].projection = shortOne.bands[6].topProjection = 0.30;
+		ASSERT_EQ (RefusalOf ([&] { ValidateGreekEntablatureSettings (shortOne); }), "");
+		const std::string refusal = RefusalOf ([&] { LayoutGreekOrnaments (shortOne, p); });
+		EXPECT_EQ (refusal.rfind ("Entablement : 'mutules.width'", 0), 0u) << refusal;
+		EXPECT_NE (refusal.find ("ne porte plus ses gouttes"), std::string::npos) << refusal;
+	}
 }
 
 namespace {

@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "monument-v15",
-  "title": "Monument (v15)",
+  "$id": "monument-v25",
+  "title": "Monument (v25)",
   "description": "Document d'un monument, à la forme de sa source : sections et valeurs du README du monument, chacune avec son unité telle qu'écrite, dans son repère. Écrit par le script d'un monument (src/cgarchi/data/<monument>_from_readme.py, moteur monument_from_readme.py), jamais à la main. Lecteur : ParseMonument (src/cgarchi/classical_monument.h).",
-  "$comment": "Règles que ce fichier n'exprime pas, tenues par le lecteur : `value` est requise si et seulement si `status` n'est pas « manquant » ; « lu », « mesuré » et « restitution » citent au moins une source, « manquant » aucune ; chaque source citée est une clé de `sources`, et chaque clé de `sources` est citée ; `readme` n'est pas vide ; les coordonnées de contrôle sont strictement croissantes ; les deux listes d'un profil de contrôle ont la même longueur, non nulle, et ses profondeurs sont strictement croissantes ; l'unité « ° » est celle des seuls angles (`$defs/angle`, `$defs/angleControl`) ; l'unité « ratio » est celle des seuls rapports (`$defs/ratio`) ; une suite de divisions ou de hauteurs n'est jamais « manquant », et ses deux listes ont la même longueur, non nulle ; un polygone n'est jamais « manquant », ses deux listes `u` et `h` ont la même longueur, au moins 3, et ses coordonnées sont finies et >= 0. Les clés en double sont refusées. Les contrôles du péristyle (`controls`) et de la krépis (`krepisControls`) sont en mètres. Blocs : `krepis`, `peristyle`, `columns`, `entablature`, `pediment`, `cella`, `interior`, `epicranitis`, `porchExtension`, `eastCeiling` et `flankCeilings` sont facultatifs ; un bloc absent est une partie non documentée, un bloc présent porte toutes ses clés. Les blocs de contrôle et leur partie sont liés par `dependentRequired`, de même que l'intérieur et l'épicranitis et la cella qui les porte, le prolongement est et l'épicranitis dont il continue le couronnement, le plafond est et le prolongement qui le porte, et les plafonds des flancs et le plafond est.",
+  "$comment": "Règles que ce fichier n'exprime pas, tenues par le lecteur : `value` est requise si et seulement si `status` n'est pas « manquant » ; « lu », « mesuré » et « restitution » citent au moins une source, « manquant » aucune ; chaque source citée est une clé de `sources`, et chaque clé de `sources` est citée ; `readme` n'est pas vide ; les coordonnées de contrôle sont strictement croissantes ; les deux listes d'un profil de contrôle ont la même longueur, non nulle, et ses profondeurs sont strictement croissantes ; l'unité « ° » est celle des seuls angles (`$defs/angle`, `$defs/angleControl`) ; l'unité « ratio » est celle des seuls rapports (`$defs/ratio`) ; une suite de divisions ou de hauteurs n'est jamais « manquant », et ses deux listes ont la même longueur, non nulle ; un polygone n'est jamais « manquant », ses deux listes `u` et `h` ont la même longueur, au moins 3, et ses coordonnées sont finies et >= 0 ; un objet `provisional` (D3-38) n'est permis que sur une longueur au statut « manquant ». Les clés en double sont refusées. Les contrôles du péristyle (`controls`) et de la krépis (`krepisControls`) sont en mètres. Blocs : `krepis`, `peristyle`, `columns`, `entablature`, `pediment`, `cella`, `interior`, `epicranitis`, `porchExtension`, `eastCeiling`, `flankCeilings` et `refinements`, `cellaPlan`, `prostylePorches`, `naosColonnade`, `ceilings` et `roof` sont facultatifs ; un bloc absent est une partie non documentée, un bloc présent porte toutes ses clés. Les blocs de contrôle et leur partie sont liés par `dependentRequired`, de même que l'intérieur et l'épicranitis et la cella qui les porte, le prolongement est et l'épicranitis dont il continue le couronnement, le plafond est et le prolongement qui le porte, et les plafonds des flancs et le plafond est, et les porches prostyles et la colonnade du naos et la cella généralisée qui les porte, et les plafonds des ptéra (`ceilings`) et les porches prostyles qui les portent, et la couverture (`roof`) et le fronton dont la corniche rampante porte la sima ; dans `roof`, les objets `tiles` et `eaves` sont facultatifs, `eaves` demandant `tiles` (`dependentRequired`). La cella in antis (`cella`) et la cella généralisée (`cellaPlan`) s'excluent (`oneOf` racine) ; l'intérieur de la cella in antis (`interior`, qui demande `cella`) et la colonnade du naos (`naosColonnade`, qui demande `cellaPlan`) s'excluent par là ; les plafonds des ptéra (`ceilings`) demandent la frise des porches (`prostylePorches.frieze`) et excluent le plafond est et les plafonds des flancs (`eastCeiling`, `flankCeilings`), règles tenues par le lecteur (registre MO-P10) ; dans `cellaPlan`, le nombre de girons est celui des hauteurs, et `roomLengths` compte une salle de moins que les intervalles entre murs transversaux (la salle déduite), tenus par la conversion.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "monument", "source", "sources"],
@@ -14,10 +14,16 @@
     "epicranitisControls": ["epicranitis"], "porchExtension": ["epicranitis"],
     "porchExtensionControls": ["porchExtension"], "eastCeiling": ["porchExtension"],
     "eastCeilingControls": ["eastCeiling"], "flankCeilings": ["eastCeiling"],
-    "flankCeilingsControls": ["flankCeilings"]
+    "flankCeilingsControls": ["flankCeilings"], "refinementControls": ["refinements"],
+    "prostylePorches": ["cellaPlan"], "naosColonnade": ["cellaPlan"], "ceilings": ["prostylePorches"],
+    "roof": ["pediment"]
   },
+  "oneOf": [
+    { "properties": { "cellaPlan": { "type": "null" } } },
+    { "required": ["cellaPlan"], "properties": { "cella": { "type": "null" } } }
+  ],
   "properties": {
-    "schema":   { "const": "monument/v15" },
+    "schema":   { "const": "monument/v25" },
     "monument": { "type": "string" },
     "source": {
       "type": "object",
@@ -32,7 +38,8 @@
     },
     "sources": {
       "type": "object",
-      "description": "Références citées par les valeurs : identifiant du README (« D », « S », « Or »...) vers son libellé.",
+      "description": "Références citées par les valeurs : identifiant du README (« D », « S », « Or »...) vers son libellé. Identifiant : une majuscule suivie de minuscules (registre PA-7).",
+      "propertyNames": { "pattern": "^[A-Z][a-z]*$" },
       "additionalProperties": { "type": "string" }
     },
     "krepis": {
@@ -381,6 +388,211 @@
         "porchFriezeTopZ":        { "$ref": "#/$defs/result" }
       }
     },
+    "cellaPlan": {
+      "type": "object",
+      "description": "Cella généralisée (cella_plan) : degrés propres, murs latéraux, murs transversaux d'est en ouest, salles et antes ; longueurs de segments, sans signe, depuis les faces nommées par le README. Exclusive de `cella`.",
+      "additionalProperties": false,
+      "required": ["stepHeights", "treads", "pteronEast", "pteronWest", "wallRetreat", "sideWallThickness", "sideWallSpan", "wallTop", "eastWallPosition", "westWallPosition", "crossWalls", "roomLengths", "deducedRoom", "naosRoom"],
+      "properties": {
+        "stepHeights":       { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/length" }, "description": "Hauteurs des degrés propres, du bas vers le haut." },
+        "treads":            { "type": "array", "items": { "$ref": "#/$defs/cellaTread" }, "description": "Saillie de chaque degré sur celui qui le surmonte, du bas vers le haut : une de moins que de hauteurs." },
+        "pteronEast":        { "$ref": "#/$defs/length" },
+        "pteronWest":        { "$ref": "#/$defs/length" },
+        "wallRetreat":       { "$ref": "#/$defs/length" },
+        "sideWallThickness": { "$ref": "#/$defs/length" },
+        "sideWallSpan":      { "$ref": "#/$defs/length" },
+        "wallTop":           { "$ref": "#/$defs/length" },
+        "eastWallPosition":  { "$ref": "#/$defs/length" },
+        "westWallPosition":  { "$ref": "#/$defs/length" },
+        "crossWalls":        { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/cellaCrossWall" }, "description": "Murs transversaux d'est en ouest." },
+        "roomLengths":       { "type": "array", "items": { "$ref": "#/$defs/length" }, "description": "Longueurs des salles d'est en ouest, la salle déduite omise." },
+        "deducedRoom":       { "$ref": "#/$defs/count" },
+        "naosRoom":          { "$ref": "#/$defs/count" },
+        "antae":             { "$ref": "#/$defs/cellaAntae" }
+      }
+    },
+    "prostylePorches": {
+      "type": "object",
+      "description": "Porches prostyles de la cella généralisée : une rangée de colonnes doriques à chaque façade et leur architrave en U ; demande `cellaPlan`. Objet facultatif `frieze` : frise continue de la cella (assise des murs longs, frise, thranos), consommée par la partie Porches.",
+      "additionalProperties": false,
+      "required": ["east", "west", "architraveHeight", "architraveDepth"],
+      "properties": {
+        "east":             { "$ref": "#/$defs/prostylePorch" },
+        "west":             { "$ref": "#/$defs/prostylePorch" },
+        "architraveHeight": { "$ref": "#/$defs/length" },
+        "architraveDepth":  { "$ref": "#/$defs/length" },
+        "frieze":           { "$ref": "#/$defs/cellaFrieze" }
+      }
+    },
+    "naosColonnade": {
+      "type": "object",
+      "description": "Colonnade intérieure du naos de la cella généralisée, partie Interior : flancs et fond en Π ouvert vers l'est, deux étages de colonnes doriques aux mêmes axes, deux architraves ; demande `cellaPlan`, exclut `interior` (par la cella in antis qu'il demande). Objet facultatif `thranos` : absent, la colonnade n'a pas de thranos. `flank.meanSpacing` n'est consommé qu'à partir de trois colonnes par flanc, `back.meanSpacing` qu'à partir de deux au fond.",
+      "additionalProperties": false,
+      "required": ["flank", "back", "axisSpan", "lowerColumn", "upperColumn", "lowerArchitraveHeight", "lowerArchitraveSoffit", "upperArchitraveHeight", "upperArchitraveSoffit"],
+      "properties": {
+        "flank": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["columnCount", "firstAxis", "meanSpacing", "backSpacing"],
+          "properties": {
+            "columnCount": { "$ref": "#/$defs/count" },
+            "firstAxis":   { "$ref": "#/$defs/length" },
+            "meanSpacing": { "$ref": "#/$defs/length" },
+            "backSpacing": { "$ref": "#/$defs/length" }
+          }
+        },
+        "back": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["columnCount", "meanSpacing"],
+          "properties": {
+            "columnCount": { "$ref": "#/$defs/count" },
+            "meanSpacing": { "$ref": "#/$defs/length" }
+          }
+        },
+        "axisSpan":              { "$ref": "#/$defs/length" },
+        "lowerColumn":           { "$ref": "#/$defs/prostyleColumn" },
+        "upperColumn":           { "$ref": "#/$defs/prostyleColumn" },
+        "lowerArchitraveHeight": { "$ref": "#/$defs/length" },
+        "lowerArchitraveSoffit": { "$ref": "#/$defs/length" },
+        "upperArchitraveHeight": { "$ref": "#/$defs/length" },
+        "upperArchitraveSoffit": { "$ref": "#/$defs/length" },
+        "thranos":               { "$ref": "#/$defs/naosColonnadeThranos" }
+      }
+    },
+    "ceilings": {
+      "type": "object",
+      "description": "Plafonds du péristyle de la cella généralisée, partie Ceilings (registre MO-P10, CG-20, CE-55) : demande `prostylePorches` et sa frise, dont le thranos porte les poutres ; exclut `eastCeiling` et `flankCeilings` (tenu par le lecteur).",
+      "additionalProperties": false,
+      "required": ["pteronEastWest"],
+      "properties": {
+        "pteronEastWest": {
+          "type": "object",
+          "description": "Ptéra est (avant) et ouest (arrière) : poutres de l'anneau à la frise, blocs intermédiaires, dalles à caissons (registre PA-44 à PA-51).",
+          "additionalProperties": false,
+          "required": ["eastBeamCount", "westBeamCount", "beamSpacing", "beamWidth", "beamHeight", "beamLength",
+                       "blockWidth", "blockHeight", "slabLength", "slabOuterWidth", "slabMiddleWidth",
+                       "slabInnerWidth", "eastInnerSlabWidth", "slabThickness", "cofferOpening", "cofferFloor",
+                       "cofferMargin", "cofferDepth", "cofferRows", "cofferColumns"],
+          "properties": {
+            "eastBeamCount":      { "$ref": "#/$defs/count" },
+            "westBeamCount":      { "$ref": "#/$defs/count" },
+            "beamSpacing":        { "$ref": "#/$defs/length" },
+            "beamWidth":          { "$ref": "#/$defs/length" },
+            "beamHeight":         { "$ref": "#/$defs/length" },
+            "beamLength":         { "$ref": "#/$defs/length" },
+            "blockWidth":         { "$ref": "#/$defs/length" },
+            "blockHeight":        { "$ref": "#/$defs/length" },
+            "slabLength":         { "$ref": "#/$defs/length" },
+            "slabOuterWidth":     { "$ref": "#/$defs/length" },
+            "slabMiddleWidth":    { "$ref": "#/$defs/length" },
+            "slabInnerWidth":     { "$ref": "#/$defs/length" },
+            "eastInnerSlabWidth": { "$ref": "#/$defs/length" },
+            "slabThickness":      { "$ref": "#/$defs/length" },
+            "cofferOpening":      { "$ref": "#/$defs/length" },
+            "cofferFloor":        { "$ref": "#/$defs/length" },
+            "cofferMargin":       { "$ref": "#/$defs/length" },
+            "cofferDepth":        { "$ref": "#/$defs/length" },
+            "cofferRows":         { "$ref": "#/$defs/count" },
+            "cofferColumns":      { "$ref": "#/$defs/count" }
+          }
+        },
+        "pteronFlanks": {
+          "type": "object",
+          "description": "Ptéra nord et sud, facultatifs : un bloc continu côté mur et un solide de dalles-poutres à caissons par flanc, des bouts des poutres des ptéra est et ouest à l'autre (registre MO-P11, CG-21, PA-52 à PA-56).",
+          "additionalProperties": false,
+          "required": ["slabPitch", "slabThickness", "cofferOpening", "cofferFloor", "cofferDepth", "cofferRows",
+                       "blockWidth", "blockHeight"],
+          "properties": {
+            "slabPitch":     { "$ref": "#/$defs/length" },
+            "slabThickness": { "$ref": "#/$defs/length" },
+            "cofferOpening": { "$ref": "#/$defs/length" },
+            "cofferFloor":   { "$ref": "#/$defs/length" },
+            "cofferDepth":   { "$ref": "#/$defs/length" },
+            "cofferRows":    { "$ref": "#/$defs/count" },
+            "blockWidth":    { "$ref": "#/$defs/length" },
+            "blockHeight":   { "$ref": "#/$defs/length" }
+          }
+        },
+        "porches": {
+          "type": "object",
+          "description": "Plafonds des porches (pronaos et opisthonaos), facultatifs : poutres et demi-poutres des bouts des poutres des ptéra est et ouest au mur transversal, dalles à caissons entre les poutres (registre MO-P12, CG-22, PA-46, PA-47, PA-57 à PA-60).",
+          "additionalProperties": false,
+          "required": ["beamCount", "beamSpacing", "beamWidth", "beamHeight", "halfBeamWidth", "halfBeamOverhang",
+                       "wallBearing", "slabThickness", "slabRib", "cofferOpening", "cofferFloor", "cofferDepth",
+                       "cofferRows", "cofferColumns"],
+          "properties": {
+            "beamCount":        { "$ref": "#/$defs/count" },
+            "beamSpacing":      { "$ref": "#/$defs/length" },
+            "beamWidth":        { "$ref": "#/$defs/length" },
+            "beamHeight":       { "$ref": "#/$defs/length" },
+            "halfBeamWidth":    { "$ref": "#/$defs/length" },
+            "halfBeamOverhang": { "$ref": "#/$defs/length" },
+            "wallBearing":      { "$ref": "#/$defs/ratio" },
+            "slabThickness":    { "$ref": "#/$defs/length" },
+            "slabRib":          { "$ref": "#/$defs/length" },
+            "cofferOpening":    { "$ref": "#/$defs/length" },
+            "cofferFloor":      { "$ref": "#/$defs/length" },
+            "cofferDepth":      { "$ref": "#/$defs/length" },
+            "cofferRows":       { "$ref": "#/$defs/count" },
+            "cofferColumns":    { "$ref": "#/$defs/count" }
+          }
+        }
+      }
+    },
+    "roof": {
+      "type": "object",
+      "description": "Couverture du temple, partie Roof (registre MO-P13) : demande `pediment`, dont la corniche rampante porte la sima.",
+      "additionalProperties": false,
+      "required": ["sima"],
+      "dependentRequired": { "eaves": ["tiles"] },
+      "properties": {
+        "sima": {
+          "type": "object",
+          "description": "Sima rampante des deux frontons (registre PA-61 à PA-63) : section en u depuis le nu du tympan et h normale à la pente depuis le lit ; `projection` est le plus grand u.",
+          "additionalProperties": false,
+          "required": ["section", "projection"],
+          "properties": {
+            "section":    { "$ref": "#/$defs/polygon" },
+            "projection": { "$ref": "#/$defs/length" }
+          }
+        },
+        "tiles": {
+          "type": "object",
+          "description": "Couverture des pans (registre PA-64 à PA-67, CG-24) : une couche par pan, d'épaisseur `tileThickness`, et des couvre-joints en triangle pliés au faîte ; `rowCount` rangs de tuiles par flanc, au pas de `antefixIntervals` intervalles d'antéfixes pour `tileRows` rangs ; couvre-joints étroits `coverWidth` × `coverHeight`, larges `wideCoverWidth` × `wideCoverHeight` un joint sur `wideCoverEvery`.",
+          "additionalProperties": false,
+          "required": ["tileThickness", "rowCount", "tileRows", "antefixIntervals", "coverWidth", "coverHeight",
+                       "wideCoverWidth", "wideCoverHeight", "wideCoverEvery"],
+          "properties": {
+            "tileThickness":    { "$ref": "#/$defs/length" },
+            "rowCount":         { "$ref": "#/$defs/count" },
+            "tileRows":         { "$ref": "#/$defs/count" },
+            "antefixIntervals": { "$ref": "#/$defs/count" },
+            "coverWidth":       { "$ref": "#/$defs/length" },
+            "coverHeight":      { "$ref": "#/$defs/length" },
+            "wideCoverWidth":   { "$ref": "#/$defs/length" },
+            "wideCoverHeight":  { "$ref": "#/$defs/length" },
+            "wideCoverEvery":   { "$ref": "#/$defs/count" }
+          }
+        },
+        "eaves": {
+          "type": "object",
+          "description": "Égout (registre PA-73 à PA-75, PE10, CG-25) : bande d'égout sur l'anneau et le pan, face de hauteur `face` dans le plan de l'avant du dessus de l'anneau, profondeur (`back` − `face`) × rakingRun, dessus à la pente du comble ; la couverture des pans s'arrête à son dos ; `rebate` est un contrôle. Antéfixes : boîtes de `antefixPlinthWidth` × `antefixDepth`, hauteur `antefixHeight` au bord avant, sur la bande, au pas des intervalles d'antéfixes, ceux des bouts omis ; `antefixPlinthHeight` est un contrôle. Demande `tiles`.",
+          "additionalProperties": false,
+          "required": ["face", "back", "rebate", "antefixHeight", "antefixPlinthWidth", "antefixPlinthHeight",
+                       "antefixDepth"],
+          "properties": {
+            "face":                { "$ref": "#/$defs/length" },
+            "back":                { "$ref": "#/$defs/length" },
+            "rebate":              { "$ref": "#/$defs/length" },
+            "antefixHeight":       { "$ref": "#/$defs/length" },
+            "antefixPlinthWidth":  { "$ref": "#/$defs/length" },
+            "antefixPlinthHeight": { "$ref": "#/$defs/length" },
+            "antefixDepth":        { "$ref": "#/$defs/length" }
+          }
+        }
+      }
+    },
     "interior": {
       "type": "object",
       "description": "Intérieur du naos (README section 7.9) : longueurs de segments, sans signe, depuis les nus du naos de la section 7.8, et cotes z depuis le dessus du stylobate ; les coordonnées signées et les cotes déduites sont des contrôles (`interiorControls`). Demande le bloc `cella`.",
@@ -567,12 +779,52 @@
         "cofferRun":     { "$ref": "#/$defs/result" },
         "cofferMargin":  { "$ref": "#/$defs/result" }
       }
+    },
+    "refinements": {
+      "type": "object",
+      "description": "Raffinements optiques (README section 8) : flèches de la courbure du stylobate au milieu de chaque bord, cotes du README, et inclinaison des colonnes ; une valeur « manquant » peut porter sa valeur `provisional`.",
+      "additionalProperties": false,
+      "required": ["northSagitta", "southSagitta", "eastSagitta", "westSagitta", "columnInclination"],
+      "properties": {
+        "northSagitta":      { "$ref": "#/$defs/length" },
+        "southSagitta":      { "$ref": "#/$defs/length" },
+        "eastSagitta":       { "$ref": "#/$defs/length" },
+        "westSagitta":       { "$ref": "#/$defs/length" },
+        "columnInclination": { "$ref": "#/$defs/length" }
+      }
+    },
+    "refinementControls": {
+      "type": "object",
+      "description": "Contrôles des raffinements (README section 8), sans statut : flèches en centimètres, inclinaison et hauteur de colonne du Parthénon, montée du champ au centre.",
+      "additionalProperties": false,
+      "required": ["northSagittaCm", "southSagittaCm", "eastSagittaCm", "westSagittaCm", "parthenonInclination",
+                   "parthenonColumnHeight", "centreLift"],
+      "properties": {
+        "northSagittaCm":        { "$ref": "#/$defs/control" },
+        "southSagittaCm":        { "$ref": "#/$defs/control" },
+        "eastSagittaCm":         { "$ref": "#/$defs/control" },
+        "westSagittaCm":         { "$ref": "#/$defs/control" },
+        "parthenonInclination":  { "$ref": "#/$defs/control" },
+        "parthenonColumnHeight": { "$ref": "#/$defs/control" },
+        "centreLift":            { "$ref": "#/$defs/control" }
+      }
     }
   },
   "$defs": {
     "status":     { "type": "string", "enum": ["lu", "déduit", "mesuré", "convention", "manquant", "restitution"] },
-    "lengthUnit": { "type": "string", "enum": ["m", "in", "mm", "ft"], "description": "Unité telle qu'écrite dans le README, pieds décimaux compris ; 1 in = 0,0254 m, 1 ft = 12 in = 0,3048 m (README l. 31). Le lecteur convertit en mètres." },
-    "sources":    { "type": "array", "items": { "type": "string" } },
+    "lengthUnit": { "type": "string", "enum": ["m", "in", "mm", "ft", "cm"], "description": "Unité telle qu'écrite dans le README, pieds décimaux et centimètres compris ; 1 in = 0,0254 m, 1 ft = 12 in = 0,3048 m (README l. 31), 1 cm = 1 m / 100. Le lecteur convertit en mètres." },
+    "provisional": {
+      "type": "object",
+      "description": "Valeur provisoire d'une longueur « manquant » (D3-38) : la convention que le README écrit pour elle, prise par une conversion qui emploie la valeur.",
+      "additionalProperties": false,
+      "required": ["value", "unit", "status"],
+      "properties": {
+        "value":  { "type": "number", "exclusiveMinimum": 0 },
+        "unit":   { "$ref": "#/$defs/lengthUnit" },
+        "status": { "const": "convention" }
+      }
+    },
+    "sources":    { "type": "array", "items": { "type": "string", "pattern": "^[A-Z][a-z]*$" } },
     "readme":     { "type": "string", "description": "Lieu de la valeur dans le README : « §3.2, l. 74 »." },
     "length": {
       "description": "Longueur : un nombre dans une unité de `lengthUnit`, ou une cote en pieds et pouces (`feetAndInches`).",
@@ -587,7 +839,8 @@
         "unit":    { "$ref": "#/$defs/lengthUnit" },
         "status":  { "$ref": "#/$defs/status" },
         "sources": { "$ref": "#/$defs/sources" },
-        "readme":  { "$ref": "#/$defs/readme" }
+        "readme":  { "$ref": "#/$defs/readme" },
+        "provisional": { "$ref": "#/$defs/provisional" }
       }
     },
     "angle": {
@@ -631,8 +884,75 @@
         "unit":    { "const": "ft+in" },
         "status":  { "$ref": "#/$defs/status" },
         "sources": { "$ref": "#/$defs/sources" },
-        "readme":  { "$ref": "#/$defs/readme" }
+        "readme":  { "$ref": "#/$defs/readme" },
+        "provisional": { "$ref": "#/$defs/provisional" }
       }
+    },
+    "cellaTread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["east", "west", "flank"],
+      "properties": { "east": { "$ref": "#/$defs/length" }, "west": { "$ref": "#/$defs/length" }, "flank": { "$ref": "#/$defs/length" } }
+    },
+    "cellaCrossWall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["thickness"],
+      "properties": {
+        "thickness": { "$ref": "#/$defs/length" },
+        "door": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["width", "lintelHeight"],
+          "properties": { "width": { "$ref": "#/$defs/length" }, "lintelHeight": { "$ref": "#/$defs/length" } }
+        }
+      }
+    },
+    "cellaAntae": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["innerProjection", "outerProjection", "headLength"],
+      "properties": { "innerProjection": { "$ref": "#/$defs/length" }, "outerProjection": { "$ref": "#/$defs/length" }, "headLength": { "$ref": "#/$defs/length" } }
+    },
+    "cellaFrieze": {
+      "type": "object",
+      "description": "Frise continue de la cella : hauteurs de l'assise d'architrave des murs longs, de la frise et du thranos.",
+      "additionalProperties": false,
+      "required": ["wallArchitraveHeight", "friezeHeight", "thranosHeight"],
+      "properties": { "wallArchitraveHeight": { "$ref": "#/$defs/length" }, "friezeHeight": { "$ref": "#/$defs/length" }, "thranosHeight": { "$ref": "#/$defs/length" } }
+    },
+    "prostylePorch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["columnCount", "endSpacing", "meanSpacing", "axisPosition", "column"],
+      "properties": {
+        "columnCount":  { "$ref": "#/$defs/count" },
+        "endSpacing":   { "$ref": "#/$defs/length" },
+        "meanSpacing":  { "$ref": "#/$defs/length" },
+        "axisPosition": { "$ref": "#/$defs/length" },
+        "column":       { "$ref": "#/$defs/prostyleColumn" }
+      }
+    },
+    "prostyleColumn": {
+      "type": "object",
+      "description": "Colonne dorique mise à l'échelle de la colonne courante (CE-16/17) : colonne d'un porche prostyle, ou d'un étage de la colonnade du naos.",
+      "additionalProperties": false,
+      "required": ["lowerDiameter", "upperDiameter", "height", "capitalHeight", "abacus", "fluteCount"],
+      "properties": {
+        "lowerDiameter": { "$ref": "#/$defs/length" },
+        "upperDiameter": { "$ref": "#/$defs/length" },
+        "height":        { "$ref": "#/$defs/length" },
+        "capitalHeight": { "$ref": "#/$defs/length" },
+        "abacus":        { "$ref": "#/$defs/length" },
+        "fluteCount":    { "$ref": "#/$defs/count" }
+      }
+    },
+    "naosColonnadeThranos": {
+      "type": "object",
+      "description": "Thranos de la colonnade du naos : sa hauteur ; sa section est celle de l'architrave supérieure.",
+      "additionalProperties": false,
+      "required": ["height"],
+      "properties": { "height": { "$ref": "#/$defs/length" } }
     },
     "count": {
       "type": "object",

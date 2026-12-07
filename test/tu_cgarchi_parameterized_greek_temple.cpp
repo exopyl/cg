@@ -17,8 +17,11 @@
 //  Greek Temple : monuments du depot au catalogue des formes classiques
 // ===========================================================================
 //
-// Deux suites : TEST_cgarchi_parameterized_greek_temple construit les krepis
-// d'Ares et du Parthenon (48 faces) ; TEST_cgarchi_parameterized_greek_temple_heavy
+// Deux suites : TEST_cgarchi_parameterized_greek_temple construit la krepis
+// d'Ares (48 faces) et le Parthenon, krepis, colonnes, entablement, fronton, cella, porches, frise de la cella, murs
+// transversaux eleves, colonnade du naos, plafonds des pteras et des porches (2 870 480 faces ; 1 495 568 sans
+// Interior) ;
+// TEST_cgarchi_parameterized_greek_temple_heavy
 // construit l'Hephaisteion (1 016 552 et 1 639 140 faces) et s'exclut par
 // --gtest_filter=-*_heavy.*
 
@@ -26,9 +29,20 @@ using namespace cgarchi;
 
 namespace {
 
-const std::string kPartialHead = "monument partiel : construit : krepis ; absentes du document : colonnes, entablement, "
-                                 "fronton, cella, porches, interieur, epicranitis, prolongement est, plafond est, "
-                                 "plafonds des flancs";
+const std::string kPartialHead = "monument partiel : construit (document) : krepis ; absentes du document : colonnes, "
+                                 "entablement, fronton, cella, porches, interieur, epicranitis, prolongement est, "
+                                 "plafond est, plafonds des flancs, plafonds des pteras";
+// Parthenon sans avertissement de monument partiel : ses quatre parties absentes sont exclues par un bloc present
+// (P9-18, F2) : plafond est et plafonds des flancs par ceilings (MO-P10), epicranitis et prolongement est par cellaPlan,
+// transitivement (ils exigent la cella in antis). Seul reste l'avertissement de maillage lourd.
+const std::string kParthenonHeavyHead = "maillage lourd : ";
+// Krepis, 46 colonnes (plan 4, lot P2a), entablement (lot P3), fronton (lot P4), cella generalisee et porches
+// prostyles (lot P6d), frise de la cella (lot P7c), murs transversaux eleves (lot P8c) et colonnade du naos (lot P8d)
+// avec Interior, plafonds des pteras est, ouest, nord et sud et des porches (lots P9b a P9d) ; sans Interior, l'exterieur (MonumentExterior) : ni
+// cella, ni porches, ni frise, ni colonnade, ni plafonds. Dans les deux cas, les deux simas rampantes (lot P10b) et
+// la couverture des pans (lot P10c) et l'egout (lot P10d).
+constexpr unsigned kParthenonFaces = 2873562u;
+constexpr unsigned kParthenonExteriorFaces = 1498650u;
 
 struct Box
 {
@@ -105,7 +119,7 @@ TEST (TEST_cgarchi_parameterized_greek_temple, the_parameters_default_to_the_com
 	EXPECT_STREQ (GreekTempleDocumentName (2), "temple-parthenon");
 }
 
-TEST (TEST_cgarchi_parameterized_greek_temple, ares_and_the_parthenon_build_their_krepis_and_warn_that_they_are_partial)
+TEST (TEST_cgarchi_parameterized_greek_temple, ares_warns_that_it_is_partial_and_the_parthenon_that_it_is_heavy)
 {
 	for (const GreekTempleMonument m : {GreekTempleMonument::Ares, GreekTempleMonument::Parthenon})
 		for (const bool interior : {true, false})
@@ -115,13 +129,24 @@ TEST (TEST_cgarchi_parameterized_greek_temple, ares_and_the_parthenon_build_thei
 			ParameterizedGreekTemple &t = *pt;
 			EXPECT_EQ (t.LastError (), "") << tag;
 			ASSERT_NE (t.GetMesh (), nullptr) << tag;
-			EXPECT_EQ (t.GetMesh ()->GetNFaces (), 48u) << tag;
+			const bool parthenon = m == GreekTempleMonument::Parthenon;
+			const unsigned faces = interior ? kParthenonFaces : kParthenonExteriorFaces;
+			EXPECT_EQ (t.GetMesh ()->GetNFaces (), parthenon ? faces : 48u) << tag;
 			// Le rapport est celui du document entier : decocher Interior ne rend pas
-			// le monument « plus partiel ».
-			EXPECT_EQ (t.Warnings (), kPartialHead) << tag;
+			// le monument « plus partiel ». Le Parthenon, complet, passe le seuil du maillage lourd : son avertissement
+			// en est la seule ligne.
+			const std::string warnings = t.Warnings ();
+			if (parthenon)
+			{
+				EXPECT_EQ (warnings.rfind (kParthenonHeavyHead + std::to_string (faces) + " faces (au-dela de ", 0), 0u) << tag;
+				EXPECT_EQ (warnings.find ('\n'), std::string::npos) << tag;
+			}
+			else
+				EXPECT_EQ (warnings, kPartialHead) << tag;
 		}
 	EXPECT_EQ (GreekTempleMonumentWarning ("temple-hephaistos"), "");
-	EXPECT_EQ (GreekTempleMonumentWarning ("temple-parthenon"), kPartialHead);
+	EXPECT_EQ (GreekTempleMonumentWarning ("temple-ares"), kPartialHead);
+	EXPECT_EQ (GreekTempleMonumentWarning ("temple-parthenon"), "");
 }
 
 TEST (TEST_cgarchi_parameterized_greek_temple, the_parthenon_is_the_monument_build_in_millimetres)

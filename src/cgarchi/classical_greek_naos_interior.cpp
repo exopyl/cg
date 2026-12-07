@@ -73,18 +73,7 @@ long ClosingBays (double length, double pitch)
 	return std::fabs (Product (static_cast<double> (n), pitch) - length) <= kClosureTolerance * length ? n : 0;
 }
 
-// Trois prismes en Pi (Left, Right, Back) de la ligne des axes X = -+a, Y = yW
-// (fond), partant de Y = yE : face cote nef a hn de la ligne des axes, face cote
-// mur ou cote fond a hb ; onglets a 45 degres au retour du fond.
-std::array<std::unique_ptr<Mesh>, 3> PiPrisms (double a, double yE, double yW, double hn, double hb, double z0, double z1)
-{
-	using detail::Extrusion;
-	using detail::PrismMesh;
-	const double xn = a - hn, xb = a + hb, yn = yW - hn, yb = yW + hb;
-	return {PrismMesh ({{-xn, yE}, {-xn, yn}, {-xb, yb}, {-xb, yE}}, Extrusion::AlongZ, z0, z1),
-	        PrismMesh ({{xn, yE}, {xb, yE}, {xb, yb}, {xn, yn}}, Extrusion::AlongZ, z0, z1),
-	        PrismMesh ({{-xn, yn}, {xn, yn}, {xb, yb}, {-xb, yb}}, Extrusion::AlongZ, z0, z1)};
-}
+using detail::PiPrisms;
 
 } // namespace
 

@@ -18,15 +18,21 @@ constexpr int kGreekTempleMonumentCount = 3;
 const char *GreekTempleDocumentName (int monument);
 
 // Avertissement de monument partiel du document `name` (classical::EmbeddedMonument),
-// vide si ses douze parties sont toutes construites ou completes
+// vide si ses quatorze parties sont toutes construites ou completes
 // (classical::ReportMonumentParts du document entier, sans maillage ni retrait de
 // l'interieur) :
-//   « monument partiel : construit : krepis ; absentes du document : colonnes,
-//   entablement, ... ; incompletes : cella (manquent cella.x cella.y) ;
+//   « monument partiel : construit (document) : krepis ; absentes du document :
+//   colonnes, entablement, ... ; incompletes : cella (manquent cella.x cella.y) ;
 //   bloquees : porches (depend de cella) »
+// « construit (document) » nomme les parties construites par le document entier,
+// Interior coche ou non : sans Interior, la cella et les porches y restent.
 // Chaque liste n'apparait que si elle est non vide, ses parties dans l'ordre de
 // classical::MonumentPart. Le peristyle complet sans geometrie propre
-// (CompleteNotBuilt) n'est ni construit ni manquant : il n'est pas nomme.
+// (CompleteNotBuilt) n'est ni construit ni manquant : il n'est pas nomme. Une
+// partie absente que des blocs presents excluent, directement ou parce que ses blocs
+// en exigent un exclu (MonumentPartExcludedBy, decisions P9-18 et F2), ne l'est pas
+// non plus : le Parthenon n'a pas d'avertissement de monument partiel. La couverture
+// (Roof) absente n'est pas nommee (decision P10-9).
 // Leve std::invalid_argument pour un nom inconnu (EmbeddedMonument).
 std::string GreekTempleMonumentWarning (const std::string &name);
 
@@ -35,10 +41,11 @@ std::string GreekTempleMonumentWarning (const std::string &name);
 // completement renseignees, sans raffinement optique.
 //
 // « Monument » : Hephaistos (Hephaisteion d'Athenes, toutes les parties), Ares
-// et Parthenon (krepis seule dans leurs documents). « Interior » (coche par
+// (krepis seule dans son document) et Parthenon (krepis, colonnes du
+// peristyle, entablement, fronton, cella et porches). « Interior » (coche par
 // defaut) garde la cella et l'interieur ; decoche, le document est d'abord
 // prive de la cella et des blocs qui l'exigent (classical::MonumentExterior) :
-// le temple exterieur seul. Sans effet sur un document sans cella.
+// le temple exterieur seul. Sans effet sur un document sans cella (Ares).
 //
 // Repere et unites : ceux d'opus (opus.cli/main.cpp) ; le temple de
 // classical_temple.h (metres, Z vers le haut, facade d'entree le long de X en

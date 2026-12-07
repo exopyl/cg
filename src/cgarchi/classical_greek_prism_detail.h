@@ -2,7 +2,8 @@
 
 // En-tete interne de l'architecture classique grecque, hors de l'API publique :
 // prismes droits fermes d'un polygone simple, partages par la cella,
-// l'interieur du naos et le couronnement, et bandes moulees a bouts d'onglet.
+// l'interieur du naos, la colonnade du naos et le couronnement, prismes en PI
+// a onglets, et bandes moulees a bouts d'onglet.
 
 #include <array>
 #include <cstddef>
@@ -34,6 +35,13 @@ std::unique_ptr<Mesh> PrismMesh (const std::vector<std::array<double, 2>> &outli
 
 // Boite alignee sur les axes, [x0, x1] x [y0, y1] x [z0, z1].
 std::unique_ptr<Mesh> BoxMesh (double x0, double x1, double y0, double y1, double z0, double z1);
+
+// Trois prismes en PI (Left, Right, Back), dans cet ordre, de la ligne des axes
+// X = -+a, Y = yW (fond), partant de Y = yE : face cote nef a hn de la ligne des
+// axes, face cote mur ou cote fond a hb ; onglets a 45 degres au retour du fond.
+// Chaque coordonnee du polygone est une somme ou une difference de deux valeurs
+// donnees, sans produit ; de z0 a z1 le long de Z (PrismMesh).
+std::array<std::unique_ptr<Mesh>, 3> PiPrisms (double a, double yE, double yW, double hn, double hb, double z0, double z1);
 
 // Axe horizontal le long duquel court une bande moulee.
 enum class StripAxis { AlongX, AlongY };

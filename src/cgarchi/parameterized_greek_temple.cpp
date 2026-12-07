@@ -35,6 +35,8 @@ const char *PartLabel (classical::MonumentPart part)
 	case MonumentPart::PorchExtension: return "prolongement est";
 	case MonumentPart::EastCeiling:    return "plafond est";
 	case MonumentPart::FlankCeilings:  return "plafonds des flancs";
+	case MonumentPart::Ceilings:       return "plafonds des pteras";
+	case MonumentPart::Roof:           return "couverture";
 	}
 	return "?";
 }
@@ -68,7 +70,8 @@ const char *GreekTempleDocumentName (int monument)
 std::string GreekTempleMonumentWarning (const std::string &name)
 {
 	using classical::MonumentPartState;
-	const auto report = classical::ReportMonumentParts (classical::EmbeddedMonument (name));
+	const classical::MonumentData &document = classical::EmbeddedMonument (name);
+	const auto report = classical::ReportMonumentParts (document);
 	std::vector<std::string> built, absent, incomplete, blocked;
 	for (const classical::MonumentPartReport &r : report)
 	{
@@ -77,7 +80,12 @@ std::string GreekTempleMonumentWarning (const std::string &name)
 		{
 		case MonumentPartState::Built:            built.push_back (label); break;
 		case MonumentPartState::CompleteNotBuilt: break;
-		case MonumentPartState::Absent:           absent.push_back (label); break;
+		case MonumentPartState::Absent:
+			// Partie exclue par un bloc present (decision P9-18), ou couverture, qu'aucun README ne cote entiere
+			// (decision P10-9) : ni absente, ni partielle.
+			if (r.part != classical::MonumentPart::Roof && !classical::MonumentPartExcludedBy (document, r.part))
+				absent.push_back (label);
+			break;
 		case MonumentPartState::Incomplete:
 		{
 			std::string item = label + " (manquent";
@@ -94,7 +102,7 @@ std::string GreekTempleMonumentWarning (const std::string &name)
 	if (absent.empty () && incomplete.empty () && blocked.empty ())
 		return {};
 	std::string lists;
-	AppendList (lists, "construit", built);
+	AppendList (lists, "construit (document)", built);
 	AppendList (lists, "absentes du document", absent);
 	AppendList (lists, "incompletes", incomplete);
 	AppendList (lists, "bloquees", blocked);

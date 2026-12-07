@@ -996,7 +996,7 @@ TEST(TEST_cgarchi_classical_ceiling, the_ceiling_blocks_follow_the_block_depende
 	EXPECT_EQ(MonumentPartDependencies(P::FlankCeilings),
 	          (std::vector<P>{P::Krepis, P::Peristyle, P::Columns, P::Entablature, P::Cella, P::Epicranitis, P::PorchExtension,
 	                          P::EastCeiling}));
-	EXPECT_EQ(kMonumentPartCount, 12u);
+	EXPECT_EQ(kMonumentPartCount, 14u);
 }
 
 // ===========================================================================

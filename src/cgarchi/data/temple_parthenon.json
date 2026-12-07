@@ -1,15 +1,22 @@
 {
-  "schema": "monument/v15",
+  "schema": "monument/v25",
   "monument": "temple-parthenon",
   "source": {
     "document": "Architecture/Antique/Parthenon/README.md",
-    "sha256": "47d9a7fbde15b806274b845801ab46bb92757dfb740a69553c03a16828636a53",
-    "bytes": 184094,
+    "sha256": "c2b53a6dca5021e19c2abd7bdef9075c18c659fb31c44d2b69531a75cc067f9a",
+    "bytes": 214843,
     "derivedBy": "src/cgarchi/data/temple_parthenon_from_readme.py"
   },
   "sources": {
     "D": "W. B. Dinsmoor, *The Architecture of Ancient Greece* (refonte d'Anderson et Spiers), `../General/1950 - William Bell Dinsmoor — The Architecture of Ancient Greece.pdf`. **Malgré le nom du fichier, édition de 1927** (préface de mars 1927)",
-    "P": "F. C. Penrose, *An Investigation of the Principles of Athenian Architecture*, 2ᵉ éd., Londres, 1888 (numérisation de la bibliothèque universitaire de Heidelberg), `1888 - Francis Cranmer Penrose, An Investigation of the Principles of Athenian Architecture (2nd ed.).pdf` (texte : `…-extracted.txt`). **Page imprimée = page du PDF − 14** pour le texte ; 47 planches non paginées, p. PDF 143 à 190"
+    "F": "P. Kouphopoulos (Koufopoulos), *Μελέτη αποκαταστάσεως του Παρθενώνος*, vol. 3a : *Προγράμματα αποκαταστάσεως Οπισθονάου και οροφής δυτικού πτερού* (*Restoration project of the Opisthodomos and the ceiling of the west colonnade aisle*), Athènes, ΕΣΜΑ, 1994 ; texte grec, résumé anglais p. 109-116. `downloads/ysma_B400_kouphopoulos_1994/B400.pdf` (208 p. PDF) ; texte : `downloads/ysma_B400_kouphopoulos_1994/B400-extracted.txt` (PyMuPDF, marqueurs `=== PAGE n (PDF) ===`, aucune OCR ajoutée). **Page imprimée = page PDF − 2**. Dessins dans le texte (Σχ.) et planches dépliantes (Πιν. 1 à 14, p. PDF 195-206), rasters à ≈ 300 dpi, lus sur l'image. Origine : `https://workfun.openabekt.gr/files/items/553786/B400.pdf`, listé en accès libre par le YSMA (`https://www.ysma.gr/en/?p=60480`)",
+    "K": "M. Korres, N. Toganidis, K. Zambas, Th. Skoulikidis et al., *Study for the Restoration of the Parthenon*, vol. 2a, Athènes, 1989 (traduction anglaise dactylographiée). `downloads/ysma_B350_korres_1989_vol2a/B350.pdf` (151 p. PDF) ; texte : `downloads/ysma_B350_korres_1989_vol2a/B350-extracted.txt` (couche texte d'origine, lettres souvent espacées). Origine : `https://workfun.openabekt.gr/files/items/553869/B350.pdf`",
+    "M": "M. Korres, *Μελέτη αποκαταστάσεως του Παρθενώνος*, vol. 4 : *The west wall of the Parthenon and other monuments*, Athènes, ΕΣΜΑ, 1994 ; texte grec, résumé anglais (trad. J. Binder) p. 119 et suiv. `downloads/ysma_B398_korres_1994_vol4_west_wall/B398.pdf` (142 p. PDF) ; texte : `B398-extracted.txt` ; `planches/` : 45 planches et 37 figures. Origine : `https://workfun.openabekt.gr/files/items/553810/B398.pdf`",
+    "O": "Dinsmoor 1941 (`../TempleHephaistos/`)",
+    "Or": "A. K. Orlandos, *Ἡ ἀρχιτεκτονικὴ τοῦ Παρθενῶνος*, t. II et III, Athènes, Société archéologique, 1977-1978 (Βιβλιοθήκη 86), réimpression de 2015. `downloads/orlandos_1977-1978_vol2-3/` : PDF image `Orlandos_1977-1978_Architektoniki_Parthenonos_vol2-3_reimpr2015.pdf` (843 p. PDF) ; version avec OCR grec `…_OCR.pdf` et son texte `…_OCR.txt` (marqueurs `===== Page N =====`, **chiffres souvent déformés** : lire les cotes sur l'image) ; `planches/pNNNN.jpg` : 415 pages illustrées, N = page du PDF (≈ 1000 × 1400 px). **Page PDF = page imprimée + 29** (vérifié p. 238-244). Origine : Internet Archive `1977-1978-2015-compressed` (dépôt d'un particulier, 2021 ; droits non vérifiés)",
+    "P": "F. C. Penrose, *An Investigation of the Principles of Athenian Architecture*, 2ᵉ éd., Londres, 1888 (numérisation de la bibliothèque universitaire de Heidelberg), `1888 - Francis Cranmer Penrose, An Investigation of the Principles of Athenian Architecture (2nd ed.).pdf` (texte : `…-extracted.txt`). **Page imprimée = page du PDF − 14** pour le texte ; 47 planches non paginées, p. PDF 143 à 190",
+    "W": "V. Eleftheriou, V. Manidaki, A. Vrouva, *Μελέτη αποκατάστασης της δυτικής πλευράς του Παρθενώνα* (*Study for the restoration of the west side of the Parthenon*), vol. 8, Athènes, YSMA, 2015 ; résumé anglais p. 220-229. `downloads/ysma_B1362_west_side/B1362.pdf` (251 p. PDF) ; texte : `downloads/ysma_B1362_west_side/B1362-extracted.txt`. **Page imprimée = page PDF − 1**. Dessins hors texte p. PDF 242-251, rasters à ≈ 326 dpi. Origine : `https://workfun.openabekt.gr/files/items/10249813/B1362.pdf`",
+    "Z": "K. Zambas, *Οι εκλεπτύνσεις των κιόνων του Παρθενώνος* (*The refinements of the columns of the Parthenon*), Athènes, Comité pour la conservation des monuments de l'Acropole (ΕΣΜΑ / YSMA), 2002 ; texte grec, résumé anglais p. 227-233 (« Summary », traduit par D. Turner). `downloads/ysma_zambas_2002_column_refinements/B737.pdf` (245 p. PDF) ; **texte extrait** : `downloads/ysma_zambas_2002_column_refinements/B737-extracted.txt` (PyMuPDF, marqueurs `=== PAGE n (PDF) ===`, aucune OCR ajoutée). Couche texte présente partout, sauf p. PDF 2, 4, 8, 87, 233, 240, 242-244 (blanches ou photographies) ; les **tableaux** (p. PDF 186-226) sont des scans pivotés dont la couche texte est inutilisable : lus sur l'image rendue. **Pagination** : page imprimée = page PDF jusqu'à la p. 128, page PDF + 1 ensuite (la fig. 41, p. PDF 129, est un dépliant). Origine : `https://workfun.openabekt.gr/files/items/553818/B737.pdf`, listé en accès libre par le YSMA (`https://www.ysma.gr/en/?p=60480`)"
   },
   "krepis": {
     "stylobateWidth": {
@@ -134,6 +141,162 @@
       "readme": "§4.1, l. 118"
     }
   },
+  "columns": {
+    "lowerDiameter": {
+      "value": 6.249,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§4.1, l. 112"
+    },
+    "cornerLowerDiameter": {
+      "value": 6.388,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§4.1, l. 113"
+    },
+    "upperDiameter": {
+      "value": 4.881,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§5, l. 168"
+    },
+    "height": {
+      "value": 34.253,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§4.1, l. 120"
+    },
+    "fluteCount": {
+      "value": 20,
+      "unit": "1",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§5, l. 170"
+    },
+    "fluteDepth": {
+      "value": 0.0427,
+      "unit": "m",
+      "status": "lu",
+      "sources": ["Z"],
+      "readme": "§5, l. 172"
+    },
+    "entasisSagitta": {
+      "value": 0.057,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§5, l. 178"
+    },
+    "entasisHeight": {
+      "value": 13.8,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§5, l. 178"
+    },
+    "abacusHeight": {
+      "value": 1.149,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§5, l. 181"
+    },
+    "abacusHalfWidth": {
+      "value": 3.378,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§5, l. 182"
+    },
+    "echinusHeight": {
+      "value": 0.881,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§5.1, l. 254"
+    },
+    "echinusJunctionDepth": {
+      "value": 0.129,
+      "unit": "ft",
+      "status": "convention",
+      "sources": [],
+      "readme": "§5.1, l. 257"
+    },
+    "echinusJunctionRetreat": {
+      "value": 0.098,
+      "unit": "ft",
+      "status": "convention",
+      "sources": [],
+      "readme": "§5.1, l. 257"
+    },
+    "echinusTopRetreat": {
+      "value": 0.081,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": [],
+      "readme": "§5.1, l. 255"
+    },
+    "echinusLipRadius": {
+      "value": 0.123,
+      "unit": "ft",
+      "status": "convention",
+      "sources": [],
+      "readme": "§5.1, l. 257"
+    },
+    "annuletCount": {
+      "value": 4,
+      "unit": "1",
+      "status": "mesuré",
+      "sources": ["P"],
+      "readme": "§5.1, l. 258"
+    },
+    "annuletsHeight": {
+      "value": 0.177,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": [],
+      "readme": "§5.1, l. 259"
+    },
+    "annuletsTopRetreat": {
+      "value": 0.708,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": [],
+      "readme": "§5.1, l. 260"
+    },
+    "annuletsBottomRetreat": {
+      "value": 0.816,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": [],
+      "readme": "§5.1, l. 260"
+    },
+    "hypotrachelionHeight": {
+      "value": 0.626,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": [],
+      "readme": "§5.1, l. 261"
+    },
+    "grooveHeight": {
+      "value": 0.0025,
+      "unit": "m",
+      "status": "lu",
+      "sources": ["Or", "P"],
+      "readme": "§5.1, l. 264"
+    },
+    "grooveDepth": {
+      "value": 0.0065,
+      "unit": "m",
+      "status": "mesuré",
+      "sources": ["Or"],
+      "readme": "§5.1, l. 264"
+    }
+  },
   "controls": {
     "frontAxesY": {
       "values": [-14.425, -10.743, -6.446, -2.149, 2.149, 6.446, 10.743, 14.425],
@@ -147,11 +310,1452 @@
   "krepisControls": {
     "footprintWidth": {
       "value": 33.928,
-      "readme": "§12, l. 593"
+      "readme": "§12, l. 681"
     },
     "footprintLength": {
       "value": 72.576,
-      "readme": "§12, l. 594"
+      "readme": "§12, l. 682"
+    }
+  },
+  "entablature": {
+    "architraveHeight": {
+      "value": 4.425,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§6.1, l. 279"
+    },
+    "taeniaHeight": {
+      "value": 0.368,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§6.1, l. 285"
+    },
+    "regulaHeight": {
+      "value": 0.259,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P", "W"],
+      "readme": "§6.1, l. 297"
+    },
+    "guttaeHeight": {
+      "value": 0.133,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P", "W"],
+      "readme": "§6.1, l. 298"
+    },
+    "architraveFaceHeight": {
+      "value": 3.665,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§6.1, l. 298"
+    },
+    "friezeHeight": {
+      "value": 4.417,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§6.1, l. 280"
+    },
+    "triglyphCapitalHeight": {
+      "value": 0.176,
+      "unit": "m",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§6.1, l. 289"
+    },
+    "corniceHeight": {
+      "value": 1.951,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§6.1, l. 281"
+    },
+    "mutulePlateHeight": {
+      "value": 0.525,
+      "unit": "ft",
+      "status": "convention",
+      "sources": ["P", "W"],
+      "readme": "§6.2, l. 369"
+    },
+    "dripHeight": {
+      "value": 0.059,
+      "unit": "ft",
+      "status": "convention",
+      "sources": ["Or"],
+      "readme": "§6.1, l. 294"
+    },
+    "coronaHeight": {
+      "value": 1.112,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§6.1, l. 294"
+    },
+    "filletHeight": {
+      "value": 0.052,
+      "unit": "ft",
+      "status": "mesuré",
+      "sources": ["W"],
+      "readme": "§6.1, l. 305"
+    },
+    "crownHeight": {
+      "value": 0.203,
+      "unit": "ft",
+      "status": "mesuré",
+      "sources": ["P"],
+      "readme": "§6.1, l. 292"
+    },
+    "architraveTopProjection": {
+      "value": 2.984,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§6.2, l. 335"
+    },
+    "architraveFootProjection": {
+      "value": 3.035,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§6.2, l. 335"
+    },
+    "taeniaProjection": {
+      "value": 3.201,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§6.2, l. 335"
+    },
+    "triglyphFace": {
+      "value": 2.968,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§6.2, l. 335"
+    },
+    "triglyphCapitalBandProjection": {
+      "value": 2.984,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["Or", "P"],
+      "readme": "§6.2, l. 335"
+    },
+    "triglyphCapitalListelProjection": {
+      "value": 2.984,
+      "unit": "ft",
+      "status": "convention",
+      "sources": ["Or", "P"],
+      "readme": "§6.2, l. 344"
+    },
+    "triglyphCapitalListelHeight": {
+      "value": 0.020,
+      "unit": "m",
+      "status": "lu",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 344"
+    },
+    "triglyphCapitalBandHeight": {
+      "value": 0.156,
+      "unit": "m",
+      "status": "lu",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 344"
+    },
+    "metopeFace": {
+      "value": 2.607,
+      "unit": "ft",
+      "status": "convention",
+      "sources": ["Or", "P"],
+      "readme": "§6.2, l. 358"
+    },
+    "mutulePlateProjection": {
+      "value": 4.724,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["Or", "P"],
+      "readme": "§6.2, l. 352"
+    },
+    "dripProjection": {
+      "value": 4.915,
+      "unit": "ft",
+      "status": "convention",
+      "sources": [],
+      "readme": "§6.2, l. 351"
+    },
+    "coronaProjection": {
+      "value": 4.915,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§6.2, l. 348"
+    },
+    "filletProjection": {
+      "value": 4.915,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["P", "W"],
+      "readme": "§6.1, l. 305"
+    },
+    "crownProjection": {
+      "value": 5.085,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§6.2, l. 335"
+    },
+    "innerFace": {
+      "unit": "m",
+      "status": "manquant",
+      "sources": [],
+      "readme": "§6.2, l. 361"
+    },
+    "triglyphWidth": {
+      "value": 0.843,
+      "unit": "m",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§6.2, l. 323"
+    },
+    "metopeWidth": {
+      "value": 4.185,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§6.2, l. 324"
+    },
+    "triglyphDivisions": {
+      "values": [0.083, 0.115, 0.168, 0.111, 0.168, 0.115, 0.083],
+      "kinds": ["demi-canal", "bande", "canal", "bande", "canal", "bande", "demi-canal"],
+      "unit": "m",
+      "status": "lu",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 343"
+    },
+    "channelDepth": {
+      "value": 0.078,
+      "unit": "m",
+      "status": "lu",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 343"
+    },
+    "regulaProjection": {
+      "value": 0.973,
+      "unit": "m",
+      "status": "déduit",
+      "sources": ["Or", "P"],
+      "readme": "§6.2, l. 335"
+    },
+    "regulaGuttaCount": {
+      "value": 6,
+      "unit": "1",
+      "status": "lu",
+      "sources": ["P", "W"],
+      "readme": "§6.1, l. 298"
+    },
+    "regulaGuttaDiameter": {
+      "value": 0.068,
+      "unit": "m",
+      "status": "lu",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 365"
+    },
+    "regulaGuttaGap": {
+      "value": 0.086,
+      "unit": "m",
+      "status": "déduit",
+      "sources": ["W"],
+      "readme": "§6.2, l. 365"
+    },
+    "regulaGuttaTopProjection": {
+      "value": 0.969,
+      "unit": "m",
+      "status": "déduit",
+      "sources": ["Or", "P"],
+      "readme": "§6.2, l. 335"
+    },
+    "regulaGuttaFootProjection": {
+      "value": 0.972,
+      "unit": "m",
+      "status": "déduit",
+      "sources": ["Or", "P"],
+      "readme": "§6.2, l. 335"
+    },
+    "mutuleWidth": {
+      "value": 0.843,
+      "unit": "m",
+      "status": "convention",
+      "sources": ["W"],
+      "readme": "§6.2, l. 370"
+    },
+    "mutuleDepth": {
+      "value": 0.591,
+      "unit": "m",
+      "status": "lu",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 353"
+    },
+    "soffitSlope": {
+      "value": 7,
+      "unit": "°",
+      "status": "lu",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 353"
+    },
+    "mutuleGuttaFrontDiameter": {
+      "value": 0.062,
+      "unit": "m",
+      "status": "lu",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 354"
+    },
+    "mutuleGuttaMiddleDiameter": {
+      "value": 0.062,
+      "unit": "m",
+      "status": "convention",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 354"
+    },
+    "mutuleGuttaRearDiameter": {
+      "value": 0.062,
+      "unit": "m",
+      "status": "convention",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 354"
+    },
+    "mutuleGuttaFrontGap": {
+      "value": 0.171,
+      "unit": "m",
+      "status": "déduit",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 354"
+    },
+    "mutuleGuttaRearGap": {
+      "value": 0.167,
+      "unit": "m",
+      "status": "déduit",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 354"
+    },
+    "mutuleGuttaHeight": {
+      "value": 0.026,
+      "unit": "m",
+      "status": "lu",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 354"
+    },
+    "mutuleGuttaEdgeAxis": {
+      "value": 0.0415,
+      "unit": "m",
+      "status": "déduit",
+      "sources": ["W"],
+      "readme": "§6.2, l. 374"
+    },
+    "mutuleGuttaPerRow": {
+      "value": 6,
+      "unit": "1",
+      "status": "lu",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 354"
+    },
+    "mutuleGuttaFootFlare": {
+      "value": 0.002,
+      "unit": "m",
+      "status": "déduit",
+      "sources": ["Or"],
+      "readme": "§6.2, l. 354"
+    }
+  },
+  "pediment": {
+    "apexRise": {
+      "value": 12.643,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§9, l. 606"
+    },
+    "rakingRun": {
+      "value": 4.138,
+      "unit": "ratio",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§9, l. 612"
+    },
+    "rakingProjection": {
+      "value": 0.906,
+      "unit": "m",
+      "status": "lu",
+      "sources": ["Or"],
+      "readme": "§9, l. 617"
+    },
+    "tympanumFace": {
+      "value": 2.127,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§9, l. 614"
+    },
+    "rakingHeights": {
+      "values": [0.0534, 0.3033],
+      "kinds": ["listel", "larmier"],
+      "unit": "m",
+      "status": "déduit",
+      "sources": ["Or", "P"],
+      "readme": "§9, l. 621"
+    },
+    "rakingSection": {
+      "u": [0, 0.007, 0.073, 0.2544, 0.3332, 0.3942, 0.4553, 0.4857, 0.5161, 0.5464, 0.5769, 0.6072, 0.6375, 0.6677, 0.6979, 0.7278, 0.7428, 0.7578, 0.7726, 0.7875, 0.8021, 0.8167, 0.8312, 0.8455, 0.8505, 0.8505, 0.906, 0],
+      "h": [0, 0, 0.0855, 0.0812, 0.0753, 0.072, 0.0681, 0.0653, 0.0629, 0.0601, 0.0577, 0.0546, 0.0515, 0.0475, 0.0432, 0.0375, 0.0349, 0.0316, 0.0278, 0.024, 0.0193, 0.0138, 0.0073, 0, 0, 0.3033, 0.3567, 0.3567],
+      "unit": "m",
+      "status": "déduit",
+      "sources": ["Or", "P"],
+      "readme": "§9, l. 621"
+    },
+    "sima": {
+      "value": 1.430,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§9, l. 610"
+    }
+  },
+  "cellaPlan": {
+    "stepHeights": [{
+        "value": 1.1455,
+        "unit": "ft",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.4, l. 517"
+      }, {
+        "value": 1.1455,
+        "unit": "ft",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.4, l. 517"
+      }],
+    "treads": [{
+        "east": {
+          "value": 0.384,
+          "unit": "m",
+          "status": "lu",
+          "sources": ["P"],
+          "readme": "§7.1, l. 402"
+        },
+        "west": {
+          "value": 0.424,
+          "unit": "m",
+          "status": "lu",
+          "sources": ["P"],
+          "readme": "§7.1, l. 402"
+        },
+        "flank": {
+          "value": 1.036,
+          "unit": "ft",
+          "status": "déduit",
+          "sources": ["P"],
+          "readme": "§7.4, l. 518"
+        }
+      }],
+    "pteronEast": {
+      "value": 15.88,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§7.1, l. 400"
+    },
+    "pteronWest": {
+      "value": 15.88,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§7.1, l. 400"
+    },
+    "wallRetreat": {
+      "value": 0.330,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§7.4, l. 519"
+    },
+    "sideWallThickness": {
+      "value": 3.830,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§7.1, l. 406"
+    },
+    "sideWallSpan": {
+      "value": 63.01,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§7.1, l. 408"
+    },
+    "wallTop": {
+      "value": 35.402,
+      "unit": "ft",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§7.4, l. 520"
+    },
+    "eastWallPosition": {
+      "value": 19.040,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§7.1, l. 403"
+    },
+    "westWallPosition": {
+      "value": 18.72,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§7.1, l. 403"
+    },
+    "crossWalls": [{
+        "thickness": {
+          "value": 6.760,
+          "unit": "ft",
+          "status": "lu",
+          "sources": ["P"],
+          "readme": "§7.1, l. 404"
+        },
+        "door": {
+          "width": {
+            "value": 4.93,
+            "unit": "m",
+            "status": "lu",
+            "sources": ["Or"],
+            "readme": "§7.4, l. 524"
+          },
+          "lintelHeight": {
+            "value": 10.0,
+            "unit": "m",
+            "status": "lu",
+            "sources": ["M", "Or"],
+            "readme": "§7.4, l. 525"
+          }
+        }
+      }, {
+        "thickness": {
+          "value": 3.025,
+          "unit": "ft",
+          "status": "lu",
+          "sources": ["P"],
+          "readme": "§7.1, l. 405"
+        }
+      }, {
+        "thickness": {
+          "value": 6.760,
+          "unit": "ft",
+          "status": "lu",
+          "sources": ["P"],
+          "readme": "§7.1, l. 404"
+        },
+        "door": {
+          "width": {
+            "value": 5.10,
+            "unit": "m",
+            "status": "lu",
+            "sources": ["M"],
+            "readme": "§7.2, l. 432"
+          },
+          "lintelHeight": {
+            "value": 10.05,
+            "unit": "m",
+            "status": "lu",
+            "sources": ["M"],
+            "readme": "§7.2, l. 432"
+          }
+        }
+      }],
+    "roomLengths": [{
+        "value": 98.145,
+        "unit": "ft",
+        "status": "lu",
+        "sources": ["P"],
+        "readme": "§7.1, l. 408"
+      }],
+    "deducedRoom": {
+      "value": 2,
+      "unit": "1",
+      "status": "convention",
+      "sources": [],
+      "readme": "§7.4, l. 522"
+    },
+    "naosRoom": {
+      "value": 1,
+      "unit": "1",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§7.4, l. 521"
+    },
+    "antae": {
+      "innerProjection": {
+        "value": 0.280,
+        "unit": "m",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.4, l. 529"
+      },
+      "outerProjection": {
+        "value": 0.087,
+        "unit": "m",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.4, l. 530"
+      },
+      "headLength": {
+        "value": 1.531,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["P"],
+        "readme": "§7.2, l. 421"
+      }
+    }
+  },
+  "prostylePorches": {
+    "east": {
+      "columnCount": {
+        "value": 6,
+        "unit": "1",
+        "status": "lu",
+        "sources": ["P"],
+        "readme": "§7.4, l. 531"
+      },
+      "endSpacing": {
+        "value": 3.667,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.4, l. 532"
+      },
+      "meanSpacing": {
+        "value": 4.187,
+        "unit": "m",
+        "status": "déduit",
+        "sources": ["Or"],
+        "readme": "§7.4, l. 533"
+      },
+      "axisPosition": {
+        "value": 1.207,
+        "unit": "m",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.4, l. 536"
+      },
+      "column": {
+        "lowerDiameter": {
+          "value": 5.402,
+          "unit": "ft",
+          "status": "lu",
+          "sources": ["P"],
+          "readme": "§7.2, l. 418"
+        },
+        "upperDiameter": {
+          "value": 1.276,
+          "unit": "m",
+          "status": "lu",
+          "sources": ["Z"],
+          "readme": "§7.2, l. 427"
+        },
+        "height": {
+          "value": 33.111,
+          "unit": "ft",
+          "status": "déduit",
+          "sources": ["P"],
+          "readme": "§7.4, l. 538"
+        },
+        "capitalHeight": {
+          "value": 0.704,
+          "unit": "m",
+          "status": "lu",
+          "sources": ["Or"],
+          "readme": "§7.4, l. 539"
+        },
+        "abacus": {
+          "value": 1.708,
+          "unit": "m",
+          "status": "lu",
+          "sources": ["P"],
+          "readme": "§7.2, l. 418"
+        },
+        "fluteCount": {
+          "value": 20,
+          "unit": "1",
+          "status": "lu",
+          "sources": ["Or"],
+          "readme": "§7.4, l. 540"
+        }
+      }
+    },
+    "west": {
+      "columnCount": {
+        "value": 6,
+        "unit": "1",
+        "status": "lu",
+        "sources": ["P"],
+        "readme": "§7.4, l. 531"
+      },
+      "endSpacing": {
+        "value": 3.716,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.4, l. 534"
+      },
+      "meanSpacing": {
+        "value": 4.193,
+        "unit": "m",
+        "status": "déduit",
+        "sources": ["Or"],
+        "readme": "§7.4, l. 535"
+      },
+      "axisPosition": {
+        "value": 1.282,
+        "unit": "m",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.4, l. 537"
+      },
+      "column": {
+        "lowerDiameter": {
+          "value": 5.632,
+          "unit": "ft",
+          "status": "lu",
+          "sources": ["P"],
+          "readme": "§7.2, l. 417"
+        },
+        "upperDiameter": {
+          "value": 1.314,
+          "unit": "m",
+          "status": "lu",
+          "sources": ["Z"],
+          "readme": "§7.2, l. 426"
+        },
+        "height": {
+          "value": 33.111,
+          "unit": "ft",
+          "status": "déduit",
+          "sources": ["P"],
+          "readme": "§7.4, l. 538"
+        },
+        "capitalHeight": {
+          "value": 0.704,
+          "unit": "m",
+          "status": "lu",
+          "sources": ["Or"],
+          "readme": "§7.4, l. 539"
+        },
+        "abacus": {
+          "value": 1.756,
+          "unit": "m",
+          "status": "lu",
+          "sources": ["P"],
+          "readme": "§7.2, l. 417"
+        },
+        "fluteCount": {
+          "value": 20,
+          "unit": "1",
+          "status": "lu",
+          "sources": ["Or"],
+          "readme": "§7.4, l. 540"
+        }
+      }
+    },
+    "architraveHeight": {
+      "value": 1.043,
+      "unit": "m",
+      "status": "lu",
+      "sources": ["Or"],
+      "readme": "§7.4, l. 541"
+    },
+    "architraveDepth": {
+      "value": 1.475,
+      "unit": "m",
+      "status": "convention",
+      "sources": ["P"],
+      "readme": "§7.4, l. 542"
+    },
+    "frieze": {
+      "wallArchitraveHeight": {
+        "value": 1.043,
+        "unit": "m",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.4, l. 544"
+      },
+      "friezeHeight": {
+        "value": 1.014,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["O"],
+        "readme": "§7.4, l. 543"
+      },
+      "thranosHeight": {
+        "value": 0.352,
+        "unit": "m",
+        "status": "déduit",
+        "sources": [],
+        "readme": "§7.4, l. 547"
+      }
+    }
+  },
+  "naosColonnade": {
+    "flank": {
+      "columnCount": {
+        "value": 10,
+        "unit": "1",
+        "status": "lu",
+        "sources": ["P"],
+        "readme": "§7.3, l. 447"
+      },
+      "firstAxis": {
+        "value": 2.119,
+        "unit": "m",
+        "status": "convention",
+        "sources": ["Or"],
+        "readme": "§7.4, l. 550"
+      },
+      "meanSpacing": {
+        "value": 8.550,
+        "unit": "ft",
+        "status": "lu",
+        "sources": ["P"],
+        "readme": "§7.3, l. 449"
+      },
+      "backSpacing": {
+        "value": 2.904,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.4, l. 551"
+      }
+    },
+    "back": {
+      "columnCount": {
+        "value": 3,
+        "unit": "1",
+        "status": "lu",
+        "sources": ["P"],
+        "readme": "§7.3, l. 447"
+      },
+      "meanSpacing": {
+        "value": 2.6145,
+        "unit": "m",
+        "status": "déduit",
+        "sources": ["Or"],
+        "readme": "§7.4, l. 552"
+      }
+    },
+    "axisSpan": {
+      "value": 11.048,
+      "unit": "m",
+      "status": "déduit",
+      "sources": ["P"],
+      "readme": "§7.4, l. 549"
+    },
+    "lowerColumn": {
+      "lowerDiameter": {
+        "value": 3.656,
+        "unit": "ft",
+        "status": "lu",
+        "sources": ["P"],
+        "readme": "§7.3, l. 448"
+      },
+      "upperDiameter": {
+        "value": 0.858,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.4, l. 553"
+      },
+      "height": {
+        "value": 6.908,
+        "unit": "m",
+        "status": "restitution",
+        "sources": ["Or"],
+        "readme": "§7.4, l. 554"
+      },
+      "capitalHeight": {
+        "value": 0.505,
+        "unit": "m",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.4, l. 555"
+      },
+      "abacus": {
+        "value": 1.204,
+        "unit": "m",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.4, l. 556"
+      },
+      "fluteCount": {
+        "value": 16,
+        "unit": "1",
+        "status": "lu",
+        "sources": ["P"],
+        "readme": "§7.3, l. 448"
+      }
+    },
+    "upperColumn": {
+      "lowerDiameter": {
+        "value": 0.833,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.4, l. 559"
+      },
+      "upperDiameter": {
+        "value": 0.642,
+        "unit": "m",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.4, l. 560"
+      },
+      "height": {
+        "value": 3.9905,
+        "unit": "m",
+        "status": "restitution",
+        "sources": ["Or"],
+        "readme": "§7.4, l. 561"
+      },
+      "capitalHeight": {
+        "value": 0.378,
+        "unit": "m",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.4, l. 562"
+      },
+      "abacus": {
+        "value": 0.901,
+        "unit": "m",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.4, l. 563"
+      },
+      "fluteCount": {
+        "value": 16,
+        "unit": "1",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.4, l. 564"
+      }
+    },
+    "lowerArchitraveHeight": {
+      "value": 0.696,
+      "unit": "m",
+      "status": "restitution",
+      "sources": ["Or"],
+      "readme": "§7.4, l. 557"
+    },
+    "lowerArchitraveSoffit": {
+      "value": 0.858,
+      "unit": "m",
+      "status": "convention",
+      "sources": [],
+      "readme": "§7.4, l. 558"
+    },
+    "upperArchitraveHeight": {
+      "value": 0.5075,
+      "unit": "m",
+      "status": "restitution",
+      "sources": ["Or"],
+      "readme": "§7.4, l. 565"
+    },
+    "upperArchitraveSoffit": {
+      "value": 0.642,
+      "unit": "m",
+      "status": "convention",
+      "sources": [],
+      "readme": "§7.4, l. 566"
+    },
+    "thranos": {
+      "height": {
+        "value": 0.374,
+        "unit": "m",
+        "status": "restitution",
+        "sources": ["Or"],
+        "readme": "§7.4, l. 567"
+      }
+    }
+  },
+  "ceilings": {
+    "pteronEastWest": {
+      "eastBeamCount": {
+        "value": 7,
+        "unit": "1",
+        "status": "lu",
+        "sources": ["K"],
+        "readme": "§7.3, l. 466"
+      },
+      "westBeamCount": {
+        "value": 7,
+        "unit": "1",
+        "status": "lu",
+        "sources": ["F"],
+        "readme": "§7.3, l. 469"
+      },
+      "beamSpacing": {
+        "value": 3.41,
+        "unit": "m",
+        "status": "mesuré",
+        "sources": ["F"],
+        "readme": "§7.3, l. 470"
+      },
+      "beamWidth": {
+        "value": 1.018,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["F"],
+        "readme": "§7.3, l. 472"
+      },
+      "beamHeight": {
+        "value": 0.545,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["F"],
+        "readme": "§7.3, l. 472"
+      },
+      "beamLength": {
+        "value": 4.41,
+        "unit": "m",
+        "status": "convention",
+        "sources": ["F"],
+        "readme": "§7.3, l. 475"
+      },
+      "blockWidth": {
+        "value": 0.400,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["F"],
+        "readme": "§7.3, l. 509"
+      },
+      "blockHeight": {
+        "value": 0.545,
+        "unit": "m",
+        "status": "convention",
+        "sources": ["F"],
+        "readme": "§7.3, l. 507"
+      },
+      "slabLength": {
+        "value": 3.09,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["F"],
+        "readme": "§7.3, l. 478"
+      },
+      "slabOuterWidth": {
+        "value": 1.16,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["F"],
+        "readme": "§7.3, l. 478"
+      },
+      "slabMiddleWidth": {
+        "value": 1.048,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["F"],
+        "readme": "§7.3, l. 478"
+      },
+      "slabInnerWidth": {
+        "value": 1.25,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["F"],
+        "readme": "§7.3, l. 478"
+      },
+      "eastInnerSlabWidth": {
+        "value": 1.141,
+        "unit": "m",
+        "status": "convention",
+        "sources": ["F"],
+        "readme": "§7.3, l. 480"
+      },
+      "slabThickness": {
+        "value": 0.406,
+        "unit": "m",
+        "status": "convention",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 479"
+      },
+      "cofferOpening": {
+        "value": 0.963,
+        "unit": "m",
+        "status": "convention",
+        "sources": ["F"],
+        "readme": "§7.3, l. 485"
+      },
+      "cofferFloor": {
+        "value": 0.470,
+        "unit": "m",
+        "status": "convention",
+        "sources": ["F"],
+        "readme": "§7.3, l. 485"
+      },
+      "cofferMargin": {
+        "value": 0.45,
+        "unit": "m",
+        "status": "convention",
+        "sources": ["F"],
+        "readme": "§7.3, l. 485"
+      },
+      "cofferDepth": {
+        "value": 0.203,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["F"],
+        "readme": "§7.3, l. 483"
+      },
+      "cofferRows": {
+        "value": 2,
+        "unit": "1",
+        "status": "convention",
+        "sources": ["F"],
+        "readme": "§7.3, l. 485"
+      },
+      "cofferColumns": {
+        "value": 3,
+        "unit": "1",
+        "status": "convention",
+        "sources": ["F"],
+        "readme": "§7.3, l. 485"
+      }
+    },
+    "pteronFlanks": {
+      "slabPitch": {
+        "value": 1.234,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 491"
+      },
+      "slabThickness": {
+        "value": 0.406,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 491"
+      },
+      "cofferOpening": {
+        "value": 0.885,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 491"
+      },
+      "cofferFloor": {
+        "value": 0.56,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 491"
+      },
+      "cofferDepth": {
+        "value": 0.223,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 491"
+      },
+      "cofferRows": {
+        "value": 2,
+        "unit": "1",
+        "status": "convention",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 495"
+      },
+      "blockWidth": {
+        "value": 0.906,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 491"
+      },
+      "blockHeight": {
+        "value": 0.545,
+        "unit": "m",
+        "status": "convention",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 493"
+      }
+    },
+    "porches": {
+      "beamCount": {
+        "value": 7,
+        "unit": "1",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.3, l. 503"
+      },
+      "beamSpacing": {
+        "value": 2.310056,
+        "unit": "m",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.3, l. 503"
+      },
+      "beamWidth": {
+        "value": 0.735,
+        "unit": "m",
+        "status": "restitution",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 498"
+      },
+      "beamHeight": {
+        "value": 0.528,
+        "unit": "m",
+        "status": "convention",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 499"
+      },
+      "halfBeamWidth": {
+        "value": 0.772,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 500"
+      },
+      "halfBeamOverhang": {
+        "value": 0.45,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 500"
+      },
+      "wallBearing": {
+        "value": 2,
+        "unit": "ratio",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.3, l. 504"
+      },
+      "slabThickness": {
+        "value": 0.25,
+        "unit": "m",
+        "status": "convention",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 502"
+      },
+      "slabRib": {
+        "value": 0.16,
+        "unit": "m",
+        "status": "convention",
+        "sources": [],
+        "readme": "§7.3, l. 505"
+      },
+      "cofferOpening": {
+        "value": 0.49,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 501"
+      },
+      "cofferFloor": {
+        "value": 0.310,
+        "unit": "m",
+        "status": "convention",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 506"
+      },
+      "cofferDepth": {
+        "value": 0.125,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 501"
+      },
+      "cofferRows": {
+        "value": 2,
+        "unit": "1",
+        "status": "convention",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 506"
+      },
+      "cofferColumns": {
+        "value": 5,
+        "unit": "1",
+        "status": "convention",
+        "sources": ["Or"],
+        "readme": "§7.3, l. 506"
+      }
+    }
+  },
+  "roof": {
+    "sima": {
+      "section": {
+        "u": [0, 0.906, 0.9123, 0.9467, 0.9723, 0.9855, 0.9877, 1.0007, 1.0007, 0.8628, 0.8546, 0.8273, 0.7829, 0.7163, 0.6288, 0],
+        "h": [0, 0, 0.1096, 0.1782, 0.2468, 0.3154, 0.3839, 0.3839, 0.4359, 0.4359, 0.3399, 0.2474, 0.1619, 0.093, 0.0531, 0.0531],
+        "unit": "m",
+        "status": "mesuré",
+        "sources": ["P"],
+        "readme": "§9, l. 629"
+      },
+      "projection": {
+        "value": 1.0007,
+        "unit": "m",
+        "status": "déduit",
+        "sources": ["Or", "P"],
+        "readme": "§9, l. 618"
+      }
+    },
+    "tiles": {
+      "tileThickness": {
+        "value": 0.03,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 631"
+      },
+      "rowCount": {
+        "value": 96,
+        "unit": "1",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 631"
+      },
+      "tileRows": {
+        "value": 3,
+        "unit": "1",
+        "status": "lu",
+        "sources": ["P"],
+        "readme": "§9, l. 628"
+      },
+      "antefixIntervals": {
+        "value": 2,
+        "unit": "1",
+        "status": "lu",
+        "sources": ["P"],
+        "readme": "§9, l. 628"
+      },
+      "coverWidth": {
+        "value": 0.243,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 632"
+      },
+      "coverHeight": {
+        "value": 0.116,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 632"
+      },
+      "wideCoverWidth": {
+        "value": 0.355,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 632"
+      },
+      "wideCoverHeight": {
+        "value": 0.136,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 632"
+      },
+      "wideCoverEvery": {
+        "value": 3,
+        "unit": "1",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 632"
+      }
+    },
+    "eaves": {
+      "face": {
+        "value": 0.107,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 635"
+      },
+      "back": {
+        "value": 0.248,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 635"
+      },
+      "rebate": {
+        "value": 0.062,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 635"
+      },
+      "antefixHeight": {
+        "value": 0.52,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 636"
+      },
+      "antefixPlinthWidth": {
+        "value": 0.356,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 636"
+      },
+      "antefixPlinthHeight": {
+        "value": 0.075,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 636"
+      },
+      "antefixDepth": {
+        "value": 0.23,
+        "unit": "m",
+        "status": "lu",
+        "sources": ["Or"],
+        "readme": "§9, l. 636"
+      }
+    }
+  },
+  "refinements": {
+    "northSagitta": {
+      "value": 0.355,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§8, l. 579"
+    },
+    "southSagitta": {
+      "value": 0.355,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§8, l. 579"
+    },
+    "eastSagitta": {
+      "value": 0.228,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§8, l. 578"
+    },
+    "westSagitta": {
+      "value": 0.228,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§8, l. 578"
+    },
+    "columnInclination": {
+      "value": 0.228,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["P"],
+      "readme": "§8, l. 584"
     }
   }
 }

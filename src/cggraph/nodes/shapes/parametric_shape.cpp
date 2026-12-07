@@ -186,8 +186,14 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "ParamSet : c'est l'adaptateur qui les applique. Construit depuis le "
 		  "document embarque du monument (BuildMonumentMesh), en millimetres. "
 		  "Hephaistos complet par defaut : 1 639 140 faces, 1 016 552 sans Interior ; "
-		  "Ares et Parthenon n'ont que leur krepis (48 faces), signalee par "
-		  "Warnings (). Une generation en echec rend un maillage VIDE (LastError)" }
+		  "Ares n'a que sa krepis (48 faces), monument partiel signale par "
+		  "Warnings () ; le Parthenon est complet : sa krepis, ses 46 "
+		  "colonnes, son entablement, son fronton, sa cella, ses porches, sa frise, "
+		  "ses murs transversaux eleves, la colonnade de son naos et les plafonds "
+		  "de ses pteras est, ouest, nord et sud et de ses porches "
+		  "(2 870 480 faces, 1 495 568 sans Interior), maillage lourd signale "
+		  "par Warnings (). "
+		  "Une generation en echec rend un maillage VIDE (LastError)" }
 	};
 	return notes;
 }

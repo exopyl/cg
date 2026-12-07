@@ -1078,6 +1078,34 @@ std::vector<std::unique_ptr<Mesh>> BuildGreekPedimentPieceMeshes (const GreekPed
 	return detail::BuildPedimentPieces (detail::CheckPediment (pediment, e), e, peristyle, zFoot, stations, afterEach, pockets);
 }
 
+detail::RakingTop detail::RakingTopOf (const CheckedPediment &p, const CheckedEntablature &e, const PeristyleLayout &peristyle,
+                                       double zFoot)
+{
+	const Prepared prepared = Prepare (p, e, peristyle, zFoot);
+	const Frame &f = prepared.frame;
+	const GreekPedimentSettings &s = p.Settings ();
+	RakingTop top;
+	top.xTop = f.xTop;
+	top.zBase = f.zBase;
+	top.ridge = f.ridge.back ();
+	top.slopeScale = SlopeScale (s.rakingRun);
+	top.halfDepth = peristyle.halfDepth;
+	top.tympanumFace = s.tympanumFace;
+	top.xEave = f.xEave;
+	return top;
+}
+
+double detail::RakingDepth (const RakingTop &top, double u)
+{
+	return top.halfDepth + (top.tympanumFace + u);
+}
+
+double detail::SlopeHeight (const RakingTop &top, double h)
+{
+	const volatile double hs = h * top.slopeScale;
+	return hs;
+}
+
 std::size_t detail::PedimentOwnValidations () noexcept
 {
 	return pedimentOwnValidations;

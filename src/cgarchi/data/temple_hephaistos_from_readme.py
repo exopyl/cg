@@ -379,6 +379,18 @@ ROWS = (
                 rf"\*\*{NUM} m\*\*, de la face intérieure", "m", "convention", ()),
     RowSelector(("flankCeilings.cofferRows",), "7.11", "Caissons : rangs, ptérons nord et sud",
                 r"\*\*(\d+)\*\* rang par travée", "1", "convention", ()),
+    # Raffinements (section 8) : fleches en pieds decimaux, chiffres de [D] (registre RF8) ; ouest et inclinaison
+    # manquants, provisoires de la clause « convention » (regle R14).
+    RowSelector(("refinements.northSagitta",), "8.", "Courbure du stylobate, flanc nord", rf"\({NUM} ft\)", "ft", "lu",
+                ("D",), anchored=False),
+    RowSelector(("refinements.southSagitta",), "8.", "Flanc sud", rf"\({NUM} ft\)", "ft", "lu", ("D",),
+                anchored=False),
+    RowSelector(("refinements.eastSagitta",), "8.", "Façade est", rf"\({NUM} ft\)", "ft", "lu", ("D",),
+                anchored=False),
+    RowSelector(("refinements.westSagitta",), "8.", "Façade ouest", r"—", "ft", "manquant", (),
+                provisional=rf"\({NUM} ft\)", provisional_unit="ft"),
+    RowSelector(("refinements.columnInclination",), "8.", "Inclinaison des colonnes", r"—", "cm", "manquant", (),
+                provisional=rf"soit ≈ {NUM} cm", provisional_unit="cm"),
 )
 
 SERIES = (
@@ -547,6 +559,18 @@ CONTROLS = (
                     rf"filet du bas jusqu'à {NUM} in", "in"),
     ControlSelector("pedimentControls.rakingCoronaGap", "9.", "Corniche rampante : saillie", -1, rf"à {NUM} in près",
                     "in"),
+    # Controles des raffinements (section 8) : fleches en cm (registre MO1, contre les pieds) ; inclinaison et hauteur
+    # de colonne du Parthenon, dont la convention tire l'inclinaison ; montee du champ au centre.
+    ControlSelector("refinementControls.northSagittaCm", "8.", "Courbure du stylobate, flanc nord", 1,
+                    rf"\*\*{NUM} cm\*\*", "cm"),
+    ControlSelector("refinementControls.southSagittaCm", "8.", "Flanc sud", 1, rf"\*\*{NUM} cm\*\*", "cm"),
+    ControlSelector("refinementControls.eastSagittaCm", "8.", "Façade est", 1, rf"\*\*{NUM} cm\*\*", "cm"),
+    ControlSelector("refinementControls.westSagittaCm", "8.", "Façade ouest", -1, rf"\*\*{NUM} cm \(", "cm"),
+    ControlSelector("refinementControls.parthenonInclination", "8.", "Inclinaison des colonnes", -1, rf"{NUM} cm /",
+                    "cm"),
+    ControlSelector("refinementControls.parthenonColumnHeight", "8.", "Inclinaison des colonnes", -1, rf"/ {NUM} m ",
+                    "m"),
+    ControlSelector("refinementControls.centreLift", "8.", "", 0, rf"{NUM} mm au centre", "mm"),
 )
 
 PROFILES = (
@@ -693,7 +717,7 @@ COORDINATES = (
 BLOCKS = ("krepis", "peristyle", "columns", "controls", "columnControls", "entablature", "entablatureControls",
           "pediment", "pedimentControls", "cella", "cellaControls", "interior", "interiorControls", "epicranitis",
           "epicranitisControls", "porchExtension", "porchExtensionControls", "eastCeiling", "eastCeilingControls",
-          "flankCeilings", "flankCeilingsControls")
+          "flankCeilings", "flankCeilingsControls", "refinements", "refinementControls")
 
 
 if __name__ == "__main__":

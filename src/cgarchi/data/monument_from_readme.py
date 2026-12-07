@@ -1,4 +1,4 @@
-"""Moteur de derivation d'un document "monument/v15" depuis le README d'un monument.
+"""Moteur de derivation d'un document "monument/v25" depuis le README d'un monument.
 
 Le moteur porte les regles de lecture, l'ordre des cles du format et le rendu ; les
 tables d'un monument (selecteurs, nom, chemin du README, blocs documentes) sont dans
@@ -13,6 +13,21 @@ non documente est absent du document. Une valeur lue hors des blocs documentes, 
 cle exigee non lue, est un refus. Un bloc qui demande un autre bloc (REQUIRES : l'interieur
 et l'epicranitis demandent la cella, le prolongement est demande l'epicranitis, le plafond
 est le prolongement est, les plafonds des flancs le plafond est) est refuse sans lui.
+Le bloc des raffinements (refinements, section 8) n'en demande aucun ; ses controles le demandent.
+Les porches prostyles (prostylePorches) et la colonnade du naos (naosColonnade) demandent la cella
+generalisee (cellaPlan) ; la cella generalisee et la cella in antis (cella) s'excluent, la colonnade du naos
+et l'interieur de la cella in antis (interior) de meme (EXCLUDES). Les plafonds des pteras (ceilings) demandent les
+porches prostyles et leur frise (REQUIRES, REQUIRES_OBJECT) et excluent le plafond est et les plafonds des flancs de la
+cella in antis (EXCLUDES).
+
+Blocs imbriques (NESTED : cellaPlan, prostylePorches, naosColonnade, ceilings) : leurs valeurs sont lues sous des cles a
+chemin, « cellaPlan.stepHeights[0] », « cellaPlan.crossWalls[1].door.width »,
+« prostylePorches.east.column.height » ; le document les range en listes et objets dans l'ordre de
+la specification du bloc. Les indices d'une liste sont contigus depuis 0, au moins le minimum de la
+liste ; un objet facultatif (une porte, les antes, la frise des porches, le thranos de la colonnade, les
+pteras nord et sud des plafonds) est
+present des qu'une de ses cles est lue, et porte alors toutes ses cles ; une cle lue hors de la specification
+est un refus.
 
 Usage :
     python -I <monument>_from_readme.py --readme <README.md> --write [--out <json>]
@@ -42,11 +57,14 @@ Regles d'extraction (plan_implementation_03_revision.md, sections 15.3, 18.5, 20
   - une reference est une majuscule suivie de minuscules entre crochets, « [P] »,
     « [Or] » ; les sources sont les lignes du tableau de la section 1 dont la
     premiere cellule est la seule reference, en gras, « **[Or]** » ; une reference
-    citee hors de cette table est une source inconnue, refusee ;
+    citee hors de cette table est une source inconnue, refusee ; dans une clause
+    de statut, tout jeton entre crochets d'un a huit caracteres sans blanc qui
+    n'est ni une reference ni une ellipse « […] » est refuse (« [OR] », « [P2] »,
+    « [p] », « [É] ») ;
   - la valeur est recopiee en texte, virgule decimale changee en point, sans
     passer par un flottant, avec l'unite que le motif exige ("m", "in", "mm", "ft",
-    "ft+in" pour une cote en pieds et pouces (regle R6), "°" pour un angle, "ratio"
-    pour un rapport (regle R12), ou "1" pour un compte) ; aucune conversion d'unite,
+    "cm", "ft+in" pour une cote en pieds et pouces (regle R6), "°" pour un angle,
+    "ratio" pour un rapport (regle R12), ou "1" pour un compte) ; aucune conversion d'unite,
     aucun calcul. Seule la notation « ± » des coordonnees de la section 4.3 est
     developpee en deux valeurs. "ft" est une unite de longueur ordinaire, pieds
     decimaux.
@@ -90,6 +108,14 @@ Regle de lecture des controles de la cella, de l'interieur et du couronnement (s
     README (« − ») devient « - », le « + » est retire, la virgule decimale devient un
     point. Une notation « ±3,115 » se lit par un motif qui ecrit « ± » hors du
     groupe : la valeur recopiee est la grandeur, sans signe.
+Regle de lecture d'une valeur provisoire (D3-38, section 8 du README de l'Hephaisteion) :
+  - R14, provisoire d'une valeur manquante : sur une ligne de tableau au statut
+    « manquant », la cellule de statut porte une clause R1 d'etiquette « convention »,
+    une seule ; le motif de la provisoire y a une et une seule occurrence, l'unite
+    suivant directement son unique groupe. La valeur est recopiee comme toute valeur,
+    dans un objet "provisional" { value, unit, status "convention" } ; le statut
+    « convention » est celui que l'etiquette ecrit, il n'est pas attribue. Longueurs
+    scalaires seulement, jamais "ft+in".
 """
 
 from __future__ import annotations
@@ -113,13 +139,17 @@ if sys.version_info < (3, 10):  # noqa: UP036
     sys.exit(f"monument_from_readme.py demande Python 3.10 ou plus recent, "
              f"lance par {sys.version.split()[0]}")
 
-SCHEMA = "monument/v15"
+SCHEMA = "monument/v25"
 
 STATUSES = ("lu", "déduit", "mesuré", "convention", "manquant", "restitution")
 # Statuts qui citent une source au moins ; « manquant » n'en cite aucune.
 SOURCED_STATUSES = ("lu", "mesuré", "restitution")
 MISSING = "manquant"
-UNITS = ("m", "in", "mm", "ft", "ft+in", "1", "°", "ratio")
+UNITS = ("m", "in", "mm", "ft", "ft+in", "1", "°", "ratio", "cm")
+# Regle R14 : unites d'une valeur provisoire, longueurs scalaires.
+PROVISIONAL_UNITS = ("m", "in", "mm", "ft", "cm")
+# Regle R14 : etiquette R1 de la clause qui porte la provisoire, et statut qu'elle ecrit.
+PROVISIONAL_LABEL = "convention"
 # Regle R12 : rapport « 1 : nombre », le nombre seul recopie.
 RATIO = "ratio"
 RATIO_LEAD = "1 : "
@@ -145,6 +175,11 @@ STATUS_RE = re.compile(r"^\(?\**\s*(" + "|".join(STATUSES) + r")\b\**")
 # Identifiant de reference : une majuscule, puis des minuscules (« P », « Or »).
 REF_ID = r"[A-Z][a-z]*"
 REF_RE = re.compile(rf"\[({REF_ID})\]")
+# Candidat identifiant d'une clause de statut : un a huit caracteres sans blanc ni crochet fermant, entre crochets.
+# Celui qui n'est ni un REF_ID ni une ellipse de citation (« […] », seule autre notation entre crochets des README)
+# est refuse, au lieu d'etre ignore.
+REF_CANDIDATE_RE = re.compile(r"\[([^\]\s]{1,8})\]")
+ELLIPSES = ("…", "...")
 SIGNED_RE = re.compile(rf"^([{MINUS}+±]?)(\d+(?:,\d+)?)$")
 # R1 : « etiquettes : corps », etiquettes sans ponctuation de reference ni parenthese.
 LABELLED_RE = re.compile(r"^([^:()\[\]`]+?)\s:\s(.*)$", re.S)
@@ -177,6 +212,8 @@ class RowSelector:
     anchored: bool = True      # le motif commence la cellule ; sinon, regle R2
     status_label: str = ""     # regle R1 : etiquette de la clause de statut
     exact: bool = False        # libelle egal a la premiere cellule, et non son debut
+    provisional: str = ""      # regle R14 : motif de la provisoire, dans la clause « convention » du statut
+    provisional_unit: str = ""  # regle R14 : unite que ce motif exige
 
 
 @dataclass(frozen=True)
@@ -392,6 +429,17 @@ SECTION_ORDER = {
                       "peristyleGap", "cofferRows"),
     "flankCeilingsControls": ("lastEastAxisX", "lastWestAxisX", "wallEndY", "peristyleEndY", "beamLength", "cofferRun",
                               "cofferMargin"),
+    "cellaPlan": ("stepHeights", "treads", "pteronEast", "pteronWest", "wallRetreat", "sideWallThickness",
+                  "sideWallSpan", "wallTop", "eastWallPosition", "westWallPosition", "crossWalls", "roomLengths",
+                  "deducedRoom", "naosRoom", "antae"),
+    "prostylePorches": ("east", "west", "architraveHeight", "architraveDepth", "frieze"),
+    "naosColonnade": ("flank", "back", "axisSpan", "lowerColumn", "upperColumn", "lowerArchitraveHeight",
+                      "lowerArchitraveSoffit", "upperArchitraveHeight", "upperArchitraveSoffit", "thranos"),
+    "ceilings": ("pteronEastWest", "pteronFlanks", "porches"),
+    "roof": ("sima", "tiles", "eaves"),
+    "refinements": ("northSagitta", "southSagitta", "eastSagitta", "westSagitta", "columnInclination"),
+    "refinementControls": ("northSagittaCm", "southSagittaCm", "eastSagittaCm", "westSagittaCm",
+                           "parthenonInclination", "parthenonColumnHeight", "centreLift"),
 }
 
 # Cles qu'un bloc documente peut ne pas porter.
@@ -402,14 +450,108 @@ CONTROLS_OF = {"controls": "peristyle", "krepisControls": "krepis", "columnContr
                "entablatureControls": "entablature", "pedimentControls": "pediment", "cellaControls": "cella",
                "interiorControls": "interior", "epicranitisControls": "epicranitis",
                "porchExtensionControls": "porchExtension", "eastCeilingControls": "eastCeiling",
-               "flankCeilingsControls": "flankCeilings"}
+               "flankCeilingsControls": "flankCeilings", "refinementControls": "refinements"}
 # Blocs de controles exiges par leur partie : les axes du peristyle.
 REQUIRED_CONTROLS = frozenset({"controls"})
 # Bloc de partie -> bloc de partie qu'il demande : l'interieur et l'epicranitis sont construits sur la cella, le
 # prolongement est continue le couronnement de l'epicranitis, le plafond est pose sur le prolongement est, les
-# plafonds des flancs prennent la grille des caissons et le dessous des dalles du plafond est.
+# plafonds des flancs prennent la grille des caissons et le dessous des dalles du plafond est ; les plafonds des pteras
+# posent sur le thranos de la frise des porches prostyles ; la sima pose sur la corniche rampante du fronton.
 REQUIRES = {"interior": "cella", "epicranitis": "cella", "porchExtension": "epicranitis",
-            "eastCeiling": "porchExtension", "flankCeilings": "eastCeiling"}
+            "eastCeiling": "porchExtension", "flankCeilings": "eastCeiling", "prostylePorches": "cellaPlan",
+            "naosColonnade": "cellaPlan", "ceilings": "prostylePorches", "roof": "pediment"}
+# Bloc de partie -> objet facultatif d'un autre bloc qu'il demande : les plafonds des pteras, la frise des porches.
+REQUIRES_OBJECT = {"ceilings": "prostylePorches.frieze"}
+# Objets facultatifs qui en demandent un autre : l'egout arrete la couverture des pans (registre PE10).
+OBJECT_REQUIRES_OBJECT = {"roof.eaves": "roof.tiles"}
+# Blocs de partie exclusifs, par paires : une cella est in antis (cella) ou generalisee (cellaPlan), decision P6-2 ;
+# l'interieur est celui de la cella in antis (interior) ou la colonnade du naos de la cella generalisee
+# (naosColonnade), P8-1 ; les plafonds sont ceux de la cella in antis (eastCeiling, flankCeilings) ou ceux des pteras
+# de la cella generalisee (ceilings), MO-P10.
+EXCLUDES = (("cellaPlan", "cella"), ("naosColonnade", "interior"), ("ceilings", "eastCeiling"),
+            ("ceilings", "flankCeilings"))
+
+
+@dataclass(frozen=True)
+class ListSpec:
+    """Liste de specifications `item`, au moins `minimum` elements, indices contigus depuis 0."""
+    item: object
+    minimum: int = 0
+
+
+@dataclass(frozen=True)
+class OptionalSpec:
+    """Objet facultatif : present des qu'une de ses cles est lue, il porte alors toutes ses cles."""
+    spec: dict
+
+
+# Specification d'un bloc imbrique : VALUE est une valeur ; un dict, un objet a cles ordonnees ; ListSpec, une
+# liste ; OptionalSpec, un objet facultatif. Les cles de premier niveau sont celles de SECTION_ORDER, dans cet ordre.
+VALUE = "value"
+_PORCH = {"columnCount": VALUE, "endSpacing": VALUE, "meanSpacing": VALUE, "axisPosition": VALUE,
+          "column": {"lowerDiameter": VALUE, "upperDiameter": VALUE, "height": VALUE, "capitalHeight": VALUE,
+                     "abacus": VALUE, "fluteCount": VALUE}}
+NESTED = {
+    "cellaPlan": {
+        "stepHeights": ListSpec(VALUE, 1),
+        "treads": ListSpec({"east": VALUE, "west": VALUE, "flank": VALUE}, 0),
+        "pteronEast": VALUE, "pteronWest": VALUE, "wallRetreat": VALUE, "sideWallThickness": VALUE,
+        "sideWallSpan": VALUE, "wallTop": VALUE, "eastWallPosition": VALUE, "westWallPosition": VALUE,
+        "crossWalls": ListSpec({"thickness": VALUE, "door": OptionalSpec({"width": VALUE, "lintelHeight": VALUE})}, 2),
+        "roomLengths": ListSpec(VALUE, 0),
+        "deducedRoom": VALUE, "naosRoom": VALUE,
+        "antae": OptionalSpec({"innerProjection": VALUE, "outerProjection": VALUE, "headLength": VALUE}),
+    },
+    "prostylePorches": {
+        "east": _PORCH, "west": _PORCH, "architraveHeight": VALUE, "architraveDepth": VALUE,
+        "frieze": OptionalSpec({"wallArchitraveHeight": VALUE, "friezeHeight": VALUE, "thranosHeight": VALUE}),
+    },
+    "naosColonnade": {
+        "flank": {"columnCount": VALUE, "firstAxis": VALUE, "meanSpacing": VALUE, "backSpacing": VALUE},
+        "back": {"columnCount": VALUE, "meanSpacing": VALUE},
+        "axisSpan": VALUE,
+        "lowerColumn": _PORCH["column"], "upperColumn": _PORCH["column"],
+        "lowerArchitraveHeight": VALUE, "lowerArchitraveSoffit": VALUE,
+        "upperArchitraveHeight": VALUE, "upperArchitraveSoffit": VALUE,
+        "thranos": OptionalSpec({"height": VALUE}),
+    },
+    "ceilings": {
+        "pteronEastWest": {
+            "eastBeamCount": VALUE, "westBeamCount": VALUE, "beamSpacing": VALUE, "beamWidth": VALUE,
+            "beamHeight": VALUE, "beamLength": VALUE, "blockWidth": VALUE, "blockHeight": VALUE, "slabLength": VALUE,
+            "slabOuterWidth": VALUE, "slabMiddleWidth": VALUE, "slabInnerWidth": VALUE, "eastInnerSlabWidth": VALUE,
+            "slabThickness": VALUE, "cofferOpening": VALUE, "cofferFloor": VALUE, "cofferMargin": VALUE,
+            "cofferDepth": VALUE, "cofferRows": VALUE, "cofferColumns": VALUE,
+        },
+        "pteronFlanks": OptionalSpec({
+            "slabPitch": VALUE, "slabThickness": VALUE, "cofferOpening": VALUE, "cofferFloor": VALUE,
+            "cofferDepth": VALUE, "cofferRows": VALUE, "blockWidth": VALUE, "blockHeight": VALUE,
+        }),
+        "porches": OptionalSpec({
+            "beamCount": VALUE, "beamSpacing": VALUE, "beamWidth": VALUE, "beamHeight": VALUE,
+            "halfBeamWidth": VALUE, "halfBeamOverhang": VALUE, "wallBearing": VALUE, "slabThickness": VALUE,
+            "slabRib": VALUE, "cofferOpening": VALUE, "cofferFloor": VALUE, "cofferDepth": VALUE, "cofferRows": VALUE,
+            "cofferColumns": VALUE,
+        }),
+    },
+    "roof": {
+        "sima": {"section": VALUE, "projection": VALUE},
+        "tiles": OptionalSpec({
+            "tileThickness": VALUE, "rowCount": VALUE, "tileRows": VALUE, "antefixIntervals": VALUE,
+            "coverWidth": VALUE, "coverHeight": VALUE, "wideCoverWidth": VALUE, "wideCoverHeight": VALUE,
+            "wideCoverEvery": VALUE,
+        }),
+        "eaves": OptionalSpec({
+            "face": VALUE, "back": VALUE, "rebate": VALUE, "antefixHeight": VALUE, "antefixPlinthWidth": VALUE,
+            "antefixPlinthHeight": VALUE, "antefixDepth": VALUE,
+        }),
+    },
+}
+for _section, _spec in NESTED.items():
+    if tuple(_spec) != SECTION_ORDER[_section]:
+        raise AssertionError(f"NESTED[{_section!r}] et SECTION_ORDER[{_section!r}] : cles ou ordre differents")
+# Indice d'un element de liste : entier decimal ASCII sans zero en tete (« [0] », « [12] »).
+LIST_INDEX_RE = re.compile(r"\[(0|[1-9]\d*)\]", re.ASCII)
 
 
 class DerivationError(Exception):
@@ -511,6 +653,10 @@ def check_status(clause: str, status: str, sources: tuple[str, ...], references:
         return f"statut attendu « {status} », aucun statut en tete de la clause « {clause.strip()} »"
     if m.group(1) != status:
         return f"statut attendu « {status} », lu « {m.group(1)} »"
+    malformed = sorted({c for c in REF_CANDIDATE_RE.findall(clause)
+                        if c not in ELLIPSES and not re.fullmatch(REF_ID, c)})
+    if malformed:
+        return f"identifiant hors de la grammaire {REF_ID} : {malformed}"
     found = tuple(sorted(set(REF_RE.findall(clause))))
     unknown = [r for r in found if r not in references]
     if unknown:
@@ -608,6 +754,19 @@ def check_selectors(tables: ModuleType) -> list[str]:
         if sel.unit not in UNITS:
             errors.append(f"{name} : unite « {sel.unit} » hors de {list(UNITS)}")
             continue
+        if isinstance(sel, RowSelector) and (sel.provisional or sel.provisional_unit):
+            if status != MISSING or sel.unit not in PROVISIONAL_UNITS + (FEET_INCHES,):
+                errors.append(f"{name} : provisoire sur une valeur non « {MISSING} » ou qui n'est pas une longueur ("
+                              f"{list(PROVISIONAL_UNITS + (FEET_INCHES,))}) (regle R14)")
+                continue
+            if sel.provisional_unit not in PROVISIONAL_UNITS:
+                errors.append(f"{name} : unite de la provisoire « {sel.provisional_unit} » hors de "
+                              f"{list(PROVISIONAL_UNITS)} (regle R14)")
+                continue
+            groups = list(GROUP_RE.finditer(sel.provisional))
+            if len(groups) != 1 or not unit_follows_groups(sel.provisional_unit, sel.provisional):
+                errors.append(f"{name} : motif de la provisoire sans groupe unique suivi de son unite (regle R14)")
+                continue
         if sel.unit == FEET_INCHES and not isinstance(sel, RowSelector):
             errors.append(f"{name} : unite « {FEET_INCHES} » reservee aux selecteurs de ligne (regle R6)")
             continue
@@ -634,6 +793,19 @@ def check_selectors(tables: ModuleType) -> list[str]:
         if not ok:
             errors.append(f"{name} : unite « {sel.unit} » ne suit pas la valeur capturee")
     return errors
+
+
+def read_provisional(cell: str, sel: RowSelector) -> tuple[dict | None, str]:
+    """Regle R14 : provisoire lue dans l'unique clause « convention » de la cellule de statut, ou (None, motif)."""
+    clause, why = labelled_status(cell, PROVISIONAL_LABEL)
+    if clause is None:
+        return None, why
+    matches = list(re.finditer(sel.provisional, clause))
+    if len(matches) != 1:
+        return None, (f"provisoire : motif trouve {len(matches)} fois dans la clause « {PROVISIONAL_LABEL} : "
+                      f"{clause} », une attendue")
+    return {"value": decimal_text(matches[0].group(1)), "unit": sel.provisional_unit,
+            "status": PROVISIONAL_LABEL}, ""
 
 
 def apply_rows(tables: ModuleType, lines: list[Line],
@@ -672,7 +844,14 @@ def apply_rows(tables: ModuleType, lines: list[Line],
             continue
         place = readme_place(sel.section, ln.number)
         if sel.status == "manquant":
-            values[sel.keys[0]] = value_object(None, sel.unit, sel.status, sel.sources, place)
+            obj = value_object(None, sel.unit, sel.status, sel.sources, place)
+            if sel.provisional:
+                provisional, why = read_provisional(cells[-1], sel)
+                if provisional is None:
+                    errors.append(f"{where} : {why}")
+                    continue
+                obj["provisional"] = provisional
+            values[sel.keys[0]] = obj
             continue
         per = groups_per_key(sel.unit)
         texts = matches[0].groups()
@@ -1089,9 +1268,76 @@ def derive(readme: bytes, tables: ModuleType) -> dict:
         "sources": {ref: refs[ref] for ref in cited_sources(values)},
     }
     for section, keys in SECTION_ORDER.items():
-        if section in tables.BLOCKS:
+        if section in NESTED and section in tables.BLOCKS:
+            doc[section] = assemble(NESTED[section], section, values, [])
+        elif section in tables.BLOCKS:
             doc[section] = {key: values[f"{section}.{key}"] for key in keys if f"{section}.{key}" in values}
     return doc
+
+
+def nested_keys(values: dict, prefix: str) -> list[str]:
+    """Cles lues sous le chemin `prefix` (le chemin lui-meme, ses membres « . » et ses elements « [ »)."""
+    return [k for k in values if k == prefix or k.startswith(prefix + ".") or k.startswith(prefix + "[")]
+
+
+def assemble(spec: object, prefix: str, values: dict, errors: list[str]) -> object:
+    """Valeur du chemin `prefix` selon `spec` ; chaque ecart de forme est ajoute a `errors`."""
+    if spec == VALUE:
+        if prefix not in values:
+            errors.append(f"{prefix} : cle exigee du bloc imbrique, non lue")
+            return None
+        return values[prefix]
+    if isinstance(spec, ListSpec):
+        found = set()
+        for key in nested_keys(values, prefix):
+            m = LIST_INDEX_RE.match(key[len(prefix):])
+            if m is None:
+                errors.append(f"{key} : element de la liste « {prefix} » sans indice")
+            else:
+                found.add(int(m.group(1)))
+        count = max(found) + 1 if found else 0
+        missing = [i for i in range(count) if i not in found]
+        if missing:
+            errors.append(f"{prefix} : indices non contigus, manquent {missing}")
+        if count < spec.minimum:
+            errors.append(f"{prefix} : {count} element(s), au moins {spec.minimum} exige(s)")
+        return [assemble(spec.item, f"{prefix}[{i}]", values, errors) for i in range(count)]
+    if isinstance(spec, OptionalSpec):
+        return assemble(spec.spec, prefix, values, errors)
+    out = {}
+    for name, child in spec.items():
+        path = f"{prefix}.{name}"
+        if isinstance(child, OptionalSpec) and not nested_keys(values, path):
+            continue
+        out[name] = assemble(child, path, values, errors)
+    return out
+
+
+def spec_paths(spec: object, prefix: str, values: dict) -> set[str]:
+    """Cles de `values` que la specification `spec` admet sous le chemin `prefix`."""
+    if spec == VALUE:
+        return {prefix} if prefix in values else set()
+    if isinstance(spec, ListSpec):
+        out = set()
+        for key in nested_keys(values, prefix):
+            m = LIST_INDEX_RE.match(key[len(prefix):])
+            if m is not None:
+                out |= spec_paths(spec.item, f"{prefix}[{m.group(1)}]", values)
+        return out
+    if isinstance(spec, OptionalSpec):
+        return spec_paths(spec.spec, prefix, values)
+    return set().union(*(spec_paths(child, f"{prefix}.{name}", values) for name, child in spec.items()))
+
+
+def nested_errors(section: str, values: dict) -> list[str]:
+    """Refus de forme d'un bloc imbrique documente : cle hors de sa specification, liste incomplete ou trop
+    courte, cle exigee non lue."""
+    errors: list[str] = []
+    admitted = spec_paths(NESTED[section], section, values)
+    errors += [f"{key} : cle inconnue du bloc imbrique « {section} »" for key in nested_keys(values, section)
+               if key not in admitted]
+    assemble(NESTED[section], section, values, errors)
+    return errors
 
 
 def block_errors(blocks: tuple[str, ...], values: dict) -> list[str]:
@@ -1104,11 +1350,23 @@ def block_errors(blocks: tuple[str, ...], values: dict) -> list[str]:
                if c in REQUIRED_CONTROLS and part in blocks and c not in blocks]
     errors += [f"bloc « {b} » documente sans le bloc « {needed} »" for b, needed in REQUIRES.items()
                if b in blocks and needed not in blocks]
+    errors += [f"bloc « {b} » documente sans l'objet « {needed} »" for b, needed in REQUIRES_OBJECT.items()
+               if b in blocks and needed.split(".")[0] in blocks
+               and not any(key.startswith(needed + ".") for key in values)]
+    errors += [f"objet « {o} » documente sans l'objet « {needed} »" for o, needed in OBJECT_REQUIRES_OBJECT.items()
+               if any(key.startswith(o + ".") for key in values)
+               and not any(key.startswith(needed + ".") for key in values)]
+    errors += [f"bloc « {b} » documente avec le bloc « {other} » : ils s'excluent" for b, other in EXCLUDES
+               if b in blocks and other in blocks]
     errors += [f"{key} : lue hors des blocs documentes {list(blocks)}" for key in values
                if key.split(".")[0] not in blocks]
     errors += [f"{section}.{key} : cle exigee du bloc documente « {section} », non lue"
-               for section in blocks if section in SECTION_ORDER for key in SECTION_ORDER[section]
+               for section in blocks if section in SECTION_ORDER and section not in NESTED
+               for key in SECTION_ORDER[section]
                if f"{section}.{key}" not in values and f"{section}.{key}" not in OPTIONAL_KEYS]
+    for section in blocks:
+        if section in NESTED:
+            errors += nested_errors(section, values)
     return errors
 
 
@@ -1191,6 +1449,18 @@ def write_replacing(out: Path, data: bytes) -> None:
         tmp.unlink(missing_ok=True)
 
 
+def numbering_errors() -> list[str]:
+    """Auto-controle des lieux sur un README synthetique de deux lignes : numerotation a partir de 1, section
+    lue sur l'en-tete, lieu ecrit « §section, l. n »."""
+    lines = split_lines("# 7.3 Plafonds\n| a | b |")
+    got = [(ln.number, ln.section) for ln in lines]
+    expected = [(1, "7.3"), (2, "7.3")]
+    errors = [] if got == expected else [f"lignes numerotees {got}, attendu {expected}"]
+    if readme_place(lines[-1].section, lines[-1].number) != "§7.3, l. 2":
+        errors.append(f"lieu « {readme_place(lines[-1].section, lines[-1].number)} », attendu « §7.3, l. 2 »")
+    return errors
+
+
 def main(tables: ModuleType, argv: list[str] | None = None) -> int:
     """Point d'entree du module de tables `tables` : derive, ecrit ou compare son document."""
     parser = argparse.ArgumentParser(
@@ -1204,6 +1474,11 @@ def main(tables: ModuleType, argv: list[str] | None = None) -> int:
 
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
+    numbering = numbering_errors()
+    for error in numbering:
+        print(f"AUTO-CONTROLE {error}", file=sys.stderr)
+    if numbering:
+        return 2
     try:
         readme = args.readme.read_bytes()
     except OSError as e:

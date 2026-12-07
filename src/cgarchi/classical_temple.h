@@ -7,11 +7,17 @@
 
 #include <cgarchi/classical_greek_ceiling.h>
 #include <cgarchi/classical_greek_cella.h>
+#include <cgarchi/classical_greek_cella_frieze.h>
+#include <cgarchi/classical_greek_cella_plan.h>
+#include <cgarchi/classical_greek_prostyle_porches.h>
 #include <cgarchi/classical_greek_cella_crown.h>
 #include <cgarchi/classical_greek_doric_column.h>
 #include <cgarchi/classical_greek_entablature.h>
+#include <cgarchi/classical_greek_naos_colonnade.h>
 #include <cgarchi/classical_greek_naos_interior.h>
 #include <cgarchi/classical_greek_pediment.h>
+#include <cgarchi/classical_greek_roof.h>
+#include <cgarchi/classical_greek_peristyle_ceiling.h>
 #include <cgarchi/classical_krepis.h>
 #include <cgarchi/classical_peristyle.h>
 #include <cgarchi/classical_temple_refinement.h>
@@ -148,6 +154,22 @@ namespace classical
 // contre la face interieure de l'anneau ; K7 et K8, bouts de l'architrave, de
 // la frise et du couronnement prolonges contre ceux des porches, faces
 // confondues (DuplicateFace) quand les sections sont egales.
+//
+// Cella generalisee optionnelle (classical_greek_cella_plan.h, registre CG-1 a
+// CG-8) et porches prostyles optionnels (classical_greek_prostyle_porches.h,
+// CG-9 a CG-13), exclusifs de la cella in antis : absents, le temple est celui
+// des autres parties, au bit pres. Presents, leurs pieces s'ajoutent apres
+// toutes les autres, celles du comble comprises : pieces du plan, puis pieces
+// de l'architrave des porches, puis les colonnes du porche avant, puis celles
+// du porche arriere ; le maillage sans eux est un prefixe du maillage avec eux.
+// Refuses avec un raffinement (CE-9, PA-14). Contacts admis en plus (TE5, CG-8 et
+// CG-13), tous coplanaires : C1, degre inferieur sur le stylobate ; C2, murs et
+// antes sur le degre superieur ; C4, C11, C12, murs transversaux contre les murs
+// lateraux ; C6, bouts des murs lateraux contre le dos des antes ; C7, poutre de
+// facade sur les abaques ; C9, degre sur degre ; C10, dos des antes contre le
+// mur extreme ; C13, bout d'un retour contre le dos de la poutre ; C14, retours
+// sur les antes et sur un abaque d'angle ; C15, pieds des colonnes des porches
+// sur le degre superieur. Aucun avec le peristyle ni avec l'entablement.
 
 struct TempleSettings
 {
@@ -164,6 +186,14 @@ struct TempleSettings
 	std::optional<PorchExtensionSettings>   porchExtension;   // absent : sans prolongement est ; demande le couronnement
 	std::optional<EastCeilingSettings>      eastCeiling;      // absent : sans plafond est ; demande le prolongement est
 	std::optional<FlankCeilingSettings>     flankCeilings;    // absent : sans plafonds des flancs ; demande le plafond est
+	std::optional<CellaPlanSettings>        cellaPlan;        // absent : sans cella generalisee, au bit pres ; exclut cella, refuse le raffinement
+	std::optional<ProstylePorchesSettings>  prostylePorches;  // absent : sans porches prostyles, au bit pres ; demande cellaPlan
+	std::optional<CellaFriezeSettings>      cellaFrieze;      // absente : sans frise de la cella, au bit pres ; demande prostylePorches
+	std::optional<NaosColonnadeSettings>    naosColonnade;    // absente : sans colonnade du naos, au bit pres ; demande cellaPlan, exclut interior
+	std::optional<PteronCeilingSettings>    pteronCeilings;   // absents : sans plafonds des pteras est et ouest, au bit pres ; demandent cellaFrieze
+	std::optional<GreekSimaSettings>        sima;             // absente : sans sima, au bit pres ; demande un fronton, refuse le raffinement
+	std::optional<GreekRoofTileSettings>    roofTiles;        // absente : sans couverture des pans, au bit pres ; demande un fronton, refuse le raffinement
+	std::optional<GreekRoofEavesSettings>   roofEaves;        // absent : sans egout, couverture en xTop, au bit pres ; demande roofTiles
 };
 
 enum class TempleElement
@@ -174,7 +204,14 @@ enum class TempleElement
 	InteriorUpperColumn,
 	EpicranitisCourse, EpicranitisPorchCourse, EpicranitisCrossCourse, PorchCrown, CrownMoulding,
 	ExtensionArchitrave, ExtensionFrieze, ExtensionCrown, ExtensionMoulding,
-	CeilingBeam, PorchCornice, PorchBand, CeilingSlab
+	CeilingBeam, PorchCornice, PorchBand, CeilingSlab,
+	CellaStep, PorchArchitraveReturn,
+	CellaWallArchitrave, CellaFrieze, CellaFriezeReturn, CellaThranos, CellaThranosReturn,
+	ColonnadeLowerArchitrave, ColonnadeUpperArchitrave, ColonnadeThranos, ColonnadeLowerColumn, ColonnadeUpperColumn,
+	CellaRaisedCrossWall,
+	CeilingBlock,
+	PorchCeilingBeam, PorchCeilingHalfBeam, PorchCeilingSlab,
+	Sima, RoofLayer, CoverTile, EavesBand, Antefix
 };
 
 // Adresse stable (DG-4) : ne depend que des comptes et de la strategie d'angle
@@ -198,7 +235,29 @@ struct TempleAddress
 	// son cote, rang 0 ; colonne de l'interieur : son cote et son rang
 	// (NaosInteriorColumn). Couronnement (EpicranitisPiece) et prolongement est
 	// (PorchExtensionPiece) : le cote et le rang de la piece. Plafonds
-	// (CeilingPiece) : le cote et le rang de la piece.
+	// (CeilingPiece) : le cote et le rang de la piece. Cella generalisee
+	// (CellaPlanPiece) : CellaStep, rang du degre depuis le bas ; LongWall, cote
+	// Left ou Right, 0 ; CrossWall, Front, rang du mur d'avant en arriere ; Anta,
+	// Front ou Back, 0 en X < 0, 1 en X > 0. Porches prostyles
+	// (ProstylePorchPiece) : PorchArchitrave, cote du porche, 0 ;
+	// PorchArchitraveReturn, cote du porche, 0 en X < 0, 1 en X > 0 ; colonne :
+	// PorchColumn, cote du porche, rang de gauche a droite (ProstylePorchColumn).
+	// Frise de la cella (CellaFriezePiece) : CellaWallArchitrave, cote Left ou
+	// Right, 0 ; CellaFrieze et CellaThranos, cote du porche (facade) ou Left,
+	// Right (flanc), 0 ; CellaFriezeReturn et CellaThranosReturn, cote du porche,
+	// 0 en X < 0, 1 en X > 0 ; CellaRaisedCrossWall, Front, rang du mur
+	// transversal d'avant en arriere. Colonnade du naos (NaosColonnadePiece) :
+	// ColonnadeLowerArchitrave, ColonnadeUpperArchitrave, ColonnadeThranos, cote
+	// Left, Right ou Back, 0 ; colonne : ColonnadeLowerColumn ou
+	// ColonnadeUpperColumn, cote et rang du placement (NaosColonnadeColumn).
+	// Plafonds des pteras (PteronCeilingPiece) : CeilingBeam,
+	// CeilingBlock ou CeilingSlab, cote Front (est), Back (ouest), Left ou Right
+	// (flancs), rang de la piece ; porches : PorchCeilingBeam, PorchCeilingHalfBeam
+	// ou PorchCeilingSlab, cote Front (pronaos) ou Back (opisthonaos), rang de la
+	// piece. Sima : 0, cote Front ou Back. Couverture des pans : RoofLayer, cote
+	// Right ou Left, 0 ; CoverTile, Front, rang du couvre-joint par Y croissants.
+	// Egout : EavesBand, cote Right ou Left, 0 ; Antefix, cote Right ou Left,
+	// rang de l'antefixe par Y croissants.
 	int index = -1;
 };
 
@@ -221,6 +280,23 @@ TempleAddress TempleAddressOf (const PorchExtensionPiece &piece);
 // Adresse d'une piece des plafonds : CeilingBeam, PorchCornice, PorchBand ou
 // CeilingSlab, cote et rang de la piece.
 TempleAddress TempleAddressOf (const CeilingPiece &piece);
+// Adresse d'une piece de la cella generalisee : CellaStep, LongWall, CrossWall ou
+// Anta (voir TempleAddress).
+TempleAddress TempleAddressOf (const CellaPlanPiece &piece);
+// Adresse d'une piece des porches prostyles : PorchArchitrave ou
+// PorchArchitraveReturn, cote et rang de la piece.
+TempleAddress TempleAddressOf (const ProstylePorchPiece &piece);
+// Adresse d'une piece de la frise de la cella : CellaWallArchitrave, CellaFrieze,
+// CellaFriezeReturn, CellaThranos, CellaThranosReturn ou CellaRaisedCrossWall
+// (voir TempleAddress).
+TempleAddress TempleAddressOf (const CellaFriezePiece &piece);
+// Adresse d'une piece de la colonnade du naos : ColonnadeLowerArchitrave,
+// ColonnadeUpperArchitrave ou ColonnadeThranos, cote de la piece, 0.
+TempleAddress TempleAddressOf (const NaosColonnadePiece &piece);
+// Adresse d'une piece des plafonds des pteras : CeilingBeam, CeilingBlock ou
+// CeilingSlab, ou, aux porches, PorchCeilingBeam, PorchCeilingHalfBeam ou
+// PorchCeilingSlab, cote et rang de la piece.
+TempleAddress TempleAddressOf (const PteronCeilingPiece &piece);
 
 struct TemplePlacement   // une colonne
 {
@@ -263,6 +339,16 @@ struct TempleLayout
 	std::optional<EastCeilingLayout> eastCeiling;
 	// Avec des plafonds des flancs : LayoutGreekFlankCeilings ; absents sinon.
 	std::optional<FlankCeilingLayout> flankCeilings;
+	// Avec une cella generalisee : LayoutGreekCellaPlan sur la krepis ; absente sinon.
+	std::optional<CellaPlanLayout> cellaPlan;
+	// Avec des porches prostyles : LayoutGreekProstylePorches sur le plan ; absents sinon.
+	std::optional<ProstylePorchesLayout> prostylePorches;
+	// Avec une frise de la cella : LayoutGreekCellaFrieze sur le plan et les porches ; absente sinon.
+	std::optional<CellaFriezeLayout> cellaFrieze;
+	// Avec une colonnade du naos : LayoutGreekNaosColonnade sur le plan ; absente sinon.
+	std::optional<NaosColonnadeLayout> naosColonnade;
+	// Avec des plafonds des pteras : LayoutGreekPteronCeilings sur la frise et l'anneau ; absents sinon.
+	std::optional<PteronCeilingsLayout> pteronCeilings;
 };
 
 // Valide les composants : krepis, peristyle, puis les deux jeux de reglages de
@@ -308,12 +394,30 @@ struct TempleLayout
 // "Fronton : " remontees telles quelles), puis le pied du haut de la corniche
 // rampante, refus "Fronton : 'pediment.rakingRun'" s'il passe l'avant du
 // couronnement (le meme que BuildGreekPedimentPieceMeshes), avant tout refus du
-// raffinement. Avec un raffinement, ensuite : ses
+// raffinement. Avec une sima, ensuite, avant les plafonds : "Temple : 'sima'
+// demande un fronton" sans fronton, puis "Temple : 'sima' et 'refinement' ne
+// se combinent pas" avec un raffinement, puis ses reglages contre le fronton
+// (ValidateGreekSimaSettings, exceptions "Sima : " remontees telles quelles).
+// Avec une couverture des pans, ensuite : "Temple : 'roofTiles' demande un
+// fronton" sans fronton, puis "Temple : 'roofTiles' et 'refinement' ne se
+// combinent pas" avec un raffinement, puis ses reglages contre le fronton et
+// le peristyle (ValidateGreekRoofTileSettings, exceptions "Couverture : "
+// remontees telles quelles). Avec un egout, ensuite : "Temple : 'roofEaves'
+// demande 'roofTiles'" sans couverture des pans, puis ses reglages
+// (ValidateGreekRoofEavesSettings, exceptions "Egout : " et "Couverture : "
+// remontees telles quelles).
+// Avec un raffinement, ensuite : ses
 // reglages (ValidateTempleRefinementSettings, exceptions "Raffinement : "
 // remontees telles quelles) ; puis TE4 elargie de |i| (inclination) : les memes
 // controles, chaque somme de demi-etendues augmentee de |i| (seules les colonnes
 // voisines d'un angle se rapprochent, de i au plus), refus std::invalid_argument
-// "Temple : 'refinement'" ; puis le majorant des faces des pieces a stations
+// "Temple : 'refinement'" ; puis, avec un entablement et i > 0, la borne
+// d'inclinaison (registre RF4 complete, D3-118) : demi-cote A du dessus de
+// l'abaque (rayon du sommet du fut + abacusProjection), colonne courante et
+// colonne d'angle ; refus "Raffinement : 'refinement.inclination' ..." si A >
+// bands[0].projection et A - i - bands[0].projection <= kRefinementClearance,
+// ou si A < innerFace et innerFace - (A + i) <= kRefinementClearance ; puis le
+// majorant des faces des pieces a stations
 // (krepis, anneau coupe, Lambda, comble), refus "Raffinement :
 // 'refinement.chordDeviation'" au-dela de kTempleMaxFaces. Le deplacement des
 // stations, qui demande le maillage, n'est pas fait ici (BuildTempleMesh).
@@ -371,6 +475,63 @@ struct TempleLayout
 // telles quelles) et, avec un fronton, "Temple : 'flankCeilings.peristyleGap'
 // laisse le dessus des poutres et des dalles au contact ou au-dessus d'un pan du
 // comble" si l'une des deux poches des flancs tombe sous le meme critere (CE-42).
+// Avec une frise de la cella, avant la cella in antis et avant les refus des
+// porches : "Temple : 'cellaFrieze' et 'refinement' ..." avec un raffinement
+// (CE-9 etendue), puis "... demande les porches prostyles ('prostylePorches')"
+// sans eux. Avec des porches prostyles, avant la cella in antis : "Temple :
+// 'prostylePorches' et 'refinement' ..." avec un raffinement (CE-9), puis
+// "... demande la cella generalisee ('cellaPlan')" sans elle. Avec une cella
+// generalisee, ensuite, avant la cella in antis : "Temple : 'cellaPlan' et
+// 'cella' s'excluent ..." avec une cella in antis (P6-2), puis "Temple :
+// 'cellaPlan' et 'refinement' ..." avec un raffinement (CE-9 etendue, PA-14).
+// Apres les plafonds des flancs : LayoutGreekCellaPlan
+// (exceptions "Cella : " telles quelles), puis "Temple : 'cellaPlan'" si le
+// degre inferieur touche la boite de demi-cote `overall` d'une colonne du
+// peristyle, si, avec un entablement, il n'est pas strictement dans la face
+// interieure de l'anneau, ou si le dessus des murs n'est pas strictement sous
+// le dessus de l'anneau (CE-4). Puis, avec des porches,
+// LayoutGreekProstylePorches (exceptions "Cella : " telles quelles), puis
+// "Temple : 'prostylePorches'" si la boite `overall` d'une colonne d'un porche
+// ou la poutre de facade d'un porche touche la boite `overall` d'une colonne du
+// peristyle (TE4 etendue), ou si, avec un entablement, l'une d'elles n'est pas
+// strictement dans la face interieure de l'anneau, ou si le dessus de
+// l'architrave des porches n'est pas strictement sous le dessus de l'anneau
+// (CE-4 etendue). Puis, avec une frise, LayoutGreekCellaFrieze (exceptions
+// "Cella : " telles quelles), puis "Temple : 'cellaFrieze'" si, avec un
+// entablement, son empreinte n'est pas strictement dans la face interieure de
+// l'anneau ou si le dessus du thranos n'est pas strictement sous le dessus de
+// l'anneau (CE-4 etendue a la frise ; l'empreinte est celle des poutres et des
+// retours des porches et des murs lateraux, deja gardee : garde de defense).
+// Avec une colonnade du naos, d'abord, avant l'interieur : "Temple : 'naosColonnade'
+// et 'refinement' ..." avec un raffinement (CE-9 etendue), puis "... demande la
+// cella generalisee ('cellaPlan')" sans elle, puis "Temple : 'naosColonnade' et
+// 'interior' s'excluent ..." avec un interieur (decision P8-1) ; apres la frise,
+// LayoutGreekNaosColonnade sur le plan (exceptions "Interieur : " telles quelles),
+// puis, avec un entablement, "Temple : 'naosColonnade'" si son dessus (thranos, ou
+// architrave superieure sans thranos) n'est pas strictement sous le dessus de
+// l'anneau (CE-4 etendue a la colonnade), puis, sans frise de la cella,
+// "Temple : 'naosColonnade'" si ce dessus n'est pas strictement sous le dessus
+// des murs (CG-19, decision D2 : seule la frise eleve les murs transversaux),
+// et, avec la frise, "Temple : 'naosColonnade'" si ce dessus n'est pas
+// strictement sous celui des murs eleves, dessus du thranos de la frise.
+// Elle est dans le naos, deja strictement dans les murs du plan : aucune garde
+// en plan.
+// Avec des plafonds des pteras, d'abord, avant la colonnade : "Temple :
+// 'ceilings' et 'refinement' ..." avec un raffinement (CE-9 etendue, CE-55),
+// puis "Temple : 'ceilings' et 'eastCeiling' ou 'flankCeilings' s'excluent ..."
+// avec l'un d'eux (MO-P10), puis "... demande la frise de la cella
+// ('cellaFrieze')" sans elle, puis "... demande un entablement" sans
+// entablement ; apres la colonnade, LayoutGreekPteronCeilings sur la frise et
+// la face interieure de l'anneau (RingInnerOf ; exceptions "Plafonds des
+// pteras : " telles quelles) ; puis, avec un fronton, "Temple :
+// 'ceilings.pteronEastWest.slabThickness'" si la poche de l'un des deux pteras,
+// avant puis arriere, tombe sous le critere de poche du fronton
+// (detail::PocketMeetsRoof : plafond au plus a la base du comble, ou au contact
+// ou au-dessus d'un pan), en double puis en float (CE-55 : les plafonds ne
+// depassent le dessus de l'anneau que dans leur poche) ; puis, de meme,
+// "Temple : 'ceilings.pteronFlanks.slabThickness'" pour la poche d'un flanc,
+// gauche puis droit.
+// Ces refus precedent ceux du raffinement.
 void ValidateTempleSettings (const TempleSettings &settings);
 
 // Placements, sans maillage. Valide d'abord, comme ValidateTempleSettings.
@@ -415,8 +576,17 @@ constexpr bool TempleMeshFacesWithinBound (std::size_t faces)
 // regulae d'un cote voisin ; sommets d'une regula, d'une goutte ou d'un mutule
 // confondus une fois arrondis en float) et "Fronton : sommets confondus en
 // float" et 'pediment.apexRise' (faite confondu en float avec le dessus de
-// l'anneau) de BuildGreekPedimentPieceMeshes remontent tels quels, ici comme
-// dans BuildTempleMesh ; LayoutTemple et ValidateTempleSettings, qui ne
+// l'anneau) de BuildGreekPedimentPieceMeshes, "Sima : " de
+// BuildGreekSimaPieceMeshes (sommet de la section confondu en float avec le
+// plan du lit, lame ; deux sommets voisins de la section confondus en float)
+// et "Couverture : " de BuildGreekRoofTilePieceMeshes (dessus de la couche
+// confondu en float avec son dessous, 'roof.tiles.tileThickness' ; sommet d'un
+// couvre-joint confondu avec son dessous, hauteur ; bords du dessous ou axe
+// confondus, ou couvre-joints voisins au contact, largeur ; avec un egout, dos
+// de la bande confondu avec xTop, 'roof.eaves.back' prefixe "Egout : ") et
+// "Egout : " de BuildGreekRoofEavesPieceMeshes (xTop confondu avec X_e ; dos,
+// face ou antefixe degeneres, antefixes voisins au contact, une fois arrondis
+// en float) remontent tels quels, ici comme dans BuildTempleMesh ; LayoutTemple et ValidateTempleSettings, qui ne
 // maillent pas, ne les voient pas. Le refus 'pediment.rakingRun' de la
 // construction est celui de la mise en place, qui le leve d'abord.
 std::size_t CountTempleMeshFaces (const TempleSettings &settings);
@@ -464,7 +634,8 @@ std::size_t CountTempleMeshFaces (const TempleSettings &settings);
 // l'abaque deplace d'exactement l'inclinaison), puis z += TempleRefinementLift
 // (raffinement, stylobateHalfWidth, stylobateHalfDepth, x, y), un seul arrondi
 // float. Refus du raffinement, std::invalid_argument prefixe "Raffinement : ",
-// dans cet ordre : ceux de LayoutTemple (reglages ; majorant des faces des
+// dans cet ordre : ceux de LayoutTemple (reglages ; borne d'inclinaison,
+// 'refinement.inclination' ; majorant des faces des
 // pieces a stations au-dela de kTempleMaxFaces, 'refinement.chordDeviation') ;
 // puis, apres les seuls maillages des colonnes, une station sans place a plus
 // du plancher float, ou hors des blocs de la seconde famille (pieds et dessus
@@ -496,6 +667,47 @@ std::size_t CountTempleMeshFaces (const TempleSettings &settings);
 // plafond est (EastCeilingLayout::eastPocket), porche ouest (westPocket),
 // flancs Left puis Right (FlankCeilingLayout::pockets) ;
 // plusieurs poches donnent le comble en tranches.
+// Avec une cella generalisee, apres les plafonds : les pieces de
+// BuildGreekCellaPlanPieces, puis, avec des porches prostyles, celles de
+// BuildGreekProstylePorchPieces, dans leur ordre (adresse TempleAddressOf,
+// translation nulle), puis une copie translatee du tour de la colonne du porche
+// avant par placement avant de ProstylePorchesLayout::columns, puis de celle du
+// porche arriere par placement arriere (adresse PorchColumn, cote et rang) ; pied
+// de chaque colonne a la cote float du dessus du degre superieur. Avec une frise
+// de la cella, en dernier : les pieces de BuildGreekCellaFriezePieces, dans leur
+// ordre (adresse TempleAddressOf, translation nulle) ; le temple sans frise est
+// alors un prefixe du temple avec frise. Avec une colonnade du naos, en dernier,
+// apres la frise : les pieces de BuildGreekNaosColonnadePieces, dans leur ordre
+// (adresse TempleAddressOf, translation nulle), puis une copie translatee du
+// tour de la colonne inferieure par placement inferieur de
+// NaosColonnadeLayout::columns, puis de celui de la colonne superieure par
+// placement superieur (adresse ColonnadeLowerColumn ou ColonnadeUpperColumn,
+// cote et rang) ; aucune poche du comble ; le temple sans colonnade est alors
+// un prefixe du temple avec colonnade.
+// Avec des plafonds des pteras, apres la colonnade : les pieces de
+// BuildGreekPteronCeilingPieces, dans leur ordre (adresse TempleAddressOf,
+// translation nulle) ; poches du comble (CE-34, CE-55) apres celles des flancs :
+// pteron avant (PteronCeilingsLayout::east.pocket) puis arriere (west.pocket),
+// puis, avec des flancs, gauche (flanks->left.pocket) puis droit.
+// Les poches changent le comble, construit avant la cella : le temple sans
+// plafonds n'est pas un prefixe du temple avec plafonds (dette D-P9-5).
+// Avec une sima, apres les plafonds et avant la couverture des pans : ses deux pieces
+// (BuildGreekSimaPieceMeshes), Front puis Back (adresse Sima, cote, rang 0,
+// translation nulle) ; aucune poche du comble ; le temple sans sima est un
+// prefixe du temple avec sima.
+// Avec une couverture des pans, apres la sima : ses pieces
+// (BuildGreekRoofTilePieceMeshes), couche droite (adresse RoofLayer, Right,
+// rang 0), couche gauche (RoofLayer, Left, 0), puis les couvre-joints par Y
+// croissants (CoverTile, Front, rang 0, 1 ...), translation nulle ; aucune
+// poche du comble ; le temple sans couverture des pans est un prefixe du
+// temple avec elle.
+// Avec un egout, la couverture est coupee au dos de la bande
+// (BuildGreekRoofTilePieceMeshes avec `eaves`), puis, apres elle, les pieces de
+// l'egout (BuildGreekRoofEavesPieceMeshes) : bande droite (EavesBand, Right, 0),
+// bande gauche (EavesBand, Left, 0), antefixes du flanc droit par Y croissants
+// (Antefix, Right, rang 0, 1 ...), puis du flanc gauche (Antefix, Left, ...),
+// translation nulle ; le temple sans egout n'est pas un prefixe du temple avec
+// lui (pieds de la couverture deplaces).
 std::unique_ptr<Mesh> BuildTempleMesh (const TempleSettings &settings, TempleLayout *layout = nullptr,
                                        std::vector<TempleMeshPart> *parts = nullptr);
 

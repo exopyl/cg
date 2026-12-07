@@ -85,6 +85,26 @@ std::vector<double> PedimentFeet (const CheckedPediment &p);
 // meme message, pour la mise en place du temple.
 void RequirePedimentTopWithinCrown (const CheckedPediment &p, double halfWidth);
 
+// Haut de la corniche rampante, pour les pieces qui y posent (sima, registre
+// PE7) : cotes du repere des constructions, apres les gardes du maillage du
+// fronton (appariement des preuves, refus "Fronton : ").
+struct RakingTop
+{
+	double xTop = 0.0;           // pied du haut, foot[T]
+	double zBase = 0.0;          // dessus de l'anneau, base du comble
+	double ridge = 0.0;          // haut dans l'axe, ridge[T]
+	double slopeScale = 0.0;     // s = hypot (r, 1) / r
+	double halfDepth = 0.0;      // peristyle.halfDepth
+	double tympanumFace = 0.0;   // pediment.tympanumFace
+	double xEave = 0.0;          // X_e : avant du dessus de l'anneau, halfWidth + saillie du couronnement
+};
+RakingTop RakingTopOf (const CheckedPediment &p, const CheckedEntablature &e, const PeristyleLayout &peristyle,
+                       double zFoot);
+// |y| d'un sommet d'abscisse u, par l'expression du repere : halfDepth + (tympanumFace + u).
+double RakingDepth (const RakingTop &top, double u);
+// h s, arrondi en double, jamais contracte en FMA avec une somme.
+double SlopeHeight (const RakingTop &top, double h);
+
 // Nombre de validations des champs propres d'un fronton (l'entablement etant
 // valide) sur le thread appelant : croissant, jamais remis a zero ; un test lit
 // une difference avant et apres.

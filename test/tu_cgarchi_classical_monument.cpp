@@ -36,9 +36,10 @@
 #include "../src/cgmesh/mesh.h"
 #include "../src/cgmesh/mesh_validation.h"
 #include "greek_doric_test_support.h"
+#include "monument_cella_plan_document.h"
 
 // ===========================================================================
-//  Document du monument "monument/v15" : lecteur, schema, conversions, mode partiel
+//  Document du monument "monument/v25" : lecteur, schema, conversions, mode partiel
 // ===========================================================================
 //
 // Donnee : le document embarque, derive du README du temple d'Hephaistos. Les
@@ -124,7 +125,7 @@ std::string RefusalOf (const std::string &text)
 	return std::string();
 }
 
-// Le document est refuse, et le message porte "monument/v15 <path> : <motif>".
+// Le document est refuse, et le message porte "monument/v25 <path> : <motif>".
 void ExpectRefused (const std::string &text, const std::string &path, const std::string &motif)
 {
 	const std::string message = RefusalOf(text);
@@ -435,6 +436,7 @@ bool HasType (const json &v, const std::string &type)
 	if (type == "array")   return v.is_array();
 	if (type == "string")  return v.is_string();
 	if (type == "boolean") return v.is_boolean();
+	if (type == "null")    return v.is_null();
 	if (type == "number")  return v.is_number();
 	if (type == "integer")
 		return v.is_number() && std::isfinite(v.get<double>()) && std::floor(v.get<double>()) == v.get<double>();
@@ -447,7 +449,7 @@ std::string Violation (const json &v, const json &schemaIn, const json &root, co
 	static const std::set<std::string> kKeywords = {
 		"type", "const", "enum", "properties", "required", "additionalProperties", "$defs", "$ref", "items",
 		"prefixItems", "minItems", "maxItems", "exclusiveMinimum", "minimum", "pattern", "dependentRequired", "oneOf",
-		"$schema", "$id", "title", "description", "$comment"};
+		"propertyNames", "$schema", "$id", "title", "description", "$comment"};
 	for (auto it = schemaIn.begin(); it != schemaIn.end(); ++it)
 		if (kKeywords.count(it.key()) == 0)
 			return path + " : mot-cle inconnu du validateur : " + it.key();
@@ -511,6 +513,13 @@ std::string Violation (const json &v, const json &schemaIn, const json &root, co
 			if (!inner.empty())
 				return inner;
 		}
+	if (v.is_object() && s.contains("propertyNames"))
+		for (auto it = v.begin(); it != v.end(); ++it)
+		{
+			const std::string inner = Violation(json(it.key()), s["propertyNames"], root, Join(path, it.key()));
+			if (!inner.empty())
+				return inner;
+		}
 	if (v.is_array() && s.contains("minItems") && v.size() < s["minItems"].get<std::size_t>())
 		return path + " : moins de minItems elements";
 	if (v.is_array() && s.contains("maxItems") && v.size() > s["maxItems"].get<std::size_t>())
@@ -533,15 +542,23 @@ std::string Violation (const json &v, const json &schemaIn, const json &root, co
 }
 
 // Chemins de chaque cle requise par le schema, presente dans `doc`, en suivant
-// les proprietes presentes ; d'un oneOf, la branche que `doc` respecte.
+// les proprietes presentes ; d'un oneOf, la branche que `doc` respecte ; avec
+// `intoArrays`, aussi les elements des tableaux (indice decimal dans le chemin).
 void RequiredPaths (const json &doc, const json &schemaIn, const json &root, std::vector<std::string> &keys,
-                    std::vector<std::vector<std::string>> &out)
+                    std::vector<std::vector<std::string>> &out, bool intoArrays = false)
 {
 	const json &s = Resolve(schemaIn, root);
 	if (s.contains("oneOf"))
 		for (const json &branch : s["oneOf"])
 			if (Violation(doc, branch, root, std::string()).empty())
-				RequiredPaths(doc, branch, root, keys, out);
+				RequiredPaths(doc, branch, root, keys, out, intoArrays);
+	if (intoArrays && doc.is_array() && s.contains("items"))
+		for (std::size_t i = 0; i < doc.size(); ++i)
+		{
+			keys.push_back(std::to_string(i));
+			RequiredPaths(doc[i], s["items"], root, keys, out, intoArrays);
+			keys.pop_back();
+		}
 	if (s.contains("required"))
 		for (const json &name : s["required"])
 		{
@@ -554,14 +571,14 @@ void RequiredPaths (const json &doc, const json &schemaIn, const json &root, std
 			if (s["properties"].contains(it.key()))
 			{
 				keys.push_back(it.key());
-				RequiredPaths(it.value(), s["properties"][it.key()], root, keys, out);
+				RequiredPaths(it.value(), s["properties"][it.key()], root, keys, out, intoArrays);
 				keys.pop_back();
 			}
 }
 
 json SchemaFile ()
 {
-	const std::filesystem::path path = std::filesystem::path("src") / "cgarchi" / "schemas" / "monument-v15.schema";
+	const std::filesystem::path path = std::filesystem::path("src") / "cgarchi" / "schemas" / "monument-v25.schema";
 	std::ifstream in(path, std::ios::binary);
 	if (!in)
 		return json();
@@ -624,8 +641,7 @@ TEST(TEST_cgarchi_classical_monument, every_value_has_a_closed_status_a_readme_p
 		seen.insert(v->status);
 		EXPECT_FALSE(v->readme.empty());
 		EXPECT_EQ(v->value.has_value(), v->status != MonumentStatus::Missing);
-		if (v->status == MonumentStatus::Read || v->status == MonumentStatus::Measured ||
-		    v->status == MonumentStatus::Restitution)
+		if (v->status == MonumentStatus::Read || v->status == MonumentStatus::Measured)
 			EXPECT_FALSE(v->sources.empty());
 		if (v->status == MonumentStatus::Missing)
 			EXPECT_TRUE(v->sources.empty());
@@ -674,19 +690,33 @@ TEST(TEST_cgarchi_classical_monument, the_reader_refuses_a_value_without_a_valid
 	ExpectEditRefused([&](json &d) { d["extra"] = 1; }, "extra", "unknown field");
 	ExpectEditRefused([&](json &d) { d["krepis"]["extra"] = 1; }, "krepis.extra", "unknown field");
 	ExpectEditRefused([&](json &d) { at(d)["extra"] = 1; }, h + ".extra", "unknown field");
-	// Version : seule monument/v15 est lue ; v1 a v14 sont refusees (D2-8).
+	// Version : seule monument/v25 est lue ; v1 a v24 sont refusees (D2-8).
+	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v24"; }, "schema", "unsupported schema \"monument/v24\"");
+	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v23"; }, "schema", "unsupported schema \"monument/v23\"");
+	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v22"; }, "schema", "unsupported schema \"monument/v22\"");
+	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v21"; }, "schema", "unsupported schema \"monument/v21\"");
+	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v19"; }, "schema", "unsupported schema \"monument/v19\"");
+	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v18"; }, "schema", "unsupported schema \"monument/v18\"");
+	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v17"; }, "schema", "unsupported schema \"monument/v17\"");
+	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v16"; }, "schema", "unsupported schema \"monument/v16\"");
+	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v15"; }, "schema", "unsupported schema \"monument/v15\"");
 	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v14"; }, "schema", "unsupported schema \"monument/v14\"");
 	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v13"; }, "schema", "unsupported schema \"monument/v13\"");
 	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v12"; }, "schema", "unsupported schema \"monument/v12\"");
 	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v11"; }, "schema", "unsupported schema \"monument/v11\"");
 	ExpectEditRefused([&](json &d) { d["schema"] = "monument/v10"; }, "schema", "unsupported schema \"monument/v10\"");
-	// Un document de forme v13 (sans plafonds) sous l'etiquette v15 est accepte, de meme un document de forme v12
-	// (sans couronnement ni prolongement), un
+	// Un document de forme v15 (sans raffinements) sous l'etiquette v22 est accepte, de meme un document de forme
+	// v13 (sans plafonds), de forme v12 (sans couronnement ni prolongement), un
 	// document de forme v11 (sans interieur) et de forme v10 (sans cella ni interieur) : les blocs sont facultatifs.
-	// Une cle de la cella, de l'interieur ou du couronnement retiree, ou inconnue, est refusee et nommee ; les
-	// controles exigent leur bloc, l'interieur et le couronnement exigent la cella, le prolongement le couronnement.
+	// Une cle de la cella, de l'interieur, du couronnement ou des raffinements retiree, ou inconnue, est refusee et
+	// nommee ; les controles exigent leur bloc, l'interieur et le couronnement exigent la cella, le prolongement le
+	// couronnement.
 	{
-		json v13 = EmbeddedDocument();
+		json v15 = EmbeddedDocument();
+		for (const char *block : {"refinements", "refinementControls"})
+			v15.erase(block);
+		EXPECT_EQ(RefusalOf(v15.dump()), "");
+		json v13 = v15;
 		for (const char *block : {"eastCeiling", "eastCeilingControls", "flankCeilings", "flankCeilingsControls"})
 			v13.erase(block);
 		EXPECT_EQ(RefusalOf(v13.dump()), "");
@@ -711,6 +741,15 @@ TEST(TEST_cgarchi_classical_monument, the_reader_refuses_a_value_without_a_valid
 	                  "unknown field");
 	ExpectEditRefused([&](json &d) { d["interiorControls"]["extra"] = d["interiorControls"]["naosLength"]; },
 	                  "interiorControls.extra", "unknown field");
+	ExpectEditRefused([&](json &d) { d.erase("refinements"); }, "refinementControls", "requires block \"refinements\"");
+	ExpectEditRefused([&](json &d) { d["refinements"].erase("westSagitta"); }, "refinements.westSagitta",
+	                  "required field is missing");
+	ExpectEditRefused([&](json &d) { d["refinements"]["entablatureSagitta"] = d["refinements"]["eastSagitta"]; },
+	                  "refinements.entablatureSagitta", "unknown field");
+	ExpectEditRefused([&](json &d) { d["refinementControls"].erase("centreLift"); }, "refinementControls.centreLift",
+	                  "required field is missing");
+	ExpectEditRefused([&](json &d) { d["refinementControls"]["centreLift"]["value"] = 0.0; },
+	                  "refinementControls.centreLift.value", "0 outside (0, inf]");
 	ExpectEditRefused([&](json &d) { d.erase("interior"); }, "interiorControls", "requires block \"interior\"");
 	ExpectEditRefused([&](json &d) { d.erase("cella"); }, "interior", "requires block \"cella\"");
 	ExpectEditRefused([&](json &d) { d.erase("cella"); }, "epicranitis", "requires block \"cella\"");
@@ -834,6 +873,28 @@ TEST(TEST_cgarchi_classical_monument, a_restitution_with_its_source_is_read_and_
 	                  std::string("status \"") + kRestitution + "\" requires a source");
 	ExpectEditRefused([&](json &d) { at(d)["status"] = kRestituted; }, h + ".status",
 	                  std::string("unknown value \"") + kRestituted + "\"");
+	// Identifiant de deux majuscules, hors de la grammaire [A-Z][a-z]* (registre PA-7) : refuse dans la table et
+	// dans les references de la valeur.
+	const auto twoCapitals = [&](json &d) {
+		d["sources"]["OR"] = "Orlandos";
+		at(d)["status"] = kRestitution;
+		at(d)["sources"] = {"OR"};
+	};
+	ExpectEditRefused(twoCapitals, "sources.OR", "source identifier \"OR\" outside [A-Z][a-z]*");
+	ExpectEditRefused(twoCapitals, h + ".sources[0]", "source identifier \"OR\" outside [A-Z][a-z]*");
+	// Bords de la grammaire : vide, minuscule en tete, chiffre apres la majuscule, majuscule hors ASCII (« E » accent
+	// aigu en UTF-8) ; chacun refuse dans la table et en reference.
+	for (const std::string &id : {std::string(), std::string("or"), std::string("O2"), std::string("\xC3\x89")})
+	{
+		SCOPED_TRACE(id);
+		const auto cited = [&](json &d) {
+			d["sources"][id] = "Orlandos";
+			at(d)["sources"] = {id};
+		};
+		const std::string motif = "source identifier \"" + id + "\" outside [A-Z][a-z]*";
+		ExpectEditRefused(cited, "sources." + id, motif);
+		ExpectEditRefused(cited, h + ".sources[0]", motif);
+	}
 
 	// Restitution citant une source a identifiant de deux lettres : acceptee, statut et source lus.
 	json restituted = EmbeddedDocument();
@@ -856,7 +917,7 @@ TEST(TEST_cgarchi_classical_monument, a_restitution_with_its_source_is_read_and_
 TEST(TEST_cgarchi_classical_monument, the_document_conforms_to_its_schema_file_and_every_required_key_is_required_by_the_reader)
 {
 	const json schema = SchemaFile();
-	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v15.schema illisible depuis le repertoire courant";
+	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v25.schema illisible depuis le repertoire courant";
 	const json doc = EmbeddedDocument();
 	EXPECT_EQ(Violation(doc, schema, schema, std::string()), "");
 	// Controle positif : le document complet est accepte, si bien que chaque refus
@@ -874,6 +935,35 @@ TEST(TEST_cgarchi_classical_monument, the_document_conforms_to_its_schema_file_a
 	json restituted = doc;
 	restituted["krepis"]["stylobateHeight"]["status"] = kRestitution;
 	EXPECT_EQ(Violation(restituted, schema, schema, std::string()), "");
+	// Identifiants de source (registre PA-7) : « Or » conforme ; « OR » hors schema, cle de la table comme
+	// reference d'une valeur.
+	json twoLetters = restituted;
+	twoLetters["sources"]["Or"] = "Orlandos";
+	twoLetters["krepis"]["stylobateHeight"]["sources"] = {"Or"};
+	EXPECT_EQ(Violation(twoLetters, schema, schema, std::string()), "");
+	json capitalKey = doc;
+	capitalKey["sources"]["OR"] = "Orlandos";
+	EXPECT_NE(Violation(capitalKey, schema, schema, std::string()).find("sources.OR : motif non respecte"),
+	          std::string::npos);
+	json capitalReference = doc;
+	capitalReference["krepis"]["stylobateHeight"]["sources"] = {"OR"};
+	EXPECT_NE(Violation(capitalReference, schema, schema, std::string())
+	              .find("krepis.stylobateHeight.sources[0] : motif non respecte"),
+	          std::string::npos);
+	// Bords de la grammaire, comme J3b : vide, « or », « O2 », « E » accent aigu en UTF-8.
+	for (const std::string &id : {std::string(), std::string("or"), std::string("O2"), std::string("\xC3\x89")})
+	{
+		SCOPED_TRACE(id);
+		json key = doc;
+		key["sources"][id] = "Orlandos";
+		EXPECT_NE(Violation(key, schema, schema, std::string()).find("sources." + id + " : motif non respecte"),
+		          std::string::npos);
+		json reference = doc;
+		reference["krepis"]["stylobateHeight"]["sources"] = {id};
+		EXPECT_NE(Violation(reference, schema, schema, std::string())
+		              .find("krepis.stylobateHeight.sources[0] : motif non respecte"),
+		          std::string::npos);
+	}
 	// Cote "ft+in" : pieds non entiers, pouces negatifs, un seul nombre, et un nombre seul sous "ft+in", hors schema ;
 	// des pieds decimaux sont une longueur du schema.
 	for (const json &pair : {json::array({2.5, 8.55}), json::array({2, -1}), json::array({2}), json(2.7)})
@@ -887,6 +977,20 @@ TEST(TEST_cgarchi_classical_monument, the_document_conforms_to_its_schema_file_a
 	decimalFeet["columns"]["abacusHeight"]["value"] = 0.654;
 	decimalFeet["columns"]["abacusHeight"]["unit"] = "ft";
 	EXPECT_EQ(Violation(decimalFeet, schema, schema, std::string()), "");
+	// Provisoire (D3-38) : statut "convention" seul, unite de longueur ; centimetres, longueur du schema.
+	json provisionalRead = doc;
+	provisionalRead["refinements"]["westSagitta"]["provisional"]["status"] = "lu";
+	EXPECT_NE(Violation(provisionalRead, schema, schema, std::string())
+	              .find("refinements.westSagitta.provisional.status : valeur differente de const"),
+	          std::string::npos);
+	json provisionalUnit = doc;
+	provisionalUnit["refinements"]["westSagitta"]["provisional"]["unit"] = "1";
+	EXPECT_NE(Violation(provisionalUnit, schema, schema, std::string())
+	              .find("refinements.westSagitta.provisional.unit : valeur hors enum"),
+	          std::string::npos);
+	json centimetres = doc;
+	centimetres["columns"]["abacusHeight"]["unit"] = "cm";
+	EXPECT_EQ(Violation(centimetres, schema, schema, std::string()), "");
 
 	std::vector<std::string> keys;
 	std::vector<std::vector<std::string>> paths;
@@ -902,10 +1006,13 @@ TEST(TEST_cgarchi_classical_monument, the_document_conforms_to_its_schema_file_a
 	// compris) et 4 par valeur, 20 controles et 2 par controle ; couronnement : 6 cles de valeur et 4 par valeur,
 	// 7 controles et 2 par controle ; prolongement est : 1 cle de valeur et ses 4, 2 controles et 2 par controle ;
 	// plafond est : 15 cles de valeur (deux comptes compris) et 4 par valeur, 15 controles et 2 par controle ; plafonds
-	// des flancs : 8 cles de valeur (trois comptes compris) et 4 par valeur, 7 controles et 2 par controle.
+	// des flancs : 8 cles de valeur (trois comptes compris) et 4 par valeur, 7 controles et 2 par controle ;
+	// raffinements : 5 cles de valeur et 4 par valeur, 2 provisoires et leurs 3 cles (la cle provisional n'est pas
+	// requise), 7 controles et 3 par controle.
 	EXPECT_EQ(paths.size(), 4u + 4u + (39u + 49u) * 5u + (2u * 3u + 2u * 2u) + 11u * 4u + 5u + 7u +
 	                            (10u + 9u + 4u + 18u) * 4u + 5u * 5u + 2u * 7u + 13u * 4u + 32u * 5u + 20u * 3u +
-	                            26u * 5u + 20u * 3u + 6u * 5u + 7u * 3u + 1u * 5u + 2u * 3u + 15u * 5u + 15u * 3u + 8u * 5u + 7u * 3u);
+	                            26u * 5u + 20u * 3u + 6u * 5u + 7u * 3u + 1u * 5u + 2u * 3u + 15u * 5u + 15u * 3u + 8u * 5u + 7u * 3u +
+	                            5u * 5u + 2u * 3u + 7u * 4u);
 	for (const std::vector<std::string> &path : paths)
 	{
 		std::string dotted, pointer;
@@ -1134,12 +1241,16 @@ TEST(TEST_cgarchi_classical_monument, a_missing_value_is_refused_where_a_convers
 		expectThrowNaming([&] { MonumentColumnSettings(lip, corner); }, "'columns.echinusLipRadius'");
 	expectThrowNaming([&] { MonumentTempleSettings(lip); }, "'columns.echinusLipRadius'");
 
-	// GD3d ne vaut que pour une profondeur de rainure manquante.
+	// Une profondeur de rainure donnee est consommee telle quelle, pour les deux jeux (GD3e) ; GD3d ne vaut que
+	// pour une profondeur manquante.
 	json depth = EmbeddedDocument();
 	depth["columns"]["grooveDepth"] = {{"value", 0.002}, {"unit", "m"}, {"status", "convention"},
 	                                   {"sources", json::array()}, {"readme", std::string(kSection) + "5.2"}};
 	const MonumentData given_depth = ParseMonument(depth.dump());
-	expectThrowNaming([&] { MonumentColumnSettings(given_depth, false); }, "'columns.grooveDepth'");
+	for (const bool corner : {false, true})
+		EXPECT_EQ(MonumentColumnSettings(given_depth, corner).grooveDepth, 0.002) << corner;
+	EXPECT_NE(MonumentColumnSettings(base, false).grooveDepth, 0.002);
+	EXPECT_TRUE(MissingMonumentKeys(given_depth, MonumentPart::Columns).empty());
 
 	// Un compte de listels nul n'est pas un compte.
 	MonumentData noStep = base;
@@ -1214,13 +1325,14 @@ TEST(TEST_cgarchi_classical_monument, a_missing_value_is_refused_where_a_convers
 }
 
 // J10
-TEST(TEST_cgarchi_classical_monument, every_value_has_a_unit_from_the_closed_list)
+TEST(TEST_cgarchi_classical_monument, every_value_has_a_unit_and_only_a_missing_value_has_a_provisional_one)
 {
 	const MonumentData &data = HephaistosMonument();
 	std::set<MonumentUnit> seen;
 	for (const auto &[key, v] : AllValues(data))
 	{
 		SCOPED_TRACE(key);
+		EXPECT_FALSE(v->provisional.has_value());
 		seen.insert(v->unit);
 		EXPECT_EQ(v->unit == MonumentUnit::One, CountKeys().count(key) == 1u);
 		EXPECT_EQ(v->unit == MonumentUnit::FootInch, FeetAndInchesKeys().count(key) == 1u);
@@ -1315,6 +1427,83 @@ TEST(TEST_cgarchi_classical_monument, every_value_has_a_unit_from_the_closed_lis
 		expectRefusalNaming(pair, "entablature.friezeHeight");
 	}
 	EXPECT_THROW(MonumentMetres(2.0, MonumentUnit::FootInch, "entablature.friezeHeight"), std::invalid_argument);
+
+	// Raffinements (registre RF8) : fleches lues en pieds decimaux ; seules l'ouest et l'inclinaison, manquantes,
+	// portent une provisoire, au statut convention, dans l'unite de la convention du README (l. 832, 836).
+	const MonumentRefinements &rf = data.refinements;
+	for (const auto &[key, v] : {std::make_pair("northSagitta", &rf.northSagitta), std::make_pair("southSagitta", &rf.southSagitta),
+	                             std::make_pair("eastSagitta", &rf.eastSagitta)})
+	{
+		SCOPED_TRACE(key);
+		EXPECT_EQ(v->status, MonumentStatus::Read);
+		EXPECT_EQ(v->unit, MonumentUnit::Foot);
+	}
+	EXPECT_EQ(rf.westSagitta.status, MonumentStatus::Missing);
+	EXPECT_FALSE(rf.westSagitta.value.has_value());
+	ASSERT_TRUE(rf.westSagitta.provisional.has_value());
+	EXPECT_EQ(rf.westSagitta.provisional->value, 0.07);
+	EXPECT_EQ(rf.westSagitta.provisional->unit, MonumentUnit::Foot);
+	EXPECT_EQ(rf.columnInclination.unit, MonumentUnit::Centimetre);
+	ASSERT_TRUE(rf.columnInclination.provisional.has_value());
+	EXPECT_EQ(rf.columnInclination.provisional->value, 3.7);
+	EXPECT_EQ(rf.columnInclination.provisional->unit, MonumentUnit::Centimetre);
+	// Centimetres : un seul quotient par 100. Une longueur manquante employee prend sa provisoire ; sans elle, refus.
+	EXPECT_EQ(MonumentMetres(3.7, MonumentUnit::Centimetre, "cm"), 3.7 / 100.0);
+	EXPECT_EQ(MonumentLength(rf.columnInclination, "refinements.columnInclination"), 3.7 / 100.0);
+	EXPECT_EQ(MonumentLength(rf.westSagitta, "refinements.westSagitta"), 0.07 * kMonumentFoot);
+	MonumentValue noProvisional = rf.westSagitta;
+	noProvisional.provisional.reset();
+	expectRefusalNaming(noProvisional, "refinements.westSagitta");
+	json centimetres = EmbeddedDocument();
+	centimetres["columns"]["abacusHeight"]["value"] = 19.94;
+	centimetres["columns"]["abacusHeight"]["unit"] = "cm";
+	EXPECT_EQ(MonumentLength(ParseMonument(centimetres.dump()).columns.abacusHeight, "columns.abacusHeight"), 19.94 / 100.0);
+	// Provisoire d'une autre longueur manquante (la sima) : lue, et rendue par MonumentLength.
+	json sima = EmbeddedDocument();
+	sima["pediment"]["sima"]["provisional"] = {{"value", 2}, {"unit", "in"}, {"status", "convention"}};
+	const MonumentData simaData = ParseMonument(sima.dump());
+	ASSERT_TRUE(simaData.pediment.sima.provisional.has_value());
+	EXPECT_EQ(MonumentLength(simaData.pediment.sima, "pediment.sima"), 2.0 * kMonumentInch);
+	// Mode partiel (MO-P1) : une cle consommee manquante qui porte une provisoire n'est pas manquante.
+	MonumentData entasis = data;
+	entasis.columns.entasisHeight.value.reset();
+	entasis.columns.entasisHeight.status = MonumentStatus::Missing;
+	entasis.columns.entasisHeight.sources.clear();
+	entasis.columns.entasisHeight.provisional = MonumentProvisional {2.0, MonumentUnit::Metre};
+	const auto listed = [](const MonumentData &m) {
+		const std::vector<std::string> keys = MissingMonumentKeys(m, MonumentPart::Columns);
+		return std::count(keys.begin(), keys.end(), "columns.entasisHeight");
+	};
+	EXPECT_EQ(listed(entasis), 0);
+	entasis.columns.entasisHeight.provisional.reset();
+	EXPECT_EQ(listed(entasis), 1);
+	// Cles a repli (GD3d, EN1) : la provisoire est employee avant le repli (RF12).
+	MonumentData groove = data;
+	ASSERT_EQ(groove.columns.grooveDepth.status, MonumentStatus::Missing);
+	groove.columns.grooveDepth.provisional = MonumentProvisional {2.0, MonumentUnit::Centimetre};
+	EXPECT_EQ(MonumentColumnSettings(groove, false).grooveDepth, 2.0 / 100.0);
+	EXPECT_EQ(MonumentColumnSettings(groove, true).grooveDepth, 2.0 / 100.0);
+	MonumentData inner = data;
+	inner.entablature.innerFace.value.reset();
+	inner.entablature.innerFace.status = MonumentStatus::Missing;
+	inner.entablature.innerFace.sources.clear();
+	inner.entablature.innerFace.provisional = MonumentProvisional {0.5, MonumentUnit::Metre};
+	EXPECT_EQ(MonumentEntablatureSettings(inner).innerFace, 0.5);
+	// Refus nommes "<cle>.provisional" (MC3 : une provisoire sur une valeur lue).
+	const std::string ws = "refinements.westSagitta.provisional";
+	const auto west = [](json &d) -> json & { return d["refinements"]["westSagitta"]["provisional"]; };
+	ExpectEditRefused([&](json &d) { d["refinements"]["eastSagitta"]["provisional"] = west(d); },
+	                  "refinements.eastSagitta.provisional", "only a \"manquant\" value admits a provisional value");
+	ExpectEditRefused([&](json &d) { west(d)["status"] = "lu"; }, ws + ".status",
+	                  "a provisional value requires status \"convention\"");
+	ExpectEditRefused([&](json &d) { west(d)["unit"] = "yd"; }, ws + ".unit", "unknown value \"yd\"");
+	ExpectEditRefused([&](json &d) { west(d)["unit"] = "1"; }, ws + ".unit", "unit \"1\" on a length");
+	ExpectEditRefused([&](json &d) { west(d)["unit"] = "ft+in"; }, ws + ".unit", "unit \"ft+in\" outside a length value");
+	ExpectEditRefused([&](json &d) { west(d)["value"] = 0.0; }, ws + ".value", "0 outside (0, inf]");
+	ExpectEditRefused([&](json &d) { west(d).erase("value"); }, ws + ".value", "required field is missing");
+	ExpectEditRefused([&](json &d) { west(d)["sources"] = json::array(); }, ws + ".sources", "unknown field");
+	ExpectEditRefused([&](json &d) { d["krepis"]["stepCount"]["provisional"] = west(d); },
+	                  "krepis.stepCount.provisional", "unknown field");
 
 	// Refus du lecteur, nommes.
 	const std::string a = "columns.abacusHeight";
@@ -3484,7 +3673,8 @@ TEST(TEST_cgarchi_classical_monument, the_pediments_of_the_readme_rest_on_their_
 	RecordProperty("l17_records", std::to_string(l17Front + l17Back));
 	RecordProperty("l18_records", std::to_string(l18Front + l18Back));
 
-	// Refus de la conversion, nommes : une sima donnee (PE4 ne vaut que manquante), une section de listes inegales.
+	// Refus de la conversion, nommes : une section de listes inegales, une hauteur manquante. Une sima donnee n'est
+	// pas refusee (PE4' : comble sans sima) ; elle ne change aucun reglage (test des cles consommees).
 	const auto refusalOf = [](const MonumentData &data) {
 		try
 		{
@@ -3500,7 +3690,7 @@ TEST(TEST_cgarchi_classical_monument, the_pediments_of_the_readme_rest_on_their_
 	sima.pediment.sima.value = 0.2;
 	sima.pediment.sima.status = MonumentStatus::Read;
 	sima.pediment.sima.sources = {"S"};
-	EXPECT_EQ(refusalOf(sima).rfind("Monument : 'pediment.sima'", 0), 0u) << refusalOf(sima);
+	EXPECT_EQ(refusalOf(sima), "");
 	MonumentData uneven = d;
 	uneven.pediment.rakingSection.h.pop_back();
 	EXPECT_EQ(refusalOf(uneven).rfind("Monument : 'pediment.rakingSection'", 0), 0u) << refusalOf(uneven);
@@ -3521,7 +3711,8 @@ namespace {
 constexpr std::array<MonumentPart, kMonumentPartCount> kParts = {
 	MonumentPart::Krepis,   MonumentPart::Peristyle, MonumentPart::Columns, MonumentPart::Entablature,
 	MonumentPart::Pediment, MonumentPart::Cella,     MonumentPart::Porches, MonumentPart::Interior,
-	MonumentPart::Epicranitis, MonumentPart::PorchExtension, MonumentPart::EastCeiling, MonumentPart::FlankCeilings};
+	MonumentPart::Epicranitis, MonumentPart::PorchExtension, MonumentPart::EastCeiling, MonumentPart::FlankCeilings,
+	MonumentPart::Ceilings, MonumentPart::Roof};
 
 MonumentPart PartOfKey (const std::string &key)
 {
@@ -3654,6 +3845,16 @@ std::vector<double> ConvertedPart (const MonumentData &d, MonumentPart part)
 		       s.beamWidth,   s.beamHeight,      s.peristyleGap,           double(s.cofferRows)};
 		break;
 	}
+	case MonumentPart::Ceilings:
+	{
+		const PteronCeilingSettings s = MonumentCeilingsSettings(d);
+		out = {double(s.eastBeamCount), double(s.westBeamCount), s.beamSpacing,     s.beamWidth,
+		       s.beamHeight,            s.beamLength,            s.blockWidth,      s.blockHeight,
+		       s.slabLength,            s.slabOuterWidth,        s.slabMiddleWidth, s.slabInnerWidth,
+		       s.eastInnerSlabWidth,    s.slabThickness,         s.cofferOpening,   s.cofferFloor,
+		       s.cofferMargin,          s.cofferDepth,           double(s.cofferRows), double(s.cofferColumns)};
+		break;
+	}
 	}
 	return out;
 }
@@ -3725,13 +3926,17 @@ TEST(TEST_cgarchi_classical_monument, the_consumed_keys_of_each_part_are_exactly
 	const MonumentData &heph = HephaistosMonument();
 	std::map<MonumentPart, std::vector<double>> reference;
 	std::set<std::string> consumed;
-	const std::array<std::size_t, kMonumentPartCount> counts = {10u, 6u, 21u, 45u, 4u, 30u, 3u, 26u, 6u, 1u, 15u, 8u};
+	const std::array<std::size_t, kMonumentPartCount> counts = {10u, 6u, 21u, 45u, 4u, 30u, 3u, 26u, 6u, 1u, 15u, 8u, 20u, 2u};
 	for (MonumentPart part : kParts)
 	{
 		// Bloc absent : toutes les cles consommees manquent.
 		const std::vector<std::string> all = MissingMonumentKeys(MonumentData{}, part);
 		EXPECT_EQ(all.size(), counts[static_cast<std::size_t>(part)]);
 		consumed.insert(all.begin(), all.end());
+		// Plafonds des pteras et couverture : blocs absents de l'Hephaisteion, tables eprouvees sur le Parthenon
+		// (tu_cgarchi_classical_monument_ceilings.cpp, tu_cgarchi_classical_roof.cpp).
+		if (part == MonumentPart::Ceilings || part == MonumentPart::Roof)
+			continue;
 		EXPECT_TRUE(MissingMonumentKeys(heph, part).empty());
 		reference[part] = ConvertedPart(heph, part);
 	}
@@ -3740,7 +3945,7 @@ TEST(TEST_cgarchi_classical_monument, the_consumed_keys_of_each_part_are_exactly
 	for (const auto &[key, value] : AllValues(heph))
 	{
 		if (value->status == MonumentStatus::Missing)
-			continue;   // gardes GD3d, PE4 : manquantes au document, hors table
+			continue;   // manquantes a l'Hephaisteion, hors table : garde GD3d (grooveDepth), sima (lue sans reglage, PE4')
 		SCOPED_TRACE(key);
 		const MonumentPart part = PartOfKey(key);
 		const MonumentData d = WithMissing(key);
@@ -3766,6 +3971,17 @@ TEST(TEST_cgarchi_classical_monument, the_consumed_keys_of_each_part_are_exactly
 	// l'entablement (dont innerFace, a repli), 1 du fronton.
 	EXPECT_EQ(listed, 84);
 	EXPECT_EQ(unlisted, 7);
+
+	// PE4' : la sima, manquante a l'Hephaisteion, donnee ailleurs (Parthenon), n'est pas consommee : partie complete,
+	// aucun refus, reglages identiques au bit pres.
+	MonumentData sima = heph;
+	sima.pediment.sima.value = 0.436;
+	sima.pediment.sima.status = MonumentStatus::Read;
+	sima.pediment.sima.sources = {"S"};
+	EXPECT_EQ(consumed.count("pediment.sima"), 0u);
+	EXPECT_TRUE(MissingMonumentKeys(sima, MonumentPart::Pediment).empty());
+	EXPECT_EQ(ConversionRefusal(sima, MonumentPart::Pediment), "");
+	EXPECT_TRUE(ConvertedPart(sima, MonumentPart::Pediment) == reference[MonumentPart::Pediment]);
 
 	// Cella et porches, qui se partagent le bloc : chaque cle mise a manquant, pour chacune des deux parties.
 	std::map<MonumentPart, std::set<std::string>> tableOf;
@@ -3898,7 +4114,12 @@ TEST(TEST_cgarchi_classical_monument, the_monument_build_is_the_temple_mesh_or_i
 	ASSERT_EQ(all.parts.size(), interiorParts.size());
 	for (MonumentPart part : kParts)
 	{
-		EXPECT_EQ(ReportOf(all, part).state, MonumentPartState::Built) << static_cast<int>(part);
+		// Les plafonds des pteras sont exclus par eastCeiling et flankCeilings (registre MO-P10) ; l'Hephaisteion n'a
+		// pas de bloc roof.
+		const MonumentPartState expected = part == MonumentPart::Ceilings || part == MonumentPart::Roof
+		                                       ? MonumentPartState::Absent
+		                                       : MonumentPartState::Built;
+		EXPECT_EQ(ReportOf(all, part).state, expected) << static_cast<int>(part);
 		EXPECT_TRUE(ReportOf(all, part).missingKeys.empty());
 	}
 
@@ -4041,6 +4262,7 @@ TEST(TEST_cgarchi_classical_monument, the_monument_build_is_the_temple_mesh_or_i
 	                          MonumentPart::Cella, MonumentPart::Porches, MonumentPart::Interior, MonumentPart::Epicranitis,
 	                          MonumentPart::PorchExtension, MonumentPart::EastCeiling, MonumentPart::FlankCeilings})
 		EXPECT_EQ(ReportOf(noTympanum, part).state, MonumentPartState::Built) << static_cast<int>(part);
+	EXPECT_EQ(ReportOf(noTympanum, MonumentPart::Ceilings).state, MonumentPartState::Absent);
 
 	const MonumentBuild noDrip =
 		BuildMonumentMesh(withMissing([](MonumentData &d) -> MonumentValue & { return d.entablature.dripHeight; }));
@@ -4160,12 +4382,228 @@ TEST(TEST_cgarchi_classical_monument, the_dependency_table_gives_back_the_chain_
 	EXPECT_EQ(b2.mesh->GetNFaces(), 1016552u);
 }
 
-// P4 (revue des lots B) : le document d'Ares, a blocs absents, respecte le schema v15 ; dependentRequired lie
+// P6c : le document synthetique a cella generalisee et porches prostyles respecte le schema v22 ; la cella in antis
+// et la cella generalisee s'excluent (oneOf racine) ; chaque cle requise des deux blocs, retiree, viole le schema et
+// est refusee par le lecteur.
+TEST(TEST_cgarchi_classical_monument, the_generalized_cella_document_conforms_to_the_schema_and_excludes_the_cella)
+{
+	const json schema = SchemaFile();
+	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v25.schema illisible depuis le repertoire courant";
+	const json doc = cgarchi_test::CellaPlanDocument();
+	EXPECT_EQ(Violation(doc, schema, schema, std::string()), "");
+	EXPECT_EQ(RefusalOf(doc.dump()), "");
+
+	// Exclusivite : la cella in antis ajoutee viole le schema et est refusee.
+	json both = doc;
+	both["cella"] = EmbeddedDocument()["cella"];
+	EXPECT_NE(Violation(both, schema, schema, std::string()).find("aucune branche de oneOf"), std::string::npos)
+		<< Violation(both, schema, schema, std::string());
+	EXPECT_NE(RefusalOf(both.dump())
+	              .find(std::string(kMonumentSchema) + " " + "cellaPlan" + " : " +
+	                    "excludes block \"cella\""), std::string::npos);
+
+	// Une seule hauteur de degre, sans giron : conforme et lue. Aucune hauteur, un seul mur transversal : hors
+	// schema et refuses.
+	json oneStep = doc;
+	oneStep["cellaPlan"]["stepHeights"] = json::array({cgarchi_test::SyntheticLength(0.375)});
+	oneStep["cellaPlan"]["treads"] = json::array();
+	EXPECT_EQ(Violation(oneStep, schema, schema, std::string()), "");
+	EXPECT_EQ(RefusalOf(oneStep.dump()), "");
+	json noStep = doc;
+	noStep["cellaPlan"]["stepHeights"] = json::array();
+	EXPECT_EQ(Violation(noStep, schema, schema, std::string()), "cellaPlan.stepHeights : moins de minItems elements");
+	EXPECT_NE(RefusalOf(noStep.dump())
+	              .find(std::string(kMonumentSchema) + " " + "cellaPlan.stepHeights" + " : " +
+	                    "empty array"), std::string::npos);
+	json oneWall = doc;
+	oneWall["cellaPlan"]["crossWalls"].erase(1);
+	oneWall["cellaPlan"]["crossWalls"].erase(1);
+	EXPECT_EQ(Violation(oneWall, schema, schema, std::string()), "cellaPlan.crossWalls : moins de minItems elements");
+	EXPECT_NE(RefusalOf(oneWall.dump())
+	              .find(std::string(kMonumentSchema) + " " + "cellaPlan.crossWalls" + " : " +
+	                    "fewer than 2 cross walls"), std::string::npos);
+	// Membres des elements de liste : cle inconnue et cle retiree, hors schema et refusees, chemin indice.
+	json unknownTread = doc;
+	unknownTread["cellaPlan"]["treads"][0]["north"] = cgarchi_test::SyntheticLength(0.25);
+	EXPECT_EQ(Violation(unknownTread, schema, schema, std::string()), "cellaPlan.treads[0].north : champ hors schema");
+	EXPECT_NE(RefusalOf(unknownTread.dump())
+	              .find(std::string(kMonumentSchema) + " " + "cellaPlan.treads[0].north" + " : " +
+	                    "unknown field"), std::string::npos);
+	json noLintel = doc;
+	noLintel["cellaPlan"]["crossWalls"][2]["door"].erase("lintelHeight");
+	EXPECT_EQ(Violation(noLintel, schema, schema, std::string()), "cellaPlan.crossWalls[2].door.lintelHeight : requis absent");
+	EXPECT_NE(RefusalOf(noLintel.dump())
+	              .find(std::string(kMonumentSchema) + " " + "cellaPlan.crossWalls[2].door.lintelHeight" + " : " +
+	                    "required field is missing"), std::string::npos);
+
+	// Chaque cle requise sous cellaPlan et prostylePorches (oneOf compris : cellaPlan lui-meme) : 1 + 14 cles du
+	// bloc, 10 valeurs et 4 cles par valeur, les antes et leurs 3 valeurs ; porches : 4 cles, puis par porche 5 cles,
+	// 4 valeurs, la colonne et ses 6 valeurs, 4 cles par valeur, enfin les 2 valeurs de l'architrave. Elements des
+	// listes : 2 hauteurs et 4 cles chacune ; 1 giron, ses 3 valeurs et leurs 4 cles ; 3 murs, l'epaisseur et ses 4
+	// cles ; 2 portes, leurs 2 valeurs et leurs 4 cles ; 1 longueur de salle et ses 4 cles.
+	std::vector<std::string> keys;
+	std::vector<std::vector<std::string>> paths;
+	RequiredPaths(doc, schema, schema, keys, paths, true);
+	std::size_t checked = 0;
+	for (const std::vector<std::string> &path : paths)
+	{
+		if (path.front() != "cellaPlan" && path.front() != "prostylePorches")
+			continue;
+		std::string dotted, pointer;
+		for (const std::string &k : path)
+		{
+			dotted = Join(dotted, k);
+			pointer += "/" + k;
+		}
+		SCOPED_TRACE(dotted);
+		json deprived = doc;
+		const json::json_pointer ptr(pointer);
+		deprived[ptr.parent_pointer()].erase(path.back());
+		EXPECT_NE(Violation(deprived, schema, schema, std::string()), "");
+		EXPECT_NE(RefusalOf(deprived.dump()), "");
+		++checked;
+	}
+	EXPECT_EQ(checked, (1u + 14u + 10u * 4u + 3u + 3u * 4u) + (4u + 2u * (5u + 4u * 4u + 6u + 6u * 4u) + 2u * 4u) +
+	                       (2u * 4u + (3u + 3u * 4u) + 3u * (1u + 4u) + 2u * (2u + 2u * 4u) + 1u * 4u));
+}
+
+// P7b : la frise continue (objet facultatif prostylePorches.frieze, decision P7-1) respecte le schema v22 ; absente,
+// le document est conforme ; chaque cle requise de l'objet, retiree, viole le schema et est refusee par le lecteur ;
+// une cle inconnue ou un objet d'un autre type de meme.
+TEST(TEST_cgarchi_classical_monument, the_frieze_document_conforms_to_the_schema_and_every_frieze_key_is_required)
+{
+	const json schema = SchemaFile();
+	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v25.schema illisible depuis le repertoire courant";
+	const json doc = cgarchi_test::CellaFriezeDocument();
+	EXPECT_EQ(Violation(doc, schema, schema, std::string()), "");
+	EXPECT_EQ(RefusalOf(doc.dump()), "");
+	EXPECT_EQ(Violation(cgarchi_test::CellaPlanDocument(), schema, schema, std::string()), "");
+
+	json unknown = doc;
+	unknown["prostylePorches"]["frieze"]["extra"] = cgarchi_test::SyntheticLength(0.25);
+	EXPECT_EQ(Violation(unknown, schema, schema, std::string()), "prostylePorches.frieze.extra : champ hors schema");
+	EXPECT_NE(RefusalOf(unknown.dump()).find(std::string(kMonumentSchema) + " prostylePorches.frieze.extra : unknown field"),
+	          std::string::npos);
+	json notObject = doc;
+	notObject["prostylePorches"]["frieze"] = json::array();
+	EXPECT_EQ(Violation(notObject, schema, schema, std::string()), "prostylePorches.frieze : type object attendu");
+	EXPECT_NE(RefusalOf(notObject.dump()).find(std::string(kMonumentSchema) + " prostylePorches.frieze : expected an object"),
+	          std::string::npos);
+
+	// Cles requises sous l'objet : ses 3 valeurs et leurs 4 cles chacune.
+	std::vector<std::string> keys;
+	std::vector<std::vector<std::string>> paths;
+	RequiredPaths(doc, schema, schema, keys, paths, true);
+	std::size_t checked = 0;
+	for (const std::vector<std::string> &path : paths)
+	{
+		if (path.size() < 3 || path[0] != "prostylePorches" || path[1] != "frieze")
+			continue;
+		std::string dotted, pointer;
+		for (const std::string &k : path)
+		{
+			dotted = Join(dotted, k);
+			pointer += "/" + k;
+		}
+		SCOPED_TRACE(dotted);
+		json deprived = doc;
+		const json::json_pointer ptr(pointer);
+		deprived[ptr.parent_pointer()].erase(path.back());
+		EXPECT_NE(Violation(deprived, schema, schema, std::string()).find(dotted + " : requis absent"), std::string::npos)
+			<< Violation(deprived, schema, schema, std::string());
+		EXPECT_NE(RefusalOf(deprived.dump()).find(std::string(kMonumentSchema) + " " + dotted + " : required field is missing"),
+		          std::string::npos)
+			<< RefusalOf(deprived.dump());
+		++checked;
+	}
+	EXPECT_EQ(checked, 3u + 3u * 4u);
+}
+
+// P8b : la colonnade du naos (bloc naosColonnade, MO-P9) respecte le schema v22 ; son thranos absent, le document est
+// conforme ; chaque cle requise du bloc, retiree, viole le schema et est refusee par le lecteur ; sans cellaPlan ou
+// avec interior, hors schema et refuse ; cle inconnue ou thranos d'un autre type de meme.
+TEST(TEST_cgarchi_classical_monument, the_naos_colonnade_document_conforms_to_the_schema_and_every_key_is_required)
+{
+	const json schema = SchemaFile();
+	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v25.schema illisible depuis le repertoire courant";
+	const json doc = cgarchi_test::NaosColonnadeDocument();
+	EXPECT_EQ(Violation(doc, schema, schema, std::string()), "");
+	EXPECT_EQ(RefusalOf(doc.dump()), "");
+	json noThranos = doc;
+	noThranos["naosColonnade"].erase("thranos");
+	EXPECT_EQ(Violation(noThranos, schema, schema, std::string()), "");
+	EXPECT_EQ(RefusalOf(noThranos.dump()), "");
+
+	json unknownKey = doc;
+	unknownKey["naosColonnade"]["extra"] = cgarchi_test::SyntheticLength(0.25);
+	EXPECT_EQ(Violation(unknownKey, schema, schema, std::string()), "naosColonnade.extra : champ hors schema");
+	EXPECT_NE(RefusalOf(unknownKey.dump()).find(std::string(kMonumentSchema) + " naosColonnade.extra : unknown field"),
+	          std::string::npos);
+	json unknown = doc;
+	unknown["naosColonnade"]["thranos"]["extra"] = cgarchi_test::SyntheticLength(0.25);
+	EXPECT_EQ(Violation(unknown, schema, schema, std::string()), "naosColonnade.thranos.extra : champ hors schema");
+	EXPECT_NE(RefusalOf(unknown.dump()).find(std::string(kMonumentSchema) + " naosColonnade.thranos.extra : unknown field"),
+	          std::string::npos);
+	json notObject = doc;
+	notObject["naosColonnade"]["thranos"] = json::array();
+	EXPECT_EQ(Violation(notObject, schema, schema, std::string()), "naosColonnade.thranos : type object attendu");
+	EXPECT_NE(RefusalOf(notObject.dump()).find(std::string(kMonumentSchema) + " naosColonnade.thranos : expected an object"),
+	          std::string::npos);
+
+	// Sans cellaPlan (ni les porches, qui la demandent aussi) : dependentRequired et "requires block".
+	json orphan = doc;
+	orphan.erase("cellaPlan");
+	orphan.erase("prostylePorches");
+	EXPECT_EQ(Violation(orphan, schema, schema, std::string()), "cellaPlan : requis par naosColonnade");
+	EXPECT_NE(RefusalOf(orphan.dump()).find(std::string(kMonumentSchema) + " naosColonnade : requires block \"cellaPlan\""),
+	          std::string::npos)
+		<< RefusalOf(orphan.dump());
+	// Avec interior : hors schema (interior demande la cella in antis, que cellaPlan exclut) ; le lecteur nomme
+	// l'exclusion.
+	json both = doc;
+	both["interior"] = EmbeddedDocument()["interior"];
+	EXPECT_NE(Violation(both, schema, schema, std::string()), "");
+	EXPECT_NE(RefusalOf(both.dump()).find(std::string(kMonumentSchema) + " naosColonnade : excludes block \"interior\""),
+	          std::string::npos)
+		<< RefusalOf(both.dump());
+
+	// Cles requises sous le bloc : 9 cles du bloc ; flancs, 4 valeurs et leurs 4 cles ; fond, 2 et 8 ; ecart, ses
+	// 4 cles ; deux colonnes de 6 valeurs et 4 cles chacune ; 4 valeurs des architraves et leurs 4 cles ; thranos,
+	// sa hauteur et ses 4 cles.
+	std::vector<std::string> keys;
+	std::vector<std::vector<std::string>> paths;
+	RequiredPaths(doc, schema, schema, keys, paths, true);
+	std::size_t checked = 0;
+	for (const std::vector<std::string> &path : paths)
+	{
+		if (path.size() < 2 || path[0] != "naosColonnade")
+			continue;
+		std::string dotted, pointer;
+		for (const std::string &k : path)
+		{
+			dotted = Join(dotted, k);
+			pointer += "/" + k;
+		}
+		SCOPED_TRACE(dotted);
+		json deprived = doc;
+		const json::json_pointer ptr(pointer);
+		deprived[ptr.parent_pointer()].erase(path.back());
+		EXPECT_NE(Violation(deprived, schema, schema, std::string()).find(dotted + " : requis absent"), std::string::npos)
+			<< Violation(deprived, schema, schema, std::string());
+		EXPECT_NE(RefusalOf(deprived.dump()).find(std::string(kMonumentSchema) + " " + dotted + " : required field is missing"),
+		          std::string::npos)
+			<< RefusalOf(deprived.dump());
+		++checked;
+	}
+	EXPECT_EQ(checked, 9u + (4u + 4u * 4u) + (2u + 2u * 4u) + 4u + 2u * (6u + 6u * 4u) + 4u * 4u + (1u + 4u));
+}
+
+// P4 (revue des lots B) : le document d'Ares, a blocs absents, respecte le schema v25 ; dependentRequired lie
 // chaque bloc de controle a sa partie, et le lecteur refuse ce que le schema refuse.
 TEST(TEST_cgarchi_classical_monument, the_ares_document_conforms_to_the_schema_file_and_its_block_dependencies)
 {
 	const json schema = SchemaFile();
-	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v15.schema illisible depuis le repertoire courant";
+	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v25.schema illisible depuis le repertoire courant";
 	const std::string_view text = cgarchi::TempleAresJson();
 	const json ares = json::parse(text.begin(), text.end());
 	EXPECT_EQ(Violation(ares, schema, schema, std::string()), "");
@@ -4184,7 +4622,7 @@ TEST(TEST_cgarchi_classical_monument, the_ares_document_conforms_to_the_schema_f
 	EXPECT_EQ(Violation(heph, schema, schema, std::string()), "columns : requis par columnControls");
 
 	// Chaque paire de dependentRequired : le bloc exige retire d'un document qui porte le bloc qui l'exige (Hephaistos,
-	// sinon Ares) viole le schema et est refuse par le lecteur, qui nomme la paire.
+	// sinon Ares, sinon le Parthenon pour ceilings et roof, sinon le document synthetique a colonnade du naos) viole le schema et est refuse par le lecteur, qui nomme la paire.
 	const json full = EmbeddedDocument();
 	EXPECT_EQ(Violation(full, schema, schema, std::string()), "");
 	EXPECT_EQ(RefusalOf(full.dump()), "");
@@ -4194,7 +4632,10 @@ TEST(TEST_cgarchi_classical_monument, the_ares_document_conforms_to_the_schema_f
 		{
 			const std::string block = it.key(), required = needed.get<std::string>();
 			SCOPED_TRACE(block + " -> " + required);
-			json doc = full.contains(block) ? full : ares;
+			json doc = full.contains(block)   ? full
+			           : ares.contains(block) ? ares
+			           : block == "ceilings" || block == "roof" ? json::parse(cgarchi::TempleParthenonJson().begin(), cgarchi::TempleParthenonJson().end())
+			                                  : cgarchi_test::NaosColonnadeDocument();
 			ASSERT_TRUE(doc.contains(block) && doc.contains(required));
 			doc.erase(required);
 			EXPECT_EQ(Violation(doc, schema, schema, std::string()).rfind(required + " : requis par ", 0), 0u)
@@ -4206,7 +4647,7 @@ TEST(TEST_cgarchi_classical_monument, the_ares_document_conforms_to_the_schema_f
 			EXPECT_NE(refusal.find(expected), std::string::npos) << refusal;
 			++pairs;
 		}
-	EXPECT_EQ(pairs, 17u);
+	EXPECT_EQ(pairs, 22u);
 }
 
 // P3 (lot B4) : le temple d'Ares, krepis seule. Emprise de l'euthynteria et hauteur de la krepis du README
@@ -4283,48 +4724,193 @@ TEST(TEST_cgarchi_classical_monument, the_temple_of_ares_builds_its_krepis_and_v
 	EXPECT_TRUE(ReportOf(none, MonumentPart::Peristyle).blockedBy == std::optional<MonumentPart>(MonumentPart::Krepis));
 }
 
-// Le document du Parthenon, a blocs absents et cotes en pieds decimaux, respecte le schema v15.
+// Le document du Parthenon, a blocs absents et cotes en pieds decimaux, respecte le schema v22.
 TEST(TEST_cgarchi_classical_monument, the_parthenon_document_conforms_to_the_schema_file)
 {
 	const json schema = SchemaFile();
-	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v15.schema illisible depuis le repertoire courant";
+	ASSERT_TRUE(schema.is_object()) << "src/cgarchi/schemas/monument-v25.schema illisible depuis le repertoire courant";
 	const std::string_view text = cgarchi::TempleParthenonJson();
 	const json parthenon = json::parse(text.begin(), text.end());
 	EXPECT_EQ(Violation(parthenon, schema, schema, std::string()), "");
 	EXPECT_EQ(RefusalOf(parthenon.dump()), "");
 	EXPECT_EQ(parthenon["krepis"]["stylobateWidth"]["unit"], "ft");
 	EXPECT_EQ(parthenon["krepis"]["cornerMargin"]["unit"], "m");
+
+	// P9b (MO-P10) : bloc ceilings ; chaque cle requise de pteronEastWest, retiree, viole le schema ; cle inconnue hors
+	// schema ; sans prostylePorches, dependentRequired. La frise exigee et l'exclusion d'eastCeiling et flankCeilings
+	// sont tenues par le lecteur ($comment).
+	ASSERT_TRUE(parthenon.contains("ceilings"));
+	const json &keys = schema["properties"]["ceilings"]["properties"]["pteronEastWest"]["required"];
+	EXPECT_EQ(keys.size(), 20u);
+	for (const json &key : keys)
+	{
+		json missing = parthenon;
+		missing["ceilings"]["pteronEastWest"].erase(key.get<std::string>());
+		EXPECT_EQ(Violation(missing, schema, schema, std::string()),
+		          "ceilings.pteronEastWest." + key.get<std::string>() + " : requis absent")
+			<< key;
+	}
+	json unknown = parthenon;
+	unknown["ceilings"]["pteronEastWest"]["extra"] = parthenon["ceilings"]["pteronEastWest"]["beamWidth"];
+	EXPECT_EQ(Violation(unknown, schema, schema, std::string()), "ceilings.pteronEastWest.extra : champ hors schema");
+	json orphan = parthenon;
+	orphan.erase("prostylePorches");
+	EXPECT_EQ(Violation(orphan, schema, schema, std::string()), "prostylePorches : requis par ceilings");
+
+	// MO-P11 : objet facultatif pteronFlanks ; chaque cle requise, retiree, viole le schema ; cle inconnue hors schema ;
+	// sans l'objet, le document reste conforme.
+	ASSERT_TRUE(parthenon["ceilings"].contains("pteronFlanks"));
+	const json &flankKeys = schema["properties"]["ceilings"]["properties"]["pteronFlanks"]["required"];
+	EXPECT_EQ(flankKeys.size(), 8u);
+	for (const json &key : flankKeys)
+	{
+		json missing = parthenon;
+		missing["ceilings"]["pteronFlanks"].erase(key.get<std::string>());
+		EXPECT_EQ(Violation(missing, schema, schema, std::string()),
+		          "ceilings.pteronFlanks." + key.get<std::string>() + " : requis absent")
+			<< key;
+	}
+	json flankExtra = parthenon;
+	flankExtra["ceilings"]["pteronFlanks"]["extra"] = parthenon["ceilings"]["pteronFlanks"]["slabPitch"];
+	EXPECT_EQ(Violation(flankExtra, schema, schema, std::string()), "ceilings.pteronFlanks.extra : champ hors schema");
+	json noFlanks = parthenon;
+	noFlanks["ceilings"].erase("pteronFlanks");
+	EXPECT_EQ(Violation(noFlanks, schema, schema, std::string()), "");
+
+	// MO-P12 : objet facultatif porches ; chaque cle requise, retiree, viole le schema ; cle inconnue hors schema ;
+	// wallBearing est un rapport ; sans l'objet, avec ou sans pteronFlanks, le document reste conforme.
+	ASSERT_TRUE(parthenon["ceilings"].contains("porches"));
+	const json &porchKeys = schema["properties"]["ceilings"]["properties"]["porches"]["required"];
+	EXPECT_EQ(porchKeys.size(), 14u);
+	for (const json &key : porchKeys)
+	{
+		json missing = parthenon;
+		missing["ceilings"]["porches"].erase(key.get<std::string>());
+		EXPECT_EQ(Violation(missing, schema, schema, std::string()),
+		          "ceilings.porches." + key.get<std::string>() + " : requis absent")
+			<< key;
+	}
+	json porchExtra = parthenon;
+	porchExtra["ceilings"]["porches"]["extra"] = parthenon["ceilings"]["porches"]["slabRib"];
+	EXPECT_EQ(Violation(porchExtra, schema, schema, std::string()), "ceilings.porches.extra : champ hors schema");
+	json metres = parthenon;
+	metres["ceilings"]["porches"]["wallBearing"]["unit"] = "m";
+	EXPECT_EQ(Violation(metres, schema, schema, std::string()).rfind("ceilings.porches.wallBearing", 0), 0u)
+		<< Violation(metres, schema, schema, std::string());
+	json noPorches = parthenon;
+	noPorches["ceilings"].erase("porches");
+	EXPECT_EQ(Violation(noPorches, schema, schema, std::string()), "");
+	noPorches["ceilings"].erase("pteronFlanks");
+	EXPECT_EQ(Violation(noPorches, schema, schema, std::string()), "");
+
+	// MO-P14 : objet facultatif roof.tiles ; chaque cle requise, retiree, viole le schema ; cle inconnue hors schema ;
+	// un compte en metres est refuse ; sans l'objet, le document reste conforme.
+	ASSERT_TRUE(parthenon["roof"].contains("tiles"));
+	const json &tileKeys = schema["properties"]["roof"]["properties"]["tiles"]["required"];
+	EXPECT_EQ(tileKeys.size(), 9u);
+	for (const json &key : tileKeys)
+	{
+		json missing = parthenon;
+		missing["roof"]["tiles"].erase(key.get<std::string>());
+		EXPECT_EQ(Violation(missing, schema, schema, std::string()),
+		          "roof.tiles." + key.get<std::string>() + " : requis absent")
+			<< key;
+	}
+	json tileExtra = parthenon;
+	tileExtra["roof"]["tiles"]["extra"] = parthenon["roof"]["tiles"]["coverWidth"];
+	EXPECT_EQ(Violation(tileExtra, schema, schema, std::string()), "roof.tiles.extra : champ hors schema");
+	json countInMetres = parthenon;
+	countInMetres["roof"]["tiles"]["rowCount"]["unit"] = "m";
+	EXPECT_EQ(Violation(countInMetres, schema, schema, std::string()).rfind("roof.tiles.rowCount", 0), 0u)
+		<< Violation(countInMetres, schema, schema, std::string());
+	json noTiles = parthenon;
+	noTiles["roof"].erase("tiles");
+	EXPECT_EQ(Violation(noTiles, schema, schema, std::string()), "roof.tiles : requis par eaves");
+	EXPECT_EQ(RefusalOf(noTiles.dump()), "monument/v25 roof.eaves : requires object \"roof.tiles\"");
+	noTiles["roof"].erase("eaves");
+	EXPECT_EQ(Violation(noTiles, schema, schema, std::string()), "");
+	EXPECT_EQ(RefusalOf(noTiles.dump()), "");
+	for (const auto &key : parthenon["roof"]["eaves"].items())
+	{
+		json missing = parthenon;
+		missing["roof"]["eaves"].erase(key.key());
+		EXPECT_EQ(Violation(missing, schema, schema, std::string()), "roof.eaves." + key.key() + " : requis absent")
+			<< key.key();
+	}
+	json eavesExtra = parthenon;
+	eavesExtra["roof"]["eaves"]["extra"] = parthenon["roof"]["eaves"]["face"];
+	EXPECT_EQ(Violation(eavesExtra, schema, schema, std::string()), "roof.eaves.extra : champ hors schema");
+	json noEaves = parthenon;
+	noEaves["roof"].erase("eaves");
+	EXPECT_EQ(Violation(noEaves, schema, schema, std::string()), "");
 }
 
-// Le Parthenon, krepis seule : cotes de Penrose en pieds decimaux (README sections 3.2 et 4.1), emprise de
-// l'euthynteria de la section 12, axes du peristyle de la section 4.2 au millimetre imprime.
-TEST(TEST_cgarchi_classical_monument, the_parthenon_builds_its_krepis_and_validates_its_peristyle)
+// Le Parthenon, krepis et 46 colonnes du peristyle (plan 4, lot P2a) : cotes de Penrose en pieds decimaux (README
+// sections 3.2, 4.1, 5 et 5.1, registre PA-3), emprise de l'euthynteria de la section 12, axes du peristyle de la
+// section 4.2 au millimetre imprime (MO1), rainure de 6,5 mm (D27) construite par l'anneau ecrete (GD3e).
+// L'entablement (lot P3), le fronton (lot P4), la cella generalisee et les porches prostyles (lot P6d), la frise de
+// la cella (lot P7c), avec ses murs transversaux eleves (lot P8c), la colonnade du naos (lot P8d) et les plafonds des
+// pteras est, ouest, nord et sud et des porches (lots P9b a P9d) sont construits avec eux ; ils ont leurs propres
+// tests.
+TEST(TEST_cgarchi_classical_monument, the_parthenon_builds_its_krepis_and_its_46_peristyle_columns)
 {
 	const MonumentData &parthenon = EmbeddedMonument("temple-parthenon");
 	EXPECT_EQ(parthenon.monument, "temple-parthenon");
 	EXPECT_EQ(parthenon.source.derivedBy, "src/cgarchi/data/temple_parthenon_from_readme.py");
-	EXPECT_TRUE(parthenon.present.krepis && parthenon.present.peristyle && parthenon.present.controls &&
-	            parthenon.present.krepisControls);
-	EXPECT_FALSE(parthenon.present.columns || parthenon.present.entablature || parthenon.present.pediment ||
-	             parthenon.present.cella);
+	EXPECT_TRUE(parthenon.present.krepis && parthenon.present.peristyle && parthenon.present.columns &&
+	            parthenon.present.entablature && parthenon.present.pediment && parthenon.present.controls &&
+	            parthenon.present.krepisControls && parthenon.present.refinements && parthenon.present.cellaPlan &&
+	            parthenon.present.prostylePorches && parthenon.present.naosColonnade && parthenon.present.ceilings);
+	EXPECT_FALSE(parthenon.present.pedimentControls || parthenon.present.cella || parthenon.present.refinementControls ||
+	             parthenon.present.interior);
 
+	// Comptes figes : ni les bits contractibles en FMA ni la libm ne les changent (dette P3a-5, plan 4 sections 19.16
+	// et 20.12). Fronton : deux Lambda de 3n sommets et 6n - 4 faces, n = 28, et le comble creuse des six poches des
+	// plafonds des quatre pteras et des deux porches, en 7 tranches de 150 sommets et 164 faces en tout ; deux simas
+	// de 3n sommets et 6n - 4 faces, n = 16 ; puis la couverture des pans, 2 couches de 8 sommets et 12 faces et 95
+	// couvre-joints plies de 9 sommets et 14 faces ; enfin l'egout, 2 bandes de 10 sommets et 16 faces et 126
+	// antefixes de 8 sommets et 12 faces.
 	const MonumentBuild b = BuildMonumentMesh(parthenon);
 	ASSERT_TRUE(b.mesh);
-	EXPECT_EQ(b.mesh->GetNVertices(), 64);
-	EXPECT_EQ(b.mesh->GetNFaces(), 48u);
-	EXPECT_EQ(b.parts.size(), 4u);
-	EXPECT_EQ(ReportOf(b, MonumentPart::Krepis).state, MonumentPartState::Built);
-	EXPECT_EQ(ReportOf(b, MonumentPart::Peristyle).state, MonumentPartState::CompleteNotBuilt);
-	for (MonumentPart part : {MonumentPart::Columns, MonumentPart::Entablature, MonumentPart::Pediment, MonumentPart::Cella,
-	                          MonumentPart::Porches})
+	EXPECT_EQ(b.mesh->GetNVertices(), 1446513);
+	EXPECT_EQ(b.mesh->GetNFaces(), 2873562u);
+	EXPECT_EQ(b.parts.size(), 864u);
+	for (MonumentPart part : {MonumentPart::Krepis, MonumentPart::Peristyle, MonumentPart::Columns,
+	                          MonumentPart::Entablature, MonumentPart::Pediment, MonumentPart::Cella,
+	                          MonumentPart::Porches, MonumentPart::Interior, MonumentPart::Ceilings})
+		EXPECT_EQ(ReportOf(b, part).state, MonumentPartState::Built) << static_cast<int>(part);
+	for (MonumentPart part : {MonumentPart::Epicranitis, MonumentPart::PorchExtension, MonumentPart::EastCeiling,
+	                          MonumentPart::FlankCeilings})
 		EXPECT_EQ(ReportOf(b, part).state, MonumentPartState::Absent) << static_cast<int>(part);
+	std::size_t columnParts = 0;
+	for (const TempleMeshPart &p : b.parts)
+		columnParts += p.address.element == TempleElement::Column ? 1u : 0u;
+	EXPECT_EQ(columnParts, 46u);
 
+	// Krepis inchangee : ses quatre pieces sont, au bit pres, celles du document sans colonnes ni cella.
+	const MonumentBuild k =
+		BuildMonumentMesh(MonumentWithoutPart(MonumentWithoutPart(parthenon, MonumentPart::Columns), MonumentPart::Cella));
+	ASSERT_EQ(k.parts.size(), 4u);
+	EXPECT_EQ(k.mesh->GetNVertices(), 64);
+	EXPECT_EQ(k.mesh->GetNFaces(), 48u);
 	const std::vector<float> &v = b.mesh->GetVertices();
-	double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};
-	for (std::size_t i = 0; i < v.size(); ++i)
+	const std::vector<float> &kv = k.mesh->GetVertices();
+	for (std::size_t i = 0; i < k.parts.size(); ++i)
 	{
-		lo[i % 3] = std::min(lo[i % 3], double(v[i]));
-		hi[i % 3] = std::max(hi[i % 3], double(v[i]));
+		const TempleMeshPart &p = b.parts[i], &q = k.parts[i];
+		ASSERT_EQ(p.address.element, TempleElement::KrepisStep) << i;
+		ASSERT_EQ(p.vertexCount, q.vertexCount) << i;
+		EXPECT_EQ(std::memcmp(&v[3 * std::size_t(p.firstVertex)], &kv[3 * std::size_t(q.firstVertex)],
+		                      3 * sizeof(float) * q.vertexCount),
+		          0)
+			<< i;
+	}
+
+	double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};
+	for (std::size_t i = 0; i < kv.size(); ++i)
+	{
+		lo[i % 3] = std::min(lo[i % 3], double(kv[i]));
+		hi[i % 3] = std::max(hi[i % 3], double(kv[i]));
 	}
 	// Emprise et hauteur en pieds de [P] (stylobate + 2 x (2 x 2,325 + 0,335) ; 1,814 + 2 x 1,693 + 0,858), a la
 	// precision des sommets en float ; puis aux metres imprimes du README, une demi-unite par terme arrondi
@@ -4338,19 +4924,86 @@ TEST(TEST_cgarchi_classical_monument, the_parthenon_builds_its_krepis_and_valida
 	EXPECT_NEAR(hi[2] - lo[2], 1.846, kPrintedHalfUnit);
 	EXPECT_NEAR(hi[0] - lo[0], parthenon.krepisControls.footprintWidth, kPrintedHalfUnit);
 	EXPECT_NEAR(hi[1] - lo[1], parthenon.krepisControls.footprintLength, kPrintedHalfUnit);
+	// Les colonnes, posees sur le stylobate, montent a 34,253 ft au-dessus.
+	double top = -1e30;
+	for (const TempleMeshPart &p : b.parts)
+		if (p.address.element == TempleElement::Column)
+			for (std::size_t i = p.firstVertex; i < std::size_t(p.firstVertex) + p.vertexCount; ++i)
+				top = std::max(top, double(v[3 * i + 2]));
+	EXPECT_NEAR(top - lo[2], (6.058 + 34.253) * kMonumentFoot, kFloatVertexTolerance);
+
+	// Colonnes : une hauteur, celle des angles (PA-8) ; l'angle ne differe que par son diametre inferieur, et
+	// garde le diametre superieur et le chapiteau courants (PA-8, contre 1,513 m de [Or], README l. 700).
+	const GreekDoricColumnSettings current = MonumentColumnSettings(parthenon, false);
+	const GreekDoricColumnSettings corner = MonumentColumnSettings(parthenon, true);
+	EXPECT_NEAR(current.height, 34.253 * kMonumentFoot, 1e-12);
+	EXPECT_EQ(corner.height, current.height);
+	EXPECT_EQ(corner.upperDiameter, current.upperDiameter);
+	EXPECT_EQ(corner.abacusProjection, current.abacusProjection);
+	EXPECT_NEAR(current.lowerDiameter, 6.249 * kMonumentFoot, 1e-12);
+	EXPECT_NEAR(corner.lowerDiameter, 6.388 * kMonumentFoot, 1e-12);
+	EXPECT_NEAR(current.upperDiameter, 4.881 * kMonumentFoot, 1e-12);
+
+	// Chapiteau du README, abaque + echine + annelets + gorgerin : 2,833 ft de [P] ; le README imprime 0,864 m,
+	// 0,50 mm au-dessus de 2,833 ft (0,86350 m). Le chapiteau du modele y ajoute la rainure (GD3c), 2,5 mm.
+	const ColumnProfile profile = BuildGreekDoricColumnProfile(current);
+	double capital = 0.0, groove = 0.0;
+	for (const ProfileMember &m : profile.members)
+		(m.name == "rainure" ? groove : capital) += m.y1 - m.y0;
+	EXPECT_NEAR(capital, 2.833 * kMonumentFoot, 1e-9);
+	EXPECT_NEAR(capital, 0.864, 2.0 * kPrintedHalfUnit);
+	EXPECT_NEAR(groove, 0.0025, 1e-12);
+	RecordProperty("capital_without_groove_mm", std::to_string(1e3 * capital));
+	// Rainure de 6,5 mm (D27), moins profonde que les cannelures : anneau cannele du sommet du fut ecrete.
+	const double R = 0.5 * current.upperDiameter;
+	EXPECT_EQ(current.grooveDepth, 0.0065);
+	EXPECT_LT(current.grooveDepth, R * (1.0 - GreekDoricFluteBottomRatio(current.fluteCount, current.fluteSection,
+	                                                                     current.fluteDepthRatio)));
+	std::size_t grooveRings = 0;
+	for (const ProfileVertex &pv : profile.vertices)
+		if (pv.member >= 0 && profile.members[static_cast<std::size_t>(pv.member)].name == "rainure")
+		{
+			++grooveRings;
+			EXPECT_EQ(pv.ring.shape, RingShape::Fluted);
+			EXPECT_NEAR(pv.ring.cap, R - 0.0065, 1e-12);
+		}
+	EXPECT_EQ(grooveRings, 2u);
+
+	// 46 colonnes, dont 4 d'angle ; TE3 (pied dans le stylobate) et debord cornerMargin (D1, 0,046 m) aux angles.
+	// Reglages de la krepis, du peristyle et des colonnes seuls.
+	TempleSettings ts;
+	ts.krepis = MonumentKrepisSettings(parthenon);
+	ts.peristyle = MonumentPeristyleSettings(parthenon);
+	ts.column = current;
+	ts.cornerColumn = corner;
+	const TempleLayout layout = LayoutTemple(ts);
+	ASSERT_EQ(layout.columns.size(), 46u);
+	const double margin = MonumentLength(parthenon.krepis.cornerMargin, "krepis.cornerMargin");
+	std::size_t corners = 0;
+	for (const TemplePlacement &c : layout.columns)
+	{
+		const double foot = c.corner ? layout.cornerColumnExtents.foot : layout.columnExtents.foot;
+		EXPECT_LE(std::abs(c.x) + foot, ts.krepis.stylobateHalfWidth);
+		EXPECT_LE(std::abs(c.y) + foot, ts.krepis.stylobateHalfDepth);
+		if (!c.corner)
+			continue;
+		++corners;
+		EXPECT_NEAR(ts.krepis.stylobateHalfWidth - std::abs(c.x) - 0.5 * corner.lowerDiameter, margin, kPrintedHalfUnit);
+		EXPECT_NEAR(ts.krepis.stylobateHalfDepth - std::abs(c.y) - 0.5 * corner.lowerDiameter, margin, kPrintedHalfUnit);
+	}
+	EXPECT_EQ(corners, 4u);
 
 	// Axes : facade (Y = -halfDepth) le long de X, aux y du README ; flanc droit (X = +halfWidth) aux -x.
-	const PeristyleLayout layout = LayoutPeristyle(MonumentPeristyleSettings(parthenon));
-	ASSERT_EQ(layout.columns.size(), 46u);
-	EXPECT_EQ(layout.front, 8);
-	EXPECT_EQ(layout.flank, 17);
-	const double kAxisTolerance = 1e-12 * layout.halfDepth;
+	const PeristyleLayout &pl = layout.peristyle;
+	EXPECT_EQ(pl.front, 8);
+	EXPECT_EQ(pl.flank, 17);
+	const double kAxisTolerance = 1e-12 * pl.halfDepth;
 	std::vector<double> frontX, rightY, minusX;
-	for (const PeristyleColumn &c : layout.columns)
+	for (const TemplePlacement &c : layout.columns)
 	{
-		if (std::abs(c.y + layout.halfDepth) <= kAxisTolerance)
+		if (std::abs(c.y + pl.halfDepth) <= kAxisTolerance)
 			frontX.push_back(c.x);
-		if (std::abs(c.x - layout.halfWidth) <= kAxisTolerance)
+		if (std::abs(c.x - pl.halfWidth) <= kAxisTolerance)
 			rightY.push_back(c.y);
 	}
 	for (double x : parthenon.controls.flankAxesX)
@@ -4366,4 +5019,898 @@ TEST(TEST_cgarchi_classical_monument, the_parthenon_builds_its_krepis_and_valida
 		EXPECT_NEAR(frontX[i], parthenon.controls.frontAxesY[i], kPrintedHalfUnit) << i;
 	for (std::size_t i = 0; i < rightY.size(); ++i)
 		EXPECT_NEAR(rightY[i], minusX[i], kPrintedHalfUnit) << i;
+
+	// Placement lu sur le maillage produit par BuildMonumentMesh, non sur le layout reconstruit ci-dessus. Chaque
+	// partie Column est appariee, par son adresse (cote, rang : index), a la colonne de layout.columns de meme
+	// adresse. L'axe est pris au pied : centre de la boite des sommets au z minimal de la partie (anneau du pied,
+	// symetrique d'ordre 8 autour de l'axe), insensible a une inclinaison de la colonne, sans courbure du stylobate
+	// (le z minimal est selectionne par egalite exacte, l'anneau du pied etant horizontal) ; il est compare a l'axe du
+	// layout, puis aux controles du README, a la tolerance MO1. Le rayon du pied (aretes des cannelures, sommets de
+	// l'anneau) est celui du jeu que le layout attribue a l'adresse : diametre inferieur courant (6,249 ft) ou
+	// d'angle (6,388 ft).
+	std::vector<std::array<double, 2>> centres;
+	std::vector<bool> taken(layout.columns.size(), false);
+	double maxGap = 0.0;
+	std::size_t meshCorners = 0;
+	for (const TempleMeshPart &p : b.parts)
+	{
+		if (p.address.element != TempleElement::Column)
+			continue;
+		const std::size_t first = p.firstVertex, end = first + p.vertexCount;
+		float footZ = std::numeric_limits<float>::max();
+		for (std::size_t i = first; i < end; ++i)
+			footZ = std::min(footZ, v[3 * i + 2]);
+		double plo[2] = {1e30, 1e30}, phi[2] = {-1e30, -1e30};
+		for (std::size_t i = first; i < end; ++i)
+			if (v[3 * i + 2] == footZ)
+				for (std::size_t d = 0; d < 2; ++d)
+				{
+					plo[d] = std::min(plo[d], double(v[3 * i + d]));
+					phi[d] = std::max(phi[d], double(v[3 * i + d]));
+				}
+		const std::array<double, 2> centre = {0.5 * (plo[0] + phi[0]), 0.5 * (plo[1] + phi[1])};
+		double footRadius = 0.0;
+		for (std::size_t i = first; i < end; ++i)
+			if (v[3 * i + 2] == footZ)
+				footRadius =
+					std::max(footRadius, std::hypot(double(v[3 * i]) - centre[0], double(v[3 * i + 1]) - centre[1]));
+		centres.push_back(centre);
+
+		std::size_t match = layout.columns.size();
+		for (std::size_t j = 0; j < layout.columns.size(); ++j)
+			if (layout.columns[j].address.side == p.address.side && layout.columns[j].address.index == p.address.index)
+			{
+				ASSERT_EQ(match, layout.columns.size()) << "adresse en double, rang " << p.address.index;
+				match = j;
+			}
+		ASSERT_LT(match, layout.columns.size()) << "adresse absente du layout, rang " << p.address.index;
+		ASSERT_FALSE(taken[match]) << "partie en double, rang " << p.address.index;
+		taken[match] = true;
+		const TemplePlacement &c = layout.columns[match];
+		const double gap = std::hypot(centre[0] - c.x, centre[1] - c.y);
+		EXPECT_LE(gap, kPrintedHalfUnit) << "cote " << static_cast<int>(p.address.side) << ", rang " << p.address.index;
+		maxGap = std::max(maxGap, gap);
+		const double lowerDiameter = (c.corner ? 6.388 : 6.249) * kMonumentFoot;
+		EXPECT_NEAR(footRadius, 0.5 * lowerDiameter, kFloatVertexTolerance)
+			<< "cote " << static_cast<int>(p.address.side) << ", rang " << p.address.index;
+		if (std::abs(footRadius - 0.5 * 6.388 * kMonumentFoot) <= kFloatVertexTolerance)
+			++meshCorners;
+	}
+	ASSERT_EQ(centres.size(), layout.columns.size());
+	EXPECT_EQ(meshCorners, 4u);
+	char gapText[32];
+	std::snprintf(gapText, sizeof gapText, "%.3e", maxGap);
+	RecordProperty("column_axis_gap_max_m", gapText);
+	std::vector<double> meshFrontX, meshRightY;
+	for (const std::array<double, 2> &c : centres)
+	{
+		if (std::abs(c[1] + pl.halfDepth) <= kPrintedHalfUnit)
+			meshFrontX.push_back(c[0]);
+		if (std::abs(c[0] - pl.halfWidth) <= kPrintedHalfUnit)
+			meshRightY.push_back(c[1]);
+	}
+	std::sort(meshFrontX.begin(), meshFrontX.end());
+	std::sort(meshRightY.begin(), meshRightY.end());
+	ASSERT_EQ(meshFrontX.size(), parthenon.controls.frontAxesY.size());
+	ASSERT_EQ(meshRightY.size(), minusX.size());
+	for (std::size_t i = 0; i < meshFrontX.size(); ++i)
+		EXPECT_NEAR(meshFrontX[i], parthenon.controls.frontAxesY[i], kPrintedHalfUnit) << i;
+	for (std::size_t i = 0; i < meshRightY.size(); ++i)
+		EXPECT_NEAR(meshRightY[i], minusX[i], kPrintedHalfUnit) << i;
+}
+
+// Entablement du Parthenon (plan 4, lot P3) : hauteurs de [P] en pieds (10,793 ft ; dessus a 45,046 ft du
+// stylobate), chapiteau du triglyphe devant la face retenue du debord de [Or] (README section 6.2), gouttes des
+// regulae engagees (EN19), mutules extremes arretes a l'angle (EN21, PA-10). Temple entier valide aux deux
+// tolerances de soudure (D3-80) : seuls contacts ceux de la liste fermee TE5, auto-intersections L1 a L12, L15 et
+// L20, aretes non manifold L7 et L19, sommets non manifold L21 et L22, un de chaque par angle, sans penetration.
+TEST(TEST_cgarchi_classical_monument, the_parthenon_entablature_touches_only_by_listed_contacts)
+{
+	const MonumentData &d = EmbeddedMonument("temple-parthenon");
+	TempleSettings t;
+	t.krepis = MonumentKrepisSettings(d);
+	t.peristyle = MonumentPeristyleSettings(d);
+	t.column = MonumentColumnSettings(d, false);
+	t.cornerColumn = MonumentColumnSettings(d, true);
+	t.entablature = MonumentEntablatureSettings(d);
+	const GreekEntablatureSettings &s = *t.entablature;
+	ASSERT_TRUE(s.regulae.has_value() && s.mutules.has_value());
+	const std::vector<double> z = GreekEntablatureBandBounds(s);
+	const std::size_t fb = static_cast<std::size_t>(s.friezeBand);
+
+	// Hauteur, somme des bandes : 10,793 ft de [P], 3,290 m imprimes.
+	EXPECT_NEAR(z.back(), 10.793 * kMonumentFoot, 1e-12);
+	EXPECT_NEAR(z.back(), 3.290, kPrintedHalfUnit);
+	// Chapiteau du triglyphe, bande et listel au meme nu, devant la face retenue : 2,984 - 2,968 ft, le debord de
+	// 0,005 m de [Or].
+	const double capitalOverhang = s.bands[fb + 1].projection - s.triglyph.face;
+	EXPECT_NEAR(capitalOverhang, 0.016 * kMonumentFoot, 1e-12);
+	EXPECT_NEAR(capitalOverhang, 0.005, kPrintedHalfUnit);
+	EXPECT_EQ(s.bands[fb + 2].projection, s.bands[fb + 1].projection);
+
+	TempleLayout l;
+	std::vector<TempleMeshPart> parts;
+	std::unique_ptr<Mesh> m;
+	ASSERT_NO_THROW(m = BuildTempleMesh(t, &l, &parts));
+	ASSERT_TRUE(l.frieze.has_value() && l.ornaments.has_value());
+	const OrnamentLayout &o = *l.ornaments;
+	const double foot = l.entablatureFoot, hx = l.peristyle.halfWidth, hy = l.peristyle.halfDepth;
+	float top = -std::numeric_limits<float>::max();
+	for (std::size_t i = 2; i < m->GetVertices().size(); i += 3)
+		top = std::max(top, m->GetVertices()[i]);
+	constexpr double kFloatVertexTolerance = 1e-5;
+	EXPECT_NEAR(double(top) - l.krepis.stylobateTop, 45.046 * kMonumentFoot, kFloatVertexTolerance);
+	EXPECT_NEAR(double(top) - l.krepis.stylobateTop, 13.730, kPrintedHalfUnit);
+
+	// 92 regulae, dont 4 d'angle, 576 gouttes, toutes engagees (arriere du pied derriere la face de la bande
+	// friezeBand - 2) ; 188 mutules de 18 gouttes, dont 2 arretes par cote, a la largeur restante.
+	const double dos = s.bands[fb - 2].projection;
+	const GreekGuttaSettings &gs = s.regulae->gutta;
+	std::size_t cornerRegulae = 0;
+	for (const OrnamentPiece &r : o.regulae)
+		cornerRegulae += r.kind == OrnamentElement::CornerRegula ? 1u : 0u;
+	EXPECT_EQ(o.regulae.size(), 92u);
+	EXPECT_EQ(cornerRegulae, 4u);
+	EXPECT_EQ(o.guttae.size(), 576u);
+	std::size_t engaged = 0;
+	for (const GuttaPlacement &q : o.guttae)
+		engaged += q.axis - 0.5 * gs.footDiameter < dos ? 1u : 0u;
+	EXPECT_EQ(engaged, o.guttae.size());
+	EXPECT_EQ(o.mutules.size(), 188u);
+	EXPECT_EQ(o.mutuleGuttae.size(), 188u * 18u);
+	const double width = s.mutules->width;
+	auto stopped = [&](const OrnamentPiece &q) { return width - (q.a1 - q.a0) > 1e-9; };
+	std::map<int, int> stoppedBySide;
+	for (const OrnamentPiece &q : o.mutules)
+		if (stopped(q))
+		{
+			++stoppedBySide[static_cast<int>(q.side)];
+			EXPECT_NEAR(q.a1 - q.a0, 0.791634024, 1e-9) << static_cast<int>(q.side) << ", rang " << q.rank;
+		}
+	EXPECT_EQ(stoppedBySide, (std::map<int, int>{{0, 2}, {1, 2}, {2, 2}, {3, 2}}));
+
+	// Parties dans l'ordre de BuildTempleMesh : marches, colonnes, anneau, triglyphes, regulae, mutules.
+	const std::size_t steps = l.krepis.steps.size(), ring = steps + l.columns.size();
+	const std::size_t nt = l.frieze->triglyphs.size(), nr = o.regulae.size(), nm = o.mutules.size();
+	const std::size_t firstRegula = ring + 1 + nt, firstMutule = firstRegula + nr;
+	ASSERT_EQ(parts.size(), firstMutule + nm);
+	std::vector<unsigned> guttaFaces(nr, 0);
+	for (std::size_t k = 0; k < nr; ++k)
+	{
+		const unsigned body = o.regulae[k].kind == OrnamentElement::CornerRegula ? 20u : 12u;
+		ASSERT_EQ((parts[firstRegula + k].faceCount - body) % static_cast<unsigned>(o.regulae[k].guttaCount), 0u) << k;
+		guttaFaces[k] = (parts[firstRegula + k].faceCount - body) / static_cast<unsigned>(o.regulae[k].guttaCount);
+	}
+	std::vector<std::size_t> owner(m->GetNFaces(), 0);
+	for (std::size_t q = 0; q < parts.size(); ++q)
+		for (unsigned face = parts[q].firstFace; face < parts[q].firstFace + parts[q].faceCount; ++face)
+			owner[face] = q;
+
+	const double b = s.bands[fb].projection;
+	const float zLow = static_cast<float>(foot + z[fb]), zHigh = static_cast<float>(foot + z[fb + 1]),
+	            zTaenia = static_cast<float>(foot + z[fb - 1]), zRegulaZone = static_cast<float>(foot + z[fb - 2]);
+	const OrnamentPiece &anyMutule = o.mutules.front();
+	const double mutuleBack = anyMutule.d0;
+	const float zL19Top = static_cast<float>(foot + (anyMutule.z1 + anyMutule.rise));
+	auto alongX = [](PeristyleSide side) { return side == PeristyleSide::Front || side == PeristyleSide::Back; };
+	auto previousOf = [](PeristyleSide side) { return static_cast<PeristyleSide>((static_cast<int>(side) + 3) % 4); };
+	auto half = [&](PeristyleSide side) { return alongX(side) ? hy : hx; };
+	auto perpendicular = [&](PeristyleSide side, double dd) {
+		return static_cast<float>(side == PeristyleSide::Front   ? -(hy + dd)
+		                          : side == PeristyleSide::Back  ? hy + dd
+		                          : side == PeristyleSide::Right ? hx + dd
+		                                                         : -(hx + dd));
+	};
+	auto outward = [](PeristyleSide side, const float *q) {
+		return side == PeristyleSide::Front  ? -double(q[1])
+		       : side == PeristyleSide::Back ? double(q[1])
+		       : side == PeristyleSide::Right ? double(q[0])
+		                                      : -double(q[0]);
+	};
+	auto horizontal = [&](unsigned face, float zz) {
+		for (unsigned j = 0; j < 3; ++j)
+		{
+			float q[3];
+			m->GetVertex(static_cast<unsigned>(m->GetFaceVertex(face, j)), q);
+			if (q[2] != zz)
+				return false;
+		}
+		return true;
+	};
+	auto onPlane = [&](unsigned face, PeristyleSide side, double dd) {
+		for (unsigned j = 0; j < 3; ++j)
+		{
+			float q[3];
+			m->GetVertex(static_cast<unsigned>(m->GetFaceVertex(face, j)), q);
+			if ((alongX(side) ? q[1] : q[0]) != perpendicular(side, dd))
+				return false;
+		}
+		return true;
+	};
+	auto onCouples = [&](unsigned face, PeristyleSide side, double d0, double z0, double d1, double z1) {
+		for (unsigned j = 0; j < 3; ++j)
+		{
+			float q[3];
+			m->GetVertex(static_cast<unsigned>(m->GetFaceVertex(face, j)), q);
+			const float across = alongX(side) ? q[1] : q[0];
+			if (!((across == perpendicular(side, d0) && q[2] == static_cast<float>(foot + z0)) ||
+			      (across == perpendicular(side, d1) && q[2] == static_cast<float>(foot + z1))))
+				return false;
+		}
+		return true;
+	};
+	auto partVertices = [&](std::size_t p) {
+		std::vector<unsigned> v;
+		for (unsigned face = parts[p].firstFace; face < parts[p].firstFace + parts[p].faceCount; ++face)
+			for (unsigned j = 0; j < 3; ++j)
+				v.push_back(static_cast<unsigned>(m->GetFaceVertex(face, j)));
+		std::sort(v.begin(), v.end());
+		v.erase(std::unique(v.begin(), v.end()), v.end());
+		return v;
+	};
+	auto cornerOf = [](const float *q) { return std::string(q[0] < 0.0f ? "x-" : "x+") + (q[1] < 0.0f ? "y-" : "y+"); };
+
+	// Sans penetration (L21) : chaque sommet d'une regula d'angle, gouttes comprises, est devant la face de la bande
+	// friezeBand - 2 de l'un des deux cotes de l'angle, entre le bas de cette bande et le dessous de la tenia ; la
+	// bande est verticale a cette face (refus de la validation de l'entablement sinon).
+	for (std::size_t k = 0; k < nr; ++k)
+	{
+		const OrnamentPiece &reg = o.regulae[k];
+		if (reg.kind != OrnamentElement::CornerRegula)
+			continue;
+		double minFront = std::numeric_limits<double>::max();
+		float zMin = std::numeric_limits<float>::max(), zMax = -std::numeric_limits<float>::max();
+		for (const unsigned vertex : partVertices(firstRegula + k))
+		{
+			float q[3];
+			m->GetVertex(vertex, q);
+			const PeristyleSide previous = previousOf(reg.side);
+			minFront = std::min(minFront, std::max(outward(reg.side, q) - double(static_cast<float>(half(reg.side) + dos)),
+			                                       outward(previous, q) - double(static_cast<float>(half(previous) + dos))));
+			zMin = std::min(zMin, q[2]);
+			zMax = std::max(zMax, q[2]);
+		}
+		EXPECT_GE(minFront, 0.0) << "regula d'angle " << k;
+		EXPECT_GE(zMin, zRegulaZone) << "regula d'angle " << k;
+		EXPECT_LE(zMax, zTaenia) << "regula d'angle " << k;
+	}
+	// Sans penetration (L22) : chaque sommet d'un mutule arrete, gouttes comprises, est devant la face de la bande
+	// des mutules de l'anneau (plan de leur dos), en deca du plan de cette face du cote voisin (plan d'arret) et sous
+	// la sous-face inclinee de l'anneau, a l'arrondi float de la cote du dessus pres ; reglages de l'anneau, non du
+	// placement.
+	const std::size_t plateBand = static_cast<std::size_t>(s.mutules->band);
+	const double plate = s.bands[plateBand].projection, plateFace = s.mutules->face, rise = s.mutules->rise;
+	const double zUlp = double(std::nextafter(top, std::numeric_limits<float>::max())) - double(top);
+	for (std::size_t k = 0; k < nm; ++k)
+	{
+		const OrnamentPiece &mut = o.mutules[k];
+		if (!stopped(mut))
+			continue;
+		double minBack = std::numeric_limits<double>::max(), maxStop = -std::numeric_limits<double>::max();
+		double maxSoffit = -std::numeric_limits<double>::max();
+		for (const unsigned vertex : partVertices(firstMutule + k))
+		{
+			float q[3];
+			m->GetVertex(vertex, q);
+			const double u = outward(mut.side, q), dd = u - half(mut.side);
+			minBack = std::min(minBack, u - double(static_cast<float>(half(mut.side) + plate)));
+			const double along = std::fabs(double(alongX(mut.side) ? q[0] : q[1]));
+			maxStop = std::max(maxStop, along - double(static_cast<float>((alongX(mut.side) ? hx : hy) + plate)));
+			const double soffit = z[plateBand + 1] + rise * (plateFace - dd) / (plateFace - plate);
+			maxSoffit = std::max(maxSoffit, (double(q[2]) - foot) - soffit);
+		}
+		EXPECT_GE(minBack, 0.0) << "mutule " << k;
+		EXPECT_LE(maxStop, 0.0) << "mutule " << k;
+		EXPECT_LE(maxSoffit, zUlp) << "mutule " << k;
+	}
+
+	for (const double tolerance : {0.0, 1e-4})
+	{
+		SCOPED_TRACE(tolerance);
+		MeshValidationOptions options;
+		options.maxRecordsPerKind = m->GetNFaces();
+		if (tolerance > 0.0)
+			options.weldTolerance = tolerance;
+		const MeshValidationReport r = ValidateMesh(*m, options);
+		ASSERT_TRUE(r.selfIntersectionChecked);
+		ASSERT_FALSE(r.selfIntersectionTruncated);
+		for (std::size_t kind = 0; kind < kMeshDefectCount; ++kind)
+		{
+			const MeshDefect defect = static_cast<MeshDefect>(kind);
+			if (defect != MeshDefect::SelfIntersection && defect != MeshDefect::NonManifoldEdge &&
+			    defect != MeshDefect::NonManifoldVertex)
+				EXPECT_EQ(r.counts[kind], 0u) << MeshDefectName(defect);
+		}
+		// Une composante par partie et par goutte, moins une par arete L7 et L19.
+		EXPECT_EQ(r.components, parts.size() + o.guttae.size() + o.mutuleGuttae.size() - 8u);
+
+		// Aretes non manifold : L7 (coin (b, b) d'une piece d'angle sur l'onglet de la face de frise, du bas au haut de
+		// la bande de frise), L19 (arete (dos, dos) de deux mutules arretes).
+		std::map<std::string, int> edges;
+		for (const MeshDefectRecord &rec : r.records)
+		{
+			if (rec.kind != MeshDefect::NonManifoldEdge)
+				continue;
+			std::map<std::size_t, int> by;
+			for (const unsigned face : rec.faces)
+				++by[owner[face]];
+			std::string cls = "hors liste";
+			if (rec.faces.size() == 4 && by.size() == 2 && by.count(ring) && by[ring] == 2 && rec.vertices.size() == 2)
+			{
+				const std::size_t other = by.begin()->first == ring ? std::next(by.begin())->first : by.begin()->first;
+				float q0[3], q1[3];
+				m->GetVertex(rec.vertices[0], q0);
+				m->GetVertex(rec.vertices[1], q1);
+				bool onMitre = std::min(q0[2], q1[2]) == zLow && std::max(q0[2], q1[2]) == zHigh;
+				for (const float *q : {q0, q1})
+					onMitre = onMitre && std::fabs(q[0]) == static_cast<float>(hx + b) && std::fabs(q[1]) == static_cast<float>(hy + b);
+				if (other > ring && other < firstRegula &&
+				    l.frieze->triglyphs[other - ring - 1].kind == FriezeElement::CornerTriglyph && onMitre)
+					cls = "L7";
+			}
+			else if (rec.faces.size() == 4 && by.size() == 2 && by.begin()->first >= firstMutule &&
+			         stopped(o.mutules[by.begin()->first - firstMutule]) &&
+			         stopped(o.mutules[std::next(by.begin())->first - firstMutule]) && rec.vertices.size() == 2)
+			{
+				bool atBacks = true;
+				for (const unsigned vertex : rec.vertices)
+				{
+					float q[3];
+					m->GetVertex(vertex, q);
+					atBacks = atBacks && std::fabs(q[0]) == static_cast<float>(hx + mutuleBack) &&
+					          std::fabs(q[1]) == static_cast<float>(hy + mutuleBack);
+				}
+				if (atBacks)
+					cls = "L19";
+			}
+			++edges[cls];
+		}
+		EXPECT_EQ(edges, (std::map<std::string, int>{{"L19", 4}, {"L7", 4}}));
+
+		// Sommets non manifold, classes par leur position : L21 au coin (dos, dos) du dessus d'une regula d'angle, a
+		// la cote de la tenia, entre l'anneau et cette regula ; L22 a l'extremite haute d'une arete L19, entre l'anneau
+		// et les deux mutules arretes.
+		std::map<std::string, int> vertices;
+		for (const MeshDefectRecord &rec : r.records)
+		{
+			if (rec.kind != MeshDefect::NonManifoldVertex)
+				continue;
+			ASSERT_EQ(rec.vertices.size(), 1u);
+			float q[3];
+			m->GetVertex(rec.vertices[0], q);
+			std::map<std::size_t, int> by;
+			for (const unsigned face : rec.faces)
+				++by[owner[face]];
+			std::string cls = "hors liste";
+			if (std::fabs(q[0]) == static_cast<float>(hx + dos) && std::fabs(q[1]) == static_cast<float>(hy + dos) &&
+			    q[2] == zTaenia && by.size() == 2 && by.count(ring))
+			{
+				const std::size_t other = by.begin()->first == ring ? std::next(by.begin())->first : by.begin()->first;
+				if (other >= firstRegula && other < firstMutule &&
+				    o.regulae[other - firstRegula].kind == OrnamentElement::CornerRegula)
+					cls = "L21";
+			}
+			else if (std::fabs(q[0]) == static_cast<float>(hx + mutuleBack) &&
+			         std::fabs(q[1]) == static_cast<float>(hy + mutuleBack) && q[2] == zL19Top && by.size() == 3 &&
+			         by.count(ring))
+			{
+				int pair = 0;
+				for (const auto &p : by)
+					pair += p.first >= firstMutule && stopped(o.mutules[p.first - firstMutule]) ? 1 : 0;
+				if (pair == 2)
+					cls = "L22";
+			}
+			++vertices[cls + " " + cornerOf(q)];
+		}
+		EXPECT_EQ(vertices, (std::map<std::string, int>{{"L21 x+y+", 1}, {"L21 x+y-", 1}, {"L21 x-y+", 1}, {"L21 x-y-", 1},
+		                                                 {"L22 x+y+", 1}, {"L22 x+y-", 1}, {"L22 x-y+", 1}, {"L22 x-y-", 1}}));
+
+		// Auto-intersections : L1 a L12, L15, L20 (coplanaires ou sous-face inclinee, registre TE5).
+		std::map<std::string, std::size_t> classes;
+		std::vector<int> l20(o.guttae.size(), 0), l10(o.guttae.size(), 0), l15(o.mutuleGuttae.size(), 0);
+		for (const MeshDefectRecord &rec : r.records)
+		{
+			if (rec.kind != MeshDefect::SelfIntersection)
+				continue;
+			ASSERT_EQ(rec.faces.size(), 2u);
+			unsigned f0 = rec.faces[0], f1 = rec.faces[1];
+			std::size_t p0 = owner[f0], p1 = owner[f1];
+			if (p0 > p1 || (p0 == p1 && f0 > f1))
+			{
+				std::swap(p0, p1);
+				std::swap(f0, f1);
+			}
+			auto both = [&](float zz) { return horizontal(f0, zz) && horizontal(f1, zz); };
+			auto bothOn = [&](PeristyleSide side, double dd) { return onPlane(f0, side, dd) && onPlane(f1, side, dd); };
+			std::string cls = "hors liste";
+			if (p1 < steps && p1 == p0 + 1 && both(static_cast<float>(l.krepis.steps[p1].zTop)))
+				cls = "L1";
+			else if (p0 == 0 && p1 >= steps && p1 < ring && both(static_cast<float>(l.krepis.stylobateTop)))
+				cls = "L2";
+			else if (p0 >= steps && p0 < ring && p1 == ring && both(static_cast<float>(foot)))
+				cls = "L3";
+			else if (p0 == ring && p1 > ring && p1 < firstRegula)
+			{
+				const FriezePiece &q = l.frieze->triglyphs[p1 - ring - 1];
+				if (both(zLow))
+					cls = "L5";
+				else if (both(zHigh))
+					cls = "L6";
+				else if (bothOn(q.side, b) || (q.kind == FriezeElement::CornerTriglyph && bothOn(previousOf(q.side), b)))
+					cls = "L4";
+			}
+			else if (p0 == ring && p1 >= firstRegula && p1 < firstMutule)
+			{
+				const std::size_t k = p1 - firstRegula;
+				const OrnamentPiece &reg = o.regulae[k];
+				const unsigned body = reg.kind == OrnamentElement::CornerRegula ? 20u : 12u;
+				const unsigned local = f1 - parts[p1].firstFace;
+				const bool plane = bothOn(reg.side, dos) ||
+				                   (reg.kind == OrnamentElement::CornerRegula && bothOn(previousOf(reg.side), dos));
+				if (local < body && both(zTaenia))
+					cls = "L8";
+				else if (local < body && plane)
+					cls = "L9";
+				else if (local >= body && plane)
+				{
+					cls = "L20";
+					++l20[static_cast<std::size_t>(reg.firstGutta) + (local - body) / guttaFaces[k]];
+				}
+			}
+			else if (p0 == p1 && p0 >= firstRegula && p0 < firstMutule)
+			{
+				const std::size_t k = p0 - firstRegula;
+				const OrnamentPiece &reg = o.regulae[k];
+				const unsigned body = reg.kind == OrnamentElement::CornerRegula ? 20u : 12u;
+				const unsigned local0 = f0 - parts[p0].firstFace, local1 = f1 - parts[p0].firstFace;
+				if (local0 < body && local1 >= body && both(static_cast<float>(foot + reg.z0)))
+				{
+					cls = "L10";
+					++l10[static_cast<std::size_t>(reg.firstGutta) + (local1 - body) / guttaFaces[k]];
+				}
+			}
+			else if (p0 == ring && p1 >= firstMutule)
+			{
+				const OrnamentPiece &mut = o.mutules[p1 - firstMutule];
+				if (onCouples(f0, mut.side, mut.d0, mut.z1 + mut.rise, mut.d1, mut.z1) &&
+				    onCouples(f1, mut.side, mut.d0, mut.z1 + mut.rise, mut.d1, mut.z1))
+					cls = "L11";
+				else if (bothOn(mut.side, mut.d0))
+					cls = "L12";
+			}
+			else if (p0 == p1 && p0 >= firstMutule)
+			{
+				const OrnamentPiece &mut = o.mutules[p0 - firstMutule];
+				const unsigned local0 = f0 - parts[p0].firstFace, local1 = f1 - parts[p0].firstFace;
+				if (local0 < 12u && local1 >= 12u && (local1 - 12u) % 4u == 3u &&
+				    onCouples(f0, mut.side, mut.d0, mut.z0 + mut.rise, mut.d1, mut.z0))
+				{
+					cls = "L15";
+					++l15[static_cast<std::size_t>(mut.firstGutta) + (local1 - 12u) / 32u];
+				}
+			}
+			++classes[cls];
+		}
+		const std::size_t outside = classes.count("hors liste") ? classes.at("hors liste") : 0u;
+		EXPECT_EQ(outside, 0u) << "auto-intersections hors de TE5";
+		EXPECT_EQ(std::count(l20.begin(), l20.end(), 0), 0) << "gouttes de regula sans L20";
+		EXPECT_EQ(std::count(l10.begin(), l10.end(), 0), 0) << "gouttes de regula sans L10";
+		EXPECT_EQ(std::count(l15.begin(), l15.end(), 0), 0) << "gouttes de mutule sans L15";
+		if (tolerance == 0.0)
+			for (const auto &c : classes)
+				RecordProperty("self_intersections_" + c.first, std::to_string(c.second));
+	}
+}
+
+TEST(TEST_cgarchi_classical_monument, the_parthenon_pediment_rests_on_its_cornice_by_listed_contacts)
+{
+	const MonumentData &d = EmbeddedMonument("temple-parthenon");
+	const MonumentPediment &f = d.pediment;
+	ASSERT_TRUE(d.present.pediment);
+	const TempleSettings t = MonumentTempleSettings(d);
+	ASSERT_TRUE(t.entablature.has_value() && t.pediment.has_value());
+	const GreekEntablatureSettings &e = *t.entablature;
+	const GreekPedimentSettings &p = *t.pediment;
+
+	// Reglages : un seul produit par grandeur ; pieds de [P] (12,643 et 2,127 ft), rapport retenu 52,317 / 12,643
+	// (decision P4-1), section en metres dans l'ordre du README (28 sommets, decision P4-5). La sima est lue, non
+	// consommee (PE4').
+	constexpr std::size_t kSectionVertices = 28;
+	EXPECT_EQ(p.apexRise, 12.643 * kMonumentFoot);
+	EXPECT_EQ(p.tympanumFace, 2.127 * kMonumentFoot);
+	EXPECT_EQ(p.rakingRun, 4.138);
+	EXPECT_EQ(f.sima.status, MonumentStatus::Read);
+	EXPECT_EQ(f.rakingSection.unit, MonumentUnit::Metre);
+	EXPECT_EQ(p.rakingSection.size(), kSectionVertices);
+	const std::size_t listed = std::min(f.rakingSection.u.size(), f.rakingSection.h.size());
+	for (std::size_t k = 0; k < std::min(p.rakingSection.size(), listed); ++k)
+	{
+		SCOPED_TRACE(k);
+		EXPECT_EQ(p.rakingSection[k].u, f.rakingSection.u[k]);
+		EXPECT_EQ(p.rakingSection[k].z, f.rakingSection.h[k]);
+	}
+
+	// Saillie (decision P4-4) : le sommet le plus saillant de la section, 0,906 m de [Or] (D34 bis).
+	double uMax = 0.0, hMax = 0.0;
+	for (const RingSectionPoint &q : p.rakingSection)
+	{
+		uMax = std::max(uMax, q.u);
+		hMax = std::max(hMax, q.z);
+	}
+	EXPECT_EQ(Length(f.rakingProjection), uMax);
+
+	// Hauteurs des membres (registre PA-13) : leur somme est T, et chaque borne cumulee, depuis le bas, est une hauteur
+	// du polygone, au cumul de decimales pres.
+	double heights = 0.0;
+	std::vector<double> bounds;
+	for (auto it = f.rakingHeights.values.rbegin(); it != f.rakingHeights.values.rend(); ++it)
+	{
+		heights += MonumentMetres(*it, f.rakingHeights.unit, "pediment.rakingHeights");
+		bounds.push_back(heights);
+	}
+	EXPECT_EQ(f.rakingHeights.kinds,
+	          (std::vector<MonumentRakingMember>{MonumentRakingMember::Listel, MonumentRakingMember::Corona}));
+	EXPECT_NEAR(heights, hMax, kDecimalSumTolerance);
+	const auto amongH = [&](double z) {
+		return std::any_of(p.rakingSection.begin(), p.rakingSection.end(),
+		                   [&](const RingSectionPoint &q) { return std::fabs(q.z - z) <= kDecimalSumTolerance; });
+	};
+	for (const double z : bounds)
+		EXPECT_TRUE(amongH(z)) << z;
+
+	// Le temple et le meme sans fronton : 12n faces de plus, trois parties apres les mutules, deux Lambda de 3n
+	// sommets et 6n - 4 faces, le comble de 6 et 8.
+	TempleLayout l;
+	std::vector<TempleMeshPart> parts;
+	std::unique_ptr<Mesh> m;
+	ASSERT_NO_THROW(m = BuildTempleMesh(t, &l, &parts));
+	TempleSettings plain = t;
+	plain.pediment.reset();
+	EXPECT_EQ(CountTempleMeshFaces(t) - CountTempleMeshFaces(plain), 12u * kSectionVertices);
+	ASSERT_GE(parts.size(), 4u);
+	const std::size_t roof = parts.size() - 1, back = roof - 1, front = roof - 2;
+	EXPECT_EQ(parts[front].address.element, TempleElement::RakingCornice);
+	EXPECT_EQ(parts[front].address.side, PeristyleSide::Front);
+	EXPECT_EQ(parts[back].address.element, TempleElement::RakingCornice);
+	EXPECT_EQ(parts[back].address.side, PeristyleSide::Back);
+	EXPECT_EQ(parts[roof].address.element, TempleElement::Roof);
+	for (const std::size_t k : {front, back})
+	{
+		EXPECT_EQ(parts[k].vertexCount, 3u * kSectionVertices) << k;
+		EXPECT_EQ(parts[k].faceCount, 6u * kSectionVertices - 4u) << k;
+	}
+	EXPECT_EQ(parts[roof].vertexCount, 6u);
+	EXPECT_EQ(parts[roof].faceCount, 8u);
+
+	// Dessus de l'anneau, lu dans l'anneau.
+	std::size_t ring = parts.size();
+	for (std::size_t k = 0; k < parts.size(); ++k)
+		if (parts[k].address.element == TempleElement::Entablature)
+			ring = k;
+	ASSERT_LT(ring, parts.size());
+	const float zTop = static_cast<float>(l.entablatureFoot + GreekEntablatureBandBounds(e).back());
+	float ringX = 0.0f, ringY = 0.0f;
+	for (unsigned v = parts[ring].firstVertex; v < parts[ring].firstVertex + parts[ring].vertexCount; ++v)
+	{
+		float q[3];
+		m->GetVertex(v, q);
+		if (q[2] == zTop)
+		{
+			ringX = std::max(ringX, std::fabs(q[0]));
+			ringY = std::max(ringY, std::fabs(q[1]));
+		}
+	}
+
+	// Comble : base a la cote du dessus de l'anneau ; pied du haut xTop contre r x apexRise (a 1e-6), sous l'avant du
+	// couronnement.
+	float roofBase = std::numeric_limits<float>::max(), xTop = 0.0f, ridge = std::numeric_limits<float>::lowest();
+	for (unsigned v = parts[roof].firstVertex; v < parts[roof].firstVertex + parts[roof].vertexCount; ++v)
+	{
+		float q[3];
+		m->GetVertex(v, q);
+		roofBase = std::min(roofBase, q[2]);
+		ridge = std::max(ridge, q[2]);
+		xTop = std::max(xTop, std::fabs(q[0]));
+	}
+	EXPECT_EQ(roofBase, zTop);
+	EXPECT_NEAR(xTop, p.rakingRun * p.apexRise, 1e-6);
+	EXPECT_LE(xTop, ringX);
+
+	// Faces de pied (L18) : les 2n sommets de pied de chaque Lambda a la cote du dessus de l'anneau, au bit pres, dans
+	// l'emprise du comble en x. En y, ecart entre deux valeurs retenues (dette D-P4-7) : la face de pied porte le
+	// sommet le plus saillant de la section, a u_t + 0,906 m de l'axe des colonnes ([Or], D34 bis), quand l'avant du
+	// couronnement de [P] (lot P3) est a 5,085 ft : u_t + uMax > couronnement, inegalite stricte en double, et le
+	// pied depasse le dessus de l'anneau en float. Son |y| est celui de ce sommet, a la precision des sommets.
+	constexpr double kFloatVertexTolerance = 1e-5;
+	const double crown = e.bands.back().topProjection;
+	EXPECT_GT(p.tympanumFace + uMax, crown);
+	float yFoot = 0.0f;
+	for (const std::size_t k : {front, back})
+	{
+		std::size_t feet = 0;
+		for (unsigned v = parts[k].firstVertex; v < parts[k].firstVertex + parts[k].vertexCount; ++v)
+		{
+			float q[3];
+			m->GetVertex(v, q);
+			EXPECT_GE(q[2], zTop);
+			if (q[2] != zTop)
+				continue;
+			++feet;
+			EXPECT_LE(std::fabs(q[0]), xTop);
+			yFoot = std::max(yFoot, std::fabs(q[1]));
+		}
+		EXPECT_EQ(feet, 2u * kSectionVertices) << k;
+	}
+	EXPECT_GT(yFoot, ringY);
+	EXPECT_NEAR(double(yFoot), l.peristyle.halfDepth + p.tympanumFace + uMax, kFloatVertexTolerance);
+
+	// Sous-assemblage anneau + fronton, aux deux tolerances (TE5) : recouvrements L16 (comble sur l'anneau), L17 (dos de
+	// chaque Lambda sur l'about du comble) et L18 (faces de pied sur l'anneau) seuls, chacun present ; 4 aretes non
+	// manifold, au faite, une par bras (L18) ; aucun sommet non manifold, aucun autre defaut.
+	std::vector<float> vertices;
+	std::vector<unsigned> faces;
+	std::vector<std::size_t> owner;
+	for (const std::size_t k : {ring, front, back, roof})
+	{
+		const TempleMeshPart &part = parts[k];
+		const unsigned base = static_cast<unsigned>(vertices.size() / 3);
+		vertices.insert(vertices.end(), m->GetVertices().begin() + 3 * part.firstVertex,
+		                m->GetVertices().begin() + 3 * (part.firstVertex + part.vertexCount));
+		for (unsigned face = part.firstFace; face < part.firstFace + part.faceCount; ++face)
+		{
+			for (unsigned j = 0; j < 3; ++j)
+				faces.push_back(base + static_cast<unsigned>(m->GetFaceVertex(face, j)) - part.firstVertex);
+			owner.push_back(k);
+		}
+	}
+	Mesh sub;
+	sub.SetVertices(static_cast<unsigned>(vertices.size() / 3), vertices.data());
+	sub.SetFaces(static_cast<unsigned>(faces.size() / 3), 3, faces.data());
+	const float yTympanum = static_cast<float>(l.peristyle.halfDepth + p.tympanumFace);
+	const auto allAt = [&](unsigned face, int axis, float value) {
+		for (unsigned j = 0; j < 3; ++j)
+		{
+			float q[3];
+			sub.GetVertex(static_cast<unsigned>(sub.GetFaceVertex(face, j)), q);
+			if (q[axis] != value)
+				return false;
+		}
+		return true;
+	};
+	for (const std::optional<double> tolerance : {std::optional<double>{}, std::optional<double>{1e-4}})
+	{
+		SCOPED_TRACE(tolerance ? "1e-4" : "defaut");
+		MeshValidationOptions options;
+		options.weldTolerance = tolerance;
+		options.maxRecordsPerKind = sub.GetNFaces();
+		const MeshValidationReport r = ValidateMesh(sub, options);
+		ASSERT_TRUE(r.selfIntersectionChecked);
+		ASSERT_FALSE(r.selfIntersectionTruncated);
+		std::size_t l16 = 0, l17Front = 0, l17Back = 0, l18Front = 0, l18Back = 0, records = 0;
+		for (const MeshDefectRecord &rec : r.records)
+		{
+			if (rec.kind != MeshDefect::SelfIntersection)
+				continue;
+			++records;
+			ASSERT_EQ(rec.faces.size(), 2u);
+			unsigned f0 = rec.faces[0], f1 = rec.faces[1];
+			if (owner[f0] > owner[f1])
+				std::swap(f0, f1);
+			const std::size_t p0 = owner[f0], p1 = owner[f1];
+			if (p0 == ring && p1 == roof && allAt(f0, 2, zTop) && allAt(f1, 2, zTop))
+				++l16;
+			else if (p0 == front && p1 == roof && allAt(f0, 1, -yTympanum) && allAt(f1, 1, -yTympanum))
+				++l17Front;
+			else if (p0 == back && p1 == roof && allAt(f0, 1, yTympanum) && allAt(f1, 1, yTympanum))
+				++l17Back;
+			else if (p0 == ring && (p1 == front || p1 == back) && allAt(f0, 2, zTop) && allAt(f1, 2, zTop))
+				++(p1 == front ? l18Front : l18Back);
+			else
+				ADD_FAILURE() << "recouvrement hors liste : parties " << p0 << " et " << p1 << ", faces " << f0 << " et "
+				              << f1;
+		}
+		EXPECT_EQ(records, r.Count(MeshDefect::SelfIntersection));
+		EXPECT_GE(l16, 1u) << "L16 absente";
+		EXPECT_GE(l17Front, 1u) << "L17 absente en facade Front";
+		EXPECT_GE(l17Back, 1u) << "L17 absente en facade Back";
+		EXPECT_GE(l18Front, 2u) << "L18 absente d'un bras en facade Front";
+		EXPECT_GE(l18Back, 2u) << "L18 absente d'un bras en facade Back";
+
+		// Aretes non manifold : du faite (x = 0, |y| = yTympan, z = faite) au pied du haut d'un bras (|x| = xTop,
+		// z = dessus de l'anneau), dans le plan du tympan ; une par bras et par facade.
+		std::set<std::pair<int, int>> arms;
+		for (const MeshDefectRecord &rec : r.records)
+		{
+			if (rec.kind != MeshDefect::NonManifoldEdge)
+				continue;
+			ASSERT_EQ(rec.vertices.size(), 2u);
+			float a[3], b[3];
+			sub.GetVertex(rec.vertices[0], a);
+			sub.GetVertex(rec.vertices[1], b);
+			if (a[0] != 0.0f)
+				std::swap(a, b);
+			const bool atRidge = a[0] == 0.0f && a[2] == ridge && std::fabs(a[1]) == yTympanum;
+			const bool atFoot = std::fabs(b[0]) == xTop && b[2] == zTop && b[1] == a[1];
+			EXPECT_TRUE(atRidge && atFoot) << "arete non manifold hors du faite : (" << a[0] << ", " << a[1] << ", "
+			                               << a[2] << ") - (" << b[0] << ", " << b[1] << ", " << b[2] << ")";
+			arms.insert({a[1] > 0.0f ? 1 : -1, b[0] > 0.0f ? 1 : -1});
+		}
+		EXPECT_EQ(r.Count(MeshDefect::NonManifoldEdge), 4u);
+		EXPECT_EQ(arms.size(), 4u);
+		EXPECT_EQ(r.Count(MeshDefect::NonManifoldVertex), 0u);
+		for (std::size_t kind = 0; kind < kMeshDefectCount; ++kind)
+			if (static_cast<MeshDefect>(kind) != MeshDefect::SelfIntersection &&
+			    static_cast<MeshDefect>(kind) != MeshDefect::NonManifoldEdge &&
+			    static_cast<MeshDefect>(kind) != MeshDefect::NonManifoldVertex)
+				EXPECT_EQ(r.counts[kind], 0u) << MeshDefectName(static_cast<MeshDefect>(kind));
+		if (!tolerance)
+		{
+			RecordProperty("l16_records", std::to_string(l16));
+			RecordProperty("l17_records", std::to_string(l17Front + l17Back));
+			RecordProperty("l18_records", std::to_string(l18Front + l18Back));
+		}
+	}
+	RecordProperty("foot_beyond_crown_m", std::to_string(double(yFoot) - double(ringY)));
+}
+
+// J24a (lot P5a, registre RF7, RF8, MO1, MO2) : les raffinements du README (section 8) sont lus, convertis a la
+// demande et acceptes sur le temple exterieur. Tolerances (MO1) : fleche en cm a deux decimales contre la fleche
+// en pieds, demi-unite 0,005 cm ; inclinaison « ≈ 3,7 cm », une decimale, demi-unite 0,05 cm, contre 6,7 cm x
+// hauteur de colonne / 10,44 m, chaque terme a sa demi-unite ; montee au centre a 5e-6 m (57,15 mm ecrits a
+// deux decimales). Le champ est compare a une tolerance (produits contractes en FMA par ci-linux), jamais au bit.
+TEST(TEST_cgarchi_classical_monument, the_readme_refinement_is_read_converted_and_accepted)
+{
+	const MonumentData &d = HephaistosMonument();
+	ASSERT_TRUE(d.present.refinements);
+	ASSERT_TRUE(d.present.refinementControls);
+
+	// Conversion (MO2 : nord -> Right, sud -> Left, est -> Front, ouest -> Back ; RF7).
+	const TempleRefinementSettings r = MonumentRefinementSettings(d);
+	EXPECT_EQ(r.sagittaRight, 0.127 * kMonumentFoot);
+	EXPECT_EQ(r.sagittaLeft, 0.108 * kMonumentFoot);
+	EXPECT_EQ(r.sagittaFront, 0.07 * kMonumentFoot);
+	EXPECT_EQ(r.sagittaBack, 0.07 * kMonumentFoot);   // provisoire de l'ouest : comme l'est
+	EXPECT_GT(r.sagittaRight, r.sagittaLeft);
+	EXPECT_EQ(r.inclination, 3.7 / 100.0);            // provisoire en cm, un quotient (D3-116)
+	EXPECT_EQ(r.chordDeviation, 5e-5);
+
+	// A la demande : la conversion du temple ne pose pas le raffinement (CE-9).
+	EXPECT_FALSE(MonumentTempleSettings(d).refinement.has_value());
+
+	// Controles (MO1).
+	const MonumentRefinementControls &c = d.refinementControls;
+	constexpr double kCmHalfUnit = 0.005 / 100.0;
+	const std::pair<const MonumentControlValue *, double> sagittae[] = {
+		{&c.northSagittaCm, r.sagittaRight}, {&c.southSagittaCm, r.sagittaLeft},
+		{&c.eastSagittaCm, r.sagittaFront}, {&c.westSagittaCm, r.sagittaBack}};
+	for (const auto &[control, sagitta] : sagittae)
+	{
+		EXPECT_NEAR(MonumentMetres(control->value, control->unit, "refinementControls"), sagitta, kCmHalfUnit);
+	}
+	const double height = MonumentLength(d.columns.height, "columns.height");
+	const double parthenon = MonumentMetres(c.parthenonInclination.value, c.parthenonInclination.unit, "p");
+	const double parthenonHeight = MonumentMetres(c.parthenonColumnHeight.value, c.parthenonColumnHeight.unit, "h");
+	EXPECT_NEAR(r.inclination, parthenon * height / parthenonHeight,
+	            0.05 / 100.0 + (0.05 / 100.0) * height / parthenonHeight + parthenon * height * 0.005 / (parthenonHeight * parthenonHeight));
+	const TempleSettings exterior = MonumentTempleSettings(d);
+	const double a = exterior.krepis.stylobateHalfWidth, b = exterior.krepis.stylobateHalfDepth;
+	EXPECT_NEAR(TempleRefinementLift(r, a, b, 0.0, 0.0), MonumentMetres(c.centreLift.value, c.centreLift.unit, "c"), 5e-6);
+	// Champ au milieu des bords : la fleche de chaque bord (Front en Y < 0, Right en X > 0).
+	EXPECT_NEAR(TempleRefinementLift(r, a, b, 0.0, -b), r.sagittaFront, 1e-12);
+	EXPECT_NEAR(TempleRefinementLift(r, a, b, a, 0.0), r.sagittaRight, 1e-12);
+	EXPECT_NEAR(TempleRefinementLift(r, a, b, 0.0, b), r.sagittaBack, 1e-12);
+	EXPECT_NEAR(TempleRefinementLift(r, a, b, -a, 0.0), r.sagittaLeft, 1e-12);
+
+	// Acceptation, sur le temple exterieur : placements inclines vers l'interieur, une composante par cote, deux a
+	// l'angle ; faces comptees sans maillage.
+	TempleSettings t = exterior;
+	t.refinement = r;
+	EXPECT_NO_THROW(ValidateTempleSettings(t));
+	const TempleLayout l = LayoutTemple(t);
+	std::size_t corners = 0;
+	for (const TemplePlacement &p : l.columns)
+	{
+		SCOPED_TRACE(std::to_string(p.x) + " " + std::to_string(p.y));
+		const int components = (p.inclinationX != 0.0) + (p.inclinationY != 0.0);
+		EXPECT_EQ(components, p.corner ? 2 : 1);
+		corners += p.corner;
+		if (p.inclinationX != 0.0)
+		{
+			EXPECT_EQ(std::fabs(p.inclinationX), r.inclination);
+			EXPECT_LT(p.inclinationX * p.x, 0.0);
+		}
+		if (p.inclinationY != 0.0)
+		{
+			EXPECT_EQ(std::fabs(p.inclinationY), r.inclination);
+			EXPECT_LT(p.inclinationY * p.y, 0.0);
+		}
+	}
+	EXPECT_EQ(corners, 4u);
+	EXPECT_EQ(CountTempleMeshFaces(t), 1039344u);
+
+	// Refus de la conversion : bloc absent ; ouest manquant sans provisoire.
+	const auto expectThrowNaming = [](const std::function<void ()> &f, const std::string &what) {
+		try
+		{
+			f();
+			ADD_FAILURE() << "aucun refus : " << what;
+		}
+		catch (const std::invalid_argument &e)
+		{
+			EXPECT_NE(std::string(e.what()).find(what), std::string::npos) << e.what();
+		}
+	};
+	MonumentData none = d;
+	none.present.refinements = false;
+	none.present.refinementControls = false;
+	expectThrowNaming([&] { MonumentRefinementSettings(none); }, "'refinements'");
+	MonumentData noWest = d;
+	noWest.refinements.westSagitta.provisional.reset();
+	expectThrowNaming([&] { MonumentRefinementSettings(noWest); }, "'refinements.westSagitta'");
+
+	// Borne d'inclinaison (D3-118) : le bord exterieur du dessus de l'abaque (demi-cote A) ne vient pas a moins de
+	// kRefinementClearance de la face exterieure de l'anneau ; le bord interieur, de sa face interieure. Marge du
+	// README, rapportee.
+	const double A = t.column.upperDiameter / 2.0 + t.column.abacusProjection;
+	const double uOut = t.entablature->bands[0].projection;
+	ASSERT_GT(A, uOut);
+	const double outerMargin = (A - r.inclination) - uOut;
+	RecordProperty("inclination_outer_margin", std::to_string(outerMargin));
+	const auto inclinationRefusal = [](const TempleSettings &s) {
+		try
+		{
+			LayoutTemple(s);
+		}
+		catch (const std::invalid_argument &e)
+		{
+			return std::string(e.what());
+		}
+		return std::string();
+	};
+	TempleSettings outer = t;
+	outer.refinement->inclination = (A - uOut) - kRefinementClearance / 2.0;
+	EXPECT_NE(inclinationRefusal(outer).find("Raffinement : 'refinement.inclination'"), std::string::npos)
+		<< inclinationRefusal(outer);
+	outer.refinement->inclination = (A - uOut) - 2.0 * kRefinementClearance;
+	EXPECT_EQ(inclinationRefusal(outer), "");
+	TempleSettings inner = t;
+	inner.entablature->innerFace = A + r.inclination + kRefinementClearance / 2.0;
+	EXPECT_NE(inclinationRefusal(inner).find("Raffinement : 'refinement.inclination'"), std::string::npos)
+		<< inclinationRefusal(inner);
+	inner.entablature->innerFace = A + r.inclination + 2.0 * kRefinementClearance;
+	EXPECT_EQ(inclinationRefusal(inner), "");
+	inner.refinement->inclination = 0.0;
+	inner.entablature->innerFace = A + kRefinementClearance / 2.0;
+	EXPECT_EQ(inclinationRefusal(inner), "");
+}
+
+// J25a (lot P5b, registre RF13, MO2) : les raffinements du Parthenon (README section 8, D11) sont lus en pieds de [P],
+// fleches communes (facades pour l'est et l'ouest, flancs pour le nord et le sud, P5-5), convertis a la demande et
+// acceptes ; statut et sources sont tenus par le script (--check). Presence des blocs : test du Parthenon. Aucun bloc
+// refinementControls (P4-8). Marge exterieure de D3-118, calculee comme RequireInclinationWithinRing (rayon arrondi,
+// minimum sur la colonne courante et la colonne d'angle) : rapportee, non controlee.
+TEST(TEST_cgarchi_classical_monument, the_parthenon_refinement_is_read_converted_and_accepted)
+{
+	const MonumentData &d = EmbeddedMonument("temple-parthenon");
+	const TempleRefinementSettings r = MonumentRefinementSettings(d);
+	EXPECT_EQ(r.sagittaFront, 0.228 * kMonumentFoot);
+	EXPECT_EQ(r.sagittaBack, 0.228 * kMonumentFoot);
+	EXPECT_EQ(r.sagittaRight, 0.355 * kMonumentFoot);
+	EXPECT_EQ(r.sagittaLeft, 0.355 * kMonumentFoot);
+	EXPECT_EQ(r.inclination, 0.228 * kMonumentFoot);
+	EXPECT_EQ(r.chordDeviation, kMonumentChordDeviation);
+
+	EXPECT_FALSE(MonumentTempleSettings(d).refinement.has_value());
+	TempleSettings t = MonumentTempleSettings(d);
+	t.refinement = r;
+	EXPECT_NO_THROW(LayoutTemple(t));
+	EXPECT_EQ(CountTempleMeshFaces(t), 1547638u);
+	double margin = std::numeric_limits<double>::infinity();
+	for (const GreekDoricColumnSettings *c : {&t.column, &t.cornerColumn})
+	{
+		const volatile double radius = c->upperDiameter / 2.0;
+		const double A = radius + c->abacusProjection;
+		margin = std::min(margin, (A - r.inclination) - t.entablature->bands[0].projection);
+	}
+	RecordProperty("inclination_outer_margin", std::to_string(margin));
 }

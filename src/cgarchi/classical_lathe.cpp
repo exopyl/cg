@@ -94,6 +94,16 @@ std::vector<double> LatheAngles (const ColumnProfile &profile, const LatheOption
 	}
 
 	std::vector<double> crossings;
+	// Coins d'un anneau cannele ecrete : sans eux, le tour couperait l'angle
+	// entre l'arc du cercle et le flanc de la cannelure. Une racine t de
+	// [0, pi/4] vaut pour les 8 images k pi/2 +- t.
+	for (const ProfileVertex &v : profile.vertices)
+		for (double t : RingCorners (v.ring))
+			for (int k = 0; k < 4; ++k)
+			{
+				crossings.push_back (k * 0.5 * kPi + t);
+				crossings.push_back (k * 0.5 * kPi + 0.5 * kPi - t);
+			}
 	if (options.splitAtPlanCrossings)
 	{
 		for (std::size_t i = 1; i < profile.vertices.size (); ++i)

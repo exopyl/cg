@@ -24,7 +24,8 @@ namespace classical
 //
 // Echantillonnage : `radialSegments` angles reguliers (multiple de 8, pour que
 // les coins des carres et les cornes des carres concaves soient des sommets),
-// plus, si `splitAtPlanCrossings`, les angles ou deux anneaux d'une jonction
+// plus les coins des anneaux canneles ecretes (RingCorners et leurs images par
+// la symetrie d'ordre 8), plus, si `splitAtPlanCrossings`, les angles ou deux anneaux d'une jonction
 // plate se croisent (RingCrossings et leurs images par la symetrie d'ordre 8).
 // A une jonction plate, un sommet de l'anneau du dessus qui coincide avec
 // celui du dessous est le MEME sommet : la bande plate y degenere en triangle.
@@ -48,7 +49,8 @@ struct LatheOptions
 std::vector<double> MergeAngles (std::vector<double> primary, const std::vector<double> &secondary);
 
 // Angles d'echantillonnage, croissants dans [0, 2 pi) : grille reguliere ou
-// grille des cannelures, puis angles de croisement (MergeAngles).
+// grille des cannelures, puis coins des anneaux ecretes et angles de
+// croisement (MergeAngles).
 std::vector<double> LatheAngles (const ColumnProfile &profile, const LatheOptions &options);
 
 // Leve std::invalid_argument si le profil a moins de deux sommets.

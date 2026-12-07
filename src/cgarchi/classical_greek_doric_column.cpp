@@ -329,9 +329,8 @@ void ValidateGreekDoricColumnSettings (const GreekDoricColumnSettings &s)
 			Fail ("grooveDepth", "nulle avec une rainure");
 		if (!(s.grooveDepth < upperRadius))
 			Fail ("grooveDepth", "doit etre inferieure au rayon upperDiameter / 2");
-		if (s.fluteCount != 0 &&
-		    upperRadius - s.grooveDepth > upperRadius * GreekDoricFluteBottomRatio (s.fluteCount, s.fluteSection, s.fluteDepthRatio))
-			Fail ("grooveDepth", "met le fond de la rainure au-dessus du fond des cannelures (anneau non representable)");
+		if (SameFloat (upperRadius - s.grooveDepth, upperRadius))
+			Fail ("grooveDepth", "absorbee par l'arrondi en float au rayon upperDiameter / 2");
 	}
 
 	if (s.annulets.size () > static_cast<std::size_t> (kGreekDoricMaxAnnulets))
@@ -430,9 +429,19 @@ ColumnProfile BuildGreekDoricColumnProfile (const GreekDoricColumnSettings &s)
 		stack.Push (z, flutedOrCircle (z == shaftHeight ? upperRadius : ShaftRadius (s, shaftHeight, z)), -1);
 	profile.shaft = {0.0, 0.0, shaftHeight, shaftHeight, 0.0, 0.0};
 
+	// Rainure (GD3c, GD3e) : cercle si son rayon est au plus au fond des
+	// cannelures, sinon anneau cannele du sommet du fut ecrete par ce cercle.
+	auto grooveRing = [&] {
+		const double r = upperRadius - s.grooveDepth;
+		if (!profile.flutes)
+			return Ring::MakeCircle (r);
+		const Ring fluted = flutedOrCircle (upperRadius);
+		return r > fluted.RadiusAt (0.0) ? Ring::MakeCappedFluted (fluted, r) : Ring::MakeCircle (r);
+	};
+
 	stack.y = shaftHeight;
 	if (s.grooveHeight > 0.0)
-		stack.AppendCylinder ("rainure", s.grooveHeight, Ring::MakeCircle (upperRadius - s.grooveDepth), PlanForm::Revolution);
+		stack.AppendCylinder ("rainure", s.grooveHeight, grooveRing (), PlanForm::Revolution);
 	if (s.hypotrachelionHeight > s.grooveHeight)
 		stack.AppendCylinder ("gorgerin", s.hypotrachelionHeight - s.grooveHeight, flutedOrCircle (upperRadius),
 		                      PlanForm::Revolution);
@@ -461,6 +470,8 @@ double RingHalfExtent (const Ring &ring)
 	case RingShape::Square:
 		return ring.radius;
 	case RingShape::Fluted:
+		// Ecrete ou non. L'anneau ecrete de la rainure est un majorant : il touche
+		// l'anneau cannele du sommet du fut, de meme rayon R, qui atteint la valeur.
 		return ring.radius * std::cos (ring.halfAngle);
 	case RingShape::ConcaveSquare:
 		break;

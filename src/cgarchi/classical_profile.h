@@ -81,6 +81,10 @@ struct Ring
 	// (SolveThreeCentredFlute) pour que RadiusAt reste en O(1).
 	double    depthRatio = 0.0;
 	double    centralRadiusRatio = 0.0;
+	// Fluted seulement : rayon du cercle qui ecrete les aretes, entre le fond
+	// des cannelures et R exclus ; RadiusAt rend alors min (cap, cannelure).
+	// 0 : sans ecretage.
+	double    cap = 0.0;
 
 	static Ring MakeCircle (double r);
 	static Ring MakeSquare (double halfSide);
@@ -99,6 +103,13 @@ struct Ring
 	// depthRatio est hors de ]0, 1/2[. Autres sections : depthRatio est ignore,
 	// et l'anneau est celui de la fabrique a quatre arguments.
 	static Ring MakeFluted (double R, int count, double halfAngle, FluteSection section, double depthRatio);
+	// Anneau cannele `fluted` ecrete par le cercle de rayon `cap` : les aretes
+	// sont entamees, le fond des cannelures reste. Leve std::invalid_argument si
+	// `fluted` n'est pas un anneau cannele sans ecretage, ou si `cap` n'est pas
+	// strictement entre le fond des cannelures (RadiusAt au centre d'une
+	// cannelure, theta = 0) et R : au-dessous, l'anneau est le cercle `cap` ;
+	// au-dessus, l'anneau cannele lui-meme.
+	static Ring MakeCappedFluted (const Ring &fluted, double cap);
 
 	double RadiusAt (double theta) const;
 
@@ -111,6 +122,16 @@ struct Ring
 // recoupement : le maillage ajoute ces angles (et leurs images par symetrie) a
 // l'echantillonnage.
 std::vector<double> RingCrossings (const Ring &a, const Ring &b);
+
+// Angles de [0, pi/4] ou le cercle d'ecretage d'un anneau cannele ecrete
+// coupe ses cannelures, croissants : les coins de la section, hors de la grille
+// des cannelures. Un coin par demi-cannelure de largeur pi / N, soit N / 4,
+// trouve par bissection entre le centre de la cannelure et l'arete, quelle que
+// soit la profondeur de l'ecretage. Vide pour tout autre anneau. Le tour les
+// ajoute a sa grille. Leve std::invalid_argument si `cap` n'est pas
+// strictement entre le fond des cannelures et R (anneau construit sans
+// MakeCappedFluted).
+std::vector<double> RingCorners (const Ring &ring);
 
 // ---------------------------------------------------------------------------
 //  Profil assemble

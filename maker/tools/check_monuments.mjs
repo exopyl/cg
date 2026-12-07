@@ -25,16 +25,16 @@ if (!webDir) {
   process.exit(2);
 }
 
-/** Triangles mesurés en natif (Debug MSVC, tests de parameterized_greek_temple). */
+/** Triangles mesurés en natif (MSVC, tests de parameterized_greek_temple ; Parthénon, krepis, 46 colonnes, entablement, fronton, cella, porches, frise de la cella, murs transversaux élevés, colonnade du naos, plafonds des ptéra est, ouest, nord et sud, plafonds des porches, deux simas rampantes, couverture des pans et égout ; sans Interior, l'extérieur, ses deux simas, sa couverture des pans et son égout ; Release, opus et TU ; fronton, cella, porches, frise, murs élevés, colonnade, plafonds, simas, couverture et égout non mesurés dans maker). */
 const NATIVE_FACES = {
   "Hephaistos/1": 1639140,
   "Hephaistos/0": 1016552,
   "Ares/1": 48,
   "Ares/0": 48,
-  "Parthenon/1": 48,
-  "Parthenon/0": 48,
+  "Parthenon/1": 2873562,
+  "Parthenon/0": 1498650,
 };
-const PARTIAL = /^monument partiel : construit : krepis ; absentes du document : /;
+const PARTIAL = /^monument partiel : construit \(document\) : krepis(, [^;]+)? ; absentes du document : /;
 const HEAVY = /^maillage lourd : \d+ faces \(au-dela de 300000\)/;
 
 const { default: createMakerModule } = await import(pathToFileURL(path.resolve(webDir, "maker.js")).href);
@@ -96,8 +96,8 @@ for (const monument of order) {
     if (nf !== NATIVE_FACES[key]) failures.push(`${key} : ${nf} triangles, ${NATIVE_FACES[key]} en natif`);
     if (!normalsOk) failures.push(`${key} : ${data.normals.length} composantes de normales pour ${data.positions.length} de positions`);
     const lines = warnings ? warnings.split("\n") : [];
-    if (monument !== "Hephaistos" && !lines.some((l) => PARTIAL.test(l))) failures.push(`${key} : avertissement de monument partiel absent`);
-    if (monument === "Hephaistos" && lines.some((l) => PARTIAL.test(l))) failures.push(`${key} : Hephaistos dit partiel`);
+    if (monument === "Ares" && !lines.some((l) => PARTIAL.test(l))) failures.push(`${key} : avertissement de monument partiel absent`);
+    if (monument !== "Ares" && lines.some((l) => PARTIAL.test(l))) failures.push(`${key} : ${monument} dit partiel`);
     if ((nf > 300000) !== lines.some((l) => HEAVY.test(l))) failures.push(`${key} : avertissement de taille incohérent (${nf} triangles)`);
   }
 }

@@ -25,6 +25,32 @@ bool Same (double a, double b)
 	return std::fabs (a - b) <= 1e-12 * std::max (1.0, std::max (std::fabs (a), std::fabs (b)));
 }
 
+// Anneau cannele ecrete : cap = 0 signifie sans ecretage (Ring::cap).
+bool IsCapped (const Ring &ring)
+{
+	return ring.shape == RingShape::Fluted && ring.cap != 0.0;
+}
+
+// Racine de f encadree par lo < hi, f (lo) = flo et f (hi) de signes opposes,
+// par bissection.
+template <class F>
+double BisectSignChange (const F &f, double lo, double hi, double flo)
+{
+	for (int k = 0; k < 200 && hi - lo > 1e-15; ++k)
+	{
+		const double mid = 0.5 * (lo + hi);
+		const double fm = f (mid);
+		if ((fm > 0.0) == (flo > 0.0))
+		{
+			lo = mid;
+			flo = fm;
+		}
+		else
+			hi = mid;
+	}
+	return 0.5 * (lo + hi);
+}
+
 // Arc de 60 degres de A a B (corde c, rayon c). `bulgeRight` : l'arc bombe a
 // droite du sens A -> B. Ajoute les points apres A, B compris.
 void AppendArc60 (std::vector<ProfilePoint> &out, ProfilePoint A, ProfilePoint B, bool bulgeRight, int segments)
@@ -213,6 +239,18 @@ Ring Ring::MakeFluted (double R, int count, double halfAngle, FluteSection secti
 	return ring;
 }
 
+Ring Ring::MakeCappedFluted (const Ring &fluted, double cap)
+{
+	if (fluted.shape != RingShape::Fluted || IsCapped (fluted))
+		throw std::invalid_argument ("Ring : ecretage d'un anneau qui n'est pas cannele sans ecretage");
+	// theta = 0 est le centre d'une cannelure (centres en 2 pi j / count) : le fond.
+	if (!(cap > fluted.RadiusAt (0.0) && cap < fluted.radius))
+		throw std::invalid_argument ("Ring : cercle d'ecretage hors de ]fond des cannelures, R[");
+	Ring ring = fluted;
+	ring.cap = cap;
+	return ring;
+}
+
 Ring Ring::MakeConcaveSquare (double corner, double face)
 {
 	if (!(corner > 0.0) || !(face > 0.0) || face > corner * (1.0 + 1e-12))
@@ -239,9 +277,12 @@ double Ring::RadiusAt (double theta) const
 	if (shape == RingShape::Circle)
 		return radius;
 	if (shape == RingShape::Fluted)
-		return section == FluteSection::ThreeCentred
-		           ? ThreeCentredFluteRadius (radius, flutes, halfAngle, {depthRatio, centralRadiusRatio}, theta)
-		           : FlutedRadius (radius, flutes, halfAngle, section, theta);
+	{
+		const double r = section == FluteSection::ThreeCentred
+		                     ? ThreeCentredFluteRadius (radius, flutes, halfAngle, {depthRatio, centralRadiusRatio}, theta)
+		                     : FlutedRadius (radius, flutes, halfAngle, section, theta);
+		return IsCapped (*this) ? std::min (r, cap) : r;
+	}
 	double t = std::fmod (theta, 0.5 * kPi);
 	if (t < 0.0)
 		t += 0.5 * kPi;
@@ -260,7 +301,42 @@ double Ring::RadiusAt (double theta) const
 bool Ring::operator== (const Ring &o) const
 {
 	return shape == o.shape && Same (radius, o.radius) && Same (face, o.face) && flutes == o.flutes &&
-	       Same (halfAngle, o.halfAngle) && section == o.section && Same (depthRatio, o.depthRatio);
+	       Same (halfAngle, o.halfAngle) && section == o.section && Same (depthRatio, o.depthRatio) && Same (cap, o.cap);
+}
+
+std::vector<double> RingCorners (const Ring &ring)
+{
+	if (!IsCapped (ring))
+		return {};
+	Ring full = ring;
+	full.cap = 0.0;
+	auto f = [&] (double t) { return full.RadiusAt (t) - ring.cap; };
+
+	// [0, pi/4] se partage en N / 4 demi-cannelures de largeur pi / N (N
+	// multiple de 4), alternativement du centre d'une cannelure a une arete et
+	// d'une arete a un centre. Au centre, le fond est sous le cercle ; a l'arete,
+	// R est au-dessus. Entre les deux, le rayon croit du centre a l'arete : il
+	// suit l'arc le plus proche de l'axe d'un cercle qui ne contient pas l'axe et
+	// dont le centre est vu sous un angle au plus egal a celui du point courant
+	// (Segment60, Semicircle et arc central a trois centres : centre sur l'axe de
+	// la cannelure ; arcs lateraux : centre sur le segment e-f, vu sous un angle
+	// inferieur a celui de f), puis vaut R sur le listel ; le demi-cercle saute
+	// a R sur la paroi radiale de l'arete, sans decroitre. D'ou une racine et une
+	// seule par demi-cannelure, encadree quelle que soit la profondeur.
+	const int halves = ring.flutes / 4;
+	const double width = kPi / ring.flutes;
+	std::vector<double> corners;
+	corners.reserve (static_cast<std::size_t> (halves));
+	for (int k = 0; k < halves; ++k)
+	{
+		const double lo = k * width;
+		const double hi = k + 1 == halves ? kQuarter : (k + 1) * width;
+		const double flo = f (lo), fhi = f (hi);
+		if (!((flo < 0.0 && fhi > 0.0) || (flo > 0.0 && fhi < 0.0)))
+			throw std::invalid_argument ("RingCorners : cercle d'ecretage hors de ]fond des cannelures, R[");
+		corners.push_back (BisectSignChange (f, lo, hi, flo));
+	}
+	return corners;
 }
 
 std::vector<double> RingCrossings (const Ring &a, const Ring &b)
@@ -283,20 +359,7 @@ std::vector<double> RingCrossings (const Ring &a, const Ring &b)
 			continue;
 		if (std::fabs (lastF) > eps && (ft > 0.0) != (lastF > 0.0))
 		{
-			double lo = lastT, hi = t, flo = lastF;
-			for (int k = 0; k < 200 && hi - lo > 1e-15; ++k)
-			{
-				const double mid = 0.5 * (lo + hi);
-				const double fm = f (mid);
-				if ((fm > 0.0) == (flo > 0.0))
-				{
-					lo = mid;
-					flo = fm;
-				}
-				else
-					hi = mid;
-			}
-			const double root = 0.5 * (lo + hi);
+			const double root = BisectSignChange (f, lastT, t, lastF);
 			if (root > 1e-9 && root < kQuarter - 1e-9)
 				roots.push_back (root);
 		}

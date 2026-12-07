@@ -474,18 +474,55 @@ std::vector<double> MutuleGuttaSeries (const GreekMutuleGuttaSettings &g)
 	return series;
 }
 
-// M de la garde du pied : plus forte saillie de ce qui est sous la bande des
-// mutules (dos, bandes 0 a k - 1, face des triglyphes et des regulae).
+// Marge relative de la garde du pied sous sous-face inclinee : quelques
+// dizaines d'ulp, au-dela de l'arrondi des produits de MutuleFootLimit.
+constexpr double kFootGuardMargin = 64.0 * std::numeric_limits<double>::epsilon ();
+
+// M de la garde du pied (D3-70 restreinte) : plus forte saillie des pieces sous
+// la bande des mutules dont le dessus est au niveau du point le plus bas des
+// pieds ou au-dessus, ce point etant a (H D + c rise) / L sous z_k : dos des
+// mutules (toujours) ; bande b < k, dessus z_b+1 ; face des triglyphes, dessus
+// celui de la bande de frise ; face des regulae, dessus celui de la bande
+// friezeBand - 2. Une piece dont le dessus est strictement sous ce point ne
+// touche aucun pied. Avec e = z_k - dessus >= 0 : sous rise = 0 (L = D, le point
+// est a H sous z_k), la piece est ecartee si e > H, comparaison exacte ; sous
+// rise != 0, si e^2 L^2 > (1 + kFootGuardMargin) (H D + c rise)^2, evalue par
+// StrictCrossDifference, la marge relative couvrant l'arrondi des produits du
+// cote prudent (une egalite au reel est retenue). Reglages des mutules et de
+// leurs gouttes valides.
 double MutuleFootLimit (const GreekEntablatureSettings &s)
 {
-	const std::size_t k = static_cast<std::size_t> (s.mutules->band);
-	double limit = std::max (s.bands[k].projection, s.triglyph.face);
-	// La validation borne regulae.face par la saillie de la tenia, deja dans la
-	// boucle : ce terme ne change M que si cette borne change.
-	if (s.regulae)
+	const GreekMutuleSettings &m = *s.mutules;
+	const GreekMutuleGuttaSettings &g = *m.guttae;
+	const std::size_t k = static_cast<std::size_t> (m.band), f = static_cast<std::size_t> (s.friezeBand);
+	const double depth = m.face - s.bands[k].projection;
+	const double slope = StrictCrossDifference (depth, depth, -m.rise, m.rise);
+	const double drop = StrictCrossDifference (g.height, depth, -g.conicity, m.rise);
+	std::vector<double> tops;   // dessus de chaque bande b < k, somme courante des hauteurs
+	tops.reserve (k);
+	double z = 0.0;
+	for (std::size_t b = 0; b < k; ++b)
+	{
+		z += s.bands[b].height;
+		tops.push_back (z);
+	}
+	auto reaches = [&] (std::size_t b) {
+		const double e = z - tops[b];
+		if (m.rise == 0.0)
+			return !(e > g.height);
+		return !(StrictCrossDifference (e * e, slope, drop * (1.0 + kFootGuardMargin), drop) > 0.0);
+	};
+	double limit = s.bands[k].projection;
+	if (reaches (f))
+		limit = std::max (limit, s.triglyph.face);
+	// La validation borne regulae.face par la saillie de la tenia (bande
+	// f - 1), dont le dessus est plus haut : ce terme ne change M que si cette
+	// borne change.
+	if (s.regulae && reaches (f - 2))
 		limit = std::max (limit, s.regulae->face);
 	for (std::size_t b = 0; b < k; ++b)
-		limit = std::max ({limit, s.bands[b].projection, s.bands[b].topProjection});
+		if (reaches (b))
+			limit = std::max ({limit, s.bands[b].projection, s.bands[b].topProjection});
 	return limit;
 }
 
@@ -533,18 +570,21 @@ void ValidateMutuleGuttae (const GreekEntablatureSettings &s)
 	if (g.sides % 4 != 0)
 		Fail ("mutules.guttae.sides", "= " + std::to_string (g.sides) + " n'est pas un multiple de 4");
 
-	// Garde du pied (D3-70) : l'arriere du pied de la derniere goutte, a
-	// (S' D + H rise) / L de la face, reste devant M ; le point le plus bas des
-	// pieds, avant du pied de la goutte avant a (H D + c rise) / L sous z_k,
-	// reste au-dessus du pied de l'entablement. Devant M, aucune piece de
-	// l'entablement ne descend sous ce pied ; dessous, seuls les chapiteaux.
+	// Garde du pied (D3-70 restreinte) : l'arriere du pied de la derniere
+	// goutte, a (S' D + H rise) / L de la face, reste devant M, plus forte
+	// saillie des pieces dont le dessus est au niveau du point le plus bas des
+	// pieds ou au-dessus (MutuleFootLimit) ; ce point, avant du pied de la
+	// goutte avant a
+	// (H D + c rise) / L sous z_k, reste au-dessus du pied de l'entablement.
+	// Les autres pieces sont sous tous les pieds ; sous le pied de
+	// l'entablement, seuls les chapiteaux.
 	const std::size_t k = static_cast<std::size_t> (m.band);
 	const double depth = m.face - s.bands[k].projection, clear = m.face - MutuleFootLimit (s);
 	const double reach = CumulativeBounds (0.0, MutuleGuttaSeries (g), "mutules.guttae").back () + c;
 	const double b = StrictCrossDifference (reach, depth, -g.height, m.rise);
 	const double slope = StrictCrossDifference (depth, depth, -m.rise, m.rise);
 	if (!(clear > 0.0 && StrictCrossDifference (clear * clear, slope, b, b) > 0.0))
-		Fail ("mutules.guttae", "met l'arriere du pied de la derniere goutte au droit d'une bande, d'un triglyphe ou d'une regula sous les mutules, ou derriere");
+		Fail ("mutules.guttae", "met l'arriere du pied de la derniere goutte au droit d'une bande, d'un triglyphe ou d'une regula sous les mutules dont le dessus est au niveau du point le plus bas des pieds ou au-dessus, ou derriere");
 	double bottom = 0.0;   // z_k, somme courante des hauteurs (BandBounds)
 	for (std::size_t i = 0; i < k; ++i)
 		bottom += s.bands[i].height;
@@ -579,6 +619,14 @@ double GuttaMargin (const GreekRegulaSettings &r, double width)
 	return 0.5 * (width - GuttaSpan (r));
 }
 
+// Goutte engagee (EN19) : l'arriere du pied du tronc entier est sur la face de
+// la bande friezeBand - 2 ou derriere ; le tronc est alors coupe par cette face.
+bool EngagedGutta (const GreekEntablatureSettings &s)
+{
+	const GreekGuttaSettings &g = s.regulae->gutta;
+	return !(s.bands[static_cast<std::size_t> (s.friezeBand) - 2].projection < g.footProjection - g.footDiameter);
+}
+
 // Refus des ornements, reglages seuls (contrat de ValidateGreekEntablatureSettings).
 void ValidateOrnaments (const GreekEntablatureSettings &s)
 {
@@ -606,16 +654,23 @@ void ValidateOrnaments (const GreekEntablatureSettings &s)
 			Fail ("regulae.gutta.footDiameter", "doit etre fini et strictement positif");
 		if (!(std::isfinite (g.footProjection) && g.footProjection <= r.face))
 			Fail ("regulae.gutta.footProjection", "doit etre finie et au plus la face de la regula");
-		if (!(back < g.footProjection - g.footDiameter))
-			Fail ("regulae.gutta.footDiameter", "met l'arriere de la goutte sur la face de la bande friezeBand - 2 ou derriere");
+		if (!(back < g.footProjection))
+			Fail ("regulae.gutta.footProjection", "met le pied de la goutte entierement derriere la face de la bande friezeBand - 2, ou sur elle");
 		const double conicity = g.footProjection - g.topProjection;
 		if (!(std::isfinite (g.topProjection) && g.topProjection <= g.footProjection && conicity + conicity < g.footDiameter))
 			Fail ("regulae.gutta.topProjection", "doit etre finie, au plus la saillie du pied, et laisser un diametre de tete > 0");
+		if (!(back < g.topProjection))
+			Fail ("regulae.gutta.topProjection", "met la tete de la goutte entierement derriere la face de la bande friezeBand - 2, ou sur elle");
 		RequireCount ("regulae.gutta.sides", g.sides, 4, kGreekMaxGuttaSides);
 		if (g.sides % 4 != 0)
 			Fail ("regulae.gutta.sides", "= " + std::to_string (g.sides) + " n'est pas un multiple de 4");
-		if (!(s.bands[f - 3].topProjection < g.footProjection - g.footDiameter))
-			Fail (BandField (f - 3, "topProjection"), "atteint l'arriere du pied des gouttes : elles poseraient sur le ressaut de cette bande");
+		// Goutte engagee (EN19) : coupee par la face de la bande f - 2, son arriere
+		// est sur cette face ; le haut de la bande f - 3 n'y forme aucun ressaut.
+		const bool engaged = EngagedGutta (s);
+		const double footBack = engaged ? back : g.footProjection - g.footDiameter;
+		if (engaged ? !(s.bands[f - 3].topProjection <= back) : !(s.bands[f - 3].topProjection < footBack))
+			Fail (BandField (f - 3, "topProjection"), engaged ? "depasse la face de la bande friezeBand - 2 sous le pied des gouttes engagees : elles poseraient sur le ressaut de cette bande"
+			                                                  : "atteint l'arriere du pied des gouttes : elles poseraient sur le ressaut de cette bande");
 		if (!(GuttaSpan (r) < t.width))
 			Fail ("regulae.guttaCount", "donne une envergure des gouttes (diametres et vides) >= 'triglyph.width'");
 		if (s.corner == DoricCornerStrategy::AxisTriglyph)
@@ -627,8 +682,8 @@ void ValidateOrnaments (const GreekEntablatureSettings &s)
 		{
 			if (!(t.face - t.width < back))
 				Fail ("triglyph.width", "rend la regula d'angle degeneree : face - width >= face de la bande friezeBand - 2");
-			if (!(t.face - GuttaMargin (r, t.width) < g.footProjection - g.footDiameter))
-				Fail ("regulae.guttaGap", "fait se toucher les gouttes d'angle des deux bras : face - marge >= footProjection - footDiameter");
+			if (!(t.face - GuttaMargin (r, t.width) < footBack))
+				Fail ("regulae.guttaGap", "fait se toucher les gouttes d'angle des deux bras : face - marge >= arriere du pied (footProjection - footDiameter, ou face de la bande friezeBand - 2 pour une goutte engagee)");
 		}
 	}
 	if (s.mutules)
@@ -775,19 +830,46 @@ OrnamentLayout OrnamentsOf (const GreekEntablatureSettings &s, const std::vector
 			for (std::size_t i = 0; i + 1 < centres.size (); ++i)
 				if (!(centres[i] + half < centres[i + 1] - half))
 					Fail ("mutules.width", "ne laisse aucune via entre deux mutules voisins");
+			// Traitement d'angle (EN21) : un mutule extreme qui atteint le plan des
+			// dos des mutules du cote voisin y est arrete, son bout interieur
+			// inchange ; refus si ce bout l'atteint aussi.
 			const double limit = (AlongX (side) ? hx : hy) + back;
-			if (!(centres.front () - half > -limit && centres.back () + half < limit))
-				Fail ("mutules.width", "fait atteindre au mutule extreme le plan des dos des mutules du cote voisin : les mutules se recouvrent a l'angle");
+			if (!(centres.front () + half > -limit && centres.back () - half < limit))
+				Fail ("mutules.width", "fait atteindre au mutule extreme, bout interieur compris, le plan des dos des mutules du cote voisin : les mutules se recouvrent a l'angle");
 			const int n = static_cast<int> (centres.size ());
 			for (int rank = 0; rank < n; ++rank)
 			{
-				const double c = centres[static_cast<std::size_t> (Ascending (side) ? rank : n - 1 - rank)];
+				const std::size_t index = static_cast<std::size_t> (Ascending (side) ? rank : n - 1 - rank);
+				const double c = centres[index];
 				OrnamentPiece o;
 				o.kind = OrnamentElement::Mutule;
 				o.side = side;
 				o.rank = rank;
 				o.a0 = c - half;
 				o.a1 = c + half;
+				bool shortened = false;
+				if (index == 0 && !(o.a0 > -limit))
+				{
+					o.a0 = -limit;
+					shortened = true;
+				}
+				if (index + 1 == centres.size () && !(o.a1 < limit))
+				{
+					o.a1 = limit;
+					shortened = true;
+				}
+				if (shortened && m.guttae)
+				{
+					// Le mutule raccourci porte ses gouttes comme tout mutule (EN23) :
+					// pieds voisins disjoints sur la largeur restante.
+					const GreekMutuleGuttaSettings &g = *m.guttae;
+					double widest = 0.0;
+					for (const double d : g.rowDiameters)
+						widest = std::max (widest, d);
+					const std::vector<double> pitches (static_cast<std::size_t> (g.perRow - 1), widest + g.conicity + g.conicity);
+					if (!(CumulativeBounds (0.0, pitches, "mutules.guttae.perRow").back () < (o.a1 - o.a0) - (g.edgeAxis + g.edgeAxis)))
+						Fail ("mutules.width", "raccourcit le mutule extreme au plan des dos des mutules du cote voisin au point qu'il ne porte plus ses gouttes : (perRow - 1) pieds >= largeur raccourcie - 2 edgeAxis");
+				}
 				o.d0 = back;
 				o.d1 = m.face;
 				o.z0 = z[k];
@@ -829,35 +911,45 @@ bool SameFloatPoint (const std::array<double, 3> &a, const std::array<double, 3>
 // l'avant (d maximal) vers +a : sens indirect ; il est direct dans (x, y) quand
 // la correspondance du cote renverse le sens, et les triangles sont retournes
 // sinon. Faux si deux sommets voisins d'un anneau se confondent en float.
-bool AppendGutta (const GuttaPlacement &g, const GreekGuttaSettings &gs, double hx, double hy, double zFoot,
-                  std::vector<std::array<double, 3>> &positions, std::vector<std::array<unsigned, 3>> &triangles)
+// Sommet i de l'anneau `level` (0 : pied, 1 : tete) d'une goutte (EN19), en
+// (a, d) : avant (i = 0), lateraux et arriere poses sans trigonometrie.
+std::array<double, 2> GuttaRingPoint (const GuttaPlacement &g, const GreekGuttaSettings &gs, unsigned level, unsigned i)
 {
 	const double kPi = 3.14159265358979323846;
 	const unsigned n = static_cast<unsigned> (gs.sides);
 	const double rb = 0.5 * gs.footDiameter, rt = rb - (gs.footProjection - gs.topProjection);
+	const double r = level ? rt : rb;
+	double a = g.a, d = g.axis;
+	if (i == 0)
+		d = level ? gs.topProjection : gs.footProjection;
+	else if (4 * i == n)
+		a = g.a + r;
+	else if (2 * i == n)
+		d = level ? g.axis - rt : gs.footProjection - gs.footDiameter;
+	else if (4 * i == 3 * n)
+		a = g.a - r;
+	else
+	{
+		const double t = 2.0 * kPi * i / n;
+		a = g.a + r * std::sin (t);
+		d = g.axis + r * std::cos (t);
+	}
+	return {a, d};
+}
+
+bool AppendGutta (const GuttaPlacement &g, const GreekGuttaSettings &gs, double hx, double hy, double zFoot,
+                  std::vector<std::array<double, 3>> &positions, std::vector<std::array<unsigned, 3>> &triangles)
+{
+	const unsigned n = static_cast<unsigned> (gs.sides);
 	const double z0 = zFoot + g.z0, z1 = zFoot + g.z1;
 	const unsigned base = static_cast<unsigned> (positions.size ());
 	for (unsigned level = 0; level < 2; ++level)
 	{
-		const double r = level ? rt : rb, z = level ? z1 : z0;
+		const double z = level ? z1 : z0;
 		for (unsigned i = 0; i < n; ++i)
 		{
-			double a = g.a, d = g.axis;
-			if (i == 0)
-				d = level ? gs.topProjection : gs.footProjection;
-			else if (4 * i == n)
-				a = g.a + r;
-			else if (2 * i == n)
-				d = level ? g.axis - rt : gs.footProjection - gs.footDiameter;
-			else if (4 * i == 3 * n)
-				a = g.a - r;
-			else
-			{
-				const double t = 2.0 * kPi * i / n;
-				a = g.a + r * std::sin (t);
-				d = g.axis + r * std::cos (t);
-			}
-			const std::array<double, 2> q = PlanPoint (g.side, hx, hy, a, d);
+			const std::array<double, 2> p = GuttaRingPoint (g, gs, level, i);
+			const std::array<double, 2> q = PlanPoint (g.side, hx, hy, p[0], p[1]);
 			positions.push_back ({q[0], q[1], z});
 		}
 		for (unsigned i = 0; i < n; ++i)
@@ -894,6 +986,162 @@ bool Reverses (PeristyleSide side, double hx, double hy)
 	const std::array<double, 2> o = PlanPoint (side, hx, hy, 0.0, 0.0), ea = PlanPoint (side, hx, hy, 1.0, 0.0),
 	                            ed = PlanPoint (side, hx, hy, 0.0, 1.0);
 	return StrictCrossDifference (ea[0] - o[0], ed[1] - o[1], ea[1] - o[1], ed[0] - o[0]) < 0.0;
+}
+
+// Goutte engagee (EN19) : le tronc de AppendGutta, memes sommets d'anneaux,
+// coupe par le plan d = back de la face de la bande friezeBand - 2, la partie
+// avant (d >= back) gardee. Le tronc est convexe : chaque face (pied, tete,
+// flancs) est decoupee par le demi-espace d >= back, un sommet sur le plan
+// etant garde ; une arete qui traverse le plan y laisse un sommet, calcule une
+// fois par arete, a d = back exactement, l'expression du plan de cette face
+// dans l'anneau. Face de coupe : les sommets sur le plan, tries par angle
+// autour de leur centre, de normale sortante -d. Faces convexes, triangulees
+// en eventail depuis leur premier sommet ; une face reduite a moins de trois
+// sommets, ou entierement sur le plan, est retiree. La validation met l'avant
+// du pied et de la tete devant le plan : un sommet derriere le plan laisse une
+// coupe d'au moins trois sommets (section plane d'un convexe qui a des points
+// des deux cotes). Deux sommets voisins d'une face confondus en float rendent
+// EngagedCut::Foot s'ils sont tous deux du pied, EngagedCut::Head s'ils sont
+// tous deux de la tete, EngagedCut::Height si l'un est du pied et l'autre de
+// la tete (hauteur de la goutte sous l'arrondi) ; un sommet de coupe est de
+// l'anneau de son arete, sur un flanc de l'anneau le plus proche.
+// EngagedCut::Built sinon.
+enum class EngagedCut
+{
+	Built,
+	Foot,
+	Head,
+	Height
+};
+
+EngagedCut AppendEngagedGutta (const GuttaPlacement &g, const GreekGuttaSettings &gs, double back, double hx, double hy,
+                         double zFoot, std::vector<std::array<double, 3>> &positions,
+                         std::vector<std::array<unsigned, 3>> &triangles)
+{
+	const unsigned n = static_cast<unsigned> (gs.sides);
+	const double z0 = zFoot + g.z0, z1 = zFoot + g.z1;
+	// Sommets locaux (a, d, z) : pied 0 a n - 1, tete n a 2n - 1, puis ceux de la coupe.
+	std::vector<std::array<double, 3>> local;
+	local.reserve (2 * static_cast<std::size_t> (n) + 8);
+	for (unsigned level = 0; level < 2; ++level)
+		for (unsigned i = 0; i < n; ++i)
+		{
+			const std::array<double, 2> p = GuttaRingPoint (g, gs, level, i);
+			local.push_back ({p[0], p[1], level ? z1 : z0});
+		}
+	const std::size_t original = local.size ();
+	std::vector<int> sign (original);
+	std::vector<unsigned> level (original);   // 0 pied, 1 tete
+	for (std::size_t k = 0; k < original; ++k)
+	{
+		sign[k] = local[k][1] > back ? 1 : (local[k][1] < back ? -1 : 0);
+		level[k] = k < n ? 0u : 1u;
+	}
+	// Faces du tronc, de sens direct vu de l'exterieur dans (a, d, z) : celui des
+	// triangles de AppendGutta quand la correspondance du cote ne renverse pas.
+	std::vector<std::vector<unsigned>> faces;
+	faces.reserve (n + 2);
+	std::vector<unsigned> foot, head;
+	for (unsigned i = 0; i < n; ++i)
+	{
+		foot.push_back (i);
+		head.push_back (n + (n - i) % n);
+	}
+	faces.push_back (foot);
+	faces.push_back (head);
+	for (unsigned i = 0; i < n; ++i)
+	{
+		const unsigned j = (i + 1) % n;
+		faces.push_back ({i, n + i, n + j, j});
+	}
+	std::vector<std::array<unsigned, 3>> cutEdges;   // (bout bas, bout haut, sommet de coupe)
+	auto crossing = [&] (unsigned p, unsigned q) {
+		const unsigned lo = std::min (p, q), hi = std::max (p, q);
+		for (const std::array<unsigned, 3> &e : cutEdges)
+			if (e[0] == lo && e[1] == hi)
+				return e[2];
+		const std::array<double, 3> A = local[lo], B = local[hi];
+		const double t = (back - A[1]) / (B[1] - A[1]);
+		const unsigned index = static_cast<unsigned> (local.size ());
+		local.push_back ({A[0] + t * (B[0] - A[0]), back, A[2] + t * (B[2] - A[2])});
+		level.push_back (level[lo] == level[hi] ? level[lo] : (t < 0.5 ? level[lo] : level[hi]));
+		cutEdges.push_back ({lo, hi, index});
+		return index;
+	};
+	auto onPlane = [&] (unsigned k) { return k >= original || sign[k] == 0; };
+	std::vector<std::vector<unsigned>> kept;
+	kept.reserve (faces.size () + 1);
+	for (const std::vector<unsigned> &face : faces)
+	{
+		std::vector<unsigned> out;
+		for (std::size_t k = 0; k < face.size (); ++k)
+		{
+			const unsigned p = face[k], q = face[(k + 1) % face.size ()];
+			if (sign[p] >= 0)
+				out.push_back (p);
+			if (sign[p] * sign[q] < 0)
+				out.push_back (crossing (p, q));
+		}
+		if (out.size () >= 3 && !std::all_of (out.begin (), out.end (), onPlane))
+			kept.push_back (out);
+	}
+	// Face de coupe : sens direct dans (a, z), donc normale sortante -d.
+	std::vector<unsigned> cap;
+	for (std::size_t k = 0; k < local.size (); ++k)
+		if (onPlane (static_cast<unsigned> (k)))
+			cap.push_back (static_cast<unsigned> (k));
+	if (cap.size () >= 3)
+	{
+		double ca = 0.0, cz = 0.0;
+		for (const unsigned k : cap)
+		{
+			ca += local[k][0];
+			cz += local[k][2];
+		}
+		ca /= static_cast<double> (cap.size ());
+		cz /= static_cast<double> (cap.size ());
+		auto lower = [&] (unsigned k) {
+			const double x = local[k][0] - ca, y = local[k][2] - cz;
+			return y < 0.0 || (y == 0.0 && x < 0.0);
+		};
+		std::sort (cap.begin (), cap.end (), [&] (unsigned p, unsigned q) {
+			const bool lp = lower (p), lq = lower (q);
+			if (lp != lq)
+				return !lp;
+			return StrictCrossDifference (local[p][0] - ca, local[q][2] - cz, local[p][2] - cz, local[q][0] - ca) > 0.0;
+		});
+		kept.push_back (cap);
+	}
+	// Sommets gardes, dans l'ordre local ; les sommets derriere le plan sont omis.
+	std::vector<unsigned> slot (local.size (), 0);
+	std::vector<bool> used (local.size (), false);
+	for (const std::vector<unsigned> &face : kept)
+		for (const unsigned k : face)
+			used[k] = true;
+	const unsigned base = static_cast<unsigned> (positions.size ());
+	unsigned next = base;
+	for (std::size_t k = 0; k < local.size (); ++k)
+		if (used[k])
+		{
+			slot[k] = next++;
+			const std::array<double, 2> q = PlanPoint (g.side, hx, hy, local[k][0], local[k][1]);
+			positions.push_back ({q[0], q[1], local[k][2]});
+		}
+	for (const std::vector<unsigned> &face : kept)
+		for (std::size_t k = 0; k < face.size (); ++k)
+		{
+			const unsigned p = face[k], q = face[(k + 1) % face.size ()];
+			if (SameFloatPoint (positions[slot[p]], positions[slot[q]]))
+				return level[p] != level[q] ? EngagedCut::Height : (level[p] == 1u ? EngagedCut::Head : EngagedCut::Foot);
+		}
+	const bool reverses = Reverses (g.side, hx, hy);
+	for (const std::vector<unsigned> &face : kept)
+		for (std::size_t k = 1; k + 1 < face.size (); ++k)
+		{
+			const unsigned a = slot[face[0]], b = slot[face[k]], c = slot[face[k + 1]];
+			triangles.push_back (reverses ? std::array<unsigned, 3> {a, c, b} : std::array<unsigned, 3> {a, b, c});
+		}
+	return EngagedCut::Built;
 }
 
 // Mutule (EN21, EN22) : prisme du parallelogramme (d0, z0 + rise), (d1, z0),
@@ -1145,6 +1393,24 @@ std::unique_ptr<Mesh> OrnamentMeshOf (const GreekEntablatureSettings &s, const P
 		const double limit = piece.guttaCount != 0 ? MutuleFootLimit (s) : 0.0;
 		const bool alongX = AlongX (piece.side);
 		const double across = alongX ? hy : hx;
+		// Pieces sous les mutules (saillie, dessus) : une piece ecartee de M a son
+		// dessus sous le point le plus bas des pieds ; si elle saille sous
+		// l'arriere du pied, l'arrondi float ne doit pas ramener ce point a la
+		// cote de son dessus.
+		std::vector<std::pair<float, float>> under;
+		if (piece.guttaCount != 0)
+		{
+			const std::vector<double> z = BandBounds (s);
+			const std::size_t k = static_cast<std::size_t> (s.mutules->band), f = static_cast<std::size_t> (s.friezeBand);
+			auto add = [&] (double projection, double top) {
+				under.push_back ({static_cast<float> (across + projection), static_cast<float> (zFoot + top)});
+			};
+			for (std::size_t b = 0; b < k; ++b)
+				add (std::max (s.bands[b].projection, s.bands[b].topProjection), z[b + 1]);
+			add (s.triglyph.face, z[f + 1]);
+			if (s.regulae)
+				add (s.regulae->face, z[f - 1]);
+		}
 		for (int k = 0; k < piece.guttaCount; ++k)
 		{
 			const MutuleGuttaPlacement &g = ornaments.mutuleGuttae[static_cast<std::size_t> (piece.firstGutta + k)];
@@ -1159,18 +1425,34 @@ std::unique_ptr<Mesh> OrnamentMeshOf (const GreekEntablatureSettings &s, const P
 				throw std::invalid_argument ("Ornement : 'mutules.guttae' met l'arriere du pied d'une goutte au contact, en float, d'une piece sous les mutules");
 			if (!(static_cast<float> (footFront[2]) > static_cast<float> (zFoot)))
 				throw std::invalid_argument ("Ornement : 'mutules.guttae' met le pied d'une goutte au contact, en float, du pied de l'entablement");
+			const float backAcross = static_cast<float> (std::fabs (alongX ? footBack[1] : footBack[0]));
+			for (const std::pair<float, float> &u : under)
+				if (!(u.first < backAcross) && !(static_cast<float> (footFront[2]) > u.second))
+					throw std::invalid_argument ("Ornement : 'mutules.guttae.height' met le pied d'une goutte au niveau, en float, du dessus d'une piece qui saille sous lui");
 		}
 		return MakeTriangleMesh (positions, triangles);
 	}
+	const bool engaged = EngagedGutta (s);
 	for (int k = 0; k < piece.guttaCount; ++k)
 	{
 		const GuttaPlacement &g = ornaments.guttae[static_cast<std::size_t> (piece.firstGutta + k)];
 		const GreekGuttaSettings &gs = s.regulae->gutta;
+		const std::size_t f = static_cast<std::size_t> (s.friezeBand);
+		if (engaged)
+		{
+			const EngagedCut cut = AppendEngagedGutta (g, gs, s.bands[f - 2].projection, hx, hy, zFoot, positions, triangles);
+			if (cut == EngagedCut::Foot)
+				throw std::invalid_argument ("Ornement : 'regulae.gutta.footDiameter' met le pied d'une goutte engagee a moins d'un arrondi float de la face de la bande friezeBand - 2 : deux sommets du pied confondus");
+			if (cut == EngagedCut::Height)
+				throw std::invalid_argument ("Ornement : 'regulae.height' laisse aux gouttes engagees une hauteur sous l'arrondi float : un sommet du pied et un de la tete confondus");
+			if (cut == EngagedCut::Head)
+				throw std::invalid_argument ("Ornement : 'regulae.gutta.topProjection' met la tete d'une goutte engagee a moins d'un arrondi float de la face de la bande friezeBand - 2 : deux sommets de la tete confondus");
+			continue;
+		}
 		// Arriere du pied de la goutte contre la face de la bande f - 2 et le haut
 		// de la bande f - 3, par l'expression du sommet arriere : refus des
 		// contacts que la validation exclut en double et que l'arrondi float
 		// retablirait.
-		const std::size_t f = static_cast<std::size_t> (s.friezeBand);
 		const double across = AlongX (g.side) ? hy : hx;
 		const float footBack = static_cast<float> (across + (gs.footProjection - gs.footDiameter));
 		if (!(footBack > static_cast<float> (across + s.bands[f - 2].projection)))

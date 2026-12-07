@@ -37,9 +37,11 @@ namespace classical
 // nu des metopes, les metopes etant la face de l'anneau (EN5) ; contraction
 // d'angle calculee, rapportee et jamais appliquee au peristyle (EN16) ;
 // ornements optionnels (EN17 a EN24) : regula sous chaque triglyphe, en L sous
-// une piece d'angle, gouttes en troncs de cone, mutules en plaques sur une
-// sous-face horizontale ou inclinee (EN22), via = reste, angle sans mutule,
-// gouttes des mutules en rangs, d'axe normal a la sous-face (EN23, EN24).
+// une piece d'angle, gouttes en troncs de cone, coupees par la face de la
+// bande friezeBand - 2 quand elles y sont engagees (EN19), mutules en plaques
+// sur une sous-face horizontale ou inclinee (EN22), via = reste, mutule
+// extreme arrete au plan des dos des mutules du cote voisin (EN21), gouttes
+// des mutules en rangs, d'axe normal a la sous-face (EN23, EN24).
 
 // Sommet de section : u, distance a la ligne des axes, positive vers
 // l'exterieur ; z depuis le pied.
@@ -116,7 +118,9 @@ enum class DoricCornerStrategy
 // Goutte (EN19) : tronc de cone de revolution, axe vertical ; generatrice avant
 // a footProjection au pied et a topProjection en tete, saillies depuis la ligne
 // des axes ; diametre de tete = footDiameter - 2 (footProjection -
-// topProjection).
+// topProjection). Goutte engagee : footProjection - footDiameter au plus la
+// face de la bande friezeBand - 2 ; le tronc est coupe par le plan de cette
+// face, la partie avant gardee.
 struct GreekGuttaSettings
 {
 	double footDiameter = 0.0;
@@ -220,21 +224,23 @@ struct GreekEntablatureSettings
 //     ]dos, bands[f - 1].projection] ('regulae.face') ; guttaCount hors de
 //     [1, kGreekMaxGuttae] ('regulae.guttaCount', avant toute allocation) ;
 //     guttaGap non fini ou <= 0 ('regulae.guttaGap') ; footDiameter non fini ou
-//     <= 0, ou footProjection - footDiameter <= dos
-//     ('regulae.gutta.footDiameter') ; footProjection non finie ou > face
-//     ('regulae.gutta.footProjection') ; topProjection non finie,
-//     > footProjection, ou diametre de tete <= 0 ('regulae.gutta.topProjection') ;
-//     sides hors de [4, kGreekMaxGuttaSides] ou non multiple de 4
-//     ('regulae.gutta.sides') ; haut de la bande f - 3 au moins a l'arriere du
-//     pied des gouttes, bands[f - 3].topProjection >= footProjection -
-//     footDiameter ('bands[f - 3].topProjection' : le pied des gouttes poserait
-//     sur le ressaut de cette bande) ; envergure des gouttes (somme cumulee des
-//     diametres et des vides) >= triglyph.width ('regulae.guttaCount') ; sous
-//     AxisTriglyph, width / 2 >= dos ('triglyph.width' : les regulae de deux
-//     cotes voisins se toucheraient) ; sous les strategies d'angle,
-//     face - width >= dos ('triglyph.width' : regula d'angle degeneree) et
-//     gouttes d'angle non disjointes, face - marge >= footProjection -
-//     footDiameter ('regulae.guttaGap') ;
+//     <= 0 ('regulae.gutta.footDiameter') ; footProjection non finie ou > face,
+//     ou footProjection <= dos (pied entierement derriere la face de la bande
+//     f - 2, ou sur elle) ('regulae.gutta.footProjection') ; topProjection non
+//     finie, > footProjection, ou diametre de tete <= 0, ou topProjection <= dos
+//     (tete entierement derriere cette face, ou sur elle)
+//     ('regulae.gutta.topProjection') ; sides hors de [4, kGreekMaxGuttaSides]
+//     ou non multiple de 4 ('regulae.gutta.sides') ; avec A l'arriere du pied,
+//     footProjection - footDiameter, ou dos pour une goutte engagee
+//     (A <= dos) : haut de la bande f - 3 au moins a A, ou au-dela de dos pour
+//     une goutte engagee ('bands[f - 3].topProjection' : le pied des gouttes
+//     poserait sur le ressaut de cette bande) ; envergure des gouttes (somme
+//     cumulee des diametres et des vides) >= triglyph.width
+//     ('regulae.guttaCount') ; sous AxisTriglyph, width / 2 >= dos
+//     ('triglyph.width' : les regulae de deux cotes voisins se toucheraient) ;
+//     sous les strategies d'angle, face - width >= dos ('triglyph.width' :
+//     regula d'angle degeneree) et gouttes d'angle non disjointes,
+//     face - marge >= A ('regulae.guttaGap') ;
 //   - avec mutules : band hors de [f + 1, bands.size () - 2] ('mutules.band') ;
 //     face de la bande non verticale ('bands[band].topProjection') ; width non
 //     finie ou <= 0 ('mutules.width') ; face hors de ]bands[band].projection,
@@ -257,16 +263,24 @@ struct GreekEntablatureSettings
 //     >= width - 2 edgeAxis ('mutules.guttae.perRow' : pieds voisins jointifs) ;
 //     sides hors de [4, kGreekMaxGuttaSides] ou non multiple de 4
 //     ('mutules.guttae.sides') ; garde du pied ('mutules.guttae') : avec
-//     M = max (Db, saillies et saillies du haut des bandes 0 a k - 1,
-//     triglyph.face, regulae.face), D = P - Db, D' = P - M et S' la somme
+//     D = P - Db, L^2 = D^2 + rise^2, z_k la cote du pied de la bande k et
+//     Z = z_k - (H D + c rise) / L le point le plus bas des pieds, M le
+//     maximum de Db et des saillies des pieces dont le dessus est au niveau
+//     de Z ou au-dessus (bandes 0 a k - 1, saillie et saillie du haut, dessus
+//     z_b+1 ; triglyph.face, dessus celui de la bande de frise ; regulae.face,
+//     dessus celui de la bande f - 2 ; une piece de dessus z_t est ecartee,
+//     sous rise = 0, si z_k - z_t > H, comparaison exacte, une egalite
+//     retenant la piece ; sous rise != 0, si (z_k - z_t)^2 L^2 >
+//     (1 + m) (H D + c rise)^2, m de quelques dizaines d'ulp, du cote qui
+//     retient la piece a l'egalite au reel), D' = P - M et S' la somme
 //     cumulee de la serie plus c, refus si D' <= 0 ou si non
-//     (D'^2 (D^2 + rise^2) > (S' D + H rise)^2) : l'arriere du pied de la
-//     derniere goutte reste devant toute bande, tout triglyphe et toute regula
-//     du dessous ; puis, avec z_k la cote du pied de la bande k, refus si non
-//     (z_k^2 (D^2 + rise^2) > (H D + c rise)^2) : le point le plus bas des
-//     pieds reste au-dessus du pied de l'entablement, sous lequel sont les
-//     chapiteaux (garde conservatrice, D3-70). Evaluees par
-//     StrictCrossDifference : meme verdict sur toute cible.
+//     (D'^2 L^2 > (S' D + H rise)^2) : l'arriere du pied de la derniere
+//     goutte reste devant toute bande, tout triglyphe et toute regula du
+//     dessous qui monte au niveau des pieds ; puis refus si non
+//     (z_k^2 L^2 > (H D + c rise)^2) : le point le plus bas des pieds reste
+//     au-dessus du pied de l'entablement, sous lequel sont les chapiteaux
+//     (garde D3-70, restreinte aux pieces qui montent au niveau des pieds).
+//     Evaluees par StrictCrossDifference : meme verdict sur toute cible.
 // Hors la simplicite et la garde du pied, evaluees strictement, ces decisions
 // comparent des sommes, des differences ou des copies, sans produit inexact
 // (aucune n'est exposee a la contraction FMA).
@@ -489,15 +503,23 @@ struct OrnamentLayout
 // piece d'angle (sur la face qui le porte) et chaque metope, centres au milieu
 // des bornes de la piece ; bornes c -+ width / 2 ; d de bands[band].projection
 // a mutules.face ; z de z[band] a z[band + 1]. Par cote : 4n - 1 sous
-// AxisTriglyph, 4n - 3 sous les strategies d'angle. Refus, prefixe
+// AxisTriglyph, 4n - 3 sous les strategies d'angle. Traitement d'angle
+// (EN21) : un mutule extreme d'un cote qui atteint le plan des dos des
+// mutules du cote voisin (|a| >= H + bands[band].projection) y est arrete,
+// a1 = H + bands[band].projection ou a0 = -(H + bands[band].projection), son
+// autre bout inchange ; deux mutules d'angle voisins ainsi arretes ont en
+// commun l'arete verticale du coin (dos, dos). Refus, prefixe
 // "Entablement : ", 'mutules.width' : via (ecart entre deux mutules voisins)
-// <= 0 ; mutule extreme d'un cote atteignant le plan des dos des mutules du cote
-// voisin (|a| >= H + bands[band].projection). rise : copie de mutules.rise.
+// <= 0 ; bout interieur du mutule extreme au plan des dos du cote voisin ou
+// au-dela ; avec mutules.guttae, mutule arrete dont la largeur restante ne
+// laisse pas perRow - 1 pieds disjoints entre les axes extremes (somme
+// cumulee de perRow - 1 copies de O_max + c + c >= a1 - a0 - 2 edgeAxis).
+// rise : copie de mutules.rise.
 // Gouttes des mutules (EN23), avec mutules.guttae : par mutule, firstGutta et
 // guttaCount indexent mutuleGuttae ; rang par rang depuis le devant, `along`
 // au milieu des bornes CumulativeBounds (0, {Ø0, vide0, ..., Ø(r-1)}) ; `a`
-// aux bornes de EqualParts (a0 + edgeAxis, a1 - edgeAxis, perRow - 1). Aucun
-// refus de plus.
+// aux bornes de EqualParts (a0 + edgeAxis, a1 - edgeAxis, perRow - 1), sur
+// les bornes du mutule arrete s'il l'est.
 OrnamentLayout LayoutGreekOrnaments (const GreekEntablatureSettings &settings, const PeristyleLayout &peristyle);
 
 // Une regula avec ses gouttes, ou un mutule, dans le repere du temple (z =
@@ -510,7 +532,11 @@ OrnamentLayout LayoutGreekOrnaments (const GreekEntablatureSettings &settings, c
 // Goutte : tronc de cone de N cotes, eventails depuis le centre de chaque
 // base, 2N + 2 sommets, 4N triangles ; sommets avant, arriere et lateraux
 // poses sans trigonometrie ; tete au z de la regula (meme expression), pied a
-// z[f - 2]. Mutule sous sous-face inclinee (EN22) : prisme du parallelogramme
+// z[f - 2]. Goutte engagee (EN19) : le meme tronc, sans les centres des
+// bases, coupe par le plan d = bands[f - 2].projection ; les sommets de coupe
+// sont a cette saillie exactement (plan de la face de l'anneau) ; faces
+// convexes en eventail depuis un de leurs sommets, V sommets et 2V - 4
+// triangles. Mutule sous sous-face inclinee (EN22) : prisme du parallelogramme
 // (d0, z0 + rise), (d1, z0), (d1, z1), (d0, z1 + rise), 8 sommets et
 // 12 triangles, ceux du prisme droit quand rise = 0 ; ses gouttes (EN24) :
 // avec D = d1 - d0, L = hypot (D, rise), c = D / L, s = rise / L, tete centree
@@ -524,14 +550,23 @@ OrnamentLayout LayoutGreekOrnaments (const GreekEntablatureSettings &settings, c
 // pour un mutule), une goutte de mutule d'un rang hors des reglages, un pied
 // de goutte de mutule au contact, en float, du plan M de la garde du pied ou
 // du pied de l'entablement ('mutules.guttae', par les positions de l'arriere
-// et de l'avant du pied), une regula d'angle sous AxisTriglyph, une regula
+// et de l'avant du pied), un pied de goutte de mutule a la cote float du
+// dessus d'une piece sous les mutules (bande, face des triglyphes, face des
+// regulae) qui saille jusque sous l'arriere de ce pied
+// ('mutules.guttae.height' : float de l'avant du pied, point le plus bas, non
+// strictement au-dessus de float (zFoot + dessus)), une regula d'angle sous AxisTriglyph, une regula
 // droite au contact, en float, du plan de dos des regulae d'un cote voisin
 // (float (a1) >= float (H + d0), H la demi-distance le long du cote, et de meme
-// pour a0), une goutte dont l'arriere du pied touche, en float, la face de la
-// bande friezeBand - 2 ou le haut de la bande friezeBand - 3 (float (H' +
-// footProjection - footDiameter) non strictement au-dela de float (H' + d), H'
-// la demi-distance perpendiculaire au cote de la goutte ;
-// 'regulae.gutta.footDiameter', 'bands[f - 3].topProjection'), et quand
+// pour a0), une goutte non engagee dont l'arriere du pied touche, en float, la
+// face de la bande friezeBand - 2 ou le haut de la bande friezeBand - 3
+// (float (H' + footProjection - footDiameter) non strictement au-dela de
+// float (H' + d), H' la demi-distance perpendiculaire au cote de la goutte ;
+// 'regulae.gutta.footDiameter', 'bands[f - 3].topProjection'), une goutte
+// engagee dont la coupe confond deux sommets voisins en float, la face de la
+// bande passant a moins d'un arrondi d'un sommet du pied
+// ('regulae.gutta.footDiameter') ou de deux sommets de la tete
+// ('regulae.gutta.topProjection'), ou la hauteur des gouttes sous l'arrondi,
+// un sommet du pied confondu avec un de la tete ('regulae.height'), et quand
 // l'arrondi float confondrait deux sommets voisins.
 std::unique_ptr<Mesh> BuildOrnamentMesh (const GreekEntablatureSettings &settings, const PeristyleLayout &peristyle,
                                          const OrnamentLayout &ornaments, const OrnamentPiece &piece, double zFoot);

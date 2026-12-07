@@ -1,10 +1,10 @@
 {
-  "schema": "monument/v15",
+  "schema": "monument/v25",
   "monument": "temple-hephaistos",
   "source": {
     "document": "Architecture/Antique/TempleHephaistos/README.md",
-    "sha256": "b15888ff472e066561837af5c6600d3209956391e077f4d15b4d8ba74bc7b4d4",
-    "bytes": 210700,
+    "sha256": "9367aac1f1aa193b675a3877a94ccdc2e4f9f20fc3ceb1a2fd2a391f8fba55a6",
+    "bytes": 210737,
     "derivedBy": "src/cgarchi/data/temple_hephaistos_from_readme.py"
   },
   "sources": {
@@ -1976,6 +1976,88 @@
     "cofferMargin": {
       "value": 0.014,
       "readme": "§7.11, l. 800"
+    }
+  },
+  "refinements": {
+    "northSagitta": {
+      "value": 0.127,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["D"],
+      "readme": "§8, l. 829"
+    },
+    "southSagitta": {
+      "value": 0.108,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["D"],
+      "readme": "§8, l. 830"
+    },
+    "eastSagitta": {
+      "value": 0.07,
+      "unit": "ft",
+      "status": "lu",
+      "sources": ["D"],
+      "readme": "§8, l. 831"
+    },
+    "westSagitta": {
+      "unit": "ft",
+      "status": "manquant",
+      "sources": [],
+      "readme": "§8, l. 832",
+      "provisional": {
+        "value": 0.07,
+        "unit": "ft",
+        "status": "convention"
+      }
+    },
+    "columnInclination": {
+      "unit": "cm",
+      "status": "manquant",
+      "sources": [],
+      "readme": "§8, l. 836",
+      "provisional": {
+        "value": 3.7,
+        "unit": "cm",
+        "status": "convention"
+      }
+    }
+  },
+  "refinementControls": {
+    "northSagittaCm": {
+      "value": 3.87,
+      "unit": "cm",
+      "readme": "§8, l. 829"
+    },
+    "southSagittaCm": {
+      "value": 3.29,
+      "unit": "cm",
+      "readme": "§8, l. 830"
+    },
+    "eastSagittaCm": {
+      "value": 2.13,
+      "unit": "cm",
+      "readme": "§8, l. 831"
+    },
+    "westSagittaCm": {
+      "value": 2.13,
+      "unit": "cm",
+      "readme": "§8, l. 832"
+    },
+    "parthenonInclination": {
+      "value": 6.7,
+      "unit": "cm",
+      "readme": "§8, l. 836"
+    },
+    "parthenonColumnHeight": {
+      "value": 10.44,
+      "unit": "m",
+      "readme": "§8, l. 836"
+    },
+    "centreLift": {
+      "value": 57.15,
+      "unit": "mm",
+      "readme": "§8, l. 839"
     }
   }
 }

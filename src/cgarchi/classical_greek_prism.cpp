@@ -119,6 +119,14 @@ std::unique_ptr<Mesh> BoxMesh (double x0, double x1, double y0, double y1, doubl
 	return PrismMesh ({{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}, Extrusion::AlongZ, z0, z1);
 }
 
+std::array<std::unique_ptr<Mesh>, 3> PiPrisms (double a, double yE, double yW, double hn, double hb, double z0, double z1)
+{
+	const double xn = a - hn, xb = a + hb, yn = yW - hn, yb = yW + hb;
+	return {PrismMesh ({{-xn, yE}, {-xn, yn}, {-xb, yb}, {-xb, yE}}, Extrusion::AlongZ, z0, z1),
+	        PrismMesh ({{xn, yE}, {xb, yE}, {xb, yb}, {xn, yn}}, Extrusion::AlongZ, z0, z1),
+	        PrismMesh ({{-xn, yn}, {xn, yn}, {xb, yb}, {-xb, yb}}, Extrusion::AlongZ, z0, z1)};
+}
+
 std::unique_ptr<Mesh> StripMesh (const std::vector<std::array<double, 2>> &profile, StripAxis axis, double face,
                                  StripOutward outward, double t0, bool mitre0, double t1, bool mitre1)
 {

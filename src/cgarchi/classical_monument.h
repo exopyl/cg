@@ -22,7 +22,7 @@ namespace classical
 {
 
 // ============================================================================
-//  Document du monument "monument/v15" : valeurs du README du monument, avec
+//  Document du monument "monument/v25" : valeurs du README du monument, avec
 //  leur unite, leur statut, leurs sources et leur lieu ; conversion vers les
 //  reglages du temple
 // ============================================================================
@@ -34,7 +34,7 @@ namespace classical
 // stylobate). Il est ecrit par le script du monument (src/cgarchi/data/
 // <monument>_from_readme.py, moteur monument_from_readme.py),
 // jamais a la main, et embarque a la build (classical_monument_data.h). Schema :
-// src/cgarchi/schemas/monument-v15.schema.
+// src/cgarchi/schemas/monument-v25.schema.
 //
 // Statuts : les mots du README, liste fermee. Une valeur "manquant" n'a pas de
 // cle "value" ; toute autre en a une. "lu", "mesure" et "restitution" citent au
@@ -46,9 +46,10 @@ namespace classical
 // PA-6, classical_orders_implementation.md section 10.15).
 //
 // Unites (D3-37, amende par D3-52, D3-75, le registre MO, unite "ratio", et le
-// registre section 10.14, unites de longueur) : chaque valeur porte "unit",
-// liste fermee "m", "in", "mm", "1", "ft", "ft+in", "°", "ratio". Longueurs :
-// "m", "in", "mm" et "ft" (pieds decimaux), partout ou une longueur est lue ;
+// registre section 10.14, unites de longueur, et RF8, centimetres) : chaque
+// valeur porte "unit", liste fermee "m", "in", "mm", "1", "ft", "ft+in", "°",
+// "ratio", "cm". Longueurs : "m", "in", "mm", "ft" (pieds decimaux) et "cm",
+// partout ou une longueur est lue ;
 // "ft+in" pour une cote en pieds et pouces, valeur [pieds, pouces], pieds
 // entiers >= 1 et pouces finis >= 0, sur une valeur de longueur seulement (ni
 // suite, ni polygone, ni controle). "1" pour un compte et lui seul ; "°"
@@ -58,7 +59,13 @@ namespace classical
 // porte l'unite attendue. Le document garde chaque valeur dans l'unite de sa
 // source ; la conversion en metres, reference interne, est ici
 // (MonumentLength), jamais dans le script : 1 in = 0,0254 m, 1 ft = 12 in =
-// 0,3048 m (README section 1.1).
+// 0,3048 m (README section 1.1), 1 cm = 1 m / 100.
+//
+// Valeur provisoire (D3-38, D3-45) : une longueur "manquant" peut porter un objet
+// "provisional" { "value", "unit", "status": "convention" }, la convention que
+// le README ecrit pour elle ; il n'est permis sur aucune autre valeur. Une
+// conversion qui emploie une valeur manquante prend sa provisoire ; sans
+// provisoire, elle refuse la valeur, comme toute valeur manquante.
 //
 // Formes de valeur (plan 3 section 20.5, choix de format) : une cote en pieds et
 // pouces est une seule valeur ; la division du triglyphe est une suite (values,
@@ -74,7 +81,7 @@ namespace classical
 // long de x ; (X, Y, Z) = (y, -x, z + stylobateTop), quart de tour direct ;
 // cotes : est = Front, nord = Right, ouest = Back, sud = Left.
 
-constexpr const char *kMonumentSchema = "monument/v15";
+constexpr const char *kMonumentSchema = "monument/v25";
 
 // Pouce anglais en metres (README section 1.1).
 constexpr double kMonumentInch = 0.0254;
@@ -87,8 +94,16 @@ constexpr double kMonumentFoot = 0.3048;
 enum class MonumentStatus { Read, Deduced, Measured, Convention, Missing, Restitution };
 
 // Unites du document, dans l'ordre : "m", "in", "mm", "1", "ft", "ft+in", "°",
-// "ratio".
-enum class MonumentUnit { Metre, Inch, Millimetre, One, Foot, FootInch, Degree, Ratio };
+// "ratio", "cm".
+enum class MonumentUnit { Metre, Inch, Millimetre, One, Foot, FootInch, Degree, Ratio, Centimetre };
+
+// Valeur provisoire d'une longueur manquante, au statut "convention" : nombre
+// fini > 0 dans une unite de longueur scalaire ("m", "in", "mm", "ft", "cm").
+struct MonumentProvisional
+{
+	double       value = 0.0;
+	MonumentUnit unit = MonumentUnit::Metre;
+};
 
 struct MonumentValue
 {
@@ -98,10 +113,12 @@ struct MonumentValue
 	MonumentStatus           status = MonumentStatus::Missing;
 	std::vector<std::string> sources;   // identifiants de MonumentData::sources
 	std::string              readme;    // lieu de la valeur dans le README : "§3.2, l. 86"
+	std::optional<MonumentProvisional> provisional;   // seulement si status == Missing
 };
 
 // Longueur `value` exprimee en `unit`, en metres, par un seul produit (ou un
-// seul quotient pour "mm") : "in" vaut kMonumentInch, "ft" kMonumentFoot. Leve
+// seul quotient pour "mm" et "cm") : "in" vaut kMonumentInch, "ft"
+// kMonumentFoot, "mm" 1 / 1000, "cm" 1 / 100. Leve
 // std::invalid_argument, prefixe "Monument : " et cle entre apostrophes, si
 // unit est "1" (sans dimension), "ft+in" (une cote a deux nombres : passer par
 // MonumentLength), "°" (un angle), "ratio" (un rapport) ou hors de
@@ -109,17 +126,18 @@ struct MonumentValue
 double MonumentMetres (double value, MonumentUnit unit, std::string_view key);
 
 // Valeur d'une longueur en metres, entree unique des longueurs : "m", "in",
-// "mm" et "ft" par MonumentMetres ; "ft+in" par (pieds x 12 + pouces) x
+// "mm", "ft" et "cm" par MonumentMetres, la provisoire d'une valeur manquante
+// qui en porte une ; "ft+in" par (pieds x 12 + pouces) x
 // kMonumentInch, ou le produit par 12 est exact et le produit par le pouce vient
 // en dernier, si bien que le resultat ne depend pas d'une contraction FMA (plan
 // 3, MS-40). Leve std::invalid_argument, prefixe "Monument : " et cle entre
-// apostrophes, si la valeur est manquante, sans dimension, un angle, un
+// apostrophes, si la valeur est manquante sans provisoire, sans dimension, un angle, un
 // rapport, ou une cote "ft+in" dont les pieds ne sont pas un entier >= 1 ou
 // dont les pouces ne sont pas finis et >= 0.
 double MonumentLength (const MonumentValue &v, std::string_view key);
 
 // Rapport "1 : r" du README : la valeur r. Leve std::invalid_argument, prefixe
-// "Monument : " et cle entre apostrophes, si la valeur manque ou si son unite
+// "Monument : " et cle entre apostrophes, si la valeur manque sans provisoire ou si son unite
 // n'est pas "ratio".
 double MonumentRatio (const MonumentValue &v, std::string_view key);
 
@@ -206,6 +224,153 @@ struct MonumentCellaControls
 	double eastCrossWallEastX = 0.0, eastCrossWallWestX = 0.0, westCrossWallWestX = 0.0, westCrossWallEastX = 0.0;
 	double naosLength = 0.0, doorLintelZ = 0.0, eastAntaX = 0.0, westAntaX = 0.0, antaInnerY = 0.0, antaFaceWidth = 0.0;
 	double porchArchitraveBottomZ = 0.0, porchArchitraveTopZ = 0.0, porchFriezeTopZ = 0.0;
+};
+
+// Cella generalisee (bloc cellaPlan, monument/v25 ; registre CG-1 a CG-8 et
+// MO-P7), exclusive du bloc cella : longueurs de segments sans signe, dans le
+// repere du README (est, ouest) ; listes ordonnees du bas vers le haut (degres)
+// ou d'est en ouest (murs transversaux, salles). treads[k] : saillie du degre k
+// sur le degre k + 1, en facade est, en facade ouest et sur les flancs. Salles :
+// roomLengths porte les longueurs donnees, d'est en ouest, la salle deduite
+// omise ; deducedRoom et naosRoom sont des rangs d'est en ouest comptes depuis 1
+// (unite "1"). Porte d'un mur et antes : objets facultatifs, absents pour un mur
+// plein et une cella sans antes.
+struct MonumentCellaPlanTread
+{
+	MonumentValue east, west, flank;
+};
+
+struct MonumentCellaPlanDoor
+{
+	MonumentValue width, lintelHeight;
+};
+
+struct MonumentCellaPlanWall
+{
+	MonumentValue                        thickness;
+	std::optional<MonumentCellaPlanDoor> door;
+};
+
+struct MonumentCellaPlanAntae
+{
+	MonumentValue innerProjection, outerProjection, headLength;
+};
+
+struct MonumentCellaPlan
+{
+	std::vector<MonumentValue>          stepHeights;
+	std::vector<MonumentCellaPlanTread> treads;
+	MonumentValue pteronEast, pteronWest, wallRetreat, sideWallThickness, sideWallSpan, wallTop;
+	MonumentValue eastWallPosition, westWallPosition;
+	std::vector<MonumentCellaPlanWall>  crossWalls;
+	std::vector<MonumentValue>          roomLengths;
+	MonumentValue                       deducedRoom, naosRoom;
+	std::optional<MonumentCellaPlanAntae> antae;
+};
+
+// Porches prostyles (bloc prostylePorches, monument/v25 ; registre CG-9 a CG-13,
+// PA-20, PA-21), qui demandent le bloc cellaPlan : un porche par facade du README,
+// est et ouest. Colonne d'un porche (PA-21) : diametres inferieur et superieur,
+// hauteur, hauteur du chapiteau, largeur de l'abaque, cannelures (compte) ;
+// meanSpacing n'est lu qu'a partir de quatre colonnes. Frise continue de la
+// cella (objet facultatif frieze, decision P7-1 ; registre MO-P8, CG-16, PA-30
+// a PA-33) : hauteurs de l'assise des murs longs, de la frise et du thranos,
+// consommees par la partie Porches ; absente, la cella n'a pas de frise.
+struct MonumentProstyleColumn
+{
+	MonumentValue lowerDiameter, upperDiameter, height, capitalHeight, abacus, fluteCount;
+};
+
+struct MonumentProstylePorch
+{
+	MonumentValue          columnCount, endSpacing, meanSpacing, axisPosition;
+	MonumentProstyleColumn column;
+};
+
+struct MonumentCellaFrieze
+{
+	MonumentValue wallArchitraveHeight, friezeHeight, thranosHeight;
+};
+
+struct MonumentProstylePorches
+{
+	MonumentProstylePorch              east, west;
+	MonumentValue                      architraveHeight, architraveDepth;
+	std::optional<MonumentCellaFrieze> frieze;
+};
+
+// Colonnade interieure du naos de la cella generalisee (bloc naosColonnade,
+// monument/v25 ; registre MO-P9, CG-18, CG-19, PA-35 a PA-41), de la partie
+// Interior, qui demande le bloc cellaPlan et exclut le bloc interior. Cles de
+// NaosColonnadeSettings, dans son ordre, repere du README (est = avant) :
+// flancs (compte par flanc, colonne d'angle comprise ; premier axe depuis le nu
+// arriere du mur est ; entraxe moyen, lu a partir de trois colonnes ; entraxe
+// du bout ouest), fond (compte entre les colonnes d'angle ; entraxe moyen, lu
+// a partir de deux colonnes), ecart des axes des flancs, colonnes inferieure et
+// superieure (comme celle d'un porche prostyle, PA-21), hauteurs et sous-faces
+// des deux architraves. Thranos : objet facultatif thranos, sa hauteur ; absent,
+// la colonnade n'a pas de thranos.
+struct MonumentNaosColonnadeFlank
+{
+	MonumentValue columnCount, firstAxis, meanSpacing, backSpacing;
+};
+
+struct MonumentNaosColonnadeBack
+{
+	MonumentValue columnCount, meanSpacing;
+};
+
+struct MonumentNaosColonnadeThranos
+{
+	MonumentValue height;
+};
+
+struct MonumentNaosColonnade
+{
+	MonumentNaosColonnadeFlank flank;
+	MonumentNaosColonnadeBack  back;
+	MonumentValue              axisSpan;
+	MonumentProstyleColumn     lowerColumn, upperColumn;
+	MonumentValue              lowerArchitraveHeight, lowerArchitraveSoffit, upperArchitraveHeight, upperArchitraveSoffit;
+	std::optional<MonumentNaosColonnadeThranos> thranos;
+};
+
+// Plafonds du peristyle de la cella generalisee (bloc ceilings, monument/v25 ;
+// registre MO-P10, CG-20, CE-55, PA-44 a PA-51), de la partie Ceilings, qui
+// demande le bloc prostylePorches et sa frise (prostylePorches.frieze) et exclut
+// les blocs eastCeiling et flankCeilings. Objet pteronEastWest, pteras est et
+// ouest : cles de PteronCeilingSettings, dans son ordre (est = avant) ; comptes :
+// eastBeamCount, westBeamCount, cofferRows, cofferColumns. Objet facultatif
+// pteronFlanks, pteras nord et sud (monument/v25 ; registre MO-P11, CG-21,
+// PA-52 a PA-56) : cles de PteronFlankSettings, dans son ordre ; compte :
+// cofferRows.
+struct MonumentPteronEastWest
+{
+	MonumentValue eastBeamCount, westBeamCount, beamSpacing, beamWidth, beamHeight, beamLength, blockWidth, blockHeight,
+	              slabLength, slabOuterWidth, slabMiddleWidth, slabInnerWidth, eastInnerSlabWidth, slabThickness,
+	              cofferOpening, cofferFloor, cofferMargin, cofferDepth, cofferRows, cofferColumns;
+};
+
+struct MonumentPteronFlanks
+{
+	MonumentValue slabPitch, slabThickness, cofferOpening, cofferFloor, cofferDepth, cofferRows, blockWidth, blockHeight;
+};
+
+// Objet facultatif porches, plafonds du pronaos et de l'opisthonaos
+// (monument/v25 ; registre MO-P12, CG-22, PA-46, PA-47, PA-57 a PA-60) : cles de
+// PorchCeilingSettings, dans son ordre ; comptes : beamCount, cofferRows,
+// cofferColumns ; rapport : wallBearing.
+struct MonumentPorchCeilings
+{
+	MonumentValue beamCount, beamSpacing, beamWidth, beamHeight, halfBeamWidth, halfBeamOverhang, wallBearing,
+	              slabThickness, slabRib, cofferOpening, cofferFloor, cofferDepth, cofferRows, cofferColumns;
+};
+
+struct MonumentCeilings
+{
+	MonumentPteronEastWest pteronEastWest;
+	std::optional<MonumentPteronFlanks> pteronFlanks;
+	std::optional<MonumentPorchCeilings> porches;
 };
 
 // README section 7.9 : interieur du naos, longueurs de segments sans signe depuis
@@ -331,6 +496,8 @@ struct MonumentBlocks
 	bool controls = false, krepisControls = false, columnControls = false, entablatureControls = false,
 	     pedimentControls = false, cellaControls = false, interiorControls = false, epicranitisControls = false,
 	     porchExtensionControls = false, eastCeilingControls = false, flankCeilingsControls = false;
+	bool refinements = false, refinementControls = false;
+	bool cellaPlan = false, prostylePorches = false, naosColonnade = false, ceilings = false, roof = false;
 };
 
 // Controle de la colonne : nombre imprime par le README, avec son unite.
@@ -488,6 +655,38 @@ struct MonumentPediment
 	MonumentValue         sima;
 };
 
+// Couverture (bloc roof, monument/v25 ; registre MO-P13, PA-61 a PA-63), de la partie Roof. Objet sima, sima
+// rampante : section en polygone (u depuis le nu du tympan, h normale a la pente depuis le lit) et saillie, le plus
+// grand u.
+struct MonumentSima
+{
+	MonumentPolygon section;
+	MonumentValue   projection;
+};
+
+// Couverture des pans (objet facultatif roof.tiles, monument/v25 ; registre MO-P14, PA-64 a PA-67) : epaisseur de
+// la couche, rangs par flanc, rangs pour intervalles d'antefixes, couvre-joints etroits et larges, un large sur
+// wideCoverEvery.
+struct MonumentRoofTiles
+{
+	MonumentValue tileThickness, rowCount, tileRows, antefixIntervals, coverWidth, coverHeight, wideCoverWidth,
+	              wideCoverHeight, wideCoverEvery;
+};
+
+// Egout (objet facultatif roof.eaves, monument/v25 ; registre MO-P15, PA-73 a PA-75) : tuile d'egout (face, dos,
+// feuillure) et antefixes (hauteur, largeur et hauteur de la plinthe, epaisseur a la base). Demande roof.tiles.
+struct MonumentRoofEaves
+{
+	MonumentValue face, back, rebate, antefixHeight, antefixPlinthWidth, antefixPlinthHeight, antefixDepth;
+};
+
+struct MonumentRoof
+{
+	MonumentSima sima;
+	std::optional<MonumentRoofTiles> tiles;   // absent : sans couverture des pans
+	std::optional<MonumentRoofEaves> eaves;   // absent : sans egout ; demande tiles
+};
+
 // Controles du fronton (README section 9), sans statut : hauteur ; pente, en
 // degres, et pied du haut de la corniche rampante sur le dessus de la corniche
 // horizontale, depuis l'axe du temple (eaveHalfSpan, egout du comble) ; hauteur
@@ -500,6 +699,27 @@ struct MonumentPedimentControls
 	MonumentControlValue rakingHeight, rakingHeightM, rakingVerticalHeight, rakingVerticalHeightM;
 	MonumentControlValue rakingProjection, tympanumFaceM, rakingListelProjection, rakingCoronaProjection;
 	MonumentControlValue rakingBottomFilletProjection, rakingCoronaGap;
+};
+
+// README section 8 : raffinements optiques. Fleches de la courbure du stylobate
+// au milieu de chaque bord, cotes du README (nord, sud, est, ouest), et
+// inclinaison des colonnes vers l'interieur, deplacement horizontal du dessus de
+// l'abaque d'une colonne courante. Bloc facultatif, sans partie : il ne change
+// aucune partie construite par BuildMonumentMesh ; MonumentRefinementSettings le
+// convertit a la demande.
+struct MonumentRefinements
+{
+	MonumentValue northSagitta, southSagitta, eastSagitta, westSagitta, columnInclination;
+};
+
+// Controles des raffinements (README section 8), sans statut : fleches en
+// centimetres, ecrites a cote des pieds ; inclinaison et hauteur de colonne du
+// Parthenon dont le README tire l'inclinaison ; montee du champ au centre du
+// stylobate. Valeurs par defaut si le bloc est absent.
+struct MonumentRefinementControls
+{
+	MonumentControlValue northSagittaCm, southSagittaCm, eastSagittaCm, westSagittaCm;
+	MonumentControlValue parthenonInclination, parthenonColumnHeight, centreLift;
 };
 
 struct MonumentData
@@ -529,34 +749,60 @@ struct MonumentData
 	MonumentEastCeilingControls        eastCeilingControls;
 	MonumentFlankCeilings              flankCeilings;
 	MonumentFlankCeilingsControls      flankCeilingsControls;
+	MonumentRefinements                refinements;
+	MonumentRefinementControls         refinementControls;
+	MonumentCellaPlan                  cellaPlan;
+	MonumentProstylePorches            prostylePorches;
+	MonumentNaosColonnade              naosColonnade;
+	MonumentCeilings                   ceilings;
+	MonumentRoof                       roof;
 	MonumentBlocks                     present;
 };
 
-// Lecture stricte d'un document "monument/v15" (json_reader::StrictReader). Leve
+// Lecture stricte d'un document "monument/v25" (json_reader::StrictReader). Leve
 // std::runtime_error si le document est refuse ; le message porte chaque refus,
-// une ligne chacun, "monument/v15 <chemin> : <motif>". Blocs facultatifs (registre
+// une ligne chacun, "monument/v25 <chemin> : <motif>". Blocs facultatifs (registre
 // MO-P2) : krepis, peristyle, columns, entablature, pediment, cella, interior,
-// epicranitis, porchExtension, eastCeiling et flankCeilings ; un bloc present
-// porte toutes ses cles. Refus :
-// texte illisible ; cle en double ; schema autre que "monument/v15" ; cle
+// epicranitis, porchExtension, eastCeiling, flankCeilings, refinements, cellaPlan,
+// prostylePorches, naosColonnade, ceilings et roof ; un bloc present porte toutes ses cles, hors des objets
+// facultatifs de cellaPlan (crossWalls[i].door, antae), dont la presence est la
+// forme du plan (MO-P7), de l'objet facultatif prostylePorches.frieze (frise
+// continue, decision P7-1), de l'objet facultatif naosColonnade.thranos (MO-P9) et
+// des objets facultatifs ceilings.pteronFlanks (MO-P11) et ceilings.porches (MO-P12) et
+// de l'objet facultatif roof.tiles (MO-P14) ;
+// un objet facultatif present porte toutes ses cles.
+// Refus :
+// texte illisible ; cle en double ; schema autre que "monument/v25" ; cle
 // inconnue, a tout niveau ; cle absente d'un
-// bloc present (controls.frontSum et controls.flankSum exceptees) ; peristyle sans
+// bloc present (controls.frontSum et controls.flankSum exceptees) ; liste de
+// cellaPlan qui n'est pas un tableau d'objets ou de valeurs (stepHeights,
+// treads, crossWalls, roomLengths), stepHeights vide ("empty array"), crossWalls
+// de moins de deux murs ("fewer than 2 cross walls") ; cellaPlan avec cella
+// ("excludes block \"cella\"", decision P6-2), naosColonnade avec interior
+// ("excludes block \"interior\"", decision P8-1), ceilings avec eastCeiling ou
+// flankCeilings ("excludes block \"eastCeiling\"", "excludes block
+// \"flankCeilings\"", MO-P10), ceilings sans la frise des porches ("requires
+// object \"prostylePorches.frieze\""), prostylePorches et
+// naosColonnade sans cellaPlan, ceilings sans prostylePorches ;
+// peristyle sans
 // controls, controls sans peristyle, krepisControls sans krepis, columnControls
 // sans columns, entablatureControls sans entablature, pedimentControls sans
 // pediment, cellaControls sans cella, interior sans cella, interiorControls sans
 // interior, epicranitis sans cella, epicranitisControls sans epicranitis,
 // porchExtension sans epicranitis, porchExtensionControls sans porchExtension,
 // eastCeiling sans porchExtension, eastCeilingControls sans eastCeiling,
-// flankCeilings sans eastCeiling, flankCeilingsControls sans flankCeilings
+// flankCeilings sans eastCeiling, flankCeilingsControls sans flankCeilings,
+// refinementControls sans refinements, roof sans pediment
 // ("requires block \"<partie>\"") ; controle de cellaControls,
 // d'interiorControls, d'epicranitisControls, de porchExtensionControls,
-// d'eastCeilingControls ou de flankCeilingsControls non fini ; null ; type faux ; status hors des six ; unit hors des huit,
+// d'eastCeilingControls ou de flankCeilingsControls non fini ; null ; type faux ; status hors des six ; unit hors des neuf,
 // "1", "°" ou "ratio" sur une longueur, "ft+in" ailleurs que sur une valeur de
 // longueur (suite, polygone, controle, profil), autre que "1" sur un compte,
 // autre que "°" sur un angle, autre que "ratio" sur un rapport ; value absente
 // pour un statut autre que manquant, presente pour manquant ; longueur, angle ou
 // rapport non fini ou <= 0 ; compte non entier ou < 1 ; cote "ft+in" qui n'est
-// pas une liste de deux nombres, pieds non entiers ou < 1, pouces < 0 ; source inconnue de la table, ou
+// pas une liste de deux nombres, pieds non entiers ou < 1, pouces < 0 ; identifiant
+// de source, cle de la table ou reference d'une valeur, hors de [A-Z][a-z]* ; source inconnue de la table, ou
 // entree de la table jamais citee ; lu, mesure ou restitution sans source ; manquant avec une
 // source ; readme vide ; sha256 hors de [0-9a-f]{64} ; bytes < 1 ; liste de
 // coordonnees de controle vide, coordonnee non finie, ou coordonnees non
@@ -567,7 +813,11 @@ struct MonumentData
 // tailles differentes, de valeur non finie ou <= 0, de mot hors de sa liste, sans
 // dimension, ou manquante ; polygone de moins de 3 sommets, de listes u et h de
 // tailles differentes, de coordonnee non finie ou < 0, sans dimension, ou
-// manquant ; controle d'angle autre que "°".
+// manquant ; controle d'angle autre que "°" ; objet "provisional" (D3-38), refus
+// nommes "<cle>.provisional" : sur une valeur non manquante, statut autre que
+// "convention", unite hors des neuf ou autre qu'une longueur scalaire, valeur
+// absente, non finie ou <= 0, cle inconnue ; sur une valeur qui n'est pas une
+// longueur, "provisional" est une cle inconnue.
 MonumentData ParseMonument (std::string_view jsonText);
 
 // Document embarque du monument `name` : "temple-hephaistos"
@@ -607,7 +857,6 @@ PeristyleSettings MonumentPeristyleSettings (const MonumentData &data);
 // Colonne du README (section 5), courante ou d'angle (corner : diametre
 // inferieur cornerLowerDiameter, tout le reste identique, README section 4.4).
 // Memes regles d'erreur que MonumentKrepisSettings, plus un refus si
-// grooveDepth n'est pas manquante (GD3d ne vaut que pour elle) et si
 // annuletCount depasse kGreekDoricMaxAnnulets (avant toute allocation) ; reglages non
 // valides ici (LayoutTemple et BuildGreekDoricColumnProfile les valident).
 // Conversion (R = upperDiameter / 2, A = abacusHalfWidth, retraits depuis le nu
@@ -619,8 +868,10 @@ PeristyleSettings MonumentPeristyleSettings (const MonumentData &data);
 //     "Cannelures au pied" ; GD2a) ;
 //   - rainure portee par le chapiteau du modele, sous le gorgerin :
 //     hypotrachelionHeight = gorgerin + rainure, grooveHeight = rainure (GD3c) ;
-//     grooveDepth = R (1 - fond des cannelures au sommet) + grooveHeight
-//     (GD3d, la profondeur etant manquante au README) ;
+//     grooveDepth lue si elle est donnee ou si, manquante, elle porte une
+//     provisoire (employee, RF12 ; la colonne ecrete les aretes si
+//     elle n'atteint pas le fond des cannelures, GD3e) ; manquante sans provisoire,
+//     R (1 - fond des cannelures au sommet) + grooveHeight (GD3d) ;
 //   - annelets : annuletCount gradins egaux de hauteur et de retrait, faces
 //     verticales et lits horizontaux, face puis lit (GD3a) ; le listel du haut
 //     a pour saillie celle du pied de l'echine, au bit pres ;
@@ -655,8 +906,8 @@ GreekDoricColumnSettings MonumentColumnSettings (const MonumentData &data, bool 
 // pouce pour deux valeurs en pouces), ou depuis P et L en metres si leurs
 // unites different (registre section 10.14) ;
 // bec sous le larmier ; larmier ; filet ; listel de couronnement. innerFace =
-// entablature.innerFace si elle est donnee (MonumentLength), saillie du pied de la
-// face de l'architrave sinon (EN1 en repli, CE-32). Triglyphe : largeur en pieds et pouces,
+// entablature.innerFace si elle est donnee ou porte une provisoire (MonumentLength,
+// RF12), saillie du pied de la face de l'architrave sinon (EN1 en repli, CE-32). Triglyphe : largeur en pieds et pouces,
 // face, divisions lues, canal pour tout mot autre que "bande" ; profondeurs par
 // l'angle droit (EN11) : canal, la moitie de sa largeur ; demi-canal, sa
 // largeur. La profondeur mesuree (channelDepth) n'entre pas. Angle de la frise
@@ -690,11 +941,11 @@ GreekEntablatureSettings MonumentEntablatureSettings (const MonumentData &data);
 //     son ordre, chaque coordonnee convertie par un seul produit
 //     (MonumentMetres) ; u depuis le nu du tympan, z la hauteur normale a la pente.
 // La suite des hauteurs (rakingHeights) n'entre pas : elle n'est que confrontee
-// au polygone par les tests. X_e n'est pas un reglage : la bibliotheque le
-// derive de l'anneau, et n'en fait qu'une borne. Memes regles d'erreur que les autres conversions, plus les
-// refus nommes 'pediment.rakingSection' si le polygone est manquant, vide, ou de
-// listes de tailles differentes, et 'pediment.sima' si elle n'est pas manquante
-// (PE4 ne vaut que manquante). Reglages non valides ici (LayoutTemple et
+// au polygone par les tests. La sima (sima), donnee ou manquante, n'entre pas :
+// le comble de PE4' n'en porte pas. X_e n'est pas un reglage : la bibliotheque le
+// derive de l'anneau, et n'en fait qu'une borne. Memes regles d'erreur que les autres conversions, plus le
+// refus nomme 'pediment.rakingSection' si le polygone est manquant, vide, ou de
+// listes de tailles differentes. Reglages non valides ici (LayoutTemple et
 // ValidateGreekPedimentSettings les valident).
 GreekPedimentSettings MonumentPedimentSettings (const MonumentData &data);
 
@@ -703,6 +954,30 @@ GreekPedimentSettings MonumentPedimentSettings (const MonumentData &data);
 // (MonumentPedimentSettings). Sans cella : le temple exterieur, que les
 // raffinements acceptent ; la cella s'y ajoute par MonumentCellaSettings.
 TempleSettings MonumentTempleSettings (const MonumentData &data);
+
+// Ecart de corde des stations d'un temple du README raffine, en metres (registre
+// RF7 : README section 8, "Ordre d'application", cible e*). Constante du
+// module : la notation 5e-5 du README n'est pas lue (D3-114).
+constexpr double kMonumentChordDeviation = 5e-5;
+
+// Raffinements du README (section 8 ; registre RF7, RF8 et MO2,
+// classical_orders_implementation.md sections 10.9 et 10.12), a la demande :
+// MonumentTempleSettings ne les pose pas, l'appelant les pose sur le temple
+// exterieur,
+//   TempleSettings t = MonumentTempleSettings (data);
+//   t.refinement = MonumentRefinementSettings (data);
+// une cella, un interieur, une epicranitis, un prolongement est ou des
+// plafonds refusant le raffinement (contrats CE-9 de classical_temple.h).
+// Chaque longueur par MonumentLength, un seul produit ou quotient, la
+// provisoire d'une valeur manquante comprise ; cotes du README vers celles du
+// temple (MO2) : northSagitta -> sagittaRight, southSagitta -> sagittaLeft,
+// eastSagitta -> sagittaFront, westSagitta -> sagittaBack ; columnInclination ->
+// inclination ; chordDeviation = kMonumentChordDeviation. Les controles
+// (refinementControls) n'entrent pas. Leve std::invalid_argument, prefixe
+// "Monument : ", "'refinements'" si le bloc est absent, sinon avec les memes
+// regles d'erreur que les autres conversions. Reglages non valides ici
+// (ValidateTempleSettings et LayoutTemple les valident).
+TempleRefinementSettings MonumentRefinementSettings (const MonumentData &data);
 
 // Cella du README (section 7.8 ; registre CE-1 a CE-9,
 // classical_orders_implementation.md section 10.16), sans colonnes de porche :
@@ -779,6 +1054,101 @@ EastCeilingSettings MonumentEastCeilingSettings (const MonumentData &data);
 // backBeamCount. Memes regles d'erreur ; reglages non valides ici.
 FlankCeilingSettings MonumentFlankCeilingSettings (const MonumentData &data);
 
+// Cella generalisee du README (bloc cellaPlan ; registre CG-1 a CG-8, MO-P7) :
+// chaque longueur par MonumentLength, un seul produit, dans le repere du temple
+// (MO2) : est = Front, ouest = Back ; pteronEast -> frontPteron, pteronWest ->
+// backPteron, eastWallPosition -> frontWallPosition, westWallPosition ->
+// backWallPosition, treads[k].east -> front, west -> back, flank -> side ; les
+// listes gardent leur ordre (degres du bas vers le haut, murs et salles d'est
+// en ouest, soit d'avant en arriere). Salles : la longueur absente (nullopt) est
+// inseree au rang deducedRoom - 1, les longueurs donnees occupant les autres
+// rangs dans leur ordre ; naosRoom - 1 devient naosRoom. Leve
+// std::invalid_argument, prefixe "Monument : ", "'cellaPlan'" si le bloc est
+// absent, "'cellaPlan.deducedRoom'" si le rang depasse roomLengths.size () + 1,
+// sinon avec les memes regles d'erreur que les autres conversions (deducedRoom
+// et naosRoom comme des comptes, champs indices : 'cellaPlan.stepHeights[1]',
+// 'cellaPlan.crossWalls[2].door.width'). Reglages non valides ici
+// (LayoutGreekCellaPlan et LayoutTemple les valident, refus "Cella :
+// 'cellaPlan.<champ>'" dans le repere du temple).
+CellaPlanSettings MonumentCellaPlanSettings (const MonumentData &data);
+
+// Porches prostyles du README (bloc prostylePorches ; registre CG-9 a CG-13,
+// PA-20, PA-21) : est -> front, ouest -> back (MO2). Colonne de chaque porche
+// par la mise a l'echelle CE-16/17 de la colonne courante du README
+// (MonumentColumnSettings (data, false)), comme une colonne de l'interieur
+// (MonumentInteriorSettings) : diametres, hauteur, chapiteau, abaque et
+// cannelures du porche, rainure par GD3d. columnCount comme un compte ;
+// meanSpacing lu seulement avec au moins quatre colonnes (0 sinon). Leve
+// std::invalid_argument, prefixe "Monument : ", "'prostylePorches'" si le bloc
+// est absent, sinon avec les memes regles d'erreur que les autres conversions.
+// Reglages non valides ici (LayoutGreekProstylePorches et LayoutTemple).
+ProstylePorchesSettings MonumentProstylePorchesSettings (const MonumentData &data);
+
+// Frise continue de la cella du README (objet prostylePorches.frieze, decision
+// P7-1 ; registre MO-P8, CG-16, PA-30 a PA-33) : les trois hauteurs, telles
+// quelles.
+// Leve std::invalid_argument, prefixe "Monument : ", "'prostylePorches'" si le
+// bloc est absent, "'prostylePorches.frieze'" si l'objet l'est, sinon avec les
+// memes regles d'erreur que les autres conversions
+// ('prostylePorches.frieze.friezeHeight'). Reglages non valides ici
+// (LayoutGreekCellaFrieze et LayoutTemple).
+CellaFriezeSettings MonumentCellaFriezeSettings (const MonumentData &data);
+
+// Colonnade interieure du naos du README (bloc naosColonnade ; registre MO-P9,
+// CG-18, PA-35 a PA-41) : chaque cle sous son nom, dans le repere du temple
+// (MO2 : le nu arriere du mur est est celui du mur avant du naos, l'entraxe du
+// bout ouest celui du bout arriere). Colonnes inferieure et superieure par la
+// mise a l'echelle CE-16/17 de la colonne courante du README
+// (MonumentColumnSettings (data, false)), comme une colonne d'un porche
+// prostyle : diametres, hauteur, chapiteau, abaque et cannelures de l'etage,
+// rainure par GD3d. Comptes comme des comptes ; flank.meanSpacing lu seulement
+// avec au moins trois colonnes par flanc, back.meanSpacing avec au moins deux
+// au fond (0 sinon) ; thranos.height dans thranosHeight si l'objet est present,
+// sans thranos sinon. Leve std::invalid_argument, prefixe "Monument : ",
+// "'naosColonnade'" si le bloc est absent, sinon avec les memes regles d'erreur
+// que les autres conversions, dans l'ordre du document
+// ('naosColonnade.lowerColumn.fluteCount', 'naosColonnade.thranos.height').
+// Reglages non valides ici (LayoutGreekNaosColonnade et LayoutTemple).
+NaosColonnadeSettings MonumentNaosColonnadeSettings (const MonumentData &data);
+
+// Plafonds des pteras est et ouest du README (bloc ceilings, objet
+// pteronEastWest ; registre MO-P10, CG-20, PA-44 a PA-51) : chaque longueur par
+// MonumentLength, chaque cle sous son nom, dans l'ordre du document ; comptes
+// comme des comptes (eastBeamCount, westBeamCount, cofferRows, cofferColumns).
+// Est = avant (MO2) : eastBeamCount -> pteron Front, eastInnerSlabWidth -> sa
+// dalle interieure. Leve std::invalid_argument, prefixe "Monument : ",
+// "'ceilings'" si le bloc est absent, sinon avec les memes regles d'erreur que
+// les autres conversions ('ceilings.pteronEastWest.beamLength'). Avec l'objet
+// pteronFlanks (MO-P11), PteronCeilingSettings::flanks, de meme, dans l'ordre du
+// document ('ceilings.pteronFlanks.slabPitch') ; sans lui, absents. Avec l'objet
+// porches (MO-P12), PteronCeilingSettings::porches, de meme ; wallBearing par
+// MonumentRatio ('ceilings.porches.wallBearing') ; sans lui, absents. Reglages non
+// valides ici (LayoutGreekPteronCeilings et LayoutTemple).
+PteronCeilingSettings MonumentCeilingsSettings (const MonumentData &data);
+
+// Sima rampante du README (bloc roof, objet sima ; registre MO-P13, PA-61) : section en metres (un produit par
+// coordonnee, MonumentMetres) et saillie. Leve std::invalid_argument "Monument : 'roof' : bloc absent du
+// document" si le bloc est absent ; "Monument : 'roof.sima.section' manquante, vide, ou de listes u et h de
+// tailles differentes" ; les refus de conversion de 'roof.sima.projection' ; avec une hauteur 'pediment.sima'
+// lue, "Monument : 'roof.sima.section' : hauteur ... " si le plus grand h s'en ecarte de plus d'une
+// demi-unite du troisieme chiffre decimal, 0,0005 dans l'unite de 'pediment.sima', en pouces pour une cote en
+// pieds et pouces (registre CG-23). Reglages
+// non valides ici (ValidateGreekSimaSettings et LayoutTemple).
+GreekSimaSettings MonumentSimaSettings (const MonumentData &data);
+
+// Couverture des pans du README (objet facultatif roof.tiles ; registre MO-P14) : longueurs en metres, comptes
+// par RequiredCount, dans l'ordre du document ('roof.tiles.tileThickness' ... 'roof.tiles.wideCoverEvery'). Sans
+// l'objet, std::nullopt. Leve std::invalid_argument "Monument : 'roof' : bloc absent du document" si le bloc
+// est absent, sinon avec les memes regles d'erreur que les autres conversions. Reglages non valides ici
+// (ValidateGreekRoofTileSettings et LayoutTemple).
+std::optional<GreekRoofTileSettings> MonumentRoofTileSettings (const MonumentData &data);
+
+// Egout du README (objet facultatif roof.eaves ; registre MO-P15) : longueurs en metres, dans l'ordre du document
+// ('roof.eaves.face' ... 'roof.eaves.antefixDepth'). Sans l'objet, std::nullopt. Leve std::invalid_argument
+// "Monument : 'roof' : bloc absent du document" si le bloc est absent, sinon avec les memes regles d'erreur que
+// les autres conversions. Reglages non valides ici (ValidateGreekRoofEavesSettings et LayoutTemple).
+std::optional<GreekRoofEavesSettings> MonumentRoofEavesSettings (const MonumentData &data);
+
 // ============================================================================
 //  Mode partiel : seules les parties completement renseignees sont construites
 // ============================================================================
@@ -794,16 +1164,25 @@ FlankCeilingSettings MonumentFlankCeilingSettings (const MonumentData &data);
 // epicranitis (il pose sur les abaques et bute contre l'anneau) ; plafond est <-
 // les memes, plus le prolongement est (il pose sur son couronnement et bute
 // contre l'anneau) ; plafonds des flancs <- les memes, plus le plafond est
-// (grille des caissons, dessous des dalles). Aucun plafond ne depend du fronton
+// (grille des caissons, dessous des dalles) ; plafonds des pteras (Ceilings,
+// MO-P10) <- krepis, peristyle, colonnes, entablement, cella, porches (ils
+// posent sur le thranos de la frise des porches et butent contre l'anneau) ;
+// couverture (Roof, MO-P13) <- krepis, peristyle, colonnes, entablement, fronton
+// (la sima pose sur la corniche rampante).
+// Aucun plafond ne depend du fronton
 // ni de l'interieur : sans fronton, pas de comble ni de poche. Pour les cinq
 // premieres parties, c'est la chaine
 // krepis <- peristyle <- colonnes <- entablement <- fronton. Une partie est
 // complete quand son bloc est present et que toutes les cles que sa conversion
-// consomme sont renseignees (MO-P1) ; une cle dont la conversion exige qu'elle
-// soit manquante (columns.grooveDepth, pediment.sima) n'est pas consommee, ni une
-// cle facultative, a repli : entablature.innerFace (EN1). Cella et porches partagent le bloc cella ; l'interieur,
+// consomme sont renseignees (MO-P1) ; une cle lue sans reglage (pediment.sima,
+// donnee ou manquante, PE4' ; avec un bloc roof, elle controle la hauteur de la
+// sima, CG-23) n'est pas consommee, ni une cle facultative, a
+// repli : columns.grooveDepth (GD3d), entablature.innerFace (EN1). Cella et porches partagent le bloc cella, ou,
+// pour la cella generalisee (MO-P7), la cella est le bloc cellaPlan et les porches le bloc prostylePorches ; l'interieur
+// est le bloc interior, ou, sur la cella generalisee, le bloc naosColonnade (MO-P9) ;
 // l'epicranitis, le prolongement est et les plafonds ont chacun le leur
-// (interior, epicranitis, porchExtension, eastCeiling, flankCeilings). Une partie n'est
+// (epicranitis, porchExtension, eastCeiling, flankCeilings), et les plafonds des
+// pteras le bloc ceilings, sur la cella generalisee. Une partie n'est
 // construite que si elle est complete et que toutes ses dependances le sont. Le
 // peristyle n'a pas de geometrie propre (MO-P4) : sans colonnes, il n'est que
 // valide par LayoutPeristyle (MO-P5).
@@ -811,10 +1190,10 @@ FlankCeilingSettings MonumentFlankCeilingSettings (const MonumentData &data);
 enum class MonumentPart
 {
 	Krepis, Peristyle, Columns, Entablature, Pediment, Cella, Porches, Interior, Epicranitis, PorchExtension,
-	EastCeiling, FlankCeilings
+	EastCeiling, FlankCeilings, Ceilings, Roof
 };
 
-constexpr std::size_t kMonumentPartCount = 12;
+constexpr std::size_t kMonumentPartCount = 14;
 
 // Dependances de `part` (MO-P3), dans l'ordre de l'enumeration.
 std::vector<MonumentPart> MonumentPartDependencies (MonumentPart part);
@@ -841,12 +1220,12 @@ struct MonumentBuild
 	std::array<MonumentPartReport, kMonumentPartCount> report;   // indice : static_cast<int> (MonumentPart)
 };
 
-// Cles consommees par la conversion de `part` et manquantes dans `data`, chemin
+// Cles consommees par la conversion de `part` et manquantes sans provisoire dans `data`, chemin
 // complet ("columns.height"), dans l'ordre du document : toutes les cles
 // consommees si le bloc est absent. Une suite (entablature.triglyphDivisions) ou
 // un polygone (pediment.rakingSection) est manquant si son statut l'est ou s'il
 // est vide. Cles consommees : krepis 10 (toutes sauf cornerMargin), peristyle 6,
-// colonnes 21 (toutes sauf grooveDepth), entablement 45 (toutes sauf
+// colonnes 21 (toutes sauf grooveDepth, facultative a repli), entablement 45 (toutes sauf
 // architraveHeight, corniceHeight, innerFace, facultative a repli, metopeWidth et
 // channelDepth),
 // fronton 4 (apexRise, rakingRun, tympanumFace, rakingSection), cella 30 (toutes
@@ -854,22 +1233,47 @@ struct MonumentBuild
 // porchColumnHeight, porchColumnOffset), la hauteur consommee aussi par la cella
 // (pied de l'architrave des porches) ; les axes des porches sont lus par la
 // cella, dont les porches dependent ; interieur 26 (toutes) ; epicranitis 6
-// (toutes) ; prolongement est 1 (eastSpan).
+// (toutes) ; prolongement est 1 (eastSpan). Cella generalisee (MO-P7) : toutes les
+// valeurs du bloc cellaPlan, chemins indices ('cellaPlan.stepHeights[0]',
+// 'cellaPlan.crossWalls[1].door.width') ; porches prostyles : toutes celles du
+// bloc prostylePorches, frise comprise quand elle est presente
+// ('prostylePorches.frieze.friezeHeight'), sauf meanSpacing d'un porche dont
+// columnCount a une valeur inferieure a 4. Sans bloc cella ni cellaPlan, la cella liste les cles
+// du bloc cella ; sans bloc cella ni prostylePorches, les porches de meme. Colonnade
+// du naos (MO-P9) : toutes les valeurs du bloc naosColonnade, dans l'ordre du
+// document, thranos compris quand il est present ('naosColonnade.thranos.height'),
+// sauf flank.meanSpacing si flank.columnCount a une valeur inferieure a 3 et
+// back.meanSpacing si back.columnCount a une valeur inferieure a 2 ; sans bloc
+// interior ni naosColonnade, l'interieur liste les cles du bloc interior.
+// Plafonds des pteras (MO-P10) : les 20 valeurs de ceilings.pteronEastWest, dans
+// l'ordre du document ('ceilings.pteronEastWest.beamLength'). Couverture
+// (MO-P13) : 'roof.sima.section' puis 'roof.sima.projection', puis, avec l'objet
+// tiles (MO-P14), ses neuf valeurs dans l'ordre du document.
 std::vector<std::string> MissingMonumentKeys (const MonumentData &data, MonumentPart part);
 
 // Document prive de la partie `part` : son bloc et ses controles retires
 // (drapeau faux, valeurs par defaut), puis, de proche en proche, tout bloc qui
 // exigeait un bloc retire (table MO-P2 du lecteur : controles, interieur et
 // epicranitis sur la cella, prolongement est sur l'epicranitis). Cella et
-// Porches retirent le meme bloc, cella. Le resultat respecte MO-P2.
+// Porches retirent le meme bloc, cella ; avec la cella generalisee, Cella retire
+// cellaPlan et, par MO-P2, prostylePorches, et Porches retire prostylePorches,
+// frise comprise ; Interior retire interior, ou naosColonnade sans lui (retire aussi,
+// par MO-P2, avec cellaPlan). Porches retire en outre naosColonnade quand la
+// colonnade serait construite et que son dessus n'est pas strictement sous celui
+// des murs : sans frise, le temple la refuserait (CG-19, decision D2) ; ce calcul
+// pose la krepis, le plan et la colonnade, dont les refus remontent tels quels.
+// Ceilings retire ceilings ; Porches et Cella le retirent aussi, par MO-P2
+// (ceilings demande prostylePorches). Roof retire roof ; Pediment le retire
+// aussi, par MO-P2 (roof demande pediment). Le resultat respecte MO-P2.
 MonumentData MonumentWithoutPart (const MonumentData &data, MonumentPart part);
 
 // Temple exterieur du document : MonumentWithoutPart (data, Cella), qui retire la
-// cella, les porches, l'interieur, l'epicranitis, le prolongement est et les
-// plafonds, avec leurs controles ; ces parties sont alors Absent au rapport.
+// cella (in antis ou generalisee), les porches, l'interieur, l'epicranitis, le
+// prolongement est, les plafonds et la colonnade du naos, avec leurs controles ; ces
+// parties sont alors Absent au rapport.
 MonumentData MonumentExterior (const MonumentData &data);
 
-// Rapport des douze parties, celui que BuildMonumentMesh rend, sans maillage ni
+// Rapport des quatorze parties, celui que BuildMonumentMesh rend, sans maillage ni
 // validation : Absent, Incomplete (missingKeys), Blocked (blockedBy, premiere
 // dependance non complete dans l'ordre de la table), Built pour une partie
 // complete dont toutes les dependances le sont, sauf le peristyle :
@@ -877,28 +1281,53 @@ MonumentData MonumentExterior (const MonumentData &data);
 // std::invalid_argument "Monument : '<bloc>' demande le bloc '<bloc>'" si les
 // drapeaux `present` contredisent les dependances de blocs du lecteur (MO-P2),
 // par la meme table : un MonumentData modifie a la main ne peut pas presenter un
-// bloc sans celui qu'il exige.
+// bloc sans celui qu'il exige. Puis, dans cet ordre, "Monument : 'cellaPlan' et
+// 'cella' s'excluent", "Monument : 'naosColonnade' et 'interior' s'excluent",
+// "Monument : 'ceilings' et 'eastCeiling' s'excluent" (de meme avec
+// 'flankCeilings', MO-P10) et "Monument : 'ceilings' demande la frise des
+// porches ('prostylePorches.frieze')".
 std::array<MonumentPartReport, kMonumentPartCount> ReportMonumentParts (const MonumentData &data);
 
-// Maillage des parties construites et rapport des douze parties. Aiguillage :
+// Bloc present qui exclut la partie `part` (P9-18) : nullptr si la partie est presente, ou si l'un de ses blocs
+// (Cella : cella ou cellaPlan ; Porches : cella ou prostylePorches ; Interior : interior ou naosColonnade ; les
+// autres, le bloc du meme nom) n'est exclu par aucun bloc present ; sinon le bloc present qui exclut son premier
+// bloc. Un bloc est exclu par un bloc present de la table des blocs exclusifs du lecteur (decisions P6-2, P8-1,
+// registre MO-P10), ou, transitivement, s'il exige (table des dependances de blocs, MO-P2) un bloc exclu : au
+// Parthenon, epicranitis (exige cella) et porchExtension (exige epicranitis) par cellaPlan (decision F2). Une partie
+// exclue est Absent au rapport ; les rapports a l'utilisateur (GreekTempleMonumentWarning, opus) ne la listent pas
+// parmi les absentes. Ne valide pas le document.
+const char *MonumentPartExcludedBy (const MonumentData &data, MonumentPart part);
+
+// Maillage des parties construites et rapport des quatorze parties. Aiguillage :
 //   - colonnes construites : TempleSettings des parties construites
 //     (entablement, fronton, cella, interieur, epicranitis, prolongement est,
 //     plafond est et plafonds des flancs seulement s'ils le sont ; colonnes des
 //     porches avec la cella si les porches le sont), puis BuildTempleMesh ; les
-//     douze parties construites,
+//     quatorze parties construites,
 //     exactement BuildTempleMesh de MonumentTempleSettings (data) augmente de
 //     MonumentCellaSettings (data), de MonumentPorchSettings (data), de
 //     MonumentInteriorSettings (data), de MonumentEpicranitisSettings (data), de
 //     MonumentPorchExtensionSettings (data), de MonumentEastCeilingSettings
-//     (data) et de MonumentFlankCeilingSettings (data) ; sans cella au document,
-//     exactement BuildTempleMesh (MonumentTempleSettings (data)) ;
+//     (data) et de MonumentFlankCeilingSettings (data), ou, pour la cella
+//     generalisee, de MonumentCellaPlanSettings (data) (TempleSettings::cellaPlan)
+//     et de MonumentProstylePorchesSettings (data) (prostylePorches), avec sa frise,
+//     de MonumentCellaFriezeSettings (data) (cellaFrieze), et, avec sa colonnade,
+//     de MonumentNaosColonnadeSettings (data) (naosColonnade), et, avec ses
+//     plafonds, de MonumentCeilingsSettings (data) (pteronCeilings) ; sans cella au document,
+//     exactement BuildTempleMesh (MonumentTempleSettings (data)) ; dans les deux
+//     cas, avec la couverture construite, augmente de MonumentSimaSettings (data)
+//     (TempleSettings::sima), de MonumentRoofTileSettings (data)
+//     (TempleSettings::roofTiles) et de MonumentRoofEavesSettings (data)
+//     (TempleSettings::roofEaves) ;
 //   - sinon krepis construite : LayoutPeristyle si le peristyle est complete
 //     et non bloque, puis BuildKrepisMesh, une partie KrepisStep par degre
 //     (adresse KrepisStep, index du degre, 16 sommets et 12 faces chacune),
 //     puis, si la cella est construite, ses pieces (LayoutGreekCella,
 //     BuildGreekCellaPieces ; adresse TempleAddressOf), sans colonnes de porche,
 //     puis, si l'epicranitis est construite, ses pieces (LayoutGreekEpicranitis,
-//     BuildGreekEpicranitisPieces), sans controle contre l'anneau ;
+//     BuildGreekEpicranitisPieces), sans controle contre l'anneau ; pour la
+//     cella generalisee, ses pieces (LayoutGreekCellaPlan,
+//     BuildGreekCellaPlanPieces ; adresse TempleAddressOf), sans porches ;
 //   - sinon maillage vide.
 // Le refus MO-P2 de ReportMonumentParts, puis les exceptions des conversions et des validations (LayoutPeristyle,
 // LayoutKrepis, LayoutTemple) remontent telles quelles. Le peristyle construit

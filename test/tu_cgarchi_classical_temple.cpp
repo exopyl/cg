@@ -2836,19 +2836,14 @@ TEST (TEST_cgarchi_classical_temple, refined_stations_always_find_a_place_across
 
 namespace {
 
-// Temple du README raffine : fleches et inclinaison en pieds du README, converties
-// (0,3048 m), e* 5e-5 ; les jeux du plan 3 (sections 25.33 a 25.42).
+// Temple du README raffine (D3-121) : temple exterieur du document, raffinements
+// du document (MonumentRefinementSettings : fleches en pieds, ouest et
+// inclinaison par leurs provisoires, e* 5e-5) ; les jeux du plan 3 (sections
+// 25.33 a 25.42).
 TempleSettings ReadmeRefinedTemple ()
 {
 	TempleSettings t = MonumentTempleSettings (HephaistosMonument ());
-	TempleRefinementSettings r;
-	r.sagittaFront = 0.07 * 0.3048;
-	r.sagittaRight = 0.127 * 0.3048;
-	r.sagittaBack = 0.07 * 0.3048;
-	r.sagittaLeft = 0.108 * 0.3048;
-	r.inclination = 0.037;
-	r.chordDeviation = 5e-5;
-	t.refinement = r;
+	t.refinement = MonumentRefinementSettings (HephaistosMonument ());
 	return t;
 }
 
@@ -3086,6 +3081,65 @@ TEST (TEST_cgarchi_classical_temple, readme_foot_faces_follow_the_refined_cornic
 	RecordProperty ("readme_l18_samples", static_cast<int> (g.l18.samples));
 	RecordProperty ("readme_l16_gap", std::to_string (g.l16.Max ()));
 	RecordProperty ("readme_refined_faces", static_cast<int> (m->GetNFaces ()));
+}
+
+// J24b (lot P5a) : le temple du README raffine par sa conversion (ReadmeRefinedTemple),
+// e* = 5e-5 du module, tau_R = 5e-4 (RF6). Parties aux adresses et dans l'ordre du
+// temple sans raffinement ; faces comptees egales au maillage ; garde de D3-109 et
+// liste fermee a tau_R (ValidateRefined) ; dessus des abaques deplaces de l'inclinaison
+// convertie, une composante par cote, deux a l'angle, a un ulp float pres. Au dessus
+// de l'abaque, t = z / H vaut exactement 1 (z du sommet = float (H) = shear.height) :
+// le produit i * t est exact, x + i * t est arrondi une fois, contracte en FMA ou non ;
+// l'ecart restant est l'arrondi float du sommet, d'ou la tolerance en ulp float.
+TEST (TEST_cgarchi_classical_temple, the_readme_refined_temple_keeps_its_contacts_at_its_tolerance)
+{
+	constexpr double kReadmeTauR = 5e-4;
+	const TempleSettings t = ReadmeRefinedTemple ();
+	TempleSettings plain = t;
+	plain.refinement.reset ();
+	TempleLayout l, l0;
+	std::vector<TempleMeshPart> parts, p0;
+	const std::unique_ptr<Mesh> m = BuildTempleMesh (t, &l, &parts);
+	const std::unique_ptr<Mesh> m0 = BuildTempleMesh (plain, &l0, &p0);
+	ASSERT_EQ (parts.size (), p0.size ());
+	for (std::size_t k = 0; k < parts.size (); ++k)
+		EXPECT_TRUE (SameAddress (parts[k].address, p0[k].address)) << k;
+	EXPECT_EQ (CountTempleMeshFaces (t), static_cast<std::size_t> (m->GetNFaces ()));
+	RecordProperty ("readme_refined_vertices", static_cast<int> (m->GetNVertices ()));
+
+	const MeshValidationReport r = ValidateRefined (t, *m, l, parts, kReadmeTauR, "_readme");
+	RecordProperty ("readme_nonmanifold_edges", static_cast<int> (r.Count (MeshDefect::NonManifoldEdge)));
+	RecordProperty ("readme_nonmanifold_vertices", static_cast<int> (r.Count (MeshDefect::NonManifoldVertex)));
+
+	const double i = t.refinement->inclination;
+	auto ulp = [] (float x) { return static_cast<double> (std::nextafter (std::fabs (x), 2.0f * std::fabs (x) + 1.0f) - std::fabs (x)); };
+	std::size_t tops = 0;
+	for (std::size_t c = 0; c < l.columns.size (); ++c)
+	{
+		const TemplePlacement &p = l.columns[c];
+		const TempleMeshPart &part = parts[l.krepis.steps.size () + c], &part0 = p0[l0.krepis.steps.size () + c];
+		ASSERT_EQ (part.vertexCount, part0.vertexCount) << c;
+		EXPECT_EQ (std::fabs (p.inclinationX) + std::fabs (p.inclinationY), p.corner ? 2.0 * i : i) << c;
+		float zTop = -1e30f;
+		for (unsigned k = 0; k < part0.vertexCount; ++k)
+		{
+			float q[3];
+			m0->GetVertex (part0.firstVertex + k, q);
+			zTop = std::max (zTop, q[2]);
+		}
+		for (unsigned k = 0; k < part0.vertexCount; ++k)
+		{
+			float q0[3], q[3];
+			m0->GetVertex (part0.firstVertex + k, q0);
+			if (q0[2] != zTop)
+				continue;
+			m->GetVertex (part.firstVertex + k, q);
+			++tops;
+			EXPECT_NEAR (static_cast<double> (q[0]) - q0[0], p.inclinationX, ulp (q[0]) + ulp (q0[0])) << "colonne " << c;
+			EXPECT_NEAR (static_cast<double> (q[1]) - q0[1], p.inclinationY, ulp (q[1]) + ulp (q0[1])) << "colonne " << c;
+		}
+	}
+	EXPECT_GT (tops, 0u);
 }
 
 // ---------------------------------------------------------------------------
@@ -3348,4 +3402,136 @@ TEST (TEST_cgarchi_classical_temple, pediment_proof_against_a_copy_of_the_entabl
 	EXPECT_THROW (static_cast<void> (detail::BuildPedimentPieces (against, original, l.peristyle, l.entablatureFoot, {})),
 	              std::logic_error);
 	EXPECT_NO_THROW (static_cast<void> (detail::BuildPedimentPieces (against, copied, l.peristyle, l.entablatureFoot, {})));
+}
+
+// J25b (lot P5b, critere CD-1, decision P5-6 (a)) : le Parthenon raffine par sa conversion. Parties aux adresses du
+// temple sans raffinement ; faces comptees egales au maillage ; garde de D3-109 et liste fermee a tau_R = 5e-4
+// (ValidateRefined). CD-1 : l'entablement reste rapporte aux axes au pied (D3-99), le champ ne changeant que z :
+// triglyphes, regulae et mutules gardent les x et y de chaque sommet au bit pres ; l'anneau, re-tessele aux stations,
+// garde au bit pres ses x et y extremes. Le dessus de chaque abaque est deplace de l'inclinaison, a un ulp float pres
+// (t = z / H vaut 1 au dessus : produit exact), une composante par cote, deux a l'angle. A chaque angle : centre du
+// triglyphe d'angle et axe au pied tires de la disposition (bras [a0, a1], placement), axe au niveau de l'abaque tire
+// du maillage (milieu des x ou y extremes du dessus de l'abaque) ; decentrement depuis l'axe a l'abaque = depuis l'axe
+// au pied + i, a deux ulp float pres de chaque terme. Decentrement au pied fige a 0,4831 m (README du Parthenon,
+// l. 327, ou il est un controle « inclinaisons negligees »).
+TEST (TEST_cgarchi_classical_temple, the_refined_parthenon_keeps_its_contacts_and_its_entablement_on_the_foot_axes)
+{
+	const MonumentData &d = EmbeddedMonument ("temple-parthenon");
+	const TempleSettings plain = MonumentTempleSettings (d);
+	TempleSettings t = plain;
+	t.refinement = MonumentRefinementSettings (d);
+	TempleLayout l, l0;
+	std::vector<TempleMeshPart> parts, p0;
+	const std::unique_ptr<Mesh> m = BuildTempleMesh (t, &l, &parts);
+	const std::unique_ptr<Mesh> m0 = BuildTempleMesh (plain, &l0, &p0);
+	ASSERT_EQ (parts.size (), p0.size ());
+	for (std::size_t k = 0; k < parts.size (); ++k)
+		EXPECT_TRUE (SameAddress (parts[k].address, p0[k].address)) << k;
+	EXPECT_EQ (CountTempleMeshFaces (t), static_cast<std::size_t> (m->GetNFaces ()));
+	RecordProperty ("parthenon_refined_vertices", static_cast<int> (m->GetNVertices ()));
+
+	const MeshValidationReport r = ValidateRefined (t, *m, l, parts, 5e-4, "_parthenon");
+	RecordProperty ("parthenon_nonmanifold_edges", static_cast<int> (r.Count (MeshDefect::NonManifoldEdge)));
+	RecordProperty ("parthenon_nonmanifold_vertices", static_cast<int> (r.Count (MeshDefect::NonManifoldVertex)));
+
+	// Triglyphes, regulae, mutules : x et y inchanges au bit pres ; anneau : x et y extremes inchanges au bit pres.
+	const auto range = [] (const Mesh &mesh, const TempleMeshPart &p) {
+		std::array<float, 4> b = {1e30f, -1e30f, 1e30f, -1e30f};
+		for (unsigned v = 0; v < p.vertexCount; ++v)
+		{
+			float q[3];
+			mesh.GetVertex (p.firstVertex + v, q);
+			b = {std::min (b[0], q[0]), std::max (b[1], q[0]), std::min (b[2], q[1]), std::max (b[3], q[1])};
+		}
+		return b;
+	};
+	for (TempleElement element : {TempleElement::Triglyph, TempleElement::Regula, TempleElement::Mutule})
+	{
+		std::size_t vertices = 0, moved = 0;
+		for (std::size_t k = 0; k < parts.size (); ++k)
+		{
+			if (parts[k].address.element != element)
+				continue;
+			ASSERT_EQ (parts[k].vertexCount, p0[k].vertexCount) << k;
+			for (unsigned v = 0; v < parts[k].vertexCount; ++v)
+			{
+				float q[3], q0[3];
+				m->GetVertex (parts[k].firstVertex + v, q);
+				m0->GetVertex (p0[k].firstVertex + v, q0);
+				moved += (q[0] != q0[0]) + (q[1] != q0[1]);
+				++vertices;
+			}
+		}
+		EXPECT_GT (vertices, 0u) << static_cast<int> (element);
+		EXPECT_EQ (moved, 0u) << static_cast<int> (element);
+	}
+	std::size_t rings = 0;
+	for (std::size_t k = 0; k < parts.size (); ++k)
+		if (parts[k].address.element == TempleElement::Entablature)
+		{
+			EXPECT_EQ (range (*m, parts[k]), range (*m0, p0[k])) << k;
+			++rings;
+		}
+	EXPECT_EQ (rings, 1u);
+
+	// Dessus des abaques deplaces de l'inclinaison ; axe de chaque colonne d'angle au niveau de l'abaque, mesure.
+	auto ulp = [] (float x) { return static_cast<double> (std::nextafter (std::fabs (x), 2.0f * std::fabs (x) + 1.0f) - std::fabs (x)); };
+	const double i = t.refinement->inclination;
+	std::size_t corners = 0, tops = 0;
+	for (std::size_t c = 0; c < l.columns.size (); ++c)
+	{
+		const TemplePlacement &p = l.columns[c];
+		const TempleMeshPart &part = parts[l.krepis.steps.size () + c], &part0 = p0[l0.krepis.steps.size () + c];
+		ASSERT_EQ (part.vertexCount, part0.vertexCount) << c;
+		EXPECT_EQ (std::fabs (p.inclinationX) + std::fabs (p.inclinationY), p.corner ? 2.0 * i : i) << c;
+		float zTop = -1e30f;
+		for (unsigned k = 0; k < part0.vertexCount; ++k)
+		{
+			float q[3];
+			m0->GetVertex (part0.firstVertex + k, q);
+			zTop = std::max (zTop, q[2]);
+		}
+		float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f};
+		for (unsigned k = 0; k < part0.vertexCount; ++k)
+		{
+			float q0[3], q[3];
+			m0->GetVertex (part0.firstVertex + k, q0);
+			if (q0[2] != zTop)
+				continue;
+			m->GetVertex (part.firstVertex + k, q);
+			EXPECT_NEAR (static_cast<double> (q[0]) - q0[0], p.inclinationX, ulp (q[0]) + ulp (q0[0])) << "colonne " << c;
+			EXPECT_NEAR (static_cast<double> (q[1]) - q0[1], p.inclinationY, ulp (q[1]) + ulp (q0[1])) << "colonne " << c;
+			++tops;
+			for (int a = 0; a < 2; ++a)
+			{
+				lo[a] = std::min (lo[a], q[a]);
+				hi[a] = std::max (hi[a], q[a]);
+			}
+		}
+		if (!p.corner)
+			continue;
+		// Triglyphe d'angle qui ouvre le cote de la colonne : bras [a0, a1] le long du cote (x sur Front et Back,
+		// y sur Right et Left) ; centre et axe au pied tires de la disposition, axe a l'abaque du maillage.
+		for (const FriezePiece &f : l.frieze->triglyphs)
+		{
+			if (f.kind != FriezeElement::CornerTriglyph || f.side != p.address.side)
+				continue;
+			const bool alongX = f.side == PeristyleSide::Front || f.side == PeristyleSide::Back;
+			const int a = alongX ? 0 : 1;
+			const double centre = 0.5 * (f.a0 + f.a1);
+			const double foot = std::fabs (centre - (alongX ? p.x : p.y));
+			const double axis = 0.5 * (static_cast<double> (lo[a]) + hi[a]);
+			const double abacus = std::fabs (centre - axis);
+			EXPECT_NEAR (foot, 0.4831, 5e-5) << "angle " << static_cast<int> (f.side);   // README l. 327
+			EXPECT_NEAR (abacus, foot + i, 2.0 * (ulp (lo[a]) + ulp (hi[a]))) << "angle " << static_cast<int> (f.side);
+			if (corners == 0)
+			{
+				RecordProperty ("corner_triglyph_offset_foot", std::to_string (foot));
+				RecordProperty ("corner_triglyph_offset_abacus", std::to_string (abacus));
+			}
+			++corners;
+		}
+	}
+	EXPECT_EQ (corners, 4u);
+	EXPECT_GT (tops, 0u);
 }

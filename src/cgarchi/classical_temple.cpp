@@ -13,6 +13,8 @@
 
 #include <cgarchi/classical_greek_entablature_detail.h>
 #include <cgarchi/classical_greek_pediment_detail.h>
+#include <cgarchi/classical_greek_roof_detail.h>
+#include <cgarchi/classical_temple_detail.h>
 #include "mesh.h"
 
 namespace cgarchi
@@ -290,6 +292,25 @@ struct Pieces
 	// Avec un plafond est : ses pieces (BuildGreekEastCeilingPieces), puis celles des plafonds des flancs
 	// (BuildGreekFlankCeilingPieces).
 	std::vector<CeilingPiece> eastCeiling, flankCeilings;
+	// Avec une cella generalisee : ses pieces (BuildGreekCellaPlanPieces) ; avec des porches prostyles, leurs pieces
+	// (BuildGreekProstylePorchPieces) et les tours des colonnes des porches avant et arriere.
+	std::vector<CellaPlanPiece> cellaPlan;
+	std::vector<ProstylePorchPiece> prostylePorches;
+	std::unique_ptr<Mesh> frontPorchColumn, backPorchColumn;
+	// Avec une frise de la cella : ses pieces (BuildGreekCellaFriezePieces).
+	std::vector<CellaFriezePiece> cellaFrieze;
+	// Avec une colonnade du naos : ses pieces (BuildGreekNaosColonnadePieces) et les tours des colonnes inferieure et
+	// superieure.
+	std::vector<NaosColonnadePiece> naosColonnade;
+	std::unique_ptr<Mesh> lowerColonnadeColumn, upperColonnadeColumn;
+	// Avec des plafonds des pteras : leurs pieces (BuildGreekPteronCeilingPieces).
+	std::vector<PteronCeilingPiece> pteronCeilings;
+	// Avec une sima : ses deux pieces, Front puis Back (BuildGreekSimaPieceMeshes).
+	std::vector<std::unique_ptr<Mesh>> sima;
+	// Avec une couverture des pans : couches droite et gauche, puis couvre-joints (BuildGreekRoofTilePieceMeshes).
+	std::vector<std::unique_ptr<Mesh>> roofTiles;
+	// Avec un egout : bandes droite et gauche, puis antefixes droits et gauches (BuildGreekRoofEavesPieceMeshes).
+	std::vector<std::unique_ptr<Mesh>> roofEaves;
 	std::size_t vertices = 0, faces = 0;
 
 	void Add (const Mesh &piece)
@@ -696,6 +717,37 @@ void RequireAbacusCapWithinBound (const TempleSettings &s, const TempleLayout &l
 		                             std::to_string (cap) + " : 1,1 fois cet ecart depasse kRefinementMaxTolerance / 2");
 }
 
+// Borne d'inclinaison (registre RF4 complete, D3-118) : pour i > 0, le dessus
+// de l'abaque, de demi-cote A (rayon du sommet du fut + abacusProjection, comme
+// la calotte), deplace de i vers l'interieur, ne franchit aucune face de
+// l'anneau qu'il ne franchissait pas a i = 0, ni ne l'approche a moins de
+// kRefinementClearance. Face exterieure u_out = bands[0].projection : si A >
+// u_out, refus quand A - i - u_out <= kRefinementClearance. Face interieure
+// innerFace : si A < innerFace, refus quand innerFace - (A + i) <=
+// kRefinementClearance. Colonne courante et colonne d'angle, chacune par sa
+// demi-cote ; l'angle, sur ses deux axes, a la meme distance a chaque face.
+// Sans entablement, pas d'anneau : aucune borne.
+void RequireInclinationWithinRing (const TempleSettings &s)
+{
+	const double i = s.refinement->inclination;
+	if (!s.entablature || !(i > 0.0) || s.entablature->bands.empty ())
+		return;
+	const GreekEntablatureSettings &e = *s.entablature;
+	const double uOut = e.bands[0].projection;
+	for (const GreekDoricColumnSettings *c : {&s.column, &s.cornerColumn})
+	{
+		const double A = Rounded (c->upperDiameter / 2.0) + c->abacusProjection;
+		if (A > uOut && !((A - i) - uOut > kRefinementClearance))
+			throw std::invalid_argument ("Raffinement : 'refinement.inclination' porte le bord exterieur du dessus de "
+			                             "l'abaque a " + std::to_string ((A - i) - uOut) + " de la face exterieure de "
+			                             "l'anneau, au plus kRefinementClearance : il la franchit ou l'approche");
+		if (A < e.innerFace && !(e.innerFace - (A + i) > kRefinementClearance))
+			throw std::invalid_argument ("Raffinement : 'refinement.inclination' porte le bord interieur du dessus de "
+			                             "l'abaque a " + std::to_string (e.innerFace - (A + i)) + " de la face interieure "
+			                             "de l'anneau, au plus kRefinementClearance : il la franchit ou l'approche");
+	}
+}
+
 void RequireRefinedFacesWithinBound (const TempleSettings &s, const TempleLayout &l)
 {
 	// Entiers 64 bits : stations <= kRefinementMaxSegments par axe, degres
@@ -733,7 +785,8 @@ void RequireRefinedFacesWithinBound (const TempleSettings &s, const TempleLayout
 }
 
 // Poches du comble (CE-14, CE-34), dans l'ordre des parties du temple qui en ont une : interieur du naos, plafond
-// est (pteron est, puis porche ouest), plafonds des flancs (Left, Right).
+// est (pteron est, puis porche ouest), plafonds des flancs (Left, Right), plafonds des pteras (avant, arriere, puis
+// flancs gauche et droit, puis porches avant et arriere).
 std::vector<RoofPocket> RoofPocketsOf (const TempleLayout &layout)
 {
 	std::vector<RoofPocket> pockets;
@@ -743,6 +796,15 @@ std::vector<RoofPocket> RoofPocketsOf (const TempleLayout &layout)
 		pockets.insert (pockets.end (), {layout.eastCeiling->eastPocket, layout.eastCeiling->westPocket});
 	if (layout.flankCeilings)
 		pockets.insert (pockets.end (), layout.flankCeilings->pockets.begin (), layout.flankCeilings->pockets.end ());
+	if (layout.pteronCeilings)
+	{
+		pockets.insert (pockets.end (), {layout.pteronCeilings->east.pocket, layout.pteronCeilings->west.pocket});
+		if (layout.pteronCeilings->flanks)
+			pockets.insert (pockets.end (), {layout.pteronCeilings->flanks->left.pocket, layout.pteronCeilings->flanks->right.pocket});
+		if (layout.pteronCeilings->porches)
+			pockets.insert (pockets.end (),
+			                {layout.pteronCeilings->porches->front.pocket, layout.pteronCeilings->porches->back.pocket});
+	}
 	return pockets;
 }
 
@@ -849,6 +911,56 @@ Pieces BuildPieces (const TempleSettings &settings, const TempleLayout &layout, 
 				p.Add (*piece.mesh);
 		}
 	}
+	if (settings.cellaPlan && layout.cellaPlan)
+	{
+		p.cellaPlan = BuildGreekCellaPlanPieces (*layout.cellaPlan);
+		for (const CellaPlanPiece &piece : p.cellaPlan)
+			p.Add (*piece.mesh);
+		if (settings.prostylePorches && layout.prostylePorches)
+		{
+			p.prostylePorches = BuildGreekProstylePorchPieces (*layout.prostylePorches);
+			for (const ProstylePorchPiece &piece : p.prostylePorches)
+				p.Add (*piece.mesh);
+			p.frontPorchColumn = BuildGreekDoricColumnMesh (settings.prostylePorches->front.column);
+			p.backPorchColumn = BuildGreekDoricColumnMesh (settings.prostylePorches->back.column);
+			for (const ProstylePorchColumn &c : layout.prostylePorches->columns)
+				p.Add (c.side == PeristyleSide::Front ? *p.frontPorchColumn : *p.backPorchColumn);
+			if (settings.cellaFrieze && layout.cellaFrieze)
+			{
+				p.cellaFrieze = BuildGreekCellaFriezePieces (*layout.cellaFrieze);
+				for (const CellaFriezePiece &piece : p.cellaFrieze)
+					p.Add (*piece.mesh);
+			}
+		}
+		if (settings.naosColonnade && layout.naosColonnade)
+		{
+			p.naosColonnade = BuildGreekNaosColonnadePieces (*layout.naosColonnade);
+			for (const NaosColonnadePiece &piece : p.naosColonnade)
+				p.Add (*piece.mesh);
+			p.lowerColonnadeColumn = BuildGreekDoricColumnMesh (settings.naosColonnade->lowerColumn);
+			p.upperColonnadeColumn = BuildGreekDoricColumnMesh (settings.naosColonnade->upperColumn);
+			for (const NaosColonnadeColumn &c : layout.naosColonnade->columns)
+				p.Add (c.storey == NaosColonnadeStorey::Lower ? *p.lowerColonnadeColumn : *p.upperColonnadeColumn);
+		}
+	}
+	if (settings.pteronCeilings && layout.pteronCeilings)
+	{
+		p.pteronCeilings = BuildGreekPteronCeilingPieces (*settings.pteronCeilings, *layout.pteronCeilings);
+		for (const PteronCeilingPiece &piece : p.pteronCeilings)
+			p.Add (*piece.mesh);
+	}
+	if (settings.sima)
+		p.sima = detail::BuildSimaPieces (*settings.sima, *work.pediment, work.entablature->Checked (), layout.peristyle,
+		                                  layout.entablatureFoot, [&p] (const Mesh &piece) { p.Add (piece); });
+	if (settings.roofTiles)
+		p.roofTiles = detail::BuildRoofTilePieces (*settings.roofTiles, *work.pediment, work.entablature->Checked (),
+		                                           layout.peristyle, layout.entablatureFoot,
+		                                           [&p] (const Mesh &piece) { p.Add (piece); },
+		                                           settings.roofEaves ? &*settings.roofEaves : nullptr);
+	if (settings.roofEaves)
+		p.roofEaves = detail::BuildRoofEavesPieces (*settings.roofEaves, *settings.roofTiles, *work.pediment,
+		                                            work.entablature->Checked (), layout.peristyle, layout.entablatureFoot,
+		                                            [&p] (const Mesh &piece) { p.Add (piece); });
 	return p;
 }
 
@@ -889,6 +1001,112 @@ CellaLayout LayoutCellaInTemple (const TempleSettings &s, const TempleLayout &l,
 			Fail ("cella", "depasse le dessus de l'entablement, sous le comble (registre CE-4)");
 	}
 	return cella;
+}
+
+using detail::ApartFromColumn;
+
+// Cella generalisee dans le temple (CE-4 etendue) : mise en place propre, degre inferieur hors des colonnes du
+// peristyle et, avec un entablement, strictement dans la face interieure de l'anneau, dessus des murs sous son dessus.
+CellaPlanLayout LayoutCellaPlanInTemple (const TempleSettings &s, const TempleLayout &l, const TempleWork &work)
+{
+	CellaPlanLayout plan = LayoutGreekCellaPlan (*s.cellaPlan, l.krepis);
+	for (const TemplePlacement &c : l.columns)
+	{
+		const double e = c.corner ? l.cornerColumnExtents.overall : l.columnExtents.overall;
+		if (!ApartFromColumn (-plan.halfWidth, plan.halfWidth, plan.front, plan.back, c.x, c.y, e))
+			Fail ("cellaPlan", "place le degre inferieur au contact d'une colonne du peristyle");
+	}
+	if (s.entablature && work.entablature)
+	{
+		const RingInner ring = RingInnerOf (l.peristyle, *s.entablature);
+		if (!(plan.halfWidth < ring.halfWidth && -plan.front < ring.halfDepth && plan.back < ring.halfDepth))
+			Fail ("cellaPlan", "sort de la face interieure de l'anneau de l'entablement");
+		const double ringTop = l.entablatureFoot + work.entablature->Bounds ().back ();
+		if (!(plan.top < ringTop))
+			Fail ("cellaPlan", "depasse le dessus de l'entablement, sous le comble (registre CE-4)");
+	}
+	return plan;
+}
+
+// Porches prostyles dans le temple (TE4 et CE-4 etendues) : mise en place propre ; colonnes des porches et
+// poutres de facade hors des colonnes du peristyle et, avec un entablement, strictement dans la face interieure de
+// l'anneau, dessus de l'architrave sous son dessus.
+ProstylePorchesLayout LayoutProstylePorchesInTemple (const TempleSettings &s, const TempleLayout &l, const TempleWork &work)
+{
+	ProstylePorchesLayout porches = LayoutGreekProstylePorches (*s.prostylePorches, *l.cellaPlan);
+	const double wo = porches.returnOuter;
+	const ProstylePorchLayout *beams[] = {&porches.front, &porches.back};
+	for (const TemplePlacement &c : l.columns)
+	{
+		const double e = c.corner ? l.cornerColumnExtents.overall : l.columnExtents.overall;
+		for (const ProstylePorchColumn &p : porches.columns)
+		{
+			const double ep = (p.side == PeristyleSide::Front ? porches.front : porches.back).columnExtents.overall;
+			if (!ApartFromColumn (p.x - ep, p.x + ep, p.y - ep, p.y + ep, c.x, c.y, e))
+				Fail ("prostylePorches", "met une colonne d'un porche au contact d'une colonne du peristyle (registre TE4)");
+		}
+		for (const ProstylePorchLayout *b : beams)
+			if (!ApartFromColumn (-wo, wo, std::min (b->outer, b->inner), std::max (b->outer, b->inner), c.x, c.y, e))
+				Fail ("prostylePorches", "met la poutre de facade d'un porche au contact d'une colonne du peristyle");
+	}
+	if (s.entablature && work.entablature)
+	{
+		const RingInner ring = RingInnerOf (l.peristyle, *s.entablature);
+		for (const ProstylePorchColumn &p : porches.columns)
+		{
+			const double ep = (p.side == PeristyleSide::Front ? porches.front : porches.back).columnExtents.overall;
+			if (!(std::fabs (p.x) + ep < ring.halfWidth && std::fabs (p.y) + ep < ring.halfDepth))
+				Fail ("prostylePorches", "place une colonne d'un porche hors de la face interieure de l'anneau de l'entablement");
+		}
+		for (const ProstylePorchLayout *b : beams)
+			if (!(wo < ring.halfWidth && std::fabs (b->outer) < ring.halfDepth))
+				Fail ("prostylePorches", "place la poutre de facade d'un porche hors de la face interieure de l'anneau de "
+				                         "l'entablement");
+		const double ringTop = l.entablatureFoot + work.entablature->Bounds ().back ();
+		if (!(porches.top < ringTop))
+			Fail ("prostylePorches", "depasse le dessus de l'entablement, sous le comble (registre CE-4)");
+	}
+	return porches;
+}
+
+// Frise de la cella dans le temple (CE-4 etendue) : mise en place propre et, avec un entablement, empreinte strictement
+// dans la face interieure de l'anneau, dessus du thranos strictement sous son dessus. L'empreinte est celle des poutres
+// et des retours des porches et des murs lateraux, deja gardee : la garde en plan est de defense.
+CellaFriezeLayout LayoutCellaFriezeInTemple (const TempleSettings &s, const TempleLayout &l, const TempleWork &work)
+{
+	CellaFriezeLayout frieze = LayoutGreekCellaFrieze (*s.cellaFrieze, *l.cellaPlan, *l.prostylePorches);
+	if (s.entablature && work.entablature)
+	{
+		const RingInner ring = RingInnerOf (l.peristyle, *s.entablature);
+		const double halfWidth = std::max (frieze.returnOuter, frieze.wallOuter);
+		if (!(halfWidth < ring.halfWidth && -frieze.front.outer < ring.halfDepth && frieze.back.outer < ring.halfDepth))
+			Fail ("cellaFrieze", "sort de la face interieure de l'anneau de l'entablement");
+		const double ringTop = l.entablatureFoot + work.entablature->Bounds ().back ();
+		if (!(frieze.top < ringTop))
+			Fail ("cellaFrieze", "depasse le dessus de l'entablement, sous le comble (registre CE-4)");
+	}
+	return frieze;
+}
+
+// Colonnade du naos dans le temple (CE-4 etendue) : mise en place propre et, avec un entablement, dessus strictement
+// sous celui de l'anneau. Sans frise de la cella, les murs transversaux ne sont pas eleves : dessus strictement sous
+// celui des murs ; avec elle, strictement sous celui des murs eleves, dessus du thranos (CG-19, decision D2). En plan, elle est dans le naos, strictement dans les murs du plan (CG-18).
+NaosColonnadeLayout LayoutNaosColonnadeInTemple (const TempleSettings &s, const TempleLayout &l, const TempleWork &work)
+{
+	NaosColonnadeLayout colonnade = LayoutGreekNaosColonnade (*s.naosColonnade, *l.cellaPlan);
+	if (s.entablature && work.entablature)
+	{
+		const double ringTop = l.entablatureFoot + work.entablature->Bounds ().back ();
+		if (!(colonnade.top < ringTop))
+			Fail ("naosColonnade", "depasse le dessus de l'entablement, sous le comble (registre CE-4)");
+	}
+	if (!s.cellaFrieze && !(colonnade.top < l.cellaPlan->wallTop))
+		Fail ("naosColonnade", "atteint le dessus des murs sans la frise de la cella ('cellaFrieze'), qui seule eleve "
+		                       "les murs transversaux (registre CG-19, decision D2)");
+	if (s.cellaFrieze && !(colonnade.top < l.cellaFrieze->top))
+		Fail ("naosColonnade", "atteint le dessus des murs eleves par la frise de la cella ('cellaFrieze'), dessus de son "
+		                       "thranos (registre CG-19, decision D2 etendue)");
+	return colonnade;
 }
 
 // Couronnement dans le temple (CE-24, CE-4 etendu) : mise en place propre, face
@@ -950,6 +1168,46 @@ FlankCeilingLayout LayoutFlankCeilingsInTemple (const TempleSettings &s, const T
 				Fail ("flankCeilings.peristyleGap", "laisse le dessus des poutres et des dalles au contact ou au-dessus d'un "
 				                                    "pan du comble");
 	return flanks;
+}
+
+// Plafonds des pteras dans le temple (CE-55) : poutres et blocs sur le thranos de la frise, contre la face interieure
+// de l'anneau (RingInnerOf) ; avec un fronton, chaque poche sous les pans du comble et au-dessus de sa base (critere
+// du fronton, en double puis en float) : les plafonds ne depassent le dessus de l'anneau que dans leur poche. Les
+// poutres des porches entrent dans le mur transversal, hors de leur poche : dessus strictement sous celui de
+// l'anneau, en float (CE-55 etendue).
+PteronCeilingsLayout LayoutPteronCeilingsInTemple (const TempleSettings &s, const TempleLayout &l, const TempleWork &work)
+{
+	const RingInner ring = RingInnerOf (l.peristyle, *s.entablature);
+	PteronCeilingsLayout ceilings = LayoutGreekPteronCeilings (*s.pteronCeilings, *l.cellaFrieze, ring.halfWidth, ring.halfDepth);
+	if (s.pediment && work.pediment)
+		for (const PteronCeilingLayout *side : {&ceilings.east, &ceilings.west})
+			if (detail::PocketMeetsRoof (*work.pediment, work.entablature->Checked (), l.peristyle, l.entablatureFoot, side->pocket))
+				Fail ("ceilings.pteronEastWest.slabThickness",
+				      std::string ("met le dessus des dalles du pteron ") + (side->side == PeristyleSide::Front ? "avant" : "arriere") +
+				          " hors du comble : au plus a sa base, ou au contact ou au-dessus d'un pan (registre CE-55)");
+	if (s.pediment && work.pediment && ceilings.flanks)
+		for (const PteronFlankLayout *side : {&ceilings.flanks->left, &ceilings.flanks->right})
+			if (detail::PocketMeetsRoof (*work.pediment, work.entablature->Checked (), l.peristyle, l.entablatureFoot, side->pocket))
+				Fail ("ceilings.pteronFlanks.slabThickness",
+				      std::string ("met le dessus des dalles-poutres du flanc ") + (side->side == PeristyleSide::Left ? "gauche" : "droit") +
+				          " hors du comble : au plus a sa base, ou au contact ou au-dessus d'un pan (registre CE-55)");
+	if (ceilings.porches)
+	{
+		const double ringTop = l.entablatureFoot + work.entablature->Bounds ().back ();
+		if (!(static_cast<float> (ceilings.porches->beamTop) < static_cast<float> (ringTop)))
+			Fail ("ceilings.porches.beamHeight",
+			      "met le dessus des poutres des porches au contact du dessus de l'anneau ou au-dessus, une fois arrondis en "
+			      "float : hors des poches, les poutres entrent dans le comble (registre CE-55)");
+		if (s.pediment && work.pediment)
+			for (const PorchCeilingLayout *porch : {&ceilings.porches->front, &ceilings.porches->back})
+				if (detail::PocketMeetsRoof (*work.pediment, work.entablature->Checked (), l.peristyle, l.entablatureFoot,
+				                             porch->pocket))
+					Fail ("ceilings.porches.slabThickness",
+					      std::string ("met le dessus des dalles du porche ") +
+					          (porch->side == PeristyleSide::Front ? "avant" : "arriere") +
+					          " hors du comble : au plus a sa base, ou au contact ou au-dessus d'un pan (registre CE-55)");
+	}
+	return ceilings;
 }
 
 // TE3 : le pied de chaque colonne dans le dessus du stylobate, bord compris.
@@ -1023,6 +1281,53 @@ TempleLayout LayoutWithColumns (const TempleSettings &s, TempleWork &work)
 		work.pediment = detail::CheckPediment (*s.pediment, work.entablature->Checked ());
 		detail::RequirePedimentTopWithinCrown (*work.pediment, layout.peristyle.halfWidth);
 	}
+	if (s.sima)
+	{
+		if (!s.pediment)
+			Fail ("sima", "demande un fronton, dont la corniche rampante la porte (registre PE7)");
+		if (s.refinement)
+			Fail ("sima", "et 'refinement' ne se combinent pas : la sima n'a pas de stations du raffinement (registre CG-23)");
+		detail::CheckSima (*s.sima, *work.pediment);
+	}
+	if (s.roofTiles)
+	{
+		if (!s.pediment)
+			Fail ("roofTiles", "demande un fronton, dont le comble porte la couverture (registre PE9)");
+		if (s.refinement)
+			Fail ("roofTiles", "et 'refinement' ne se combinent pas : la couverture n'a pas de stations du raffinement "
+			                   "(registre CG-24)");
+		detail::CheckRoofTiles (*s.roofTiles, *work.pediment, layout.peristyle);
+	}
+	if (s.roofEaves)
+	{
+		if (!s.roofTiles)
+			Fail ("roofEaves", "demande 'roofTiles' : la bande d'egout arrete la couverture des pans (registre PE10)");
+		detail::CheckRoofEaves (*s.roofEaves, *s.roofTiles, *work.pediment, layout.peristyle);
+	}
+	if (s.pteronCeilings)
+	{
+		if (s.refinement)
+			Fail ("ceilings", "et 'refinement' ne se combinent pas : les plafonds des pteras, comme la cella, n'ont pas de "
+			                  "raffinements (registre CE-9, CE-55)");
+		if (s.eastCeiling || s.flankCeilings)
+			Fail ("ceilings", "et 'eastCeiling' ou 'flankCeilings' s'excluent : les plafonds sont ceux de la cella in antis "
+			                  "ou ceux des pteras de la cella generalisee (registre MO-P10)");
+		if (!s.cellaFrieze)
+			Fail ("ceilings", "demande la frise de la cella ('cellaFrieze'), dont le thranos porte les poutres (registre CE-55)");
+		if (!s.entablature)
+			Fail ("ceilings", "demande un entablement, contre l'anneau duquel butent les plafonds");
+	}
+	if (s.naosColonnade)
+	{
+		if (s.refinement)
+			Fail ("naosColonnade", "et 'refinement' ne se combinent pas : la colonnade du naos, comme la cella, n'a pas de "
+			                       "raffinements (registre CE-9, CG-19)");
+		if (!s.cellaPlan)
+			Fail ("naosColonnade", "demande la cella generalisee ('cellaPlan')");
+		if (s.interior)
+			Fail ("naosColonnade", "et 'interior' s'excluent : l'interieur est celui de la cella in antis ou la colonnade "
+			                       "du naos de la cella generalisee (decision P8-1)");
+	}
 	if (s.interior)
 	{
 		if (s.refinement)
@@ -1065,6 +1370,30 @@ TempleLayout LayoutWithColumns (const TempleSettings &s, TempleWork &work)
 		if (!s.eastCeiling)
 			Fail ("flankCeilings", "demande le plafond est ('eastCeiling')");
 	}
+	if (s.cellaFrieze)
+	{
+		if (s.refinement)
+			Fail ("cellaFrieze", "et 'refinement' ne se combinent pas : la frise de la cella, comme la cella, n'a pas de "
+			                     "raffinements (registre CE-9, CG-16, CG-17)");
+		if (!s.prostylePorches)
+			Fail ("cellaFrieze", "demande les porches prostyles ('prostylePorches')");
+	}
+	if (s.prostylePorches)
+	{
+		if (s.refinement)
+			Fail ("prostylePorches", "et 'refinement' ne se combinent pas : les porches, comme la cella, n'ont pas de "
+			                         "raffinements (registre CE-9, PA-14)");
+		if (!s.cellaPlan)
+			Fail ("prostylePorches", "demande la cella generalisee ('cellaPlan')");
+	}
+	if (s.cellaPlan)
+	{
+		if (s.cella)
+			Fail ("cellaPlan", "et 'cella' s'excluent : une cella est in antis ou generalisee (decision P6-2)");
+		if (s.refinement)
+			Fail ("cellaPlan", "et 'refinement' ne se combinent pas : la cella generalisee n'a pas de raffinements "
+			                   "(registre CE-9, PA-14)");
+	}
 	if (s.cella)
 	{
 		if (s.refinement)
@@ -1082,6 +1411,16 @@ TempleLayout LayoutWithColumns (const TempleSettings &s, TempleWork &work)
 		layout.eastCeiling = LayoutEastCeilingInTemple (s, layout, work);
 	if (s.flankCeilings)
 		layout.flankCeilings = LayoutFlankCeilingsInTemple (s, layout, work);
+	if (s.cellaPlan)
+		layout.cellaPlan = LayoutCellaPlanInTemple (s, layout, work);
+	if (s.prostylePorches)
+		layout.prostylePorches = LayoutProstylePorchesInTemple (s, layout, work);
+	if (s.cellaFrieze)
+		layout.cellaFrieze = LayoutCellaFriezeInTemple (s, layout, work);
+	if (s.naosColonnade)
+		layout.naosColonnade = LayoutNaosColonnadeInTemple (s, layout, work);
+	if (s.pteronCeilings)
+		layout.pteronCeilings = LayoutPteronCeilingsInTemple (s, layout, work);
 	if (s.refinement)
 	{
 		const TempleRefinementSettings &r = *s.refinement;
@@ -1092,6 +1431,7 @@ TempleLayout LayoutWithColumns (const TempleSettings &s, TempleWork &work)
 		RequireRowSeparation (ys, pl.front, en + half, ec + half, "refinement", "refinement");
 		RequireCornerNeighboursSeparation (xs, ys, en + half, ec + half, "refinement",
 		                                   "place deux voisines d'un angle a moins de la somme de leurs demi-etendues plus l'inclinaison");
+		RequireInclinationWithinRing (s);
 		for (TemplePlacement &placement : layout.columns)
 			Incline (placement, r.inclination);
 		layout.stations = NominalRefinementStations (r, layout.krepis);
@@ -1117,6 +1457,53 @@ TempleAddress TempleAddressOf (const CellaPiece &piece)
 	case CellaElement::Anta:            element = TempleElement::Anta; break;
 	case CellaElement::PorchArchitrave: element = TempleElement::PorchArchitrave; break;
 	case CellaElement::PorchFrieze:     element = TempleElement::PorchFrieze; break;
+	}
+	return {element, piece.side, piece.index};
+}
+
+TempleAddress TempleAddressOf (const NaosColonnadePiece &piece)
+{
+	TempleElement element = TempleElement::ColonnadeLowerArchitrave;
+	switch (piece.element)
+	{
+	case NaosColonnadeElement::LowerArchitrave: element = TempleElement::ColonnadeLowerArchitrave; break;
+	case NaosColonnadeElement::UpperArchitrave: element = TempleElement::ColonnadeUpperArchitrave; break;
+	case NaosColonnadeElement::Thranos:         element = TempleElement::ColonnadeThranos; break;
+	}
+	return {element, piece.side, 0};
+}
+
+TempleAddress TempleAddressOf (const CellaPlanPiece &piece)
+{
+	TempleElement element = TempleElement::CellaStep;
+	switch (piece.element)
+	{
+	case CellaPlanElement::Step:      element = TempleElement::CellaStep; break;
+	case CellaPlanElement::SideWall:  element = TempleElement::LongWall; break;
+	case CellaPlanElement::CrossWall: element = TempleElement::CrossWall; break;
+	case CellaPlanElement::Anta:      element = TempleElement::Anta; break;
+	}
+	return {element, piece.side, piece.index};
+}
+
+TempleAddress TempleAddressOf (const ProstylePorchPiece &piece)
+{
+	const TempleElement element = piece.element == ProstylePorchElement::FacadeArchitrave
+	                                  ? TempleElement::PorchArchitrave
+	                                  : TempleElement::PorchArchitraveReturn;
+	return {element, piece.side, piece.index};
+}
+
+TempleAddress TempleAddressOf (const CellaFriezePiece &piece)
+{
+	const bool returnPiece = piece.segment == CellaFriezeSegment::Return;
+	TempleElement element = TempleElement::CellaWallArchitrave;
+	switch (piece.course)
+	{
+	case CellaFriezeCourse::WallArchitrave: element = TempleElement::CellaWallArchitrave; break;
+	case CellaFriezeCourse::Frieze:  element = returnPiece ? TempleElement::CellaFriezeReturn : TempleElement::CellaFrieze; break;
+	case CellaFriezeCourse::Thranos: element = returnPiece ? TempleElement::CellaThranosReturn : TempleElement::CellaThranos; break;
+	case CellaFriezeCourse::RaisedWall: element = TempleElement::CellaRaisedCrossWall; break;
 	}
 	return {element, piece.side, piece.index};
 }
@@ -1157,6 +1544,21 @@ TempleAddress TempleAddressOf (const CeilingPiece &piece)
 	case CeilingElement::Cornice: element = TempleElement::PorchCornice; break;
 	case CeilingElement::Band:    element = TempleElement::PorchBand; break;
 	case CeilingElement::Slab:    element = TempleElement::CeilingSlab; break;
+	}
+	return {element, piece.side, piece.index};
+}
+
+TempleAddress TempleAddressOf (const PteronCeilingPiece &piece)
+{
+	TempleElement element = TempleElement::CeilingBeam;
+	switch (piece.element)
+	{
+	case PteronCeilingElement::Beam:  element = TempleElement::CeilingBeam; break;
+	case PteronCeilingElement::Block: element = TempleElement::CeilingBlock; break;
+	case PteronCeilingElement::Slab:  element = TempleElement::CeilingSlab; break;
+	case PteronCeilingElement::PorchBeam:     element = TempleElement::PorchCeilingBeam; break;
+	case PteronCeilingElement::PorchHalfBeam: element = TempleElement::PorchCeilingHalfBeam; break;
+	case PteronCeilingElement::PorchSlab:     element = TempleElement::PorchCeilingSlab; break;
 	}
 	return {element, piece.side, piece.index};
 }
@@ -1221,7 +1623,12 @@ std::unique_ptr<Mesh> BuildTempleMesh (const TempleSettings &settings, TempleLay
 	                     pieces.entablature.size () + pieces.pediment.size () + pieces.cella.size () +
 	                     (built.cella ? built.cella->porchColumns.size () : 0) + pieces.interior.size () +
 	                     (built.interior ? built.interior->columns.size () : 0) + pieces.epicranitis.size () +
-	                     pieces.porchExtension.size () + pieces.eastCeiling.size () + pieces.flankCeilings.size ());
+	                     pieces.porchExtension.size () + pieces.eastCeiling.size () + pieces.flankCeilings.size () +
+	                     pieces.cellaPlan.size () + pieces.prostylePorches.size () +
+	                     (built.prostylePorches ? built.prostylePorches->columns.size () : 0) + pieces.cellaFrieze.size () +
+	                     pieces.naosColonnade.size () + (built.naosColonnade ? built.naosColonnade->columns.size () : 0) +
+	                     pieces.pteronCeilings.size () + pieces.sima.size () + pieces.roofTiles.size () +
+	                     pieces.roofEaves.size ());
 	for (const TemplePlacement &p : built.columns)
 	{
 		Shear shear;
@@ -1297,6 +1704,60 @@ std::unique_ptr<Mesh> BuildTempleMesh (const TempleSettings &settings, TempleLay
 		built_parts.push_back (append (*piece.mesh, 0.0, 0.0, 0.0, {}, TempleAddressOf (piece)));
 	for (const CeilingPiece &piece : pieces.flankCeilings)
 		built_parts.push_back (append (*piece.mesh, 0.0, 0.0, 0.0, {}, TempleAddressOf (piece)));
+	// Cella generalisee, puis architrave des porches prostyles : pieces deja dans le repere du temple ; puis les
+	// colonnes des porches, avant puis arriere.
+	for (const CellaPlanPiece &piece : pieces.cellaPlan)
+		built_parts.push_back (append (*piece.mesh, 0.0, 0.0, 0.0, {}, TempleAddressOf (piece)));
+	for (const ProstylePorchPiece &piece : pieces.prostylePorches)
+		built_parts.push_back (append (*piece.mesh, 0.0, 0.0, 0.0, {}, TempleAddressOf (piece)));
+	if (built.prostylePorches && pieces.frontPorchColumn)
+		for (const ProstylePorchColumn &c : built.prostylePorches->columns)
+			built_parts.push_back (append (c.side == PeristyleSide::Front ? *pieces.frontPorchColumn : *pieces.backPorchColumn,
+			                               c.x, c.y, c.z, {}, {TempleElement::PorchColumn, c.side, c.index}));
+	// Frise de la cella, en dernier : pieces deja dans le repere du temple.
+	for (const CellaFriezePiece &piece : pieces.cellaFrieze)
+		built_parts.push_back (append (*piece.mesh, 0.0, 0.0, 0.0, {}, TempleAddressOf (piece)));
+	// Colonnade du naos, apres la frise : pieces deja dans le repere du temple, puis les colonnes, etage inferieur puis
+	// superieur.
+	for (const NaosColonnadePiece &piece : pieces.naosColonnade)
+		built_parts.push_back (append (*piece.mesh, 0.0, 0.0, 0.0, {}, TempleAddressOf (piece)));
+	if (built.naosColonnade && pieces.lowerColonnadeColumn)
+		for (const NaosColonnadeColumn &c : built.naosColonnade->columns)
+		{
+			const bool lower = c.storey == NaosColonnadeStorey::Lower;
+			built_parts.push_back (append (lower ? *pieces.lowerColonnadeColumn : *pieces.upperColonnadeColumn, c.x, c.y, c.z,
+			                               {}, {lower ? TempleElement::ColonnadeLowerColumn : TempleElement::ColonnadeUpperColumn,
+			                                    c.side, c.index}));
+		}
+	// Plafonds des pteras, apres la colonnade : pieces deja dans le repere du temple.
+	for (const PteronCeilingPiece &piece : pieces.pteronCeilings)
+		built_parts.push_back (append (*piece.mesh, 0.0, 0.0, 0.0, {}, TempleAddressOf (piece)));
+	// Sima, avant la couverture des pans (registre CG-23) : Front puis Back, deja dans le repere du temple.
+	for (std::size_t k = 0; k < pieces.sima.size (); ++k)
+		built_parts.push_back (append (*pieces.sima[k], 0.0, 0.0, 0.0, {},
+		                               {TempleElement::Sima, k == 0 ? PeristyleSide::Front : PeristyleSide::Back, 0}));
+	// Couverture des pans, apres la sima (registre CG-24) : couches droite et gauche, puis couvre-joints par Y
+	// croissants, deja dans le repere du temple.
+	for (std::size_t k = 0; k < pieces.roofTiles.size (); ++k)
+	{
+		const TempleAddress address =
+			k < 2 ? TempleAddress {TempleElement::RoofLayer, k == 0 ? PeristyleSide::Right : PeristyleSide::Left, 0}
+			      : TempleAddress {TempleElement::CoverTile, PeristyleSide::Front, static_cast<int> (k - 2)};
+		built_parts.push_back (append (*pieces.roofTiles[k], 0.0, 0.0, 0.0, {}, address));
+	}
+	// Egout, apres la couverture des pans (registre PE10, CG-25) : bandes droite et gauche, puis antefixes du flanc
+	// droit et du flanc gauche par Y croissants, deja dans le repere du temple.
+	const std::size_t antefixesPerFlank = pieces.roofEaves.size () > 2 ? (pieces.roofEaves.size () - 2) / 2 : 0;
+	for (std::size_t k = 0; k < pieces.roofEaves.size (); ++k)
+	{
+		const std::size_t rank = k < 2 ? 0 : k - 2;
+		const bool right = k < 2 ? k == 0 : rank < antefixesPerFlank;
+		const TempleAddress address =
+			k < 2 ? TempleAddress {TempleElement::EavesBand, right ? PeristyleSide::Right : PeristyleSide::Left, 0}
+			      : TempleAddress {TempleElement::Antefix, right ? PeristyleSide::Right : PeristyleSide::Left,
+			                       static_cast<int> (right ? rank : rank - antefixesPerFlank)};
+		built_parts.push_back (append (*pieces.roofEaves[k], 0.0, 0.0, 0.0, {}, address));
+	}
 
 	auto mesh = std::make_unique<Mesh> ();
 	mesh->SetVertices (static_cast<unsigned> (acc.vertices.size () / 3), acc.vertices.data ());

@@ -8,9 +8,12 @@
 // monument, MonumentTempleSettings), 34 colonnes, sans son entablement ni son
 // fronton ; 3, le temple synthetique de size 0 avec l'entablement synthetique
 // (SyntheticEntablatureSettings : anneau et 72 triglyphes) ; 4, temple du
-// README avec son entablement et son fronton. Compteurs : faces du
-// maillage, et allocations d'un appel (alloc_bytes : octets demandes, cumules ;
-// un majorant de la memoire de pointe).
+// README avec son entablement et son fronton ; 5, le temple de size 4 raffine
+// par les raffinements du document (MonumentRefinementSettings, pose a la
+// demande) ; 6, le Parthenon (EmbeddedMonument ("temple-parthenon")) raffine
+// de meme. Compteurs : faces du maillage, et allocations d'un appel
+// (alloc_bytes : octets demandes, cumules ; un majorant de la memoire de
+// pointe).
 
 #include <exception>
 #include <initializer_list>
@@ -31,7 +34,7 @@ namespace
 {
 	TempleSettings Settings (const benchmark::State &state)
 	{
-		if (state.range(0) == 2 || state.range(0) == 4)
+		if (state.range(0) == 2 || state.range(0) == 4 || state.range(0) == 5)
 		{
 			TempleSettings readme = MonumentTempleSettings(HephaistosMonument());
 			if (state.range(0) == 2)
@@ -39,7 +42,16 @@ namespace
 				readme.pediment.reset();
 				readme.entablature.reset();
 			}
+			if (state.range(0) == 5)
+				readme.refinement = MonumentRefinementSettings(HephaistosMonument());
 			return readme;
+		}
+		if (state.range(0) == 6)
+		{
+			const MonumentData &parthenon = EmbeddedMonument("temple-parthenon");
+			TempleSettings p = MonumentTempleSettings(parthenon);
+			p.refinement = MonumentRefinementSettings(parthenon);
+			return p;
 		}
 		TempleSettings t = cgarchi_test::SyntheticTempleSettings();
 		const bool large = state.range(0) == 1;
@@ -95,7 +107,7 @@ void BM_ClassicalTemple_Layout (benchmark::State &state)
 		benchmark::DoNotOptimize(layout);
 	});
 }
-BENCHMARK(BM_ClassicalTemple_Layout)->ArgName("size")->Arg(0)->Arg(1)->Arg(2)->Arg(3)->Arg(4)->Unit(benchmark::kMicrosecond);
+BENCHMARK(BM_ClassicalTemple_Layout)->ArgName("size")->Arg(0)->Arg(1)->Arg(2)->Arg(3)->Arg(4)->Arg(5)->Arg(6)->Unit(benchmark::kMicrosecond);
 
 void BM_ClassicalTemple_Mesh (benchmark::State &state)
 {
@@ -107,7 +119,7 @@ void BM_ClassicalTemple_Mesh (benchmark::State &state)
 		benchmark::DoNotOptimize(mesh->GetNFaces());
 	});
 }
-BENCHMARK(BM_ClassicalTemple_Mesh)->ArgName("size")->Arg(0)->Arg(1)->Arg(2)->Arg(3)->Arg(4)->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_ClassicalTemple_Mesh)->ArgName("size")->Arg(0)->Arg(1)->Arg(2)->Arg(3)->Arg(4)->Arg(5)->Arg(6)->Unit(benchmark::kMillisecond);
 
 // Cout propre de l'entablement du point size 3 (7 x 12 synthetique), hors
 // temple : argument `part` 0, l'anneau seul (SweepRectangularRing de la

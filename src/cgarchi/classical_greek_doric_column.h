@@ -36,9 +36,13 @@ namespace classical
 //   - gorgerin (hypotrachelion), compte dans le chapiteau : cylindre cannele
 //     au rayon upperDiameter / 2, les cannelures du fut continuant jusqu'a son
 //     sommet, ou elles s'arretent a plat sous le premier annelet (registre
-//     GD2b). A son pied, une rainure : cylindre circulaire de hauteur
-//     grooveHeight, au rayon upperDiameter / 2 - grooveDepth, raccorde au fut
-//     et au gorgerin par deux jonctions plates (registre GD3c) ;
+//     GD2b). A son pied, une rainure de hauteur grooveHeight, raccordee au fut
+//     et au gorgerin par deux jonctions plates : cylindre circulaire au rayon
+//     r = upperDiameter / 2 - grooveDepth si r est au plus au fond des
+//     cannelures du sommet du fut (registre GD3c) ; sinon, section cannelee
+//     du sommet du fut ecretee par le cercle r, min (cercle, cannelure) : les
+//     aretes sont entamees, le fond des cannelures reste (registre GD3e,
+//     Ring::MakeCappedFluted) ;
 //   - annelets en gradins (registre GD3a) : suite de listels jointifs
 //     {hauteur, saillie}, de bas en haut ; deux listels voisins se raccordent
 //     par une jonction plate ;
@@ -78,7 +82,7 @@ struct GreekDoricColumnSettings
 
 	double hypotrachelionHeight = 0.0;   // gorgerin, rainure comprise ; 0 : sans gorgerin
 	double grooveHeight = 0.0;           // rainure au pied du gorgerin ; 0 : sans rainure
-	double grooveDepth = 0.0;            // depuis upperDiameter / 2 ; fond sous celui des cannelures
+	double grooveDepth = 0.0;            // depuis upperDiameter / 2 (cercle des aretes)
 
 	std::vector<GreekDoricAnnulet> annulets;   // de bas en haut ; vide : sans annelet
 
@@ -149,10 +153,9 @@ double GreekDoricFluteBottomRatio (int fluteCount, FluteSection section, double 
 //     pi / fluteCount) ;
 //   - annulets compte plus de kGreekDoricMaxAnnulets listels ;
 //   - grooveHeight depasse hypotrachelionHeight ; grooveDepth
-//     est non nulle sans rainure, nulle avec une rainure, ou au moins egale a
-//     upperDiameter / 2 ; le fond de la rainure est au-dessus du fond des
-//     cannelures au sommet du fut (limite de representation : un anneau a la
-//     fois circulaire et cannele n'existe pas) ;
+//     est non nulle sans rainure, nulle avec une rainure, au moins egale a
+//     upperDiameter / 2, ou absorbee par l'arrondi en float au rayon
+//     upperDiameter / 2 ;
 //   - echinusJunctionHeight n'est pas dans ]0, echinusHeight[ ;
 //   - echinusLipRadius est inferieur a la demi-distance de la jonction a la
 //     tete (aucun arc) ;
@@ -181,7 +184,8 @@ ColumnProfile BuildGreekDoricColumnProfile (const GreekDoricColumnSettings &sett
 // cercle, rayon ; carre, demi-cote ; anneau cannele de rayon R aux aretes, une
 // cannelure centree sur chaque axe (registre GD8) : R cos (demi-angle), soit
 // R cos (pi / N), chaque section restant sous sa corde (la section a trois
-// centres par la validation). Le maillage etant lineaire entre deux anneaux, le maximum sur
+// centres par la validation) ; anneau ecrete de la rainure (GD3e), le meme
+// majorant, atteint par l'anneau du sommet du fut. Le maillage etant lineaire entre deux anneaux, le maximum sur
 // les anneaux est celui du maillage ; le point le plus saillant de l'echine est
 // un sommet du profil.
 struct GreekDoricColumnHalfExtents

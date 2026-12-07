@@ -1,4 +1,4 @@
-// Document du monument "monument/v15" : lecteur strict a exception, documents
+// Document du monument "monument/v25" : lecteur strict a exception, documents
 // embarques, conversion vers les reglages du temple et mode partiel.
 #include <cgarchi/classical_monument.h>
 
@@ -45,8 +45,8 @@ namespace
 	              "un nom par MonumentStatus, dans l'ordre");
 
 	// Unites du document, dans l'ordre de MonumentUnit, en octets UTF-8 (degre).
-	constexpr const char *kUnitNames[] = {"m", "in", "mm", "1", "ft", "ft+in", "\302\260", "ratio"};
-	static_assert(std::size(kUnitNames) == static_cast<std::size_t>(MonumentUnit::Ratio) + 1,
+	constexpr const char *kUnitNames[] = {"m", "in", "mm", "1", "ft", "ft+in", "\302\260", "ratio", "cm"};
+	static_assert(std::size(kUnitNames) == static_cast<std::size_t>(MonumentUnit::Centimetre) + 1,
 	              "un nom par MonumentUnit, dans l'ordre");
 
 	// Mots de la division du triglyphe, dans l'ordre de MonumentDivisionKind.
@@ -134,6 +134,32 @@ namespace
 		return block;
 	}
 
+	// StrictReader::Enum sur toute la table `names` : la liste des mots admis est la table elle-meme, si bien qu'un
+	// mot ajoute a la table est admis sans autre changement.
+	template <std::size_t N, std::size_t... I>
+	bool EnumOf (Reader &r, const json &obj, const std::string &path, const char *key, const char *const (&names)[N],
+	             std::index_sequence<I...>, int &index)
+	{
+		return r.Enum(obj, path, key, {names[I]...}, index);
+	}
+
+	template <std::size_t N>
+	bool EnumOf (Reader &r, const json &obj, const std::string &path, const char *key, const char *const (&names)[N],
+	             int &index)
+	{
+		return EnumOf(r, obj, path, key, names, std::make_index_sequence<N> {}, index);
+	}
+
+	// Identifiant de source (registre PA-7) : une majuscule ASCII, puis des minuscules ASCII, « P », « Or ».
+	constexpr const char *kSourceIdGrammar = "[A-Z][a-z]*";
+
+	bool IsSourceIdentifier (const std::string &id)
+	{
+		if (id.empty() || id.front() < 'A' || id.front() > 'Z')
+			return false;
+		return std::all_of(id.begin() + 1, id.end(), [](char c) { return c >= 'a' && c <= 'z'; });
+	}
+
 	// `readme` : chaine non vide.
 	void ReadPlace (Reader &r, const json &obj, const std::string &path, std::string &out)
 	{
@@ -141,17 +167,14 @@ namespace
 			r.Error(json_reader::Join(path, "readme"), "empty place");
 	}
 
-	// `unit` : une des huit ; "1" pour un compte et lui seul, "°" pour un angle et lui seul, "ratio" pour un
+	// `unit` : un mot de kUnitNames ; "1" pour un compte et lui seul, "°" pour un angle et lui seul, "ratio" pour un
 	// rapport et lui seul ; "ft+in" pour une longueur dont `pairAllowed` admet la cote a deux nombres (une valeur,
 	// et non une suite, un polygone, un controle ou un profil).
 	bool ReadUnit (Reader &r, const json &obj, const std::string &path, Quantity quantity, MonumentUnit &out,
 	               bool pairAllowed = false)
 	{
 		int unit = -1;
-		if (!r.Enum(obj, path, "unit",
-		            {kUnitNames[0], kUnitNames[1], kUnitNames[2], kUnitNames[3], kUnitNames[4], kUnitNames[5],
-		             kUnitNames[6], kUnitNames[7]},
-		            unit))
+		if (!EnumOf(r, obj, path, "unit", kUnitNames, unit))
 			return false;
 		out = static_cast<MonumentUnit>(unit);
 		if (quantity == Quantity::Count && out != MonumentUnit::One)
@@ -197,14 +220,11 @@ namespace
 		return true;
 	}
 
-	// Statut d'une valeur ou d'une suite ; false si absent ou hors des six.
+	// Statut d'une valeur ou d'une suite ; false si absent ou hors de kStatusNames.
 	bool ReadStatus (Reader &r, const json &obj, const std::string &path, MonumentStatus &out)
 	{
 		int status = -1;
-		if (!r.Enum(obj, path, "status",
-		            {kStatusNames[0], kStatusNames[1], kStatusNames[2], kStatusNames[3], kStatusNames[4],
-		             kStatusNames[5]},
-		            status))
+		if (!EnumOf(r, obj, path, "status", kStatusNames, status))
 			return false;
 		out = static_cast<MonumentStatus>(status);
 		return true;
@@ -236,6 +256,33 @@ namespace
 		}
 	}
 
+	// Liste requise `obj[key]` de cellaPlan : chaque element passe a `item` avec son chemin indice ("x[2]") ; refus
+	// "required field is missing" si elle manque, type faux si ce n'est pas un tableau.
+	template <typename Item>
+	void ListOf (Reader &r, const json &obj, const std::string &parent, const char *key, Item item)
+	{
+		if (!r.Require(obj, parent, {key}))
+			return;
+		const json &list = *json_reader::Member(obj, key);
+		const std::string listPath = json_reader::Join(parent, key);
+		if (!list.is_array())
+		{
+			r.TypeError(listPath, "an array", list);
+			return;
+		}
+		for (std::size_t i = 0; i < list.size(); ++i)
+			item(list[i], json_reader::Indexed(listPath, i));
+	}
+
+	// Element objet d'une liste : faux, refus de type signale, sinon.
+	bool ObjectItem (Reader &r, const json &item, const std::string &path)
+	{
+		if (item.is_object())
+			return true;
+		r.TypeError(path, "an object", item);
+		return false;
+	}
+
 	class DocumentReader
 	{
 	public:
@@ -248,8 +295,22 @@ namespace
 			const json *v = RequiredObject(m_r, section, parent, key);
 			if (!v)
 				return;
-			const std::string path = json_reader::Join(parent, key);
-			m_r.Known(*v, path, {"value", "unit", "status", "sources", "readme"});
+			ValueAt(*v, json_reader::Join(parent, key), quantity, out);
+		}
+
+		// Objet de valeur `obj` au chemin `path` (element d'une liste de cellaPlan) : memes regles que Value.
+		void ValueAt (const json &obj, const std::string &path, Quantity quantity, MonumentValue &out)
+		{
+			if (!obj.is_object())
+			{
+				m_r.TypeError(path, "an object", obj);
+				return;
+			}
+			const json *v = &obj;
+			if (quantity == Quantity::Length)
+				m_r.Known(*v, path, {"value", "unit", "status", "sources", "readme", "provisional"});
+			else
+				m_r.Known(*v, path, {"value", "unit", "status", "sources", "readme"});
 			m_r.Require(*v, path, {"unit", "status", "sources", "readme"});
 			const bool hasUnit = ReadUnit(m_r, *v, path, quantity, out.unit, true);
 
@@ -260,6 +321,13 @@ namespace
 			const bool missing = hasStatus && out.status == MonumentStatus::Missing;
 			if (hasStatus && hasSources)
 				CheckSources(path, out.status, out.sources);
+			if (quantity == Quantity::Length && json_reader::Member(*v, "provisional"))
+			{
+				if (hasStatus && !missing)
+					m_r.Error(json_reader::Join(path, "provisional"), "only a \"manquant\" value admits a provisional value");
+				else if (hasStatus)
+					Provisional(*v, path, out);
+			}
 
 			const json *value = json_reader::Member(*v, "value");
 			if (hasStatus && missing && value)
@@ -288,6 +356,29 @@ namespace
 				if (m_r.Number(*v, path, "value", json_reader::Above(0.0), x))
 					out.value = x;
 			}
+		}
+
+		// Objet `provisional` d'une valeur de longueur manquante (D3-38) : { value, unit, status "convention" },
+		// value > 0, unite de longueur scalaire (jamais "ft+in") ; refus nommes "<cle>.provisional".
+		void Provisional (const json &v, const std::string &path, MonumentValue &out)
+		{
+			const json *p = m_r.Object(v, path, "provisional");
+			if (!p)
+				return;
+			const std::string pPath = json_reader::Join(path, "provisional");
+			m_r.Known(*p, pPath, {"value", "unit", "status"});
+			m_r.Require(*p, pPath, {"value", "unit", "status"});
+			MonumentProvisional provisional;
+			bool ok = ReadUnit(m_r, *p, pPath, Quantity::Length, provisional.unit);
+			MonumentStatus status = MonumentStatus::Missing;
+			if (ReadStatus(m_r, *p, pPath, status) && status != MonumentStatus::Convention)
+				m_r.Error(json_reader::Join(pPath, "status"), std::string("a provisional value requires status \"") +
+				                                                  kStatusNames[static_cast<int>(MonumentStatus::Convention)] +
+				                                                  "\"");
+			ok = status == MonumentStatus::Convention && ok;
+			ok = m_r.Number(*p, pPath, "value", json_reader::Above(0.0), provisional.value) && ok;
+			if (ok)
+				out.provisional = provisional;
 		}
 
 		// Suite de valeurs (regle R5 du script) : values > 0, kinds parmi les mots de `w`, meme
@@ -483,6 +574,13 @@ namespace
 					ok = false;
 					continue;
 				}
+				if (!IsSourceIdentifier(id.get<std::string>()))
+				{
+					m_r.Error(json_reader::Indexed(listPath, i), "source identifier \"" + id.get<std::string>() +
+					                                                 "\" outside " + kSourceIdGrammar);
+					ok = false;
+					continue;
+				}
 				out.push_back(id.get<std::string>());
 				m_cited.insert(out.back());
 				if (m_table.find(out.back()) == m_table.end())
@@ -527,6 +625,12 @@ namespace
 			return;
 		for (auto it = t->begin(); it != t->end(); ++it)
 		{
+			if (!IsSourceIdentifier(it.key()))
+			{
+				r.Error(json_reader::Join("sources", it.key()),
+				        "source identifier \"" + it.key() + "\" outside " + kSourceIdGrammar);
+				continue;
+			}
 			std::string label;
 			if (r.String(*t, "sources", it.key().c_str(), label))
 				out.emplace(it.key(), std::move(label));
@@ -645,7 +749,7 @@ namespace
 		const char *needed;
 	};
 
-	std::array<BlockDependency, 16> BlockDependencies (const MonumentBlocks &b)
+	std::array<BlockDependency, 21> BlockDependencies (const MonumentBlocks &b)
 	{
 		return {{{b.controls, "controls", b.peristyle, "peristyle"},
 		         {b.krepisControls, "krepisControls", b.krepis, "krepis"},
@@ -662,7 +766,85 @@ namespace
 		         {b.eastCeiling, "eastCeiling", b.porchExtension, "porchExtension"},
 		         {b.eastCeilingControls, "eastCeilingControls", b.eastCeiling, "eastCeiling"},
 		         {b.flankCeilings, "flankCeilings", b.eastCeiling, "eastCeiling"},
-		         {b.flankCeilingsControls, "flankCeilingsControls", b.flankCeilings, "flankCeilings"}}};
+		         {b.flankCeilingsControls, "flankCeilingsControls", b.flankCeilings, "flankCeilings"},
+		         {b.refinementControls, "refinementControls", b.refinements, "refinements"},
+		         {b.prostylePorches, "prostylePorches", b.cellaPlan, "cellaPlan"},
+		         {b.naosColonnade, "naosColonnade", b.cellaPlan, "cellaPlan"},
+		         {b.ceilings, "ceilings", b.prostylePorches, "prostylePorches"},
+		         {b.roof, "roof", b.pediment, "pediment"}}};
+	}
+
+	// Blocs exclusifs, par paires : une cella est in antis (cella) ou generalisee (cellaPlan), decision P6-2 ;
+	// l'interieur est celui de la cella in antis (interior) ou la colonnade du naos de la cella generalisee
+	// (naosColonnade), decision P8-1 ; les plafonds sont ceux de la cella in antis (eastCeiling, flankCeilings) ou ceux
+	// des pteras de la cella generalisee (ceilings), MO-P10. Table unique du lecteur (`excludes block`), du rapport
+	// des parties (ReportMonumentParts) et des parties exclues (MonumentPartExcludedBy).
+	struct BlockExclusion
+	{
+		bool        present;
+		const char *block;
+		bool        otherPresent;
+		const char *other;
+		const char *rule;
+	};
+
+	std::array<BlockExclusion, 4> BlockExclusions (const MonumentBlocks &b)
+	{
+		return {{{b.cellaPlan, "cellaPlan", b.cella, "cella", "decision P6-2"},
+		         {b.naosColonnade, "naosColonnade", b.interior, "interior", "decision P8-1"},
+		         {b.ceilings, "ceilings", b.eastCeiling, "eastCeiling", "registre MO-P10"},
+		         {b.ceilings, "ceilings", b.flankCeilings, "flankCeilings", "registre MO-P10"}}};
+	}
+
+	// Blocs de la partie `part` : la partie est presente des que l'un d'eux l'est (PartPresent).
+	std::vector<const char *> PartBlocks (MonumentPart part)
+	{
+		switch (part)
+		{
+		case MonumentPart::Krepis:         return {"krepis"};
+		case MonumentPart::Peristyle:      return {"peristyle"};
+		case MonumentPart::Columns:        return {"columns"};
+		case MonumentPart::Entablature:    return {"entablature"};
+		case MonumentPart::Pediment:       return {"pediment"};
+		case MonumentPart::Cella:          return {"cella", "cellaPlan"};
+		case MonumentPart::Porches:        return {"cella", "prostylePorches"};
+		case MonumentPart::Interior:       return {"interior", "naosColonnade"};
+		case MonumentPart::Epicranitis:    return {"epicranitis"};
+		case MonumentPart::PorchExtension: return {"porchExtension"};
+		case MonumentPart::EastCeiling:    return {"eastCeiling"};
+		case MonumentPart::FlankCeilings:  return {"flankCeilings"};
+		case MonumentPart::Ceilings:       return {"ceilings"};
+		case MonumentPart::Roof:           return {"roof"};
+		}
+		throw std::invalid_argument("Monument : partie hors de l'enumeration");
+	}
+
+	// Bloc present qui exclut le bloc `block` (P9-18, F2) : directement, par la table des blocs exclusifs, ou par un
+	// bloc que `block` exige (table des dependances de blocs) et qu'un bloc present exclut ; nullptr sinon. Les deux
+	// tables sont celles du lecteur ; la table des dependances est sans cycle, sa longueur borne la recursion.
+	const char *BlockExcludedBy (const MonumentBlocks &b, std::string_view block, std::size_t depth = 0)
+	{
+		const auto dependencies = BlockDependencies(b);
+		if (depth > dependencies.size())
+			throw std::logic_error("Monument : cycle dans la table des dependances de blocs");
+		for (const BlockExclusion &ex : BlockExclusions(b))
+		{
+			if (ex.block == block && ex.otherPresent)
+				return ex.other;
+			if (ex.other == block && ex.present)
+				return ex.block;
+		}
+		for (const BlockDependency &dep : dependencies)
+			if (dep.block == block)
+				if (const char *by = BlockExcludedBy(b, dep.needed, depth + 1))
+					return by;
+		return nullptr;
+	}
+
+	// Plafonds des pteras sans la frise des porches, dont le thranos porte les poutres (MO-P10).
+	bool CeilingsWithoutFrieze (const MonumentData &d)
+	{
+		return d.present.ceilings && d.present.prostylePorches && !d.prostylePorches.frieze;
 	}
 
 	// Retire le bloc `block` : drapeau faux, valeurs par defaut (manquantes).
@@ -691,6 +873,13 @@ namespace
 		else if (block == "eastCeilingControls")    { p.eastCeilingControls = false; d.eastCeilingControls = {}; }
 		else if (block == "flankCeilings")          { p.flankCeilings = false; d.flankCeilings = {}; }
 		else if (block == "flankCeilingsControls")  { p.flankCeilingsControls = false; d.flankCeilingsControls = {}; }
+		else if (block == "refinements")            { p.refinements = false; d.refinements = {}; }
+		else if (block == "refinementControls")     { p.refinementControls = false; d.refinementControls = {}; }
+		else if (block == "cellaPlan")              { p.cellaPlan = false; d.cellaPlan = {}; }
+		else if (block == "prostylePorches")        { p.prostylePorches = false; d.prostylePorches = {}; }
+		else if (block == "naosColonnade")          { p.naosColonnade = false; d.naosColonnade = {}; }
+		else if (block == "ceilings")               { p.ceilings = false; d.ceilings = {}; }
+		else if (block == "roof")                   { p.roof = false; d.roof = {}; }
 		else
 			throw std::logic_error("Monument : bloc inconnu");
 	}
@@ -713,7 +902,8 @@ namespace
 		         "krepisControls", "columnControls", "entablature", "entablatureControls", "pediment", "pedimentControls",
 		         "cella", "cellaControls", "interior", "interiorControls", "epicranitis", "epicranitisControls",
 		         "porchExtension", "porchExtensionControls", "eastCeiling", "eastCeilingControls", "flankCeilings",
-		         "flankCeilingsControls"});
+		         "flankCeilingsControls", "refinements", "refinementControls", "cellaPlan", "prostylePorches",
+		         "naosColonnade", "ceilings", "roof"});
 		r.Require(doc, std::string(), {"monument"});
 		r.String(doc, std::string(), "monument", data.monument);
 		ReadSourceDocument(r, doc, data.source);
@@ -1321,6 +1511,326 @@ namespace
 			for (const auto &[key, value] : results)
 				ReadResult(r, *c, p, key, *value);
 		}
+		if (const json *f = OptionalBlock(r, doc, "refinements", data.present.refinements))
+		{
+			const std::string p = "refinements";
+			r.Known(*f, p, {"northSagitta", "southSagitta", "eastSagitta", "westSagitta", "columnInclination"});
+			MonumentRefinements &m = data.refinements;
+			values.Value(*f, p, "northSagitta", Quantity::Length, m.northSagitta);
+			values.Value(*f, p, "southSagitta", Quantity::Length, m.southSagitta);
+			values.Value(*f, p, "eastSagitta", Quantity::Length, m.eastSagitta);
+			values.Value(*f, p, "westSagitta", Quantity::Length, m.westSagitta);
+			values.Value(*f, p, "columnInclination", Quantity::Length, m.columnInclination);
+		}
+		if (const json *c = OptionalBlock(r, doc, "refinementControls", data.present.refinementControls))
+		{
+			const char *p = "refinementControls";
+			r.Known(*c, p,
+			        {"northSagittaCm", "southSagittaCm", "eastSagittaCm", "westSagittaCm", "parthenonInclination",
+			         "parthenonColumnHeight", "centreLift"});
+			MonumentRefinementControls &m = data.refinementControls;
+			const std::pair<const char *, MonumentControlValue *> lengths[] = {
+				{"northSagittaCm", &m.northSagittaCm},
+				{"southSagittaCm", &m.southSagittaCm},
+				{"eastSagittaCm", &m.eastSagittaCm},
+				{"westSagittaCm", &m.westSagittaCm},
+				{"parthenonInclination", &m.parthenonInclination},
+				{"parthenonColumnHeight", &m.parthenonColumnHeight},
+				{"centreLift", &m.centreLift},
+			};
+			for (const auto &[key, value] : lengths)
+				ReadControl(r, *c, p, key, Quantity::Length, *value);
+		}
+
+		if (const json *c = OptionalBlock(r, doc, "cellaPlan", data.present.cellaPlan))
+		{
+			const std::string p = "cellaPlan";
+			r.Known(*c, p,
+			        {"stepHeights", "treads", "pteronEast", "pteronWest", "wallRetreat", "sideWallThickness",
+			         "sideWallSpan", "wallTop", "eastWallPosition", "westWallPosition", "crossWalls", "roomLengths",
+			         "deducedRoom", "naosRoom", "antae"});
+			MonumentCellaPlan &m = data.cellaPlan;
+			const auto lengthList = [&](const char *key, std::vector<MonumentValue> &out) {
+				ListOf(r, *c, p, key, [&](const json &item, const std::string &path) {
+					out.emplace_back();
+					values.ValueAt(item, path, Quantity::Length, out.back());
+				});
+			};
+			lengthList("stepHeights", m.stepHeights);
+			ListOf(r, *c, p, "treads", [&](const json &item, const std::string &path) {
+				m.treads.emplace_back();
+				if (!ObjectItem(r, item, path))
+					return;
+				r.Known(item, path, {"east", "west", "flank"});
+				values.Value(item, path, "east", Quantity::Length, m.treads.back().east);
+				values.Value(item, path, "west", Quantity::Length, m.treads.back().west);
+				values.Value(item, path, "flank", Quantity::Length, m.treads.back().flank);
+			});
+			const std::pair<const char *, MonumentValue *> lengths[] = {
+				{"pteronEast", &m.pteronEast},
+				{"pteronWest", &m.pteronWest},
+				{"wallRetreat", &m.wallRetreat},
+				{"sideWallThickness", &m.sideWallThickness},
+				{"sideWallSpan", &m.sideWallSpan},
+				{"wallTop", &m.wallTop},
+				{"eastWallPosition", &m.eastWallPosition},
+				{"westWallPosition", &m.westWallPosition},
+			};
+			for (const auto &[key, value] : lengths)
+				values.Value(*c, p, key, Quantity::Length, *value);
+			ListOf(r, *c, p, "crossWalls", [&](const json &item, const std::string &path) {
+				m.crossWalls.emplace_back();
+				if (!ObjectItem(r, item, path))
+					return;
+				r.Known(item, path, {"thickness", "door"});
+				MonumentCellaPlanWall &wall = m.crossWalls.back();
+				values.Value(item, path, "thickness", Quantity::Length, wall.thickness);
+				if (json_reader::Member(item, "door"))
+					if (const json *door = r.Object(item, path, "door"))
+					{
+						const std::string doorPath = json_reader::Join(path, "door");
+						r.Known(*door, doorPath, {"width", "lintelHeight"});
+						wall.door.emplace();
+						values.Value(*door, doorPath, "width", Quantity::Length, wall.door->width);
+						values.Value(*door, doorPath, "lintelHeight", Quantity::Length, wall.door->lintelHeight);
+					}
+			});
+			lengthList("roomLengths", m.roomLengths);
+			values.Value(*c, p, "deducedRoom", Quantity::Count, m.deducedRoom);
+			values.Value(*c, p, "naosRoom", Quantity::Count, m.naosRoom);
+			if (json_reader::Member(*c, "antae"))
+				if (const json *a = r.Object(*c, p, "antae"))
+				{
+					const std::string antaePath = json_reader::Join(p, "antae");
+					r.Known(*a, antaePath, {"innerProjection", "outerProjection", "headLength"});
+					m.antae.emplace();
+					values.Value(*a, antaePath, "innerProjection", Quantity::Length, m.antae->innerProjection);
+					values.Value(*a, antaePath, "outerProjection", Quantity::Length, m.antae->outerProjection);
+					values.Value(*a, antaePath, "headLength", Quantity::Length, m.antae->headLength);
+				}
+			if (const json *list = json_reader::Member(*c, "stepHeights"); list && list->is_array() && list->empty())
+				r.Error(json_reader::Join(p, "stepHeights"), "empty array");
+			if (const json *list = json_reader::Member(*c, "crossWalls"); list && list->is_array() && list->size() < 2)
+				r.Error(json_reader::Join(p, "crossWalls"), "fewer than 2 cross walls");
+		}
+		if (const json *c = OptionalBlock(r, doc, "prostylePorches", data.present.prostylePorches))
+		{
+			const std::string p = "prostylePorches";
+			r.Known(*c, p, {"east", "west", "architraveHeight", "architraveDepth", "frieze"});
+			MonumentProstylePorches &m = data.prostylePorches;
+			for (const auto &[name, porch] : {std::make_pair("east", &m.east), std::make_pair("west", &m.west)})
+			{
+				const json *o = RequiredObject(r, *c, p, name);
+				if (!o)
+					continue;
+				const std::string porchPath = json_reader::Join(p, name);
+				r.Known(*o, porchPath, {"columnCount", "endSpacing", "meanSpacing", "axisPosition", "column"});
+				values.Value(*o, porchPath, "columnCount", Quantity::Count, porch->columnCount);
+				values.Value(*o, porchPath, "endSpacing", Quantity::Length, porch->endSpacing);
+				values.Value(*o, porchPath, "meanSpacing", Quantity::Length, porch->meanSpacing);
+				values.Value(*o, porchPath, "axisPosition", Quantity::Length, porch->axisPosition);
+				const json *col = RequiredObject(r, *o, porchPath, "column");
+				if (!col)
+					continue;
+				const std::string columnPath = json_reader::Join(porchPath, "column");
+				r.Known(*col, columnPath,
+				        {"lowerDiameter", "upperDiameter", "height", "capitalHeight", "abacus", "fluteCount"});
+				MonumentProstyleColumn &k = porch->column;
+				values.Value(*col, columnPath, "lowerDiameter", Quantity::Length, k.lowerDiameter);
+				values.Value(*col, columnPath, "upperDiameter", Quantity::Length, k.upperDiameter);
+				values.Value(*col, columnPath, "height", Quantity::Length, k.height);
+				values.Value(*col, columnPath, "capitalHeight", Quantity::Length, k.capitalHeight);
+				values.Value(*col, columnPath, "abacus", Quantity::Length, k.abacus);
+				values.Value(*col, columnPath, "fluteCount", Quantity::Count, k.fluteCount);
+			}
+			values.Value(*c, p, "architraveHeight", Quantity::Length, m.architraveHeight);
+			values.Value(*c, p, "architraveDepth", Quantity::Length, m.architraveDepth);
+			if (json_reader::Member(*c, "frieze"))
+				if (const json *f = r.Object(*c, p, "frieze"))
+				{
+					const std::string friezePath = json_reader::Join(p, "frieze");
+					r.Known(*f, friezePath, {"wallArchitraveHeight", "friezeHeight", "thranosHeight"});
+					m.frieze.emplace();
+					values.Value(*f, friezePath, "wallArchitraveHeight", Quantity::Length, m.frieze->wallArchitraveHeight);
+					values.Value(*f, friezePath, "friezeHeight", Quantity::Length, m.frieze->friezeHeight);
+					values.Value(*f, friezePath, "thranosHeight", Quantity::Length, m.frieze->thranosHeight);
+				}
+		}
+		if (const json *c = OptionalBlock(r, doc, "naosColonnade", data.present.naosColonnade))
+		{
+			const std::string p = "naosColonnade";
+			r.Known(*c, p, {"flank", "back", "axisSpan", "lowerColumn", "upperColumn", "lowerArchitraveHeight",
+			                "lowerArchitraveSoffit", "upperArchitraveHeight", "upperArchitraveSoffit", "thranos"});
+			MonumentNaosColonnade &m = data.naosColonnade;
+			if (const json *f = RequiredObject(r, *c, p, "flank"))
+			{
+				const std::string flankPath = json_reader::Join(p, "flank");
+				r.Known(*f, flankPath, {"columnCount", "firstAxis", "meanSpacing", "backSpacing"});
+				values.Value(*f, flankPath, "columnCount", Quantity::Count, m.flank.columnCount);
+				values.Value(*f, flankPath, "firstAxis", Quantity::Length, m.flank.firstAxis);
+				values.Value(*f, flankPath, "meanSpacing", Quantity::Length, m.flank.meanSpacing);
+				values.Value(*f, flankPath, "backSpacing", Quantity::Length, m.flank.backSpacing);
+			}
+			if (const json *b = RequiredObject(r, *c, p, "back"))
+			{
+				const std::string backPath = json_reader::Join(p, "back");
+				r.Known(*b, backPath, {"columnCount", "meanSpacing"});
+				values.Value(*b, backPath, "columnCount", Quantity::Count, m.back.columnCount);
+				values.Value(*b, backPath, "meanSpacing", Quantity::Length, m.back.meanSpacing);
+			}
+			values.Value(*c, p, "axisSpan", Quantity::Length, m.axisSpan);
+			for (const auto &[name, column] : {std::make_pair("lowerColumn", &m.lowerColumn), std::make_pair("upperColumn", &m.upperColumn)})
+			{
+				const json *col = RequiredObject(r, *c, p, name);
+				if (!col)
+					continue;
+				const std::string columnPath = json_reader::Join(p, name);
+				r.Known(*col, columnPath,
+				        {"lowerDiameter", "upperDiameter", "height", "capitalHeight", "abacus", "fluteCount"});
+				values.Value(*col, columnPath, "lowerDiameter", Quantity::Length, column->lowerDiameter);
+				values.Value(*col, columnPath, "upperDiameter", Quantity::Length, column->upperDiameter);
+				values.Value(*col, columnPath, "height", Quantity::Length, column->height);
+				values.Value(*col, columnPath, "capitalHeight", Quantity::Length, column->capitalHeight);
+				values.Value(*col, columnPath, "abacus", Quantity::Length, column->abacus);
+				values.Value(*col, columnPath, "fluteCount", Quantity::Count, column->fluteCount);
+			}
+			values.Value(*c, p, "lowerArchitraveHeight", Quantity::Length, m.lowerArchitraveHeight);
+			values.Value(*c, p, "lowerArchitraveSoffit", Quantity::Length, m.lowerArchitraveSoffit);
+			values.Value(*c, p, "upperArchitraveHeight", Quantity::Length, m.upperArchitraveHeight);
+			values.Value(*c, p, "upperArchitraveSoffit", Quantity::Length, m.upperArchitraveSoffit);
+			if (json_reader::Member(*c, "thranos"))
+				if (const json *t = r.Object(*c, p, "thranos"))
+				{
+					const std::string thranosPath = json_reader::Join(p, "thranos");
+					r.Known(*t, thranosPath, {"height"});
+					m.thranos.emplace();
+					values.Value(*t, thranosPath, "height", Quantity::Length, m.thranos->height);
+				}
+		}
+		if (const json *c = OptionalBlock(r, doc, "ceilings", data.present.ceilings))
+		{
+			const std::string p = "ceilings";
+			r.Known(*c, p, {"pteronEastWest", "pteronFlanks", "porches"});
+			if (const json *e = RequiredObject(r, *c, p, "pteronEastWest"))
+			{
+				const std::string ewPath = json_reader::Join(p, "pteronEastWest");
+				MonumentPteronEastWest &m = data.ceilings.pteronEastWest;
+				const std::pair<const char *, MonumentValue *> counts[] = {
+					{"eastBeamCount", &m.eastBeamCount}, {"westBeamCount", &m.westBeamCount},
+					{"cofferRows", &m.cofferRows}, {"cofferColumns", &m.cofferColumns}};
+				const std::pair<const char *, MonumentValue *> lengths[] = {
+					{"beamSpacing", &m.beamSpacing},       {"beamWidth", &m.beamWidth},
+					{"beamHeight", &m.beamHeight},         {"beamLength", &m.beamLength},
+					{"blockWidth", &m.blockWidth},         {"blockHeight", &m.blockHeight},
+					{"slabLength", &m.slabLength},         {"slabOuterWidth", &m.slabOuterWidth},
+					{"slabMiddleWidth", &m.slabMiddleWidth}, {"slabInnerWidth", &m.slabInnerWidth},
+					{"eastInnerSlabWidth", &m.eastInnerSlabWidth}, {"slabThickness", &m.slabThickness},
+					{"cofferOpening", &m.cofferOpening},   {"cofferFloor", &m.cofferFloor},
+					{"cofferMargin", &m.cofferMargin},     {"cofferDepth", &m.cofferDepth}};
+				r.Known(*e, ewPath,
+				        {"eastBeamCount", "westBeamCount", "beamSpacing", "beamWidth", "beamHeight", "beamLength",
+				         "blockWidth", "blockHeight", "slabLength", "slabOuterWidth", "slabMiddleWidth", "slabInnerWidth",
+				         "eastInnerSlabWidth", "slabThickness", "cofferOpening", "cofferFloor", "cofferMargin",
+				         "cofferDepth", "cofferRows", "cofferColumns"});
+				values.Value(*e, ewPath, counts[0].first, Quantity::Count, *counts[0].second);
+				values.Value(*e, ewPath, counts[1].first, Quantity::Count, *counts[1].second);
+				for (const auto &[key, value] : lengths)
+					values.Value(*e, ewPath, key, Quantity::Length, *value);
+				values.Value(*e, ewPath, counts[2].first, Quantity::Count, *counts[2].second);
+				values.Value(*e, ewPath, counts[3].first, Quantity::Count, *counts[3].second);
+			}
+			if (json_reader::Member(*c, "pteronFlanks"))
+				if (const json *f = r.Object(*c, p, "pteronFlanks"))
+				{
+					const std::string flankPath = json_reader::Join(p, "pteronFlanks");
+					r.Known(*f, flankPath,
+					        {"slabPitch", "slabThickness", "cofferOpening", "cofferFloor", "cofferDepth", "cofferRows",
+					         "blockWidth", "blockHeight"});
+					MonumentPteronFlanks &m = data.ceilings.pteronFlanks.emplace();
+					values.Value(*f, flankPath, "slabPitch", Quantity::Length, m.slabPitch);
+					values.Value(*f, flankPath, "slabThickness", Quantity::Length, m.slabThickness);
+					values.Value(*f, flankPath, "cofferOpening", Quantity::Length, m.cofferOpening);
+					values.Value(*f, flankPath, "cofferFloor", Quantity::Length, m.cofferFloor);
+					values.Value(*f, flankPath, "cofferDepth", Quantity::Length, m.cofferDepth);
+					values.Value(*f, flankPath, "cofferRows", Quantity::Count, m.cofferRows);
+					values.Value(*f, flankPath, "blockWidth", Quantity::Length, m.blockWidth);
+					values.Value(*f, flankPath, "blockHeight", Quantity::Length, m.blockHeight);
+				}
+			if (json_reader::Member(*c, "porches"))
+				if (const json *o = r.Object(*c, p, "porches"))
+				{
+					const std::string porchPath = json_reader::Join(p, "porches");
+					MonumentPorchCeilings &m = data.ceilings.porches.emplace();
+					const std::tuple<const char *, Quantity, MonumentValue *> keys[] = {
+						{"beamCount", Quantity::Count, &m.beamCount},
+						{"beamSpacing", Quantity::Length, &m.beamSpacing},
+						{"beamWidth", Quantity::Length, &m.beamWidth},
+						{"beamHeight", Quantity::Length, &m.beamHeight},
+						{"halfBeamWidth", Quantity::Length, &m.halfBeamWidth},
+						{"halfBeamOverhang", Quantity::Length, &m.halfBeamOverhang},
+						{"wallBearing", Quantity::Ratio, &m.wallBearing},
+						{"slabThickness", Quantity::Length, &m.slabThickness},
+						{"slabRib", Quantity::Length, &m.slabRib},
+						{"cofferOpening", Quantity::Length, &m.cofferOpening},
+						{"cofferFloor", Quantity::Length, &m.cofferFloor},
+						{"cofferDepth", Quantity::Length, &m.cofferDepth},
+						{"cofferRows", Quantity::Count, &m.cofferRows},
+						{"cofferColumns", Quantity::Count, &m.cofferColumns}};
+					r.Known(*o, porchPath,
+					        {"beamCount", "beamSpacing", "beamWidth", "beamHeight", "halfBeamWidth", "halfBeamOverhang",
+					         "wallBearing", "slabThickness", "slabRib", "cofferOpening", "cofferFloor", "cofferDepth",
+					         "cofferRows", "cofferColumns"});
+					for (const auto &[key, quantity, value] : keys)
+						values.Value(*o, porchPath, key, quantity, *value);
+				}
+		}
+
+		if (const json *c = OptionalBlock(r, doc, "roof", data.present.roof))
+		{
+			const std::string p = "roof";
+			r.Known(*c, p, {"sima", "tiles", "eaves"});
+			if (const json *s = RequiredObject(r, *c, p, "sima"))
+			{
+				const std::string simaPath = json_reader::Join(p, "sima");
+				r.Known(*s, simaPath, {"section", "projection"});
+				values.Polygon(*s, simaPath, "section", data.roof.sima.section);
+				values.Value(*s, simaPath, "projection", Quantity::Length, data.roof.sima.projection);
+			}
+			if (json_reader::Member(*c, "tiles"))
+				if (const json *t = r.Object(*c, p, "tiles"))
+				{
+					const std::string tilePath = json_reader::Join(p, "tiles");
+					r.Known(*t, tilePath,
+					        {"tileThickness", "rowCount", "tileRows", "antefixIntervals", "coverWidth", "coverHeight",
+					         "wideCoverWidth", "wideCoverHeight", "wideCoverEvery"});
+					MonumentRoofTiles &m = data.roof.tiles.emplace();
+					values.Value(*t, tilePath, "tileThickness", Quantity::Length, m.tileThickness);
+					values.Value(*t, tilePath, "rowCount", Quantity::Count, m.rowCount);
+					values.Value(*t, tilePath, "tileRows", Quantity::Count, m.tileRows);
+					values.Value(*t, tilePath, "antefixIntervals", Quantity::Count, m.antefixIntervals);
+					values.Value(*t, tilePath, "coverWidth", Quantity::Length, m.coverWidth);
+					values.Value(*t, tilePath, "coverHeight", Quantity::Length, m.coverHeight);
+					values.Value(*t, tilePath, "wideCoverWidth", Quantity::Length, m.wideCoverWidth);
+					values.Value(*t, tilePath, "wideCoverHeight", Quantity::Length, m.wideCoverHeight);
+					values.Value(*t, tilePath, "wideCoverEvery", Quantity::Count, m.wideCoverEvery);
+				}
+			if (json_reader::Member(*c, "eaves"))
+				if (const json *v = r.Object(*c, p, "eaves"))
+				{
+					const std::string eavesPath = json_reader::Join(p, "eaves");
+					r.Known(*v, eavesPath, {"face", "back", "rebate", "antefixHeight", "antefixPlinthWidth", "antefixPlinthHeight", "antefixDepth"});
+					MonumentRoofEaves &m = data.roof.eaves.emplace();
+					values.Value(*v, eavesPath, "face", Quantity::Length, m.face);
+					values.Value(*v, eavesPath, "back", Quantity::Length, m.back);
+					values.Value(*v, eavesPath, "rebate", Quantity::Length, m.rebate);
+					values.Value(*v, eavesPath, "antefixHeight", Quantity::Length, m.antefixHeight);
+					values.Value(*v, eavesPath, "antefixPlinthWidth", Quantity::Length, m.antefixPlinthWidth);
+					values.Value(*v, eavesPath, "antefixPlinthHeight", Quantity::Length, m.antefixPlinthHeight);
+					values.Value(*v, eavesPath, "antefixDepth", Quantity::Length, m.antefixDepth);
+					if (json_reader::Member(*c, "tiles") == nullptr)
+						r.Error(eavesPath, "requires object \"roof.tiles\"");
+				}
+		}
 
 		// Blocs de controles et leur partie (MO-P2) : un controle sans sa partie est refuse ; les axes sont
 		// exiges par le peristyle.
@@ -1328,6 +1838,11 @@ namespace
 		for (const BlockDependency &dep : BlockDependencies(b))
 			if (dep.present && !dep.neededPresent)
 				r.Error(dep.block, std::string("requires block \"") + dep.needed + "\"");
+		for (const BlockExclusion &ex : BlockExclusions(b))
+			if (ex.present && ex.otherPresent)
+				r.Error(ex.block, std::string("excludes block \"") + ex.other + "\"");
+		if (CeilingsWithoutFrieze(data))
+			r.Error("ceilings", "requires object \"prostylePorches.frieze\"");
 		if (b.peristyle && json_reader::Member(doc, "controls") == nullptr)
 			r.Require(doc, std::string(), {"controls"});
 
@@ -1338,12 +1853,30 @@ namespace
 
 	constexpr double kPi = 3.14159265358979323846;
 
-	// Valeur employee par une conversion : presente, sinon refus nomme.
+	// Valeur employee par une conversion et son unite : la valeur, ou la provisoire d'une valeur manquante (D3-38) ;
+	// sinon refus nomme. Une provisoire n'est jamais une cote "ft+in" : ParseMonument le garantit, un MonumentData
+	// construit a la main peut ne pas le faire.
+	struct EmployedValue
+	{
+		double       value = 0.0;
+		MonumentUnit unit = MonumentUnit::Metre;
+	};
+
+	EmployedValue Employed (const MonumentValue &v, std::string_view key)
+	{
+		if (v.value)
+			return {*v.value, v.unit};
+		if (!v.provisional)
+			throw std::invalid_argument("Monument : valeur manquante '" + std::string(key) + "'");
+		if (v.provisional->unit == MonumentUnit::FootInch)
+			throw std::invalid_argument("Monument : '" + std::string(key) +
+			                            ".provisional' est une cote en pieds et pouces, deux nombres");
+		return {v.provisional->value, v.provisional->unit};
+	}
+
 	double Required (const MonumentValue &v, std::string_view key)
 	{
-		if (!v.value)
-			throw std::invalid_argument("Monument : valeur manquante '" + std::string(key) + "'");
-		return *v.value;
+		return Employed(v, key).value;
 	}
 
 	// Compte employe par une conversion : entier de [1, kCountMax]. ParseMonument
@@ -1361,11 +1894,12 @@ namespace
 	// pieds entiers, si bien que la somme ne depend pas d'une contraction FMA. Refus de MonumentLength.
 	double WrittenLength (const MonumentValue &v, std::string_view key, MonumentUnit &unit)
 	{
-		const double x = Required(v, key);
-		if (v.unit != MonumentUnit::FootInch)
+		const EmployedValue e = Employed(v, key);
+		const double        x = e.value;
+		if (e.unit != MonumentUnit::FootInch)
 		{
-			MonumentMetres(1.0, v.unit, key);   // refus d'une unite qui n'est pas une longueur
-			unit = v.unit;
+			MonumentMetres(1.0, e.unit, key);   // refus d'une unite qui n'est pas une longueur
+			unit = e.unit;
 			return x;
 		}
 		if (!(x >= 1.0 && x <= kCountMax && std::floor(x) == x))
@@ -1394,7 +1928,7 @@ namespace
 		o.a = WrittenLength(a, keyA, unitA);
 		o.b = WrittenLength(b, keyB, unitB);
 		o.unit = unitA;
-		if (a.unit == b.unit)
+		if (Employed(a, keyA).unit == Employed(b, keyB).unit)
 			return o;
 		o.a = MonumentMetres(o.a, unitA, keyA);
 		o.b = MonumentMetres(o.b, unitB, keyB);
@@ -1405,8 +1939,9 @@ namespace
 	// Angle employe par une conversion : present et en degres, sinon refus nomme.
 	double RequiredDegrees (const MonumentValue &v, const char *key)
 	{
-		const double x = Required(v, key);
-		if (v.unit != MonumentUnit::Degree)
+		const EmployedValue e = Employed(v, key);
+		const double        x = e.value;
+		if (e.unit != MonumentUnit::Degree)
 			throw std::invalid_argument(std::string("Monument : '") + key + "' n'est pas en degres (unite \"" +
 			                            kUnitNames[static_cast<int>(MonumentUnit::Degree)] + "\" attendue)");
 		return x;
@@ -1434,6 +1969,8 @@ double MonumentMetres (double value, MonumentUnit unit, std::string_view key)
 		throw std::invalid_argument("Monument : '" + std::string(key) + "' n'est pas une longueur (angle en degres)");
 	case MonumentUnit::Ratio:
 		throw std::invalid_argument("Monument : '" + std::string(key) + "' n'est pas une longueur (rapport 1 : r)");
+	case MonumentUnit::Centimetre:
+		return value / 100.0;
 	}
 	throw std::invalid_argument("Monument : '" + std::string(key) + "' a une unite hors de l'enumeration");
 }
@@ -1447,8 +1984,9 @@ double MonumentLength (const MonumentValue &v, std::string_view key)
 
 double MonumentRatio (const MonumentValue &v, std::string_view key)
 {
-	const double r = Required(v, key);
-	if (v.unit != MonumentUnit::Ratio)
+	const EmployedValue e = Employed(v, key);
+	const double        r = e.value;
+	if (e.unit != MonumentUnit::Ratio)
 		throw std::invalid_argument("Monument : '" + std::string(key) + "' n'est pas un rapport (unite \"" +
 		                            kUnitNames[static_cast<int>(MonumentUnit::Ratio)] + "\" attendue)");
 	return r;
@@ -1543,11 +2081,6 @@ PeristyleSettings MonumentPeristyleSettings (const MonumentData &data)
 GreekDoricColumnSettings MonumentColumnSettings (const MonumentData &data, bool corner)
 {
 	const MonumentColumns &c = data.columns;
-	// GD3d s'applique a une profondeur de rainure manquante ; une profondeur donnee
-	// demanderait sa propre lecture.
-	if (c.grooveDepth.status != MonumentStatus::Missing)
-		throw std::invalid_argument("Monument : 'columns.grooveDepth' donnee, la convention GD3d ne vaut que manquante");
-
 	const int flutes = RequiredCount(c.fluteCount, "columns.fluteCount");
 	const int steps = RequiredCount(c.annuletCount, "columns.annuletCount");
 	// Borne d'interface de la colonne, tenue avant toute allocation des listels.
@@ -1572,12 +2105,16 @@ GreekDoricColumnSettings MonumentColumnSettings (const MonumentData &data, bool 
 	s.fluteSection = FluteSection::ThreeCentred;
 	s.fluteDepthRatio = MonumentLength(c.fluteDepth, "columns.fluteDepth") / (lowerDiameter * std::sin(kPi / flutes));
 
-	// Rainure sous le gorgerin, comptee dans le chapiteau du modele (GD3c) ; fond sous
-	// celui des cannelures au sommet du fut, d'une hauteur de rainure (GD3d).
+	// Rainure sous le gorgerin, comptee dans le chapiteau du modele (GD3c). Profondeur donnee : consommee, la
+	// colonne ecrete les aretes si elle n'atteint pas le fond des cannelures (GD3e). Manquante : fond sous celui
+	// des cannelures au sommet du fut, d'une hauteur de rainure (GD3d), sauf si elle porte une provisoire, employee
+	// alors comme une profondeur donnee (RF12).
 	s.grooveHeight = MonumentLength(c.grooveHeight, "columns.grooveHeight");
 	s.hypotrachelionHeight = MonumentLength(c.hypotrachelionHeight, "columns.hypotrachelionHeight") + s.grooveHeight;
 	s.grooveDepth =
-		upperRadius * (1.0 - GreekDoricFluteBottomRatio(flutes, s.fluteSection, s.fluteDepthRatio)) + s.grooveHeight;
+		c.grooveDepth.status != MonumentStatus::Missing || c.grooveDepth.provisional
+			? MonumentLength(c.grooveDepth, "columns.grooveDepth")
+			: upperRadius * (1.0 - GreekDoricFluteBottomRatio(flutes, s.fluteSection, s.fluteDepthRatio)) + s.grooveHeight;
 
 	// Annelets : gradins egaux, face puis lit (GD3a). Le listel du haut porte la saillie du
 	// pied de l'echine elle-meme : les deux anneaux fusionnent (Ring::operator==, a 1e-12
@@ -1698,9 +2235,11 @@ GreekEntablatureSettings MonumentEntablatureSettings (const MonumentData &data)
 		{MonumentLength(e.crownHeight, "entablature.crownHeight"), crown, crown},
 	};
 	s.friezeBand = 3;
-	// EN1 en repli (CE-32) : face interieure lue si donnee, au nu du pied de l'architrave sinon.
-	s.innerFace = e.innerFace.status == MonumentStatus::Missing ? architraveFoot
-	                                                           : MonumentLength(e.innerFace, "entablature.innerFace");
+	// EN1 en repli (CE-32) : face interieure lue si donnee ou provisoire (RF12), au nu du pied de l'architrave
+	// sinon.
+	s.innerFace = e.innerFace.status == MonumentStatus::Missing && !e.innerFace.provisional
+	                  ? architraveFoot
+	                  : MonumentLength(e.innerFace, "entablature.innerFace");
 	// EN15 : triglyphe d'angle et deux metopes egales dans la travee d'angle, premiere solution du
 	// README (section 6.3, ligne "Metopes d'angle" : « la regle grecque (convention) ») ; la
 	// contraction relevee du peristyle reste celle
@@ -1765,10 +2304,7 @@ GreekEntablatureSettings MonumentEntablatureSettings (const MonumentData &data)
 GreekPedimentSettings MonumentPedimentSettings (const MonumentData &data)
 {
 	const MonumentPediment &f = data.pediment;
-	// PE4 (comble plein, ni sima, ni acroteres, ni tuiles) ne vaut que pour une sima manquante ; une sima donnee
-	// demanderait sa propre construction.
-	if (f.sima.status != MonumentStatus::Missing)
-		throw std::invalid_argument("Monument : 'pediment.sima' donnee, la convention PE4 ne vaut que manquante");
+	// PE4' : comble sans sima, ni acroteres, ni tuiles ; une sima donnee reste au document, sans reglage.
 	const MonumentPolygon &p = f.rakingSection;
 	if (p.status == MonumentStatus::Missing || p.u.empty() || p.u.size() != p.h.size())
 		throw std::invalid_argument("Monument : 'pediment.rakingSection' manquante, vide, ou de listes u et h de tailles "
@@ -1783,6 +2319,85 @@ GreekPedimentSettings MonumentPedimentSettings (const MonumentData &data)
 	for (std::size_t k = 0; k < p.u.size(); ++k)
 		s.rakingSection.push_back({MonumentMetres(p.u[k], p.unit, "pediment.rakingSection"),
 		                           MonumentMetres(p.h[k], p.unit, "pediment.rakingSection")});
+	return s;
+}
+
+GreekSimaSettings MonumentSimaSettings (const MonumentData &data)
+{
+	if (!data.present.roof)
+		throw std::invalid_argument("Monument : 'roof' : bloc absent du document");
+	const MonumentSima &v = data.roof.sima;
+	const MonumentPolygon &p = v.section;
+	if (p.status == MonumentStatus::Missing || p.u.empty() || p.u.size() != p.h.size())
+		throw std::invalid_argument("Monument : 'roof.sima.section' manquante, vide, ou de listes u et h de tailles "
+		                            "differentes");
+	GreekSimaSettings s;
+	s.section.reserve(p.u.size());
+	double top = 0.0;
+	for (std::size_t k = 0; k < p.u.size(); ++k)
+	{
+		s.section.push_back({MonumentMetres(p.u[k], p.unit, "roof.sima.section"),
+		                     MonumentMetres(p.h[k], p.unit, "roof.sima.section")});
+		top = std::max(top, s.section.back().z);
+	}
+	s.projection = MonumentLength(v.projection, "roof.sima.projection");
+	// Controle de hauteur (CG-23) : demi-unite du troisieme chiffre decimal de 'pediment.sima', en pouces pour une
+	// cote en pieds et pouces.
+	const MonumentValue &height = data.pediment.sima;
+	if (data.present.pediment && height.value)
+	{
+		const double read = MonumentLength(height, "pediment.sima");
+		const MonumentUnit last = height.unit == MonumentUnit::FootInch ? MonumentUnit::Inch : height.unit;
+		const double tolerance = MonumentMetres(0.0005, last, "pediment.sima");
+		if (!(std::fabs(top - read) <= tolerance))
+			throw std::invalid_argument("Monument : 'roof.sima.section' : hauteur " + std::to_string(top) +
+			                            " m, ecart de plus de " + std::to_string(tolerance) +
+			                            " m a 'pediment.sima' (" + std::to_string(read) + " m)");
+	}
+	return s;
+}
+
+std::optional<GreekRoofTileSettings> MonumentRoofTileSettings (const MonumentData &data)
+{
+	if (!data.present.roof)
+		throw std::invalid_argument("Monument : 'roof' : bloc absent du document");
+	const std::optional<MonumentRoofTiles> &v = data.roof.tiles;
+	if (!v)
+		return std::nullopt;
+	const auto L = [](const MonumentValue &x, const char *key) {
+		return MonumentLength(x, std::string("roof.tiles.") + key);
+	};
+	GreekRoofTileSettings s;
+	s.tileThickness = L(v->tileThickness, "tileThickness");
+	s.rowCount = RequiredCount(v->rowCount, "roof.tiles.rowCount");
+	s.tileRows = RequiredCount(v->tileRows, "roof.tiles.tileRows");
+	s.antefixIntervals = RequiredCount(v->antefixIntervals, "roof.tiles.antefixIntervals");
+	s.coverWidth = L(v->coverWidth, "coverWidth");
+	s.coverHeight = L(v->coverHeight, "coverHeight");
+	s.wideCoverWidth = L(v->wideCoverWidth, "wideCoverWidth");
+	s.wideCoverHeight = L(v->wideCoverHeight, "wideCoverHeight");
+	s.wideCoverEvery = RequiredCount(v->wideCoverEvery, "roof.tiles.wideCoverEvery");
+	return s;
+}
+
+std::optional<GreekRoofEavesSettings> MonumentRoofEavesSettings (const MonumentData &data)
+{
+	if (!data.present.roof)
+		throw std::invalid_argument("Monument : 'roof' : bloc absent du document");
+	const std::optional<MonumentRoofEaves> &v = data.roof.eaves;
+	if (!v)
+		return std::nullopt;
+	const auto L = [](const MonumentValue &x, const char *key) {
+		return MonumentLength(x, std::string("roof.eaves.") + key);
+	};
+	GreekRoofEavesSettings s;
+	s.face = L(v->face, "face");
+	s.back = L(v->back, "back");
+	s.rebate = L(v->rebate, "rebate");
+	s.antefixHeight = L(v->antefixHeight, "antefixHeight");
+	s.antefixPlinthWidth = L(v->antefixPlinthWidth, "antefixPlinthWidth");
+	s.antefixPlinthHeight = L(v->antefixPlinthHeight, "antefixPlinthHeight");
+	s.antefixDepth = L(v->antefixDepth, "antefixDepth");
 	return s;
 }
 
@@ -1808,6 +2423,21 @@ namespace
 TempleSettings MonumentTempleSettings (const MonumentData &data)
 {
 	return TempleSettingsOf(data, true, true);
+}
+
+TempleRefinementSettings MonumentRefinementSettings (const MonumentData &data)
+{
+	if (!data.present.refinements)
+		throw std::invalid_argument("Monument : 'refinements' : bloc absent du document");
+	const MonumentRefinements &f = data.refinements;
+	TempleRefinementSettings r;
+	r.sagittaRight = MonumentLength(f.northSagitta, "refinements.northSagitta");
+	r.sagittaLeft = MonumentLength(f.southSagitta, "refinements.southSagitta");
+	r.sagittaFront = MonumentLength(f.eastSagitta, "refinements.eastSagitta");
+	r.sagittaBack = MonumentLength(f.westSagitta, "refinements.westSagitta");
+	r.inclination = MonumentLength(f.columnInclination, "refinements.columnInclination");
+	r.chordDeviation = kMonumentChordDeviation;
+	return r;
 }
 
 CellaSettings MonumentCellaSettings (const MonumentData &data)
@@ -1929,16 +2559,21 @@ NaosInteriorSettings MonumentInteriorSettings (const MonumentData &data)
 	s.backAxisOffset = L(v.westAxisOffset, "interior.westAxisOffset");
 	s.wallAxisOffset = L(v.wallAxisOffset, "interior.wallAxisOffset");
 	s.naveLevel = L(v.naveLevel, "interior.naveLevel");
-	s.lowerColumn = InteriorColumn(peristyle, L(v.lowerColumnLowerDiameter, "interior.lowerColumnLowerDiameter"),
-	                               L(v.lowerColumnUpperDiameter, "interior.lowerColumnUpperDiameter"),
-	                               L(v.lowerColumnHeight, "interior.lowerColumnHeight"),
-	                               L(v.lowerCapitalHeight, "interior.lowerCapitalHeight"),
-	                               L(v.lowerAbacus, "interior.lowerAbacus"), flutes);
-	s.upperColumn = InteriorColumn(peristyle, L(v.upperColumnLowerDiameter, "interior.upperColumnLowerDiameter"),
-	                               L(v.upperColumnUpperDiameter, "interior.upperColumnUpperDiameter"),
-	                               L(v.upperColumnHeight, "interior.upperColumnHeight"),
-	                               L(v.upperCapitalHeight, "interior.upperCapitalHeight"),
-	                               L(v.upperAbacus, "interior.upperAbacus"), flutes);
+	// Longueurs lues dans l'ordre du document avant l'appel : le premier refus est celui de la premiere cle fautive.
+	const double lowerLowerDiameter = L(v.lowerColumnLowerDiameter, "interior.lowerColumnLowerDiameter");
+	const double lowerUpperDiameter = L(v.lowerColumnUpperDiameter, "interior.lowerColumnUpperDiameter");
+	const double lowerHeight = L(v.lowerColumnHeight, "interior.lowerColumnHeight");
+	const double lowerCapital = L(v.lowerCapitalHeight, "interior.lowerCapitalHeight");
+	const double lowerAbacus = L(v.lowerAbacus, "interior.lowerAbacus");
+	s.lowerColumn = InteriorColumn(peristyle, lowerLowerDiameter, lowerUpperDiameter, lowerHeight, lowerCapital,
+	                               lowerAbacus, flutes);
+	const double upperLowerDiameter = L(v.upperColumnLowerDiameter, "interior.upperColumnLowerDiameter");
+	const double upperUpperDiameter = L(v.upperColumnUpperDiameter, "interior.upperColumnUpperDiameter");
+	const double upperHeight = L(v.upperColumnHeight, "interior.upperColumnHeight");
+	const double upperCapital = L(v.upperCapitalHeight, "interior.upperCapitalHeight");
+	const double upperAbacus = L(v.upperAbacus, "interior.upperAbacus");
+	s.upperColumn = InteriorColumn(peristyle, upperLowerDiameter, upperUpperDiameter, upperHeight, upperCapital,
+	                               upperAbacus, flutes);
 	s.lowerEpistyleHeight = L(v.lowerEpistyleHeight, "interior.lowerEpistyleHeight");
 	s.lowerEpistyleSoffit = L(v.lowerEpistyleSoffit, "interior.lowerEpistyleSoffit");
 	s.upperEpistyleHeight = L(v.upperEpistyleHeight, "interior.upperEpistyleHeight");
@@ -2009,13 +2644,332 @@ FlankCeilingSettings MonumentFlankCeilingSettings (const MonumentData &data)
 	return s;
 }
 
+CellaPlanSettings MonumentCellaPlanSettings (const MonumentData &data)
+{
+	if (!data.present.cellaPlan)
+		throw std::invalid_argument("Monument : 'cellaPlan' : bloc absent du document");
+	const MonumentCellaPlan &c = data.cellaPlan;
+	const auto L = [](const MonumentValue &v, const std::string &key) { return MonumentLength(v, key); };
+	const auto at = [](const char *list, std::size_t k) { return json_reader::Indexed(std::string("cellaPlan.") + list, k); };
+	CellaPlanSettings s;
+	for (std::size_t k = 0; k < c.stepHeights.size(); ++k)
+		s.stepHeights.push_back(L(c.stepHeights[k], at("stepHeights", k)));
+	for (std::size_t k = 0; k < c.treads.size(); ++k)
+	{
+		const std::string key = at("treads", k);
+		s.treads.push_back({L(c.treads[k].east, key + ".east"), L(c.treads[k].west, key + ".west"),
+		                    L(c.treads[k].flank, key + ".flank")});
+	}
+	s.frontPteron = L(c.pteronEast, "cellaPlan.pteronEast");
+	s.backPteron = L(c.pteronWest, "cellaPlan.pteronWest");
+	s.wallRetreat = L(c.wallRetreat, "cellaPlan.wallRetreat");
+	s.sideWallThickness = L(c.sideWallThickness, "cellaPlan.sideWallThickness");
+	s.sideWallSpan = L(c.sideWallSpan, "cellaPlan.sideWallSpan");
+	s.wallTop = L(c.wallTop, "cellaPlan.wallTop");
+	s.frontWallPosition = L(c.eastWallPosition, "cellaPlan.eastWallPosition");
+	s.backWallPosition = L(c.westWallPosition, "cellaPlan.westWallPosition");
+	for (std::size_t i = 0; i < c.crossWalls.size(); ++i)
+	{
+		const std::string key = at("crossWalls", i);
+		CellaPlanWall wall;
+		wall.thickness = L(c.crossWalls[i].thickness, key + ".thickness");
+		if (c.crossWalls[i].door)
+			wall.door = CellaPlanDoor {L(c.crossWalls[i].door->width, key + ".door.width"),
+			                           L(c.crossWalls[i].door->lintelHeight, key + ".door.lintelHeight")};
+		s.crossWalls.push_back(wall);
+	}
+	const std::size_t deduced = static_cast<std::size_t>(RequiredCount(c.deducedRoom, "cellaPlan.deducedRoom")) - 1;
+	if (deduced > c.roomLengths.size())
+		throw std::invalid_argument("Monument : 'cellaPlan.deducedRoom' depasse le nombre de salles (les longueurs "
+		                            "donnees de 'cellaPlan.roomLengths' plus la salle deduite)");
+	for (std::size_t i = 0; i < c.roomLengths.size(); ++i)
+	{
+		if (i == deduced)
+			s.roomLengths.push_back(std::nullopt);
+		s.roomLengths.push_back(L(c.roomLengths[i], at("roomLengths", i)));
+	}
+	if (deduced == c.roomLengths.size())
+		s.roomLengths.push_back(std::nullopt);
+	s.naosRoom = static_cast<std::size_t>(RequiredCount(c.naosRoom, "cellaPlan.naosRoom")) - 1;
+	if (c.antae)
+		s.antae = CellaPlanAntae {L(c.antae->innerProjection, "cellaPlan.antae.innerProjection"),
+		                          L(c.antae->outerProjection, "cellaPlan.antae.outerProjection"),
+		                          L(c.antae->headLength, "cellaPlan.antae.headLength")};
+	return s;
+}
+
+ProstylePorchesSettings MonumentProstylePorchesSettings (const MonumentData &data)
+{
+	if (!data.present.prostylePorches)
+		throw std::invalid_argument("Monument : 'prostylePorches' : bloc absent du document");
+	const MonumentProstylePorches &v = data.prostylePorches;
+	const GreekDoricColumnSettings peristyle = MonumentColumnSettings(data, false);
+	const auto porchOf = [&](const MonumentProstylePorch &m, const std::string &name) {
+		const auto L = [&](const MonumentValue &x, const char *key) { return MonumentLength(x, name + "." + key); };
+		const MonumentProstyleColumn &k = m.column;
+		ProstylePorchSettings s;
+		const int flutes = RequiredCount(k.fluteCount, (name + ".column.fluteCount").c_str());
+		// Longueurs lues dans l'ordre du document avant l'appel : le premier refus est celui de la premiere cle fautive.
+		const double lowerDiameter = L(k.lowerDiameter, "column.lowerDiameter");
+		const double upperDiameter = L(k.upperDiameter, "column.upperDiameter");
+		const double height = L(k.height, "column.height");
+		const double capitalHeight = L(k.capitalHeight, "column.capitalHeight");
+		const double abacus = L(k.abacus, "column.abacus");
+		s.column = InteriorColumn(peristyle, lowerDiameter, upperDiameter, height, capitalHeight, abacus, flutes);
+		s.columnCount = static_cast<std::size_t>(RequiredCount(m.columnCount, (name + ".columnCount").c_str()));
+		s.endSpacing = L(m.endSpacing, "endSpacing");
+		s.meanSpacing = s.columnCount >= 4 ? L(m.meanSpacing, "meanSpacing") : 0.0;
+		s.axisPosition = L(m.axisPosition, "axisPosition");
+		return s;
+	};
+	ProstylePorchesSettings s;
+	s.front = porchOf(v.east, "prostylePorches.east");
+	s.back = porchOf(v.west, "prostylePorches.west");
+	s.architraveHeight = MonumentLength(v.architraveHeight, "prostylePorches.architraveHeight");
+	s.architraveDepth = MonumentLength(v.architraveDepth, "prostylePorches.architraveDepth");
+	return s;
+}
+
+CellaFriezeSettings MonumentCellaFriezeSettings (const MonumentData &data)
+{
+	if (!data.present.prostylePorches)
+		throw std::invalid_argument("Monument : 'prostylePorches' : bloc absent du document");
+	if (!data.prostylePorches.frieze)
+		throw std::invalid_argument("Monument : 'prostylePorches.frieze' : objet absent du document");
+	const MonumentCellaFrieze &v = *data.prostylePorches.frieze;
+	CellaFriezeSettings s;
+	s.wallArchitraveHeight = MonumentLength(v.wallArchitraveHeight, "prostylePorches.frieze.wallArchitraveHeight");
+	s.friezeHeight = MonumentLength(v.friezeHeight, "prostylePorches.frieze.friezeHeight");
+	s.thranosHeight = MonumentLength(v.thranosHeight, "prostylePorches.frieze.thranosHeight");
+	return s;
+}
+
+NaosColonnadeSettings MonumentNaosColonnadeSettings (const MonumentData &data)
+{
+	if (!data.present.naosColonnade)
+		throw std::invalid_argument("Monument : 'naosColonnade' : bloc absent du document");
+	const MonumentNaosColonnade &v = data.naosColonnade;
+	const GreekDoricColumnSettings peristyle = MonumentColumnSettings(data, false);
+	const auto L = [](const MonumentValue &x, const char *key) { return MonumentLength(x, std::string("naosColonnade.") + key); };
+	const auto count = [](const MonumentValue &x, const char *key) {
+		return static_cast<std::size_t>(RequiredCount(x, (std::string("naosColonnade.") + key).c_str()));
+	};
+	// Valeurs lues dans l'ordre du document : le premier refus est celui de la premiere cle fautive.
+	const auto columnOf = [&](const MonumentProstyleColumn &k, const std::string &name) {
+		const auto C = [&](const MonumentValue &x, const char *key) { return MonumentLength(x, name + "." + key); };
+		const double lowerDiameter = C(k.lowerDiameter, "lowerDiameter");
+		const double upperDiameter = C(k.upperDiameter, "upperDiameter");
+		const double height = C(k.height, "height");
+		const double capitalHeight = C(k.capitalHeight, "capitalHeight");
+		const double abacus = C(k.abacus, "abacus");
+		const int flutes = RequiredCount(k.fluteCount, (name + ".fluteCount").c_str());
+		return InteriorColumn(peristyle, lowerDiameter, upperDiameter, height, capitalHeight, abacus, flutes);
+	};
+	NaosColonnadeSettings s;
+	s.flank.columnCount = count(v.flank.columnCount, "flank.columnCount");
+	s.flank.firstAxis = L(v.flank.firstAxis, "flank.firstAxis");
+	s.flank.meanSpacing = s.flank.columnCount >= 3 ? L(v.flank.meanSpacing, "flank.meanSpacing") : 0.0;
+	s.flank.backSpacing = L(v.flank.backSpacing, "flank.backSpacing");
+	s.back.columnCount = count(v.back.columnCount, "back.columnCount");
+	s.back.meanSpacing = s.back.columnCount >= 2 ? L(v.back.meanSpacing, "back.meanSpacing") : 0.0;
+	s.axisSpan = L(v.axisSpan, "axisSpan");
+	s.lowerColumn = columnOf(v.lowerColumn, "naosColonnade.lowerColumn");
+	s.upperColumn = columnOf(v.upperColumn, "naosColonnade.upperColumn");
+	s.lowerArchitraveHeight = L(v.lowerArchitraveHeight, "lowerArchitraveHeight");
+	s.lowerArchitraveSoffit = L(v.lowerArchitraveSoffit, "lowerArchitraveSoffit");
+	s.upperArchitraveHeight = L(v.upperArchitraveHeight, "upperArchitraveHeight");
+	s.upperArchitraveSoffit = L(v.upperArchitraveSoffit, "upperArchitraveSoffit");
+	if (v.thranos)
+		s.thranosHeight = L(v.thranos->height, "thranos.height");
+	return s;
+}
+
+PteronCeilingSettings MonumentCeilingsSettings (const MonumentData &data)
+{
+	if (!data.present.ceilings)
+		throw std::invalid_argument("Monument : 'ceilings' : bloc absent du document");
+	const MonumentPteronEastWest &v = data.ceilings.pteronEastWest;
+	const auto L = [](const MonumentValue &x, const char *key) {
+		return MonumentLength(x, std::string("ceilings.pteronEastWest.") + key);
+	};
+	const auto count = [](const MonumentValue &x, const char *key) {
+		return static_cast<std::size_t>(RequiredCount(x, (std::string("ceilings.pteronEastWest.") + key).c_str()));
+	};
+	// Valeurs lues dans l'ordre du document : le premier refus est celui de la premiere cle fautive.
+	PteronCeilingSettings s;
+	s.eastBeamCount = count(v.eastBeamCount, "eastBeamCount");
+	s.westBeamCount = count(v.westBeamCount, "westBeamCount");
+	s.beamSpacing = L(v.beamSpacing, "beamSpacing");
+	s.beamWidth = L(v.beamWidth, "beamWidth");
+	s.beamHeight = L(v.beamHeight, "beamHeight");
+	s.beamLength = L(v.beamLength, "beamLength");
+	s.blockWidth = L(v.blockWidth, "blockWidth");
+	s.blockHeight = L(v.blockHeight, "blockHeight");
+	s.slabLength = L(v.slabLength, "slabLength");
+	s.slabOuterWidth = L(v.slabOuterWidth, "slabOuterWidth");
+	s.slabMiddleWidth = L(v.slabMiddleWidth, "slabMiddleWidth");
+	s.slabInnerWidth = L(v.slabInnerWidth, "slabInnerWidth");
+	s.eastInnerSlabWidth = L(v.eastInnerSlabWidth, "eastInnerSlabWidth");
+	s.slabThickness = L(v.slabThickness, "slabThickness");
+	s.cofferOpening = L(v.cofferOpening, "cofferOpening");
+	s.cofferFloor = L(v.cofferFloor, "cofferFloor");
+	s.cofferMargin = L(v.cofferMargin, "cofferMargin");
+	s.cofferDepth = L(v.cofferDepth, "cofferDepth");
+	s.cofferRows = count(v.cofferRows, "cofferRows");
+	s.cofferColumns = count(v.cofferColumns, "cofferColumns");
+	if (const std::optional<MonumentPteronFlanks> &flanks = data.ceilings.pteronFlanks)
+	{
+		const auto FL = [](const MonumentValue &x, const char *key) {
+			return MonumentLength(x, std::string("ceilings.pteronFlanks.") + key);
+		};
+		PteronFlankSettings &f = s.flanks.emplace();
+		f.slabPitch = FL(flanks->slabPitch, "slabPitch");
+		f.slabThickness = FL(flanks->slabThickness, "slabThickness");
+		f.cofferOpening = FL(flanks->cofferOpening, "cofferOpening");
+		f.cofferFloor = FL(flanks->cofferFloor, "cofferFloor");
+		f.cofferDepth = FL(flanks->cofferDepth, "cofferDepth");
+		f.cofferRows = static_cast<std::size_t>(RequiredCount(flanks->cofferRows, "ceilings.pteronFlanks.cofferRows"));
+		f.blockWidth = FL(flanks->blockWidth, "blockWidth");
+		f.blockHeight = FL(flanks->blockHeight, "blockHeight");
+	}
+	if (const std::optional<MonumentPorchCeilings> &porches = data.ceilings.porches)
+	{
+		const auto PL = [](const MonumentValue &x, const char *key) {
+			return MonumentLength(x, std::string("ceilings.porches.") + key);
+		};
+		const auto PC = [](const MonumentValue &x, const char *key) {
+			return static_cast<std::size_t>(RequiredCount(x, (std::string("ceilings.porches.") + key).c_str()));
+		};
+		PorchCeilingSettings &o = s.porches.emplace();
+		o.beamCount = PC(porches->beamCount, "beamCount");
+		o.beamSpacing = PL(porches->beamSpacing, "beamSpacing");
+		o.beamWidth = PL(porches->beamWidth, "beamWidth");
+		o.beamHeight = PL(porches->beamHeight, "beamHeight");
+		o.halfBeamWidth = PL(porches->halfBeamWidth, "halfBeamWidth");
+		o.halfBeamOverhang = PL(porches->halfBeamOverhang, "halfBeamOverhang");
+		o.wallBearing = MonumentRatio(porches->wallBearing, "ceilings.porches.wallBearing");
+		o.slabThickness = PL(porches->slabThickness, "slabThickness");
+		o.slabRib = PL(porches->slabRib, "slabRib");
+		o.cofferOpening = PL(porches->cofferOpening, "cofferOpening");
+		o.cofferFloor = PL(porches->cofferFloor, "cofferFloor");
+		o.cofferDepth = PL(porches->cofferDepth, "cofferDepth");
+		o.cofferRows = PC(porches->cofferRows, "cofferRows");
+		o.cofferColumns = PC(porches->cofferColumns, "cofferColumns");
+	}
+	return s;
+}
+
 namespace
 {
-	using ConsumedValues = std::vector<std::pair<const char *, const MonumentValue *>>;
+	using ConsumedValues = std::vector<std::pair<std::string, const MonumentValue *>>;
+
+	// Cella generalisee (MO-P7) : toutes les valeurs du bloc cellaPlan, dans l'ordre du document, chemins indices.
+	ConsumedValues CellaPlanValues (const MonumentCellaPlan &c)
+	{
+		ConsumedValues out;
+		const auto at = [](const char *list, std::size_t k) { return json_reader::Indexed(std::string("cellaPlan.") + list, k); };
+		for (std::size_t k = 0; k < c.stepHeights.size(); ++k)
+			out.emplace_back(at("stepHeights", k), &c.stepHeights[k]);
+		for (std::size_t k = 0; k < c.treads.size(); ++k)
+		{
+			out.emplace_back(at("treads", k) + ".east", &c.treads[k].east);
+			out.emplace_back(at("treads", k) + ".west", &c.treads[k].west);
+			out.emplace_back(at("treads", k) + ".flank", &c.treads[k].flank);
+		}
+		out.insert(out.end(), {{"cellaPlan.pteronEast", &c.pteronEast},
+		                       {"cellaPlan.pteronWest", &c.pteronWest},
+		                       {"cellaPlan.wallRetreat", &c.wallRetreat},
+		                       {"cellaPlan.sideWallThickness", &c.sideWallThickness},
+		                       {"cellaPlan.sideWallSpan", &c.sideWallSpan},
+		                       {"cellaPlan.wallTop", &c.wallTop},
+		                       {"cellaPlan.eastWallPosition", &c.eastWallPosition},
+		                       {"cellaPlan.westWallPosition", &c.westWallPosition}});
+		for (std::size_t i = 0; i < c.crossWalls.size(); ++i)
+		{
+			out.emplace_back(at("crossWalls", i) + ".thickness", &c.crossWalls[i].thickness);
+			if (c.crossWalls[i].door)
+			{
+				out.emplace_back(at("crossWalls", i) + ".door.width", &c.crossWalls[i].door->width);
+				out.emplace_back(at("crossWalls", i) + ".door.lintelHeight", &c.crossWalls[i].door->lintelHeight);
+			}
+		}
+		for (std::size_t i = 0; i < c.roomLengths.size(); ++i)
+			out.emplace_back(at("roomLengths", i), &c.roomLengths[i]);
+		out.insert(out.end(), {{"cellaPlan.deducedRoom", &c.deducedRoom}, {"cellaPlan.naosRoom", &c.naosRoom}});
+		if (c.antae)
+			out.insert(out.end(), {{"cellaPlan.antae.innerProjection", &c.antae->innerProjection},
+			                       {"cellaPlan.antae.outerProjection", &c.antae->outerProjection},
+			                       {"cellaPlan.antae.headLength", &c.antae->headLength}});
+		return out;
+	}
+
+	// Porches prostyles (MO-P7) : toutes les valeurs du bloc prostylePorches, frise comprise quand elle est presente
+	// (P7-1, MO-P8 : ses trois hauteurs apres architraveDepth), sauf meanSpacing d'un porche dont columnCount a une valeur inferieure a 4 (la conversion ne la lit pas).
+	ConsumedValues ProstylePorchesValues (const MonumentProstylePorches &v)
+	{
+		ConsumedValues out;
+		for (const auto &[name, m] : {std::make_pair("prostylePorches.east", &v.east), std::make_pair("prostylePorches.west", &v.west)})
+		{
+			const std::string n = name;
+			out.emplace_back(n + ".columnCount", &m->columnCount);
+			out.emplace_back(n + ".endSpacing", &m->endSpacing);
+			if (!(m->columnCount.value && *m->columnCount.value < 4.0))
+				out.emplace_back(n + ".meanSpacing", &m->meanSpacing);
+			out.emplace_back(n + ".axisPosition", &m->axisPosition);
+			const MonumentProstyleColumn &k = m->column;
+			out.insert(out.end(), {{n + ".column.lowerDiameter", &k.lowerDiameter},
+			                       {n + ".column.upperDiameter", &k.upperDiameter},
+			                       {n + ".column.height", &k.height},
+			                       {n + ".column.capitalHeight", &k.capitalHeight},
+			                       {n + ".column.abacus", &k.abacus},
+			                       {n + ".column.fluteCount", &k.fluteCount}});
+		}
+		out.insert(out.end(), {{"prostylePorches.architraveHeight", &v.architraveHeight},
+		                       {"prostylePorches.architraveDepth", &v.architraveDepth}});
+		if (v.frieze)
+			out.insert(out.end(), {{"prostylePorches.frieze.wallArchitraveHeight", &v.frieze->wallArchitraveHeight},
+			                       {"prostylePorches.frieze.friezeHeight", &v.frieze->friezeHeight},
+			                       {"prostylePorches.frieze.thranosHeight", &v.frieze->thranosHeight}});
+		return out;
+	}
+
+	// Colonnade du naos (MO-P9) : toutes les valeurs du bloc naosColonnade, dans l'ordre du document, thranos compris
+	// quand il est present, sauf les entraxes moyens que la conversion ne lit pas : flank.meanSpacing si flank.columnCount
+	// a une valeur inferieure a 3, back.meanSpacing si back.columnCount a une valeur inferieure a 2.
+	ConsumedValues NaosColonnadeValues (const MonumentNaosColonnade &v)
+	{
+		ConsumedValues out = {{"naosColonnade.flank.columnCount", &v.flank.columnCount},
+		                      {"naosColonnade.flank.firstAxis", &v.flank.firstAxis}};
+		if (!(v.flank.columnCount.value && *v.flank.columnCount.value < 3.0))
+			out.emplace_back("naosColonnade.flank.meanSpacing", &v.flank.meanSpacing);
+		out.emplace_back("naosColonnade.flank.backSpacing", &v.flank.backSpacing);
+		out.emplace_back("naosColonnade.back.columnCount", &v.back.columnCount);
+		if (!(v.back.columnCount.value && *v.back.columnCount.value < 2.0))
+			out.emplace_back("naosColonnade.back.meanSpacing", &v.back.meanSpacing);
+		out.emplace_back("naosColonnade.axisSpan", &v.axisSpan);
+		for (const auto &[name, k] : {std::make_pair("naosColonnade.lowerColumn", &v.lowerColumn),
+		                              std::make_pair("naosColonnade.upperColumn", &v.upperColumn)})
+		{
+			const std::string n = name;
+			out.insert(out.end(), {{n + ".lowerDiameter", &k->lowerDiameter},
+			                       {n + ".upperDiameter", &k->upperDiameter},
+			                       {n + ".height", &k->height},
+			                       {n + ".capitalHeight", &k->capitalHeight},
+			                       {n + ".abacus", &k->abacus},
+			                       {n + ".fluteCount", &k->fluteCount}});
+		}
+		out.insert(out.end(), {{"naosColonnade.lowerArchitraveHeight", &v.lowerArchitraveHeight},
+		                       {"naosColonnade.lowerArchitraveSoffit", &v.lowerArchitraveSoffit},
+		                       {"naosColonnade.upperArchitraveHeight", &v.upperArchitraveHeight},
+		                       {"naosColonnade.upperArchitraveSoffit", &v.upperArchitraveSoffit}});
+		if (v.thranos)
+			out.emplace_back("naosColonnade.thranos.height", &v.thranos->height);
+		return out;
+	}
 
 	// Cles consommees par la conversion de chaque partie (MO-P1), dans l'ordre du document. Hors table : les cles
-	// que la conversion exige manquantes (gardes GD3d, PE4), les cles facultatives a repli (entablature.innerFace,
-	// EN1) et celles qu'elle ne lit pas.
+	// que la conversion exige manquantes (garde PE4), les cles facultatives a repli (columns.grooveDepth, GD3d ;
+	// entablature.innerFace, EN1) et celles qu'elle ne lit pas.
 	ConsumedValues ConsumedValuesOf (const MonumentData &d, MonumentPart part)
 	{
 		switch (part)
@@ -2123,6 +3077,8 @@ namespace
 		}
 		case MonumentPart::Cella:
 		{
+			if (!d.present.cella && d.present.cellaPlan)
+				return CellaPlanValues(d.cellaPlan);
 			// Tout le bloc sauf le diametre et l'ecart des colonnes des porches : la hauteur des colonnes donne le pied
 			// de l'architrave des porches, leurs axes la ligne sur laquelle elle est centree.
 			const MonumentCella &c = d.cella;
@@ -2158,6 +3114,8 @@ namespace
 			        {"cella.porchEntablatureFront", &c.porchEntablatureFront}};
 		}
 		case MonumentPart::Porches:
+			if (!d.present.cella && d.present.prostylePorches)
+				return ProstylePorchesValues(d.prostylePorches);
 		{
 			// Les axes des porches sont lus par la cella (ligne des axes de l'architrave), dont les porches dependent.
 			const MonumentCella &c = d.cella;
@@ -2166,6 +3124,8 @@ namespace
 			        {"cella.porchColumnOffset", &c.porchColumnOffset}};
 		}
 		case MonumentPart::Interior:
+			if (!d.present.interior && d.present.naosColonnade)
+				return NaosColonnadeValues(d.naosColonnade);
 		{
 			const MonumentInterior &i = d.interior;
 			return {{"interior.spacing", &i.spacing},
@@ -2238,6 +3198,79 @@ namespace
 			        {"flankCeilings.peristyleGap", &f.peristyleGap},
 			        {"flankCeilings.cofferRows", &f.cofferRows}};
 		}
+		case MonumentPart::Ceilings:
+		{
+			const MonumentPteronEastWest &e = d.ceilings.pteronEastWest;
+			ConsumedValues out {{"ceilings.pteronEastWest.eastBeamCount", &e.eastBeamCount},
+			        {"ceilings.pteronEastWest.westBeamCount", &e.westBeamCount},
+			        {"ceilings.pteronEastWest.beamSpacing", &e.beamSpacing},
+			        {"ceilings.pteronEastWest.beamWidth", &e.beamWidth},
+			        {"ceilings.pteronEastWest.beamHeight", &e.beamHeight},
+			        {"ceilings.pteronEastWest.beamLength", &e.beamLength},
+			        {"ceilings.pteronEastWest.blockWidth", &e.blockWidth},
+			        {"ceilings.pteronEastWest.blockHeight", &e.blockHeight},
+			        {"ceilings.pteronEastWest.slabLength", &e.slabLength},
+			        {"ceilings.pteronEastWest.slabOuterWidth", &e.slabOuterWidth},
+			        {"ceilings.pteronEastWest.slabMiddleWidth", &e.slabMiddleWidth},
+			        {"ceilings.pteronEastWest.slabInnerWidth", &e.slabInnerWidth},
+			        {"ceilings.pteronEastWest.eastInnerSlabWidth", &e.eastInnerSlabWidth},
+			        {"ceilings.pteronEastWest.slabThickness", &e.slabThickness},
+			        {"ceilings.pteronEastWest.cofferOpening", &e.cofferOpening},
+			        {"ceilings.pteronEastWest.cofferFloor", &e.cofferFloor},
+			        {"ceilings.pteronEastWest.cofferMargin", &e.cofferMargin},
+			        {"ceilings.pteronEastWest.cofferDepth", &e.cofferDepth},
+			        {"ceilings.pteronEastWest.cofferRows", &e.cofferRows},
+			        {"ceilings.pteronEastWest.cofferColumns", &e.cofferColumns}};
+			if (const std::optional<MonumentPteronFlanks> &f = d.ceilings.pteronFlanks)
+				out.insert(out.end(), {{"ceilings.pteronFlanks.slabPitch", &f->slabPitch},
+				                       {"ceilings.pteronFlanks.slabThickness", &f->slabThickness},
+				                       {"ceilings.pteronFlanks.cofferOpening", &f->cofferOpening},
+				                       {"ceilings.pteronFlanks.cofferFloor", &f->cofferFloor},
+				                       {"ceilings.pteronFlanks.cofferDepth", &f->cofferDepth},
+				                       {"ceilings.pteronFlanks.cofferRows", &f->cofferRows},
+				                       {"ceilings.pteronFlanks.blockWidth", &f->blockWidth},
+				                       {"ceilings.pteronFlanks.blockHeight", &f->blockHeight}});
+			if (const std::optional<MonumentPorchCeilings> &o = d.ceilings.porches)
+				out.insert(out.end(), {{"ceilings.porches.beamCount", &o->beamCount},
+				                       {"ceilings.porches.beamSpacing", &o->beamSpacing},
+				                       {"ceilings.porches.beamWidth", &o->beamWidth},
+				                       {"ceilings.porches.beamHeight", &o->beamHeight},
+				                       {"ceilings.porches.halfBeamWidth", &o->halfBeamWidth},
+				                       {"ceilings.porches.halfBeamOverhang", &o->halfBeamOverhang},
+				                       {"ceilings.porches.wallBearing", &o->wallBearing},
+				                       {"ceilings.porches.slabThickness", &o->slabThickness},
+				                       {"ceilings.porches.slabRib", &o->slabRib},
+				                       {"ceilings.porches.cofferOpening", &o->cofferOpening},
+				                       {"ceilings.porches.cofferFloor", &o->cofferFloor},
+				                       {"ceilings.porches.cofferDepth", &o->cofferDepth},
+				                       {"ceilings.porches.cofferRows", &o->cofferRows},
+				                       {"ceilings.porches.cofferColumns", &o->cofferColumns}});
+			return out;
+		}
+		case MonumentPart::Roof:
+		{
+			ConsumedValues out {{"roof.sima.projection", &d.roof.sima.projection}};
+			if (const std::optional<MonumentRoofTiles> &t = d.roof.tiles)
+				out.insert(out.end(), {{"roof.tiles.tileThickness", &t->tileThickness},
+				                       {"roof.tiles.rowCount", &t->rowCount},
+				                       {"roof.tiles.tileRows", &t->tileRows},
+				                       {"roof.tiles.antefixIntervals", &t->antefixIntervals},
+				                       {"roof.tiles.coverWidth", &t->coverWidth},
+				                       {"roof.tiles.coverHeight", &t->coverHeight},
+				                       {"roof.tiles.wideCoverWidth", &t->wideCoverWidth},
+				                       {"roof.tiles.wideCoverHeight", &t->wideCoverHeight},
+				                       {"roof.tiles.wideCoverEvery", &t->wideCoverEvery}});
+			if (const std::optional<MonumentRoofEaves> &e = d.roof.eaves)
+				out.insert(out.end(), {
+				                       {"roof.eaves.face", &e->face},
+				                       {"roof.eaves.back", &e->back},
+				                       {"roof.eaves.rebate", &e->rebate},
+				                       {"roof.eaves.antefixHeight", &e->antefixHeight},
+				                       {"roof.eaves.antefixPlinthWidth", &e->antefixPlinthWidth},
+				                       {"roof.eaves.antefixPlinthHeight", &e->antefixPlinthHeight},
+				                       {"roof.eaves.antefixDepth", &e->antefixDepth}});
+			return out;
+		}
 		}
 		throw std::invalid_argument("Monument : partie hors de l'enumeration");
 	}
@@ -2251,13 +3284,15 @@ namespace
 		case MonumentPart::Columns:     return d.present.columns;
 		case MonumentPart::Entablature: return d.present.entablature;
 		case MonumentPart::Pediment:    return d.present.pediment;
-		case MonumentPart::Cella:       return d.present.cella;
-		case MonumentPart::Porches:     return d.present.cella;
-		case MonumentPart::Interior:    return d.present.interior;
+		case MonumentPart::Cella:       return d.present.cella || d.present.cellaPlan;
+		case MonumentPart::Porches:     return d.present.cella || d.present.prostylePorches;
+		case MonumentPart::Interior:    return d.present.interior || d.present.naosColonnade;
 		case MonumentPart::Epicranitis: return d.present.epicranitis;
 		case MonumentPart::PorchExtension: return d.present.porchExtension;
 		case MonumentPart::EastCeiling: return d.present.eastCeiling;
 		case MonumentPart::FlankCeilings: return d.present.flankCeilings;
+		case MonumentPart::Ceilings:    return d.present.ceilings;
+		case MonumentPart::Roof:        return d.present.roof;
 		}
 		throw std::invalid_argument("Monument : partie hors de l'enumeration");
 	}
@@ -2288,10 +3323,17 @@ namespace
 std::vector<std::string> MissingMonumentKeys (const MonumentData &data, MonumentPart part)
 {
 	std::vector<std::string> missing;
+	// Section de la sima, avant la saillie, ordre du document.
+	if (part == MonumentPart::Roof)
+	{
+		const MonumentPolygon &p = data.roof.sima.section;
+		if (p.status == MonumentStatus::Missing || p.u.empty())
+			missing.emplace_back("roof.sima.section");
+	}
 	const ConsumedValues values = ConsumedValuesOf(data, part);
 	for (const auto &[key, value] : values)
 	{
-		if (!value->value)
+		if (!value->value && !value->provisional)
 			missing.emplace_back(key);
 		// Suite du triglyphe a sa place au document, entre metopeWidth (non consommee) et regulaProjection.
 		if (part == MonumentPart::Entablature && std::string_view(key) == "entablature.triglyphWidth")
@@ -2331,6 +3373,10 @@ std::vector<MonumentPart> MonumentPartDependencies (MonumentPart part)
 	case P::FlankCeilings:
 		return {P::Krepis, P::Peristyle, P::Columns, P::Entablature, P::Cella, P::Epicranitis, P::PorchExtension,
 		        P::EastCeiling};
+	case P::Ceilings:
+		return {P::Krepis, P::Peristyle, P::Columns, P::Entablature, P::Cella, P::Porches};
+	case P::Roof:
+		return {P::Krepis, P::Peristyle, P::Columns, P::Entablature, P::Pediment};
 	}
 	throw std::invalid_argument("Monument : partie hors de l'enumeration");
 }
@@ -2378,6 +3424,17 @@ namespace
 		mesh->SetFaces(static_cast<unsigned>(faces.size() / 3), 3, faces.data());
 		return mesh;
 	}
+
+	// Colonnade du naos que le temple refuserait sans la frise de la cella (CG-19, decision D2) : construite (partie
+	// Interior Built) et dessus non strictement sous celui des murs, sur la mise en place du temple.
+	bool NaosColonnadeNeedsRaisedWalls (const MonumentData &data)
+	{
+		if (!data.present.naosColonnade ||
+		    ReportMonumentParts(data)[static_cast<std::size_t>(MonumentPart::Interior)].state != MonumentPartState::Built)
+			return false;
+		const CellaPlanLayout plan = LayoutGreekCellaPlan(MonumentCellaPlanSettings(data), LayoutKrepis(MonumentKrepisSettings(data)));
+		return !(LayoutGreekNaosColonnade(MonumentNaosColonnadeSettings(data), plan).top < plan.wallTop);
+	}
 }
 
 MonumentData MonumentWithoutPart (const MonumentData &data, MonumentPart part)
@@ -2391,12 +3448,17 @@ MonumentData MonumentWithoutPart (const MonumentData &data, MonumentPart part)
 	case MonumentPart::Entablature:    ClearBlock(out, "entablature"); break;
 	case MonumentPart::Pediment:       ClearBlock(out, "pediment"); break;
 	case MonumentPart::Cella:
-	case MonumentPart::Porches:        ClearBlock(out, "cella"); break;
-	case MonumentPart::Interior:       ClearBlock(out, "interior"); break;
+		ClearBlock(out, "cella");
+		ClearBlock(out, "cellaPlan");
+		break;
+	case MonumentPart::Porches:        ClearBlock(out, data.present.cella ? "cella" : "prostylePorches"); break;
+	case MonumentPart::Interior:       ClearBlock(out, data.present.interior ? "interior" : "naosColonnade"); break;
 	case MonumentPart::Epicranitis:    ClearBlock(out, "epicranitis"); break;
 	case MonumentPart::PorchExtension: ClearBlock(out, "porchExtension"); break;
 	case MonumentPart::EastCeiling:    ClearBlock(out, "eastCeiling"); break;
 	case MonumentPart::FlankCeilings:  ClearBlock(out, "flankCeilings"); break;
+	case MonumentPart::Ceilings:       ClearBlock(out, "ceilings"); break;
+	case MonumentPart::Roof:           ClearBlock(out, "roof"); break;
 	}
 	// Blocs qui exigeaient un bloc retire, de proche en proche (MO-P2).
 	for (bool changed = true; changed;)
@@ -2406,9 +3468,17 @@ MonumentData MonumentWithoutPart (const MonumentData &data, MonumentPart part)
 			if (dep.present && !dep.neededPresent)
 			{
 				ClearBlock(out, dep.block);
+				// Un bloc que ClearBlock ne retire pas ferait boucler le retrait : la table et ClearBlock divergent.
+				for (const BlockDependency &after : BlockDependencies(out.present))
+					if (after.present && std::string(after.block) == dep.block)
+						throw std::logic_error(std::string("Monument : bloc '") + dep.block +
+						                       "' non retire par ClearBlock (table des dependances et retrait divergents)");
 				changed = true;
 			}
 	}
+	// Les porches retires emportent la frise, donc les murs eleves : la colonnade qui les demande les suit (D2).
+	if (part == MonumentPart::Porches && NaosColonnadeNeedsRaisedWalls(out))
+		ClearBlock(out, "naosColonnade");
 	return out;
 }
 
@@ -2417,11 +3487,32 @@ MonumentData MonumentExterior (const MonumentData &data)
 	return MonumentWithoutPart(data, MonumentPart::Cella);
 }
 
+const char *MonumentPartExcludedBy (const MonumentData &data, MonumentPart part)
+{
+	if (PartPresent(data, part))
+		return nullptr;
+	const char *excludedBy = nullptr;
+	for (const char *block : PartBlocks(part))
+	{
+		const char *by = BlockExcludedBy(data.present, block);
+		if (!by)
+			return nullptr;
+		excludedBy = excludedBy ? excludedBy : by;
+	}
+	return excludedBy;
+}
+
 std::array<MonumentPartReport, kMonumentPartCount> ReportMonumentParts (const MonumentData &data)
 {
 	for (const BlockDependency &dep : BlockDependencies(data.present))
 		if (dep.present && !dep.neededPresent)
 			throw std::invalid_argument(std::string("Monument : '") + dep.block + "' demande le bloc '" + dep.needed + "'");
+	for (const BlockExclusion &ex : BlockExclusions(data.present))
+		if (ex.present && ex.otherPresent)
+			throw std::invalid_argument(std::string("Monument : '") + ex.block + "' et '" + ex.other + "' s'excluent (" +
+			                            ex.rule + ")");
+	if (CeilingsWithoutFrieze(data))
+		throw std::invalid_argument("Monument : 'ceilings' demande la frise des porches ('prostylePorches.frieze')");
 	constexpr std::size_t kPartCount = kMonumentPartCount;
 	std::array<MonumentPartReport, kPartCount> report;
 	std::array<bool, kPartCount> complete{};
@@ -2474,7 +3565,21 @@ MonumentBuild BuildMonumentMesh (const MonumentData &data)
 	if (can(MonumentPart::Columns))
 	{
 		TempleSettings settings = TempleSettingsOf(data, can(MonumentPart::Entablature), can(MonumentPart::Pediment));
-		if (can(MonumentPart::Cella))
+		if (can(MonumentPart::Cella) && data.present.cellaPlan)
+		{
+			settings.cellaPlan = MonumentCellaPlanSettings(data);
+			if (can(MonumentPart::Porches))
+			{
+				settings.prostylePorches = MonumentProstylePorchesSettings(data);
+				if (data.prostylePorches.frieze)
+					settings.cellaFrieze = MonumentCellaFriezeSettings(data);
+				if (can(MonumentPart::Ceilings))
+					settings.pteronCeilings = MonumentCeilingsSettings(data);
+			}
+			if (can(MonumentPart::Interior))
+				settings.naosColonnade = MonumentNaosColonnadeSettings(data);
+		}
+		else if (can(MonumentPart::Cella))
 		{
 			settings.cella = MonumentCellaSettings(data);
 			if (can(MonumentPart::Porches))
@@ -2490,6 +3595,12 @@ MonumentBuild BuildMonumentMesh (const MonumentData &data)
 			if (can(MonumentPart::FlankCeilings))
 				settings.flankCeilings = MonumentFlankCeilingSettings(data);
 		}
+		if (can(MonumentPart::Roof))
+		{
+			settings.sima = MonumentSimaSettings(data);
+			settings.roofTiles = MonumentRoofTileSettings(data);
+			settings.roofEaves = MonumentRoofEavesSettings(data);
+		}
 		build.mesh = BuildTempleMesh(settings, nullptr, &build.parts);
 		return build;
 	}
@@ -2502,7 +3613,17 @@ MonumentBuild BuildMonumentMesh (const MonumentData &data)
 		KrepisLayout layout;
 		build.mesh = BuildKrepisMesh(MonumentKrepisSettings(data), &layout);
 		build.parts = KrepisParts(*build.mesh, layout.steps.size());
-		if (can(MonumentPart::Cella))
+		if (can(MonumentPart::Cella) && data.present.cellaPlan)
+		{
+			const std::vector<CellaPlanPiece> planPieces =
+				BuildGreekCellaPlanPieces(LayoutGreekCellaPlan(MonumentCellaPlanSettings(data), layout));
+			std::vector<AddressedPiece> pieces;
+			pieces.reserve(planPieces.size());
+			for (const CellaPlanPiece &piece : planPieces)
+				pieces.push_back({piece.mesh.get(), TempleAddressOf(piece)});
+			build.mesh = AppendPieces(*build.mesh, pieces, build.parts);
+		}
+		else if (can(MonumentPart::Cella))
 		{
 			const CellaSettings cella = MonumentCellaSettings(data);
 			const CellaLayout cellaLayout = LayoutGreekCella(cella, layout);

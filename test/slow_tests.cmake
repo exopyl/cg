@@ -11,20 +11,25 @@ foreach (name
     TEST_cgarchi_classical_flutes.every_fluted_configuration_lathes_into_a_valid_solid_at_the_default_resolution
     TEST_cgarchi_classical_grammar_column.the_close_terminals_build_the_meshes_of_the_hand_coded_builder
     TEST_cgarchi_classical_temple.refined_stations_always_find_a_place_across_the_sweep
-    TEST_cgarchi_classical_temple.refined_temple_has_no_near_vertex_pairs_down_to_the_lower_bound)
+    TEST_cgarchi_classical_temple.refined_temple_has_no_near_vertex_pairs_down_to_the_lower_bound
+    TEST_cgarchi_classical_temple.the_readme_refined_temple_keeps_its_contacts_at_its_tolerance
+    TEST_cgarchi_classical_temple.the_refined_parthenon_keeps_its_contacts_and_its_entablement_on_the_foot_axes)
   list (FIND TU_TESTS "${name}" index)
   if (NOT index EQUAL -1)
     set_tests_properties ("${name}" PROPERTIES LABELS slow)
   endif ()
 endforeach ()
 
-# Temple raffine (CT7, CT8, parties rapide et lente) : 1 800 s, au-dela du defaut de CTest
-# (1 500 s) pour les jobs Debug et ASan qui les executent.
+# Temple raffine (CT7, CT8, parties rapide et lente, J24b, J25b) : 1 800 s, au-dela du defaut de CTest (1 500 s).
+# Les jobs Debug et ASan executent les tests sans label `slow` de cette liste ; pour les tests `slow`, qu'ils
+# ecartent, le TIMEOUT n'est qu'une marge des executions completes.
 foreach (name
     TEST_cgarchi_classical_temple.refined_stations_always_find_a_place_or_are_refused_by_name
     TEST_cgarchi_classical_temple.refined_stations_always_find_a_place_across_the_sweep
     TEST_cgarchi_classical_temple.refined_temple_has_no_near_vertex_pairs_at_the_known_breaking_points
-    TEST_cgarchi_classical_temple.refined_temple_has_no_near_vertex_pairs_down_to_the_lower_bound)
+    TEST_cgarchi_classical_temple.refined_temple_has_no_near_vertex_pairs_down_to_the_lower_bound
+    TEST_cgarchi_classical_temple.the_readme_refined_temple_keeps_its_contacts_at_its_tolerance
+    TEST_cgarchi_classical_temple.the_refined_parthenon_keeps_its_contacts_and_its_entablement_on_the_foot_axes)
   list (FIND TU_TESTS "${name}" index)
   if (NOT index EQUAL -1)
     set_tests_properties ("${name}" PROPERTIES TIMEOUT 1800)

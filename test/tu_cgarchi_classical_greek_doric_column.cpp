@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include <cgarchi/classical_flutes.h>
 #include <cgarchi/classical_greek_doric_column.h>
 #include <cgarchi/classical_profile.h>
 #include "../src/cgmesh/mesh.h"
@@ -141,6 +142,23 @@ double MaxRadius (const std::vector<Point> &ring)
 	for (const Point &p : ring)
 		r = std::max (r, p.Radius ());
 	return r;
+}
+
+// Points ou les aretes verticales du maillage (deux bouts de memes x et y)
+// traversent la cote z : un par angle du tour pour un membre cylindrique.
+std::vector<Point> VerticalEdgesAt (const Mesh &m, double z)
+{
+	const std::vector<Point> points = Points (m);
+	std::vector<Point> cut;
+	for (unsigned f = 0; f < m.GetNFaces (); ++f)
+		for (unsigned k = 0; k < 3; ++k)
+		{
+			const Point &a = points[static_cast<std::size_t> (m.GetFaceVertex (f, k))];
+			const Point &b = points[static_cast<std::size_t> (m.GetFaceVertex (f, (k + 1) % 3))];
+			if (a.x == b.x && a.y == b.y && (a.z - z) * (b.z - z) < 0.0)
+				cut.push_back ({a.x, a.y, z});
+		}
+	return cut;
 }
 
 // Nombre d'angles distincts a 1e-5 pres, sur le cercle : les positions sont en
@@ -820,6 +838,153 @@ TEST (TEST_cgarchi_classical_greek_doric_column, the_neck_is_fluted_at_the_upper
 //  Maillage
 // ---------------------------------------------------------------------------
 
+// GD3e : une rainure de 6,5 mm, moins profonde que les cannelures (A : 22,5 mm,
+// trois centres : 29,8 mm sous le cercle des aretes), entame les aretes et
+// laisse le fond des cannelures ; le maillage reste ferme.
+TEST (TEST_cgarchi_classical_greek_doric_column, a_groove_shallower_than_the_flutes_cuts_the_arrises_and_keeps_the_flute_bottoms)
+{
+	for (const FluteSection section : {FluteSection::Segment60, FluteSection::ThreeCentred})
+	{
+		GreekDoricColumnSettings s = SyntheticGreekDoricColumnSettings ();
+		if (section == FluteSection::ThreeCentred)
+			ThreeCentredFlutes (s);
+		s.grooveDepth = 0.0065;
+		SCOPED_TRACE (static_cast<int> (section));
+		const double tol = Tol (s);
+		const double R1 = 0.5 * s.upperDiameter;
+		const double cap = R1 - s.grooveDepth;
+		const double bottom = R1 * FluteBottomRatio (s.fluteCount, s.fluteSection, s.fluteDepthRatio);
+		ASSERT_GT (cap, bottom + 0.01);
+
+		ColumnProfile profile;
+		const std::unique_ptr<Mesh> m = Build (s, &profile);
+		std::size_t grooveVertices = 0;
+		for (const ProfileVertex &v : profile.vertices)
+			if (v.member >= 0 && profile.members[static_cast<std::size_t> (v.member)].name == "rainure")
+			{
+				++grooveVertices;
+				EXPECT_EQ (v.ring.shape, RingShape::Fluted);
+				EXPECT_EQ (v.ring.radius, R1);
+				EXPECT_EQ (v.ring.flutes, s.fluteCount);
+				EXPECT_NEAR (v.ring.cap, cap, 1e-12);
+			}
+		EXPECT_EQ (grooveVertices, 2u);
+
+		// Coupe a mi-hauteur de la rainure, sur ses aretes verticales.
+		const std::vector<Point> cut = VerticalEdgesAt (*m, ExpectedShaftHeight (s) + 0.5 * s.grooveHeight);
+		ASSERT_FALSE (cut.empty ());
+		double rMax = 0.0, rMin = R1;
+		for (const Point &p : cut)
+		{
+			rMax = std::max (rMax, p.Radius ());
+			rMin = std::min (rMin, p.Radius ());
+		}
+		EXPECT_NEAR (R1 - rMax, s.grooveDepth, tol);   // profondeur depuis le cercle des aretes
+		EXPECT_NEAR (rMin, bottom, tol);                // fond des cannelures intact
+		// A chaque arete, le point de coupe est sur le cercle d'ecretage ; au centre
+		// de chaque cannelure, au fond.
+		auto radiusNear = [&] (double angle) {
+			const Point *best = nullptr;
+			double gap = kPi;
+			for (const Point &p : cut)
+			{
+				const double d = std::fabs (std::remainder (p.Angle () - angle, 2.0 * kPi));
+				if (d < gap)
+				{
+					gap = d;
+					best = &p;
+				}
+			}
+			EXPECT_LT (gap, 1e-5) << angle;
+			return best ? best->Radius () : 0.0;
+		};
+		for (int j = 0; j < s.fluteCount; ++j)
+		{
+			EXPECT_NEAR (radiusNear ((2 * j + 1) * kPi / s.fluteCount), cap, tol) << j;
+			EXPECT_NEAR (radiusNear (2 * j * kPi / s.fluteCount), bottom, tol) << j;
+		}
+		// Coins : la ou le flanc de la cannelure du gorgerin (anneau non ecrete, meme
+		// R) atteint le cercle, le maillage a un sommet sur le cercle.
+		const auto neck = std::find_if (profile.vertices.begin (), profile.vertices.end (), [&] (const ProfileVertex &v) {
+			return v.member >= 0 && profile.members[static_cast<std::size_t> (v.member)].name == "gorgerin";
+		});
+		ASSERT_NE (neck, profile.vertices.end ());
+		const auto groove = std::find_if (profile.vertices.begin (), profile.vertices.end (), [&] (const ProfileVertex &v) {
+			return v.member >= 0 && profile.members[static_cast<std::size_t> (v.member)].name == "rainure";
+		});
+		ASSERT_NE (groove, profile.vertices.end ());
+		// Un coin par demi-cannelure de [0, pi/4], de largeur pi / N : N / 4.
+		const std::vector<double> corners = RingCorners (groove->ring);
+		EXPECT_EQ (corners.size (), static_cast<std::size_t> (s.fluteCount / 4));
+		for (const double t : corners)
+		{
+			EXPECT_NEAR (neck->ring.RadiusAt (t), cap, 1e-9) << t;
+			EXPECT_NEAR (radiusNear (t), cap, tol) << t;
+		}
+
+		const MeshValidationReport r = ValidateMesh (*m);
+		EXPECT_TRUE (r.IsValid ());
+		EXPECT_EQ (r.Count (MeshDefect::BoundaryEdge), 0u);
+		EXPECT_EQ (r.Count (MeshDefect::SelfIntersection), 0u);
+		EXPECT_EQ (r.components, 1u);
+		EXPECT_GT (r.signedVolume, 0.0);
+	}
+}
+
+// GD3e, coins : [0, pi/4] compte N / 4 demi-cannelures de largeur pi / N, du
+// centre d'une cannelure (fond, sous le cercle d'ecretage) a une arete (R,
+// au-dessus) ou l'inverse ; le rayon y est monotone, d'ou un coin et un seul
+// par demi-cannelure, quelle que soit la profondeur de la rainure : aretes a
+// peine entamees (0,05 mm : les deux coins d'une arete presque confondus),
+// rainure courante (6,5 mm) ou fond presque atteint (1 um).
+TEST (TEST_cgarchi_classical_greek_doric_column, a_capped_ring_has_one_corner_per_half_flute_whatever_the_groove_depth)
+{
+	GreekDoricColumnSettings three = SyntheticGreekDoricColumnSettings ();
+	ThreeCentredFlutes (three);
+	const double R = 0.744;
+	int cases = 0;
+	for (const FluteSection section : {FluteSection::Segment60, FluteSection::ThreeCentred, FluteSection::Semicircle})
+		for (const int count : {16, 20, 24})
+		{
+			const double halfAngle = kPi / count;
+			const Ring full = Ring::MakeFluted (R, count, halfAngle, section, three.fluteDepthRatio);
+			const double bottom = full.RadiusAt (0.0);
+			for (const double depth : {0.00005, 0.0065, R - bottom - 1e-6})
+			{
+				SCOPED_TRACE (std::to_string (static_cast<int> (section)) + " / " + std::to_string (count) + " / " +
+				              std::to_string (depth));
+				const double cap = R - depth;
+				const std::vector<double> corners = RingCorners (Ring::MakeCappedFluted (full, cap));
+				++cases;
+				EXPECT_EQ (corners.size (), static_cast<std::size_t> (count / 4));
+				if (corners.size () != static_cast<std::size_t> (count / 4))
+					continue;
+				// Demi-cercle : paroi radiale a l'arete, de R cos 2 beta a R (beta = pi / N).
+				// Un cercle d'ecretage sous le pied de la paroi coupe l'arc : coin sur le
+				// cercle ; au-dessus, il coupe la paroi : coin a l'arete, que FlutedRadius
+				// place a kFluteAngleTolerance de l'angle exact (bissection a 1e-15 pres).
+				// La frontiere paroi / arc de ce test, R cos 2 beta, est decalee de r' 1e-9 (r' : derivee du rayon de l'arc
+				// au pied de la paroi) sur celle du code ; aucun cas teste n'en est proche (plus de 18 mm en profondeur).
+				const bool onWall = section == FluteSection::Semicircle && cap >= R * std::cos (2.0 * halfAngle);
+				for (std::size_t k = 0; k < corners.size (); ++k)
+				{
+					const double t = corners[k];
+					EXPECT_GT (t, k * halfAngle) << k;
+					EXPECT_LT (t, (k + 1) * halfAngle) << k;
+					if (onWall)
+					{
+						// Demi-cannelure paire : du centre a l'arete ; impaire : de l'arete au centre.
+						const double edge = (k % 2 == 0 ? k + 1 : k) * halfAngle;
+						EXPECT_LE (std::fabs (t - edge), kFluteAngleTolerance + 1e-12) << k;
+					}
+					else
+						EXPECT_NEAR (full.RadiusAt (t), cap, 1e-12 * R) << k;
+				}
+			}
+		}
+	EXPECT_EQ (cases, 27);
+}
+
 TEST (TEST_cgarchi_classical_greek_doric_column, the_mesh_is_closed_consistently_oriented_and_of_positive_volume)
 {
 	std::vector<std::pair<std::string, GreekDoricColumnSettings>> all = Variants ();
@@ -951,8 +1116,8 @@ TEST (TEST_cgarchi_classical_greek_doric_column, invalid_settings_are_refused_na
 		{"grooveDepth", [] (GreekDoricColumnSettings &s) { s.grooveDepth = 0.0; }},    // rainure sans profondeur
 		{"grooveDepth", [] (GreekDoricColumnSettings &s) { s.fluteCount = 0; s.grooveDepth = 0.415; }},   // fond sur l'axe
 		{"grooveDepth", [&] (GreekDoricColumnSettings &s) { s.grooveDepth = inf; }},
-		{"grooveDepth", [] (GreekDoricColumnSettings &s) { s.grooveDepth = 0.0219; }},   // au-dessus du fond des cannelures (0,0225)
-		{"grooveDepth", [] (GreekDoricColumnSettings &s) { s.fluteSection = FluteSection::Semicircle; }},   // B : fond a 0,0700
+		{"grooveDepth", [] (GreekDoricColumnSettings &s) { s.grooveDepth = 1e-9; }},   // absorbee en float au rayon 0,415
+		{"grooveDepth", [] (GreekDoricColumnSettings &s) { s.grooveDepth = 0.415; }},   // fond sur l'axe, fut cannele
 		{"annulets", [] (GreekDoricColumnSettings &s) {
 			 s.annulets.assign (static_cast<std::size_t> (kGreekDoricMaxAnnulets) + 1, {0.0031, 0.017});
 		 }},

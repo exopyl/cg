@@ -130,19 +130,25 @@ double TempleY (double readmeX)
 } // namespace
 
 // CE1 : parties et pieces. Hephaistos : cella et porches construits, 15 pieces de maconnerie puis 4 colonnes, apres
-// le comble ; Ares et Parthenon : cella et porches absents.
-TEST(TEST_cgarchi_classical_cella, the_cella_and_porches_are_built_for_hephaistos_and_absent_elsewhere)
+// le comble ; Ares : cella et porches absents ; Parthenon : cella generalisee et porches prostyles (lot P6d), sans
+// cella in antis, et colonnade du naos (lot P8d) pour interieur.
+TEST(TEST_cgarchi_classical_cella, the_cella_and_porches_are_built_for_hephaistos_and_the_parthenon_and_absent_for_ares)
 {
 	const MonumentBuild heph = BuildMonumentMesh(HephaistosMonument());
 	EXPECT_EQ(heph.report[static_cast<std::size_t>(MonumentPart::Cella)].state, MonumentPartState::Built);
 	EXPECT_EQ(heph.report[static_cast<std::size_t>(MonumentPart::Porches)].state, MonumentPartState::Built);
-	for (const char *name : {"temple-ares", "temple-parthenon"})
-	{
-		SCOPED_TRACE(name);
-		const MonumentBuild b = BuildMonumentMesh(EmbeddedMonument(name));
-		EXPECT_EQ(b.report[static_cast<std::size_t>(MonumentPart::Cella)].state, MonumentPartState::Absent);
-		EXPECT_EQ(b.report[static_cast<std::size_t>(MonumentPart::Porches)].state, MonumentPartState::Absent);
-	}
+	const MonumentBuild ares = BuildMonumentMesh(EmbeddedMonument("temple-ares"));
+	EXPECT_EQ(ares.report[static_cast<std::size_t>(MonumentPart::Cella)].state, MonumentPartState::Absent);
+	EXPECT_EQ(ares.report[static_cast<std::size_t>(MonumentPart::Porches)].state, MonumentPartState::Absent);
+	const MonumentData &parthenon = EmbeddedMonument("temple-parthenon");
+	EXPECT_FALSE(parthenon.present.cella);
+	const std::array<MonumentPartReport, kMonumentPartCount> report = ReportMonumentParts(parthenon);
+	EXPECT_EQ(report[static_cast<std::size_t>(MonumentPart::Cella)].state, MonumentPartState::Built);
+	EXPECT_EQ(report[static_cast<std::size_t>(MonumentPart::Porches)].state, MonumentPartState::Built);
+	EXPECT_TRUE(parthenon.present.naosColonnade && !parthenon.present.interior);
+	EXPECT_EQ(report[static_cast<std::size_t>(MonumentPart::Interior)].state, MonumentPartState::Built);
+	EXPECT_EQ(report[static_cast<std::size_t>(MonumentPart::Ceilings)].state, MonumentPartState::Built);
+	EXPECT_EQ(heph.report[static_cast<std::size_t>(MonumentPart::Ceilings)].state, MonumentPartState::Absent);
 
 	const CellaTemple &t = ReadmeTemple();
 	std::size_t roof = t.parts.size();

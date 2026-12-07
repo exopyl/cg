@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include <cgarchi/classical_greek_ceiling_detail.h>
 #include <cgarchi/classical_greek_prism_detail.h>
 #include "mesh.h"
 
@@ -18,34 +19,14 @@ namespace cgarchi
 namespace classical
 {
 
-namespace
+namespace detail
 {
 
-[[noreturn]] void FailEast (const char *field, const std::string &rule)
-{
-	throw std::invalid_argument (std::string ("Plafond est : 'eastCeiling.") + field + "' " + rule);
-}
-
-[[noreturn]] void FailFlank (const char *field, const std::string &rule)
-{
-	throw std::invalid_argument (std::string ("Plafonds des flancs : 'flankCeilings.") + field + "' " + rule);
-}
-
-// Produit arrondi en double avant toute somme : jamais contracte en FMA.
 double Product (double a, double b)
 {
 	const volatile double p = a * b;
 	return p;
 }
-
-// Lignes d'une grille de caissons sur un axe : bords [lo, hi], puis, pour chaque
-// caisson, bords de l'ouverture et du fond ; `count` caissons centres dans
-// [a, b]. kind, par intervalle : 0 plein, 1 ouverture hors du fond, 2 fond.
-struct CofferAxis
-{
-	std::vector<double> lines;
-	std::vector<int> kind;
-};
 
 CofferAxis CofferAxisOf (double lo, double hi, double a, double b, int count, const CofferSettings &c)
 {
@@ -64,9 +45,6 @@ CofferAxis CofferAxisOf (double lo, double hi, double a, double b, int count, co
 	return axis;
 }
 
-// Champ fautif si deux lignes voisines de la grille se confondent une fois
-// arrondies en float : un fond ou un cadre ecrase ('cofferFrame'), ou un plein
-// entre deux ouvertures ou au bord ('cofferOpening') ; nullptr sinon.
 const char *CollapsedCofferField (const CofferAxis &axis)
 {
 	for (std::size_t i = 0; i + 1 < axis.lines.size (); ++i)
@@ -75,8 +53,6 @@ const char *CollapsedCofferField (const CofferAxis &axis)
 	return nullptr;
 }
 
-// Cotes des couches d'une dalle, strictement croissantes une fois arrondies en
-// float : pied, mi-profondeur, fond des caissons (les deux ressauts), dessus.
 bool SlabLayersDistinctInFloat (double foot, double top, double depth)
 {
 	const float z[] = {static_cast<float> (foot), static_cast<float> (foot + depth / 2.0),
@@ -84,8 +60,6 @@ bool SlabLayersDistinctInFloat (double foot, double top, double depth)
 	return z[0] < z[1] && z[1] < z[2] && z[2] < z[3];
 }
 
-// Dalle a caissons (CE-37, CE-38) : couche basse evidee sous les ouvertures,
-// couche moyenne sous les fonds, couche haute pleine.
 std::unique_ptr<Mesh> SlabMesh (const CofferAxis &x, const CofferAxis &y, double foot, double top, double depth)
 {
 	const std::vector<double> zs = {foot, foot + depth / 2.0, foot + depth, top};
@@ -97,6 +71,28 @@ std::unique_ptr<Mesh> SlabMesh (const CofferAxis &x, const CofferAxis &y, double
 			return !(kx == 2 && ky == 2);
 		return true;
 	});
+}
+
+} // namespace detail
+
+namespace
+{
+
+using detail::CofferAxis;
+using detail::CofferAxisOf;
+using detail::CollapsedCofferField;
+using detail::Product;
+using detail::SlabLayersDistinctInFloat;
+using detail::SlabMesh;
+
+[[noreturn]] void FailEast (const char *field, const std::string &rule)
+{
+	throw std::invalid_argument (std::string ("Plafond est : 'eastCeiling.") + field + "' " + rule);
+}
+
+[[noreturn]] void FailFlank (const char *field, const std::string &rule)
+{
+	throw std::invalid_argument (std::string ("Plafonds des flancs : 'flankCeilings.") + field + "' " + rule);
 }
 
 } // namespace
