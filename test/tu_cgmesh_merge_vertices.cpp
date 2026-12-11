@@ -210,3 +210,45 @@ TEST(TEST_cgmesh_merge_vertices, ScalesToFiftyThousandVertices)
 
 	delete m;
 }
+
+// Coordonnees en millimetres d'un modele de plusieurs metres : |x| depasse
+// INT_MAX * tolerance (2147 a 1e-6). Avec des indices de cellule en `int`, la
+// conversion debordait (INT_MIN sous MSVC), tous les sommets tombaient dans une
+// seule cellule et la fusion redevenait quadratique : le temple d'Hephaistos
+// en mm (1,2 M sommets) prenait 154 s et gelait sinaia (Treatments > Merge
+// vertices). 200 000 sommets en une cellule : 1e5 uniques, ~5e9 comparaisons.
+TEST(TEST_cgmesh_merge_vertices, ScalesWhenCoordinatesExceedTheIntCellRange)
+{
+	const unsigned int N = 200000;
+	const unsigned int nUnique = N / 2;
+
+	std::mt19937 rng(7);
+	std::uniform_real_distribution<float> dist(3000.0f, 20000.0f);
+	std::vector<float> verts;
+	verts.reserve(3 * N);
+	for (unsigned int i = 0; i < nUnique; ++i)
+	{
+		verts.push_back(dist(rng));
+		verts.push_back(-dist(rng));
+		verts.push_back(dist(rng));
+	}
+	for (unsigned int i = 0; i < nUnique; ++i)
+	{
+		verts.push_back(verts[3*i+0]);
+		verts.push_back(verts[3*i+1]);
+		verts.push_back(verts[3*i+2]);
+	}
+	std::vector<unsigned int> faces;
+	Mesh *m = makeMesh(verts, faces);
+
+	auto t0 = std::chrono::steady_clock::now();
+	int merged = m->MergeVertices(1e-6f);
+	double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+
+	EXPECT_EQ(merged, (int)nUnique);
+	EXPECT_EQ(m->GetNVertices (), nUnique);
+	EXPECT_LT(ms, 5000.0)
+		<< "MergeVertices took " << ms << " ms on coordinates beyond INT_MAX * tolerance";
+
+	delete m;
+}

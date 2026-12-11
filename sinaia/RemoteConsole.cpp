@@ -458,6 +458,32 @@ std::string cmdNormalize(MyFrame* frame)
     return "normalized\nOK\n";
 }
 
+// Treatments > Split components, sur le modele CIBLE (voir 'select').
+std::string cmdSplit(MyFrame* frame)
+{
+    if (!frame) return "ERR frame unavailable\n";
+    wxString message;
+    const bool ok = callOnMain([frame, &message]() -> bool {
+        return frame->SplitTargetComponents(message);
+    });
+    const std::string text = message.utf8_string();
+    if (!ok) return "ERR " + text + "\n";
+    return "split " + text + "\nOK\n";
+}
+
+// Treatments > Repair, sur le modele CIBLE (voir 'select').
+std::string cmdRepair(MyFrame* frame)
+{
+    if (!frame) return "ERR frame unavailable\n";
+    wxString message;
+    const bool ok = callOnMain([frame, &message]() -> bool {
+        return frame->RepairTargetMeshes(message);
+    });
+    const std::string text = message.utf8_string();
+    if (!ok) return "ERR " + text + "\n";
+    return "repair " + text + "\nOK\n";
+}
+
 // SELECTION : designe le modele que les commandes « un fichier » adressent --
 // info, mesh, face, vertex, material, flip, et les traitements du menu. Sans
 // argument, rend la selection courante. C'est l'equivalent scripte du clic dans
@@ -2431,6 +2457,11 @@ std::string cmdHelp()
         "  cuttingmat [on|off]        show / hide the cutting mat (no arg: toggle)\n"
         "  drop N                     move model N down onto the Z = 0 plane\n"
         "  normalize                  recentre + scale the active model to the target size\n"
+        "  split                      Treatments > Split components on the TARGET\n"
+        "                             model: each mesh replaced by its connected\n"
+        "                             components (shared edges)\n"
+        "  repair                     Treatments > Repair on the TARGET model: weld,\n"
+        "                             remove degenerate and duplicate faces\n"
         "  screenshot PATH            save current viewport to PATH as PNG\n"
         "  camera [show|reset|mode [turntable|trackball]|straighten|\n"
         "          orient AZ EL|orbit DX DY [PX PY] [STEPS]|azel AZ EL|zoom Z|dist D|\n"
@@ -2720,6 +2751,10 @@ cgnet::Reply dispatch(const std::string& rawLine, MyFrame* frame)
     }
     if (cmd == "normalize")
         return { cmdNormalize(frame), false };
+    if (cmd == "split")
+        return { cmdSplit(frame), false };
+    if (cmd == "repair")
+        return { cmdRepair(frame), false };
     if (cmd == "drop")
     {
         int n = -1; iss >> n;

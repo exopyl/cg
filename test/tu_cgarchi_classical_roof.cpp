@@ -1569,7 +1569,7 @@ TEST(TEST_cgarchi_classical_roof, the_t_junction_counter_sees_a_partial_edge_and
 		p.mask = mask;
 		return p;
 	};
-	const auto key = std::minmax(1u, 2u);
+	const std::pair<unsigned, unsigned> key {1u, 2u};
 	EXPECT_TRUE(CountTJunctions({box(0.0f, 1.0f, 0.0f, 1.0f, 1u), box(1.0f, 2.0f, 0.0f, 1.0f, 2u)}, 3u).empty());
 	const std::map<std::pair<unsigned, unsigned>, std::size_t> partial =
 		CountTJunctions({box(0.0f, 1.0f, 0.0f, 1.0f, 1u), box(1.0f, 2.0f, 0.0f, 2.0f, 2u)}, 3u);

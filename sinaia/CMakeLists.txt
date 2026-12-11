@@ -38,6 +38,7 @@ set(srcs
         ShortcutsDialog.cpp
         SinaiaApp.cpp
         SinaiaFrame.cpp
+        ViewPage.cpp
         wxOpenGLCanvas.cpp
         wxSizeReportCtrl.cpp
         )

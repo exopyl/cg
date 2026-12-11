@@ -13,6 +13,7 @@ if (EMSCRIPTEN)
     set(SRC_FILES
         # maillage coeur
         ${PROJECT_SOURCE_DIR}/mesh.cpp
+        ${PROJECT_SOURCE_DIR}/mesh_components.cpp
         ${PROJECT_SOURCE_DIR}/mesh_transform.cpp
         ${PROJECT_SOURCE_DIR}/mesh_triangulation.cpp
         ${PROJECT_SOURCE_DIR}/mesh_nm.cpp
@@ -62,6 +63,9 @@ if (EMSCRIPTEN)
         # qui charge ou enregistre un maillage ne LIE pas -- la compilation,
         # elle, passait deja.
         ${PROJECT_SOURCE_DIR}/mesh_io_wasm.cpp
+        # Lecture FBX (ufbx) : sans VMeshesIO ni stb_image, les images passent
+        # par cgimg. ufbx.c lui-meme est ajoute plus bas, pour les deux cibles.
+        ${PROJECT_SOURCE_DIR}/mesh_io_fbx.cpp
         # Lissage laplacien et decimation QEM : deux algorithmes que la cible
         # WASM appelle desormais. bvh.cpp accompagne simplification.cpp, qui
         # l'inclut.
@@ -174,8 +178,15 @@ set(CLIPPER2_SRC_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/../../extern/clipper2/clipper.offset.cpp)
 file(GLOB CLIPPER2_HEADER_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../../extern/clipper2/*.h)
 
-add_library(cgmesh STATIC ${HEADER_FILES} ${SRC_FILES} ${GLUTESS_HEADER_FILES} ${GLUTESS_SRC_FILES} ${CLIPPER2_SRC_FILES} ${CLIPPER2_HEADER_FILES})
+# ufbx (MIT / domaine public, vendorise dans extern/ufbx) : lecteur FBX binaire
+# et ASCII en un seul fichier C, consomme par mesh_io_fbx.cpp. Natif ET
+# WebAssembly : maker lit le FBX par Mesh::load (noeud mesh.io.load).
+set(UFBX_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../extern/ufbx/ufbx.c)
+set(UFBX_HEADER_FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../extern/ufbx/ufbx.h)
+
+add_library(cgmesh STATIC ${HEADER_FILES} ${SRC_FILES} ${GLUTESS_HEADER_FILES} ${GLUTESS_SRC_FILES} ${CLIPPER2_SRC_FILES} ${CLIPPER2_HEADER_FILES} ${UFBX_SRC_FILES} ${UFBX_HEADER_FILES})
 source_group("glutess" FILES ${GLUTESS_HEADER_FILES} ${GLUTESS_SRC_FILES})
+source_group("ufbx" FILES ${UFBX_SRC_FILES} ${UFBX_HEADER_FILES})
 source_group("clipper2" FILES ${CLIPPER2_SRC_FILES} ${CLIPPER2_HEADER_FILES})
 target_include_directories(cgmesh PUBLIC ${PROJECT_SOURCE_DIR})
 # extern/ en SYSTEM : les en-tetes tierces versionnees (clipper2, glutess) ne se

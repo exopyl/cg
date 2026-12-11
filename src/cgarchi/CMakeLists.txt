@@ -64,6 +64,25 @@ add_custom_command(
     VERBATIM)
 target_sources(cgarchi PRIVATE "${CGARCHI_VIGNOLE_GRAMMAR_CPP}")
 
+# Grammaire du temple dorique (doric-temple/v1, classical_temple_grammar.h) :
+# le texte reste la source lisible, embarque tel quel. Son empreinte SHA-256 est
+# ecrite dans source.sha256 de chaque monument derive.
+set(CGARCHI_DORIC_TEMPLE_GRAMMAR     "${PROJECT_SOURCE_DIR}/data/grammar_doric_temple.txt")
+set(CGARCHI_DORIC_TEMPLE_GRAMMAR_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/classical_temple_grammar_data.cpp")
+add_custom_command(
+    OUTPUT  "${CGARCHI_DORIC_TEMPLE_GRAMMAR_CPP}"
+    COMMAND ${CMAKE_COMMAND}
+            -DINPUT=${CGARCHI_DORIC_TEMPLE_GRAMMAR}
+            -DOUTPUT=${CGARCHI_DORIC_TEMPLE_GRAMMAR_CPP}
+            -DNAMESPACE=cgarchi::classical
+            -DFUNCTION=DoricTempleGrammarText
+            -DHEADER=cgarchi/classical_temple_grammar.h
+            -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    DEPENDS "${CGARCHI_DORIC_TEMPLE_GRAMMAR}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    COMMENT "Embedding data/grammar_doric_temple.txt"
+    VERBATIM)
+target_sources(cgarchi PRIVATE "${CGARCHI_DORIC_TEMPLE_GRAMMAR_CPP}")
+
 # Gabarits plans de la feuille d'acanthe ("cgarchi-acanthus-leaves/2"), embarques
 # de meme. Le JSON est la sortie de data/acanthus_leaves_from_drawing.py sur
 # data/acanthus_drawing.json : le script se lance a la main (--write, --check),

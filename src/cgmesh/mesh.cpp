@@ -8,6 +8,7 @@
 #include <set>
 #include <algorithm>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <array>
 #include <functional>
@@ -18,6 +19,7 @@
 #include "octree.h"
 #include "mesh_raycast.h"
 #include "mesh_crease_normals.h"
+#include "mesh_validation.h"
 #include "parallel_ranges.h"
 
 extern "C" {
@@ -2695,15 +2697,32 @@ int Mesh::MergeVertices (float tolerance)
 	// Cell size : tolerance (or a tiny epsilon when tolerance == 0 so we still
 	// catch exact duplicates without exploding the grid).
 	const float cell = (tol > 0.0f) ? tol : 1e-12f;
-	const float invCell = 1.0f / cell;
+	const double invCell = 1.0 / (double)cell;
 
-	struct CellKey { int x, y, z; };
+	// Indices de cellule en 64 bits, calcules en double. En `int`, la
+	// conversion de floor (x / cell) deborde des que |x| depasse
+	// INT_MAX * cell : 2147 unites a la tolerance par defaut (1e-6), soit
+	// n'importe quel modele en millimetres de plus de 2 m. Le debordement est
+	// un comportement indefini ; sous MSVC il rend INT_MIN, si bien que tous
+	// ces sommets tombaient dans une meme cellule et que la recherche
+	// redevenait quadratique (temple d'Hephaistos en mm : 771 570 sommets dans
+	// une cellule, 154 s au lieu de 0,6 s, interface de sinaia gelee).
+	// La borne kMaxCell garde la conversion definie pour des coordonnees
+	// absurdes (au-dela de 4e18 cellules), au prix de collisions sans effet sur
+	// le resultat : la distance est toujours verifiee.
+	constexpr double kMaxCell = 4.0e18;
+	auto cellIndex = [invCell, kMaxCell] (float v) -> int64_t {
+		const double c = std::floor ((double)v * invCell);
+		return (int64_t)std::clamp (c, -kMaxCell, kMaxCell);
+	};
+
+	struct CellKey { int64_t x, y, z; };
 	struct CellKeyHash {
 		size_t operator() (const CellKey &k) const noexcept {
-			uint64_t h = (uint64_t)(uint32_t)k.x;
-			h ^= ((uint64_t)(uint32_t)k.y + 0x9E3779B97F4A7C15ULL + (h<<6) + (h>>2));
-			h ^= ((uint64_t)(uint32_t)k.z + 0x9E3779B97F4A7C15ULL + (h<<6) + (h>>2));
-			return (size_t)h;
+			uint64_t h = (uint64_t)k.x * 0x9E3779B97F4A7C15ULL;
+			h ^= (uint64_t)k.y + 0x9E3779B97F4A7C15ULL + (h<<6) + (h>>2);
+			h ^= (uint64_t)k.z + 0x9E3779B97F4A7C15ULL + (h<<6) + (h>>2);
+			return (size_t)(h ^ (h >> 32));
 		}
 	};
 	struct CellKeyEq {
@@ -2720,9 +2739,9 @@ int Mesh::MergeVertices (float tolerance)
 		const float yi = m_pVertices[3 * i + 1];
 		const float zi = m_pVertices[3 * i + 2];
 
-		const int cx = (int)std::floor(xi * invCell);
-		const int cy = (int)std::floor(yi * invCell);
-		const int cz = (int)std::floor(zi * invCell);
+		const int64_t cx = cellIndex(xi);
+		const int64_t cy = cellIndex(yi);
+		const int64_t cz = cellIndex(zi);
 
 		bool found = false;
 		unsigned int hit = 0;
@@ -2932,6 +2951,519 @@ int Mesh::MergeVertices (float tolerance)
 	IncrementRevision();
 
 	return (int)(nOldVertices - nNewVertices);
+}
+
+// ---------------------------------------------------------------------------
+// Eventails de coins (Repair, CountNonManifold).
+//
+// Un COIN est une occurrence de sommet dans une face. Deux coins d'un meme
+// sommet sont dans le meme EVENTAIL s'ils sont relies par une suite de faces
+// voisines par des aretes incidentes a ce sommet. Une arete a deux faces relie
+// ses deux faces ; une arete a plus de deux faces (non manifold) ne relie rien,
+// ou, sur demande, relie ses faces DEUX A DEUX (PairAroundEdge). Un sommet a
+// plusieurs eventails est non manifold.
+// ---------------------------------------------------------------------------
+namespace
+{
+	constexpr unsigned int kNoId = 0xFFFFFFFFu;
+
+	using CornerTable = Mesh::CornerTableData;
+
+	struct CornerFans
+	{
+		std::vector<unsigned int> root;    // coin -> representant de son eventail
+		unsigned int nonManifoldEdges    = 0;
+		unsigned int nonManifoldVertices = 0;
+	};
+
+	unsigned int UfFind (std::vector<unsigned int> &p, unsigned int x)
+	{
+		while (p[x] != x)
+		{
+			p[x] = p[p[x]];
+			x = p[x];
+		}
+		return x;
+	}
+
+	void UfUnite (std::vector<unsigned int> &p, unsigned int a, unsigned int b)
+	{
+		a = UfFind (p, a);
+		b = UfFind (p, b);
+		if (a != b)
+			p[std::max (a, b)] = std::min (a, b);
+	}
+
+	struct EdgeUse
+	{
+		uint64_t     key;   // (id min << 32) | id max
+		unsigned int ca;    // coin du sommet d'id min dans la face
+		unsigned int cb;    // coin du sommet d'id max
+	};
+
+	// Faces d'une arete non manifold, associees deux a deux : chaque paire borde
+	// un meme volume. Les faces sont rangees par angle autour de l'arete ; le
+	// secteur qui suit une face (sens trigonometrique autour de l'axe) est plein
+	// si la normale de la face s'en detourne. Une paire = une face qui ouvre un
+	// secteur plein et la suivante, qui le ferme. Deux faces confondues (contact
+	// plan entre deux volumes) ont le meme angle : celle qui ferme un secteur
+	// passe d'abord. Faces mal orientees : le decalage de depart retenu est
+	// celui qui forme le plus de paires coherentes. Nombre impair : une face
+	// reste seule (bord).
+	std::vector<std::pair<size_t, size_t>> PairAroundEdge (const CornerTable &ct, const EdgeUse *uses, size_t k,
+	                                                       const std::vector<float> &P)
+	{
+		auto pos = [&] (unsigned int corner, double out[3]) {
+			const unsigned int v = ct.vertex[corner];
+			out[0] = P[3 * (size_t)v];
+			out[1] = P[3 * (size_t)v + 1];
+			out[2] = P[3 * (size_t)v + 2];
+		};
+		double pa[3], pb[3];
+		pos (uses[0].ca, pa);
+		pos (uses[0].cb, pb);
+		double e[3] = {pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]};
+		const double el = std::sqrt (e[0]*e[0] + e[1]*e[1] + e[2]*e[2]);
+		std::vector<std::pair<size_t, size_t>> pairs;
+		if (!(el > 0.0))
+			return pairs;
+		for (double &x : e) x /= el;
+
+		struct Wing { double theta; bool opens; size_t use; };
+		std::vector<Wing> wings;
+		double u[3] = {0, 0, 0}, v[3] = {0, 0, 0};
+		for (size_t i = 0; i < k; i++)
+		{
+			const unsigned int f = ct.face[uses[i].ca];
+			const unsigned int b = ct.start[f], n = ct.start[f + 1] - b;
+			double c[3] = {0, 0, 0}, nn[3] = {0, 0, 0};
+			for (unsigned int j = 0; j < n; j++)
+			{
+				double p[3], q[3];
+				pos (b + j, p);
+				pos (b + (j + 1) % n, q);
+				for (int d = 0; d < 3; d++) c[d] += p[d] / n;
+				nn[0] += (p[1] - q[1]) * (p[2] + q[2]);
+				nn[1] += (p[2] - q[2]) * (p[0] + q[0]);
+				nn[2] += (p[0] - q[0]) * (p[1] + q[1]);
+			}
+			// Aile : du milieu de l'arete vers le centre de la face, orthogonale a l'axe.
+			double w[3] = {c[0] - pa[0], c[1] - pa[1], c[2] - pa[2]};
+			const double we = w[0]*e[0] + w[1]*e[1] + w[2]*e[2];
+			for (int d = 0; d < 3; d++) w[d] -= we * e[d];
+			const double wl = std::sqrt (w[0]*w[0] + w[1]*w[1] + w[2]*w[2]);
+			if (!(wl > 0.0))
+				continue;
+			for (double &x : w) x /= wl;
+			if (wings.empty ())
+			{
+				for (int d = 0; d < 3; d++) u[d] = w[d];
+				v[0] = e[1]*u[2] - e[2]*u[1];
+				v[1] = e[2]*u[0] - e[0]*u[2];
+				v[2] = e[0]*u[1] - e[1]*u[0];
+			}
+			const double theta = std::atan2 (w[0]*v[0] + w[1]*v[1] + w[2]*v[2], w[0]*u[0] + w[1]*u[1] + w[2]*u[2]);
+			// t : direction de rotation positive au niveau de l'aile.
+			const double t[3] = {e[1]*w[2] - e[2]*w[1], e[2]*w[0] - e[0]*w[2], e[0]*w[1] - e[1]*w[0]};
+			const bool opens = nn[0]*t[0] + nn[1]*t[1] + nn[2]*t[2] < 0.0;
+			wings.push_back ({theta, opens, i});
+		}
+		std::sort (wings.begin (), wings.end (), [] (const Wing &a, const Wing &b) {
+			return a.theta < b.theta || (a.theta == b.theta && !a.opens && b.opens);
+		});
+		// Egalite a l'arrondi pres : celle qui ferme d'abord.
+		for (size_t i = 0; i + 1 < wings.size (); i++)
+			if (wings[i + 1].theta - wings[i].theta < 1e-9 && wings[i].opens && !wings[i + 1].opens)
+				std::swap (wings[i], wings[i + 1]);
+
+		const size_t m = wings.size ();
+		if (m < 2)
+			return pairs;
+		size_t best = 0;
+		int bestScore = -1;
+		for (size_t s = 0; s < 2; s++)
+		{
+			int score = 0;
+			for (size_t j = 0; 2 * j + 1 < m; j++)
+				if (wings[(s + 2 * j) % m].opens && !wings[(s + 2 * j + 1) % m].opens)
+					score++;
+			if (score > bestScore)
+			{
+				bestScore = score;
+				best = s;
+			}
+		}
+		for (size_t j = 0; 2 * j + 1 < m; j++)
+			pairs.emplace_back (wings[(best + 2 * j) % m].use, wings[(best + 2 * j + 1) % m].use);
+		return pairs;
+	}
+
+	// Eventails des coins de `ct`, les sommets etant identifies par vid[sommet]
+	// (nIds identifiants). pairNonManifold : relie deux a deux les faces des
+	// aretes non manifold (PairAroundEdge), sinon ces aretes ne relient rien.
+	CornerFans ComputeCornerFans (const CornerTable &ct, const std::vector<unsigned int> &vid, unsigned int nIds,
+	                              const std::vector<float> &P, bool pairNonManifold)
+	{
+		const size_t nc = ct.vertex.size ();
+		const unsigned int nf = (unsigned int)ct.start.size () - 1;
+		std::vector<EdgeUse> uses;
+		uses.reserve (nc);
+		for (unsigned int f = 0; f < nf; f++)
+		{
+			const unsigned int b = ct.start[f], n = ct.start[f + 1] - b;
+			for (unsigned int j = 0; j < n; j++)
+			{
+				unsigned int ca = b + j, cb = b + (j + 1) % n;
+				unsigned int a = vid[ct.vertex[ca]], c = vid[ct.vertex[cb]];
+				if (a == c)
+					continue;
+				if (a > c)
+				{
+					std::swap (a, c);
+					std::swap (ca, cb);
+				}
+				uses.push_back ({((uint64_t)a << 32) | c, ca, cb});
+			}
+		}
+		std::sort (uses.begin (), uses.end (), [] (const EdgeUse &x, const EdgeUse &y) { return x.key < y.key; });
+
+		CornerFans out;
+		std::vector<unsigned int> &p = out.root;
+		p.resize (nc);
+		for (size_t c = 0; c < nc; c++)
+			p[c] = (unsigned int)c;
+		for (size_t i = 0; i < uses.size ();)
+		{
+			size_t j = i + 1;
+			while (j < uses.size () && uses[j].key == uses[i].key)
+				j++;
+			const size_t k = j - i;
+			if (k == 2)
+			{
+				UfUnite (p, uses[i].ca, uses[i + 1].ca);
+				UfUnite (p, uses[i].cb, uses[i + 1].cb);
+			}
+			else if (k > 2)
+			{
+				out.nonManifoldEdges++;
+				if (pairNonManifold)
+					for (const auto &pr : PairAroundEdge (ct, &uses[i], k, P))
+					{
+						UfUnite (p, uses[i + pr.first].ca, uses[i + pr.second].ca);
+						UfUnite (p, uses[i + pr.first].cb, uses[i + pr.second].cb);
+					}
+			}
+			i = j;
+		}
+
+		std::vector<unsigned int> first (nIds, kNoId);
+		std::vector<char> flagged (nIds, 0);
+		for (size_t c = 0; c < nc; c++)
+		{
+			const unsigned int r = UfFind (p, (unsigned int)c);
+			const unsigned int id = vid[ct.vertex[c]];
+			if (first[id] == kNoId)
+				first[id] = r;
+			else if (first[id] != r && !flagged[id])
+			{
+				flagged[id] = 1;
+				out.nonManifoldVertices++;
+			}
+		}
+		for (size_t c = 0; c < nc; c++)
+			p[c] = UfFind (p, (unsigned int)c);
+		return out;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Repair : soudure, faces degenerees, faces en double (cf. mesh.h).
+// ---------------------------------------------------------------------------
+Mesh::CornerTableData Mesh::BuildCornerTable (void) const
+{
+	CornerTableData ct;
+	const unsigned int nf = GetNFaces ();
+	ct.start.reserve ((size_t)nf + 1);
+	ct.start.push_back (0);
+	for (unsigned int f = 0; f < nf; f++)
+	{
+		if (FaceExists (f))
+		{
+			const unsigned int b = FaceBegin (f), n = FaceArity (f);
+			for (unsigned int j = 0; j < n; j++)
+			{
+				ct.vertex.push_back (m_faceVertices[b + j]);
+				ct.face.push_back (f);
+				ct.slot.push_back (b + j);
+			}
+		}
+		ct.start.push_back ((unsigned int)ct.vertex.size ());
+	}
+	return ct;
+}
+
+void Mesh::CountNonManifold (unsigned int &edges, unsigned int &vertices) const
+{
+	std::vector<unsigned int> vid (m_nVertices);
+	for (unsigned int v = 0; v < m_nVertices; v++)
+		vid[v] = v;
+	const CornerTableData ct = BuildCornerTable ();
+	// Indice hors bornes : la face est ignoree, comme une face trouee.
+	CornerTableData safe;
+	safe.start.push_back (0);
+	for (size_t f = 0; f + 1 < ct.start.size (); f++)
+	{
+		bool ok = true;
+		for (unsigned int c = ct.start[f]; c < ct.start[f + 1]; c++)
+			ok = ok && ct.vertex[c] < m_nVertices;
+		if (ok)
+			for (unsigned int c = ct.start[f]; c < ct.start[f + 1]; c++)
+			{
+				safe.vertex.push_back (ct.vertex[c]);
+				safe.face.push_back ((unsigned int)f);
+				safe.slot.push_back (ct.slot[c]);
+			}
+		safe.start.push_back ((unsigned int)safe.vertex.size ());
+	}
+	const CornerFans fans = ComputeCornerFans (safe, vid, m_nVertices, m_pVertices, false);
+	edges = fans.nonManifoldEdges;
+	vertices = fans.nonManifoldVertices;
+}
+
+Mesh::RepairStats Mesh::Repair (float weldTolerance)
+{
+	RepairStats st;
+	st.verticesBefore = m_nVertices;
+	st.facesBefore    = GetNFaces ();
+	st.weldTolerance  = weldTolerance > 0.0f ? weldTolerance : (float)DefaultWeldTolerance (*this);
+
+	// Point canonique de chaque sommet : premier sommet de meme position exacte
+	// (-0 confondu avec +0). Les copies gardees par une couture UV ou de couleur
+	// partagent ainsi leur identite.
+	struct PosKey
+	{
+		uint32_t x, y, z;
+		bool operator== (const PosKey &o) const { return x == o.x && y == o.y && z == o.z; }
+	};
+	struct PosHash
+	{
+		size_t operator() (const PosKey &k) const
+		{
+			uint64_t h = (uint64_t)k.x * 0x9E3779B97F4A7C15ull;
+			h ^= (uint64_t)k.y + 0x7F4A7C159E3779B9ull + (h << 6) + (h >> 2);
+			h ^= (uint64_t)k.z + 0x94D049BB133111EBull + (h << 6) + (h >> 2);
+			return (size_t)(h ^ (h >> 32));
+		}
+	};
+	auto bits = [] (float f) {
+		if (f == 0.0f) f = 0.0f;   // -0 -> +0
+		uint32_t u;
+		memcpy (&u, &f, sizeof u);
+		return u;
+	};
+	std::vector<unsigned int> canon;
+	auto computeCanon = [&] () {
+		canon.assign (m_nVertices, 0);
+		std::unordered_map<PosKey, unsigned int, PosHash> first;
+		first.reserve (m_nVertices);
+		for (unsigned int v = 0; v < m_nVertices; v++)
+		{
+			const PosKey k {bits (m_pVertices[3*v]), bits (m_pVertices[3*v+1]), bits (m_pVertices[3*v+2])};
+			canon[v] = first.emplace (k, v).first->second;
+		}
+	};
+	// Faces citant un sommet hors bornes : hors de tout decompte.
+	auto validTable = [&] () {
+		CornerTableData ct = BuildCornerTable ();
+		for (unsigned int v : ct.vertex)
+			if (v >= m_nVertices)
+				return CornerTableData ();
+		return ct;
+	};
+
+	// 0. Defauts au depart, sommets confondus reunis.
+	computeCanon ();
+	{
+		const CornerTableData ct = validTable ();
+		if (!ct.start.empty ())
+		{
+			const CornerFans fans = ComputeCornerFans (ct, canon, m_nVertices, m_pVertices, false);
+			st.nonManifoldEdgesBefore    = fans.nonManifoldEdges;
+			st.nonManifoldVerticesBefore = fans.nonManifoldVertices;
+		}
+	}
+
+	// 1. Soudure. MergeVertices retire deja les faces a indice repete.
+	MergeVertices (st.weldTolerance);
+	const unsigned int nf = GetNFaces ();
+	st.degenerateFaces = st.facesBefore - nf;
+
+	// 2. Identites apres soudure.
+	computeCanon ();
+
+	// 3. Faces degenerees (aire de Newell < tol^2) et doublons.
+	struct FaceKeyHash
+	{
+		size_t operator() (const std::vector<unsigned int> &k) const
+		{
+			uint64_t h = 0xCBF29CE484222325ull;
+			for (unsigned int v : k)
+				h = (h ^ v) * 0x100000001B3ull;
+			return (size_t)(h ^ (h >> 32));
+		}
+	};
+	const double minArea = (double)st.weldTolerance * (double)st.weldTolerance;
+	// Faces gardees par ensemble de sommets : position dans `keep` et cycle
+	// oriente normalise (rotation commencant au plus petit identifiant).
+	struct Kept { size_t pos; std::vector<unsigned int> cycle; };
+	std::unordered_map<std::vector<unsigned int>, std::vector<Kept>, FaceKeyHash> seen;
+	seen.reserve (nf);
+	std::vector<unsigned int> keep;
+	keep.reserve (nf);
+	std::vector<unsigned int> key, cycle;
+	auto normalized = [] (std::vector<unsigned int> c) {
+		std::rotate (c.begin (), std::min_element (c.begin (), c.end ()), c.end ());
+		return c;
+	};
+	for (unsigned int i = 0; i < nf; i++)
+	{
+		auto f = FaceAt (i);
+		if (!f)
+			continue;   // trou : disparait avec la compaction
+		const unsigned int n = (unsigned int)f->GetNVertices ();
+		if (n < 3)
+		{
+			st.degenerateFaces++;
+			continue;
+		}
+		// Aire : demi-norme du vecteur de Newell, en double.
+		double nx = 0.0, ny = 0.0, nz = 0.0;
+		key.clear ();
+		for (unsigned int k = 0; k < n; k++)
+		{
+			const unsigned int a = f->GetVertex (k), b = f->GetVertex ((k + 1) % n);
+			const double ax = m_pVertices[3*a], ay = m_pVertices[3*a+1], az = m_pVertices[3*a+2];
+			const double bx = m_pVertices[3*b], by = m_pVertices[3*b+1], bz = m_pVertices[3*b+2];
+			nx += (ay - by) * (az + bz);
+			ny += (az - bz) * (ax + bx);
+			nz += (ax - bx) * (ay + by);
+			key.push_back (canon[a]);
+		}
+		cycle = key;   // ordre de la face, avant le tri
+		const double area = 0.5 * std::sqrt (nx*nx + ny*ny + nz*nz);
+		std::sort (key.begin (), key.end ());
+		if (!(area >= minArea) || std::adjacent_find (key.begin (), key.end ()) != key.end ())
+		{
+			st.degenerateFaces++;
+			continue;
+		}
+		// Meme orientation qu'une face gardee : doublon, retire. Orientation
+		// opposee : deux volumes colles par cette face ; les deux faces sont
+		// retirees, ce qui reunit les volumes en un seul.
+		const std::vector<unsigned int> fwd = normalized (cycle);
+		const std::vector<unsigned int> rev = normalized (std::vector<unsigned int> (cycle.rbegin (), cycle.rend ()));
+		std::vector<Kept> &same = seen[key];
+		bool dropped = false;
+		for (size_t q = 0; q < same.size () && !dropped; q++)
+		{
+			if (same[q].cycle == fwd)
+			{
+				st.duplicateFaces++;
+				dropped = true;
+			}
+			else if (same[q].cycle == rev)
+			{
+				keep[same[q].pos] = kNoId;
+				same.erase (same.begin () + (std::ptrdiff_t)q);
+				st.opposedFacePairs++;
+				dropped = true;
+			}
+		}
+		if (dropped)
+			continue;
+		same.push_back ({keep.size (), fwd});
+		keep.push_back (i);
+	}
+	keep.erase (std::remove (keep.begin (), keep.end (), kNoId), keep.end ());
+	if (keep.size () != nf)
+		KeepFaces (keep);
+
+	// 4. Separation des aretes et sommets non manifold. Les faces d'une arete a
+	// plus de deux faces sont associees deux a deux (PairAroundEdge), puis chaque
+	// sommet recoit une copie par eventail au-dela du premier : deux volumes qui
+	// se touchaient deviennent deux coques qui ne partagent plus de sommet. Les
+	// positions ne bougent pas : le contact demeure, seule la topologie change.
+	computeCanon ();
+	{
+		const CornerTableData ct = validTable ();
+		if (!ct.start.empty ())
+		{
+			const CornerFans fans = ComputeCornerFans (ct, canon, m_nVertices, m_pVertices, true);
+			st.nonManifoldEdgesSplit = fans.nonManifoldEdges;
+
+			const size_t nv = m_nVertices;
+			const bool hasN  = m_vertexNormals.size ()  == 3 * nv;
+			const bool hasC  = m_vertexColors.size ()   == 3 * nv;
+			const bool hasUV = m_texCoords.size ()      == 2 * nv;
+			const bool hasU1 = m_texCoords1.size ()     == 2 * nv;
+			const bool hasT  = m_vertexTangents.size () == 4 * nv;
+			const bool hasTensors = m_tensors.size ()   == nv;
+			const bool hasTexIdx = !m_faceTexIndices.empty ();
+			auto copyOf = [&] (unsigned int v) {
+				const unsigned int nw = m_nVertices++;
+				for (int k = 0; k < 3; k++) m_pVertices.push_back (m_pVertices[3 * (size_t)v + k]);
+				if (hasN)  for (int k = 0; k < 3; k++) m_vertexNormals.push_back (m_vertexNormals[3 * (size_t)v + k]);
+				if (hasC)  for (int k = 0; k < 3; k++) m_vertexColors.push_back (m_vertexColors[3 * (size_t)v + k]);
+				if (hasUV) for (int k = 0; k < 2; k++) m_texCoords.push_back (m_texCoords[2 * (size_t)v + k]);
+				if (hasU1) for (int k = 0; k < 2; k++) m_texCoords1.push_back (m_texCoords1[2 * (size_t)v + k]);
+				if (hasT)  for (int k = 0; k < 4; k++) m_vertexTangents.push_back (m_vertexTangents[4 * (size_t)v + k]);
+				if (hasTensors) m_tensors.push_back (m_tensors[v]);
+				return nw;
+			};
+
+			std::vector<unsigned int> firstRoot (nv, kNoId);
+			std::vector<char> split (nv, 0);
+			std::unordered_map<uint64_t, unsigned int> copies;
+			for (size_t c = 0; c < ct.vertex.size (); c++)
+			{
+				const unsigned int v = ct.vertex[c], id = canon[v], r = fans.root[c];
+				if (firstRoot[id] == kNoId)
+					firstRoot[id] = r;
+				if (r == firstRoot[id])
+					continue;
+				if (!split[id])
+				{
+					split[id] = 1;
+					st.nonManifoldVerticesSplit++;
+				}
+				const uint64_t key = ((uint64_t)r << 32) | v;
+				auto it = copies.find (key);
+				const unsigned int nw = it != copies.end () ? it->second : copies.emplace (key, copyOf (v)).first->second;
+				const unsigned int slot = ct.slot[c];
+				m_faceVertices[slot] = nw;
+				if (hasUV && hasTexIdx && m_faceTexIndices[slot] == v)
+					m_faceTexIndices[slot] = nw;
+			}
+			st.verticesAddedBySplit = (unsigned int)copies.size ();
+			if (hasUV)
+				m_nTexCoords = m_nVertices;
+			if (!copies.empty ())
+			{
+				// Tableaux par sommet que la copie n'a pas suivis : desormais trop courts.
+				if (!hasU1) m_texCoords1.clear ();
+				if (!hasT) m_vertexTangents.clear ();
+				if (!hasTensors) m_tensors.clear ();
+			}
+		}
+	}
+
+	// 5. Defauts restants, par indices (ce que montre GetTopologicIssues).
+	CountNonManifold (st.nonManifoldEdgesAfter, st.nonManifoldVerticesAfter);
+
+	st.verticesAfter = m_nVertices;
+	st.facesAfter    = GetNFaces ();
+	IncrementRevision ();
+	return st;
 }
 
 

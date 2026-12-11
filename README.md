@@ -227,7 +227,8 @@ Elle vaut `OFF` dans `_base` et `ON` dans `local-windows` — un build Windows p
 construit donc sans rien de plus (§1.3).
 
 Import `.3dm` (OpenNURBS), STEP/IGES (OCCT) et `.3mf` (lib3mf) selon les `ENABLE_*`
-correspondants.
+correspondants. Import `.fbx` (binaire et ASCII) toujours disponible : ufbx est vendorisé
+dans `extern/ufbx` et compilé dans cgmesh, sans option ni dépendance externe.
 
 `sinaia/CMakeLists.txt` expose une option propre, `ENABLE_SINAIA_TREATMENTS` (`ON` par
 défaut) : la désactiver retire le rattachement du dock « Treatments » à l'AUI, les widgets

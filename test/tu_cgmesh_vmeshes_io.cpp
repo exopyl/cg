@@ -12,6 +12,7 @@
 #include "../src/cgmesh/vmeshes.h"
 #include "../src/cgmesh/surface_basic.h"   // CreateCube
 #include "../src/cgmesh/vmeshes_io.h"
+#include "../src/cgmesh/material.h"
 
 // ===========================================================================
 //  vmeshes_io.cpp — la moitié EXPORT
@@ -27,13 +28,11 @@
 //     désormais du **STL BINAIRE** (correctif) : la variante binaire était écrite
 //     et testée mais inatteignable, tandis que l'ASCII, seul exposé, produisait
 //     des fichiers cinq fois plus gros.
-//  2. Sur les cinq exports déclarés, **trois sont des stubs** : `export_obj`,
-//     `export_ply` et `export_3ds` sont des `return false` nus. `save()` sur un
-//     `.obj` échoue donc silencieusement, bien que le dispatch reconnaisse
-//     l'extension.
+//  2. `export_ply` et `export_3ds` sont des stubs (`return false`), hors de
+//     portee de `save()`. `export_obj` est implemente : un objet `o` par
+//     maillage, materiaux dans un .mtl commun (MeshIO::export_obj, liste).
 //
-// Les tests couvrent le chemin qui marche par ALLER-RETOUR, et figent les stubs
-// pour qu'une implémentation future soit un changement reconnu.
+// Les tests couvrent `.stl` et `.obj` par ALLER-RETOUR.
 //
 // ===========================================================================
 
@@ -310,36 +309,124 @@ TEST(TEST_cgmesh_vmeshes_io, save_reports_failure_on_an_unwritable_path)
 }
 
 // ---------------------------------------------------------------------------
-//  État figé de ce qui n'est PAS implémenté
+//  save(.obj) — un objet `o` par maillage, aller-retour complet
 // ---------------------------------------------------------------------------
-// `export_obj` est un `return false` nu, alors que `save()` reconnaît `.obj`.
-// C'est le piège le plus probable pour un appelant : l'extension est acceptée par
-// le dispatch, l'enregistrement échoue quand même, et aucun fichier n'apparaît.
-//
-// Ce test ne valide pas ce comportement, il le DOCUMENTE : le jour où
-// `export_obj` sera écrit, il échouera et forcera une mise à jour consciente.
-TEST(TEST_cgmesh_vmeshes_io, save_obj_still_fails_because_the_exporter_is_a_stub)
+// export_obj n'est plus un stub : chaque maillage devient un objet nomme, et
+// VMeshesIO::load redecoupe le fichier en autant de maillages.
+TEST(TEST_cgmesh_vmeshes_io, save_obj_round_trips_one_object_per_mesh)
 {
     const char* path = "./tu_vmio_saved.obj";
 
     VMeshes out;
     fillTwoCubes(out);
-    EXPECT_FALSE(VMeshesIO::save(out, path))
-        << "save(.obj) reussit desormais : export_obj a ete implemente, mettre ce test a jour";
-    EXPECT_FALSE(std::filesystem::exists(path));
+    out.GetMeshes()[0]->SetName("premier cube");   // l'espace devient '_'
+    out.GetMeshes()[1]->SetName("second");
+    ASSERT_TRUE(VMeshesIO::save(out, path));
+
+    VMeshes back;
+    ASSERT_TRUE(VMeshesIO::load(back, path));
+    ASSERT_EQ(back.GetNMeshes(), 2u);
+    EXPECT_EQ(back.GetMeshes()[0]->GetName(), "premier_cube");
+    EXPECT_EQ(back.GetMeshes()[1]->GetName(), "second");
+    for (Mesh* m : back.GetMeshes())
+    {
+        EXPECT_EQ(m->GetNVertices(), 8u);
+        EXPECT_EQ(m->GetNFaces(), 12u);
+    }
+    float mn[3], mx[3];
+    ASSERT_TRUE(bboxOf(back, mn, mx));
+    EXPECT_NEAR(mn[0], -0.5f, 1e-5f);
+    EXPECT_NEAR(mx[0], 10.5f, 1e-5f);
+    // Le second cube garde ses propres sommets : indices bien decales.
+    float v[3];
+    back.GetMeshes()[1]->GetVertex(0, v);
+    EXPECT_NEAR(v[0], 9.5f, 1e-5f);
+
+    std::remove(path);
 }
 
-// Contre-épreuve du dispatch : la MÊME scène s'enregistre en .stl. L'échec du .obj
-// vient donc bien de l'exportateur, pas de la scène ni de save() lui-même.
-TEST(TEST_cgmesh_vmeshes_io, the_same_scene_that_fails_as_obj_saves_as_stl)
+// Noms d'objets en double ou absents : rendus uniques, sinon le rechargement
+// fusionnerait deux maillages en un.
+TEST(TEST_cgmesh_vmeshes_io, save_obj_keeps_meshes_apart_whatever_their_names)
 {
-    const char* objPath = "./tu_vmio_pair.obj";
-    const char* stlPath = "./tu_vmio_pair.stl";
+    const char* path = "./tu_vmio_names.obj";
+
+    VMeshes out;
+    out.AddMesh(makeCube());
+    out.AddMesh(makeCube(3.f));
+    out.AddMesh(makeCube(6.f));
+    out.GetMeshes()[0]->SetName("bloc");
+    out.GetMeshes()[1]->SetName("bloc");
+    ASSERT_TRUE(VMeshesIO::save(out, path));
+
+    VMeshes back;
+    ASSERT_TRUE(VMeshesIO::load(back, path));
+    ASSERT_EQ(back.GetNMeshes(), 3u);
+    EXPECT_EQ(back.GetMeshes()[0]->GetName(), "bloc");
+    EXPECT_EQ(back.GetMeshes()[1]->GetName(), "bloc_2");
+    EXPECT_EQ(back.GetMeshes()[2]->GetName(), "object_2");
+
+    std::remove(path);
+}
+
+// Materiaux de plusieurs maillages : un .mtl commun, noms rendus uniques, et
+// chaque maillage recharge retrouve SA couleur.
+TEST(TEST_cgmesh_vmeshes_io, save_obj_writes_every_material_in_one_mtl)
+{
+    const char* path = "./tu_vmio_mat.obj";
+    const char* mtl  = "./tu_vmio_mat.mtl";
 
     VMeshes out;
     fillTwoCubes(out);
-    EXPECT_FALSE(VMeshesIO::save(out, objPath));
-    EXPECT_TRUE (VMeshesIO::save(out, stlPath));
+    const unsigned char rgb[2][3] = {{255, 0, 0}, {0, 0, 255}};
+    for (int k = 0; k < 2; ++k)
+    {
+        Mesh* m = out.GetMeshes()[k];
+        auto* mat = new MaterialColor(rgb[k][0], rgb[k][1], rgb[k][2]);
+        mat->SetName("peinture");   // meme nom des deux cotes
+        const unsigned int id = m->Material_Add(mat);
+        for (unsigned int f = 0; f < m->GetNFaces(); ++f)
+            m->SetFaceMaterialId(f, id);
+    }
+    ASSERT_TRUE(VMeshesIO::save(out, path));
+    ASSERT_TRUE(std::filesystem::exists(mtl));
 
-    std::remove(stlPath);
+    VMeshes back;
+    ASSERT_TRUE(VMeshesIO::load(back, path));
+    ASSERT_EQ(back.GetNMeshes(), 2u);
+    for (int k = 0; k < 2; ++k)
+    {
+        Mesh* m = back.GetMeshes()[k];
+        ASSERT_EQ(m->GetNMaterials(), 1u);
+        EXPECT_EQ(m->GetMaterial(0)->GetName(), k == 0 ? "peinture" : "peinture_2");
+        // import_mtl relit `Kd` dans un MaterialColorExt.
+        const auto* c = dynamic_cast<const MaterialColorExt*>(m->GetMaterial(0));
+        ASSERT_NE(c, nullptr);
+        EXPECT_NEAR(c->GetDiffuse()[0], rgb[k][0] / 255.f, 1e-3f);
+        EXPECT_NEAR(c->GetDiffuse()[2], rgb[k][2] / 255.f, 1e-3f);
+    }
+
+    std::remove(path);
+    std::remove(mtl);
+}
+
+// L'extension se lit sans egard a la casse.
+TEST(TEST_cgmesh_vmeshes_io, save_accepts_an_upper_case_extension)
+{
+    const char* path = "./tu_vmio_upper.OBJ";
+
+    VMeshes out;
+    fillTwoCubes(out);
+    EXPECT_TRUE(VMeshesIO::save(out, path));
+    EXPECT_TRUE(std::filesystem::exists(path));
+    std::remove(path);
+}
+
+// Une scene sans maillage n'a rien a ecrire en OBJ : refus, pas de fichier vide.
+TEST(TEST_cgmesh_vmeshes_io, save_obj_refuses_an_empty_scene)
+{
+    const char* path = "./tu_vmio_empty.obj";
+    VMeshes out;
+    EXPECT_FALSE(VMeshesIO::save(out, path));
+    EXPECT_FALSE(std::filesystem::exists(path));
 }

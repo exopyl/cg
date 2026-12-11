@@ -34,6 +34,13 @@ private:
 	// Sans CG_HAS_LIB3MF, retombe sur un stub no-op renvoyant false.
 	// Implementation dans vmeshes_io_3mf.cpp.
 	static bool import_3mf(VMeshes& vm, const char* filename);
+	// FBX import (binaire et ASCII) via ufbx (extern/ufbx). Un Mesh par
+	// (noeud, maillage), repere converti en Z-up / millimetres, materiaux et
+	// carte diffuse. Delegue a MeshIO::import_fbx_parts (mesh_io_fbx.cpp).
+	static bool import_fbx(VMeshes& vm, const char* filename);
+	// 3ds Max import PARTIEL (Editable Poly + materiau Standard), un Mesh par
+	// noeud. Delegue a MeshIO::import_max_parts (mesh_io_max.cpp).
+	static bool import_max(VMeshes& vm, const char* filename);
 
 	static bool export_obj(VMeshes& vm, const char* filename);
 	static bool export_stl(VMeshes& vm, const char* filename);          // ASCII STL : one solid block per Mesh

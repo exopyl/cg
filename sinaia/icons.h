@@ -537,27 +537,33 @@ static const char *scaling_xpm[] = {
 "003003003003003003003003003003003003003003003003"
 };
 
+// Plan de coupe (bouton Clipping) : cube traverse par un plan bleu qui deborde
+// a gauche et a droite ; partie conservee (sous le plan) foncee a aretes
+// noires, partie retiree (au-dessus) claire a aretes grises.
 static const char *planar_cut[] = {
-"16 16 5 1",
+"16 16 8 1",
 "  c None",
-". c black",
-"X c #C0C0C0", // Plane
-"o c #808080", // Cube side 1
-"+ c #404040", // Cube side 2
-"      .         ",
-"     .X.        ",
-"    .XXX.       ",
-"   .XXXXX.      ",
-"  .XXXXXXX.     ",
-" .XXXXXXXXX.    ",
-".XXXXXXXXXXX.   ",
-".oXXXXXXXXX+.   ",
-".ooXXXXXXX++.   ",
-".oooXXXXX+++.   ",
-" .oooXXX+++.    ",
-"  .oooX+++.     ",
-"   .oo+++.      ",
-"    .o++.       ",
-"     .+.        ",
-"      .         "
+". c #202020",
+"w c #E6E6E6",
+"v c #C8C8C8",
+"f c #A0A0A0",
+"s c #707070",
+"g c #9A9A9A",
+"B c #1E6FD9",
+"                ",
+"                ",
+"      gggggggg  ",
+"     gwwwwwwgg  ",
+"    gwwwwwwgvg  ",
+"   gwwwwwwgvvg  ",
+"  ggggggggvvvBBB",
+"  gwwwwwwgvvB.  ",
+"  gwwwwwwgvBs.  ",
+"  gwwwwwwgBss.  ",
+"BBBBBBBBBBsss.  ",
+"  .ffffff.ss.   ",
+"  .ffffff.s.    ",
+"  .ffffff..     ",
+"  ........      ",
+"                "
 };

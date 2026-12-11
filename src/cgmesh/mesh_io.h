@@ -57,6 +57,24 @@ public:
 	static int export_obj (const Mesh& mesh, const char *filename,
 			       bool emitObjectGroups = false);
 
+	// Plusieurs maillages dans UN .obj (et un .mtl commun) : un objet par
+	// maillage, ouvert par `o <name>` si `name` n'est pas vide. Les noms d'objets
+	// sont rendus uniques (suffixe _2, _3...) et leurs espaces deviennent des
+	// '_' ; un objet de nom vide n'a pas de ligne `o` (VMeshesIO nomme donc
+	// object_<i> un maillage sans nom). Les materiaux de tous les maillages vont
+	// dans le meme .mtl, sous des noms uniques. Indices de sommets et d'UV
+	// decales objet par objet. VMeshesIO::load redecoupe ce fichier par `o` :
+	// l'aller-retour redonne un maillage par objet.
+	//
+	// 0, ou -1 si un fichier ne s'ouvre pas ou qu'une ecriture echoue.
+	struct ObjExportObject
+	{
+		const Mesh *mesh = nullptr;
+		std::string name;
+	};
+	static int export_obj (const std::vector<ObjExportObject>& objects, const char *filename,
+			       bool emitObjectGroups = false);
+
 	// Le SEUL .obj, en memoire. `basename` (sans extension) nomme le fichier
 	// virtuel, et de lui derive la ligne `mtllib <basename>.mtl` quand le
 	// maillage porte des materiaux.
@@ -99,6 +117,25 @@ public:
 	// Chaine vide / -1 quand le maillage n'a ni sommet ni face.
 	static int export_glb (const Mesh& mesh, const char *filename);
 	static std::string export_glb_bytes (const Mesh& mesh);
+
+	// FBX (binaire et ASCII) via ufbx -- mesh_io_fbx.cpp, compile en natif ET
+	// en WebAssembly. Repere converti en Z-up / millimetres, materiaux et carte
+	// diffuse (embarquee ou a cote du fichier), UV par coin.
+	//
+	// import_fbx : la scene ENTIERE fusionnee en un seul maillage (0 / -1,
+	// convention de load). C'est ce que sert Mesh::load, donc mesh.io.load.
+	// import_fbx_parts : un Mesh par (noeud, maillage), ajoutes a `meshes` et
+	// possedes par l'appelant ; c'est ce que sert VMeshesIO::load.
+	static int import_fbx (Mesh& mesh, const char *filename);
+	static bool import_fbx_parts (const char *filename, std::vector<Mesh*>& meshes);
+
+	// 3ds Max (.max), PARTIEL -- mesh_io_max.cpp, natif seulement. Lit les
+	// Editable Poly (sans modificateurs) et la couleur diffuse des materiaux
+	// Standard ; tout le reste est ignore ET signale sur stderr. Coordonnees
+	// reprises telles quelles (unites systeme non lues). Memes conventions de
+	// retour que import_fbx / import_fbx_parts.
+	static int import_max (Mesh& mesh, const char *filename);
+	static bool import_max_parts (const char *filename, std::vector<Mesh*>& meshes);
 
 private:
 	static int import_mtl (Mesh& mesh, const char *filename, const char *path);

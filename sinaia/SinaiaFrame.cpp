@@ -38,6 +38,7 @@
 #include "SupportedFormats.h"
 
 #include "SinaiaFrame.h"
+#include "ViewPage.h"
 #include "wxOpenGLCanvas.h"
 #include "ModelFileLoader.h"
 //#include "DrawingArea.h"
@@ -297,6 +298,8 @@ BEGIN_EVENT_TABLE(MyFrame, wxFrame)
     EVT_MENU(ID_TREATMENT_MAKE_TRIANGLES, MyFrame::OnTreatmentMakeTriangles)
     EVT_UPDATE_UI(ID_TREATMENT_MAKE_TRIANGLES, MyFrame::OnUpdateUITreatmentMakeTriangles)
     EVT_MENU(ID_TREATMENT_MERGE_VERTICES, MyFrame::OnTreatmentMergeVertices)
+    EVT_MENU(ID_TREATMENT_REPAIR, MyFrame::OnTreatmentRepair)
+    EVT_MENU(ID_TREATMENT_SPLIT_COMPONENTS, MyFrame::OnTreatmentSplitComponents)
     EVT_MENU(ID_TREATMENT_NORMALIZE, MyFrame::OnTreatmentNormalize)
     EVT_MENU(ID_TREATMENT_SMOOTHING_TAUBIN, MyFrame::OnTreatmentSmoothingTaubin)
     EVT_MENU(ID_TREATMENT_SMOOTHING_LAPLACIAN, MyFrame::OnTreatmentSmoothingLaplacian)
@@ -542,6 +545,10 @@ MyFrame::MyFrame(wxWindow* parent,
     wxMenu* treatments_menu = new wxMenu;
     treatments_menu->Append(ID_TREATMENT_MAKE_TRIANGLES, _("Make triangles"));
     treatments_menu->Append(ID_TREATMENT_MERGE_VERTICES, _("Merge vertices"));
+    treatments_menu->Append(ID_TREATMENT_REPAIR, _("Repair"),
+                            _("Weld vertices, remove degenerate and duplicate faces"));
+    treatments_menu->Append(ID_TREATMENT_SPLIT_COMPONENTS, _("Split components"),
+                            _("Replace each mesh of the target model by its connected components"));
     treatments_menu->Append(ID_TREATMENT_NORMALIZE, _("Normalize"));
 
     mb->Append(file_menu, _("File"));
@@ -772,7 +779,7 @@ MyFrame::MyFrame(wxWindow* parent,
     // callbacks recompute (method change) or recolour (type change) the model.
     m_pCurvaturePanel = new CurvaturePanel(this);
     m_pCurvaturePanel->SetOnMethodChanged([this](TensorMethodId method) {
-        MyGLCanvas* pCanvas = m_pCtrl ? (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection()) : nullptr;
+        MyGLCanvas* pCanvas = m_pCtrl ? CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection())) : nullptr;
         if (!pCanvas) return;
         CurvatureState& st = m_curvatureByCanvas[pCanvas];
         st.method = method;
@@ -782,13 +789,13 @@ MyFrame::MyFrame(wxWindow* parent,
             ApplyCurvature(pCanvas, method, st.type);
     });
     m_pCurvaturePanel->SetOnTypeChanged([this](CurvatureType type) {
-        MyGLCanvas* pCanvas = m_pCtrl ? (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection()) : nullptr;
+        MyGLCanvas* pCanvas = m_pCtrl ? CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection())) : nullptr;
         if (!pCanvas) return;
         m_curvatureByCanvas[pCanvas];  // ensure an entry exists to store the type
         RecolorCurvature(pCanvas, type);
     });
     m_pCurvaturePanel->SetOnEnableChanged([this](bool enabled) {
-        MyGLCanvas* pCanvas = m_pCtrl ? (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection()) : nullptr;
+        MyGLCanvas* pCanvas = m_pCtrl ? CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection())) : nullptr;
         if (pCanvas) SetCurvatureEnabled(pCanvas, enabled);
     });
     // m_pCurvaturePanel is added below as the "Curvature" tab of the Treatments dock.
@@ -1346,7 +1353,8 @@ void MyFrame::OnNotebookPageClose(wxAuiNotebookEvent& evt)
         return;
     }
 
-    ForgetCanvasState((MyGLCanvas*)page);
+    if (MyGLCanvas* canvas = CanvasOfPage(page))
+        ForgetCanvasState(canvas);
 }
 
 void MyFrame::ForgetCanvasState(MyGLCanvas* pCanvas)
@@ -1665,7 +1673,7 @@ void MyFrame::OnRotationModeMenu(wxCommandEvent& evt)
     if (m_pCtrl)
     {
         for (size_t i = 0, n = m_pCtrl->GetPageCount(); i < n; ++i)
-            if (MyGLCanvas* pCanvas = dynamic_cast<MyGLCanvas*>(m_pCtrl->GetPage(i)))
+            if (MyGLCanvas* pCanvas = CanvasOfPage(m_pCtrl->GetPage(i)))
                 pCanvas->SetRotationMode(m_rotationMode);
     }
     SaveRotationMode();
@@ -1839,7 +1847,7 @@ void MyFrame::OnFilesCtxProperties(wxCommandEvent& WXUNUSED(event))
 
 void MyFrame::OnNotebookPageChanged(wxAuiNotebookEvent& event)
 {
-    MyGLCanvas* pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+    MyGLCanvas* pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
     if (pGLCanvas)
     {
         pGLCanvas->ResetProjectionMode();
@@ -1856,6 +1864,11 @@ void MyFrame::OnNotebookPageChanged(wxAuiNotebookEvent& event)
                                  m_pointColor.Green() / 255.0f,
                                  m_pointColor.Blue()  / 255.0f);
         pGLCanvas->SetCreaseAngle(m_creaseAngleDeg);
+
+        // Curseur d'elevation du plan de coupe : etendue de la scene de CET
+        // onglet, et etat du plan, propre a chaque vue.
+        if (ViewPage* view = dynamic_cast<ViewPage*>(pGLCanvas->GetParent()))
+            view->SyncClipSlider();
 
         // Synchronize toolbar button states
         wxAuiToolBarItem* p;
@@ -2061,13 +2074,13 @@ sinaia::ModelLoadResult MyFrame::OpenDocument(const wxString& strFilename, bool 
     // starts here.
     SaveLastDir(wxFileName(strFilename).GetPath());
 
-    MyGLCanvas* pGLCanvas = new MyGLCanvas(m_pCtrl, m_pWndLogging, (int*)MyGLCanvas::GetDefaultAttributes());
+    MyGLCanvas* pGLCanvas = new MyGLCanvas(new ViewPage(m_pCtrl), m_pWndLogging, (int*)MyGLCanvas::GetDefaultAttributes());
     const sinaia::ModelLoadResult loaded = pGLCanvas->LoadModel(strFilename, m_importSettings);
     // Un .scad qui n'a rien produit n'ouvre pas d'onglet vide ; le journal dit
     // pourquoi. Les autres formats gardent leur comportement.
     if (scad && !loaded.ok)
     {
-        pGLCanvas->Destroy();
+        pGLCanvas->GetParent()->Destroy();   // la ViewPage, et le canvas avec elle
         // Differe : la boite s'ouvre apres la levee du wxWindowDisabler de
         // cette fonction. Une annulation n'est pas une erreur.
         if (interactive && !loaded.cancelled)
@@ -2082,7 +2095,7 @@ sinaia::ModelLoadResult MyFrame::OpenDocument(const wxString& strFilename, bool 
 
     wxArrayString aString = wxSplit(strFilename, '\\');
     wxString title = aString.back();
-    m_pCtrl->AddPage(pGLCanvas, title, true);
+    m_pCtrl->AddPage(AttachViewPage(pGLCanvas), title, true);
 
     // update properties grid
     UpdatePropertiesGrid();
@@ -2200,7 +2213,7 @@ void MyFrame::UpdateModelsList()
     wxSizer* sizer = m_modelsPanel->GetSizer();
     sizer->Clear();
 
-    MyGLCanvas* pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+    MyGLCanvas* pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
     VModels* scene = pGLCanvas ? pGLCanvas->GetVModels() : nullptr;
     if (scene)
     {
@@ -2307,7 +2320,7 @@ bool MyFrame::SelectModelByIndex(std::size_t index)
 
 void MyFrame::ToggleModelVisibility(int index)
 {
-    MyGLCanvas* canvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+    MyGLCanvas* canvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
     if (!canvas || !canvas->GetVModels())
         return;
     Model* mdl = canvas->GetVModels()->GetModel((size_t)index);
@@ -2345,7 +2358,7 @@ void MyFrame::MoveModelRowToZeroLevel(int index)
 
 void MyFrame::RemoveModelAt(int index)
 {
-    MyGLCanvas* canvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+    MyGLCanvas* canvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
     if (!canvas || !canvas->GetVModels())
         return;
 
@@ -2366,7 +2379,7 @@ void MyFrame::RemoveModelAt(int index)
 
 void MyFrame::RefreshModelAt(int index)
 {
-    MyGLCanvas* canvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+    MyGLCanvas* canvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
     if (!canvas || !canvas->GetVModels())
         return;
     Model* mdl = canvas->GetVModels()->GetModel((size_t)index);
@@ -2393,7 +2406,7 @@ void MyFrame::RefreshModelAt(int index)
 
 void MyFrame::UpdatePropertiesGrid()
 {
-    MyGLCanvas* pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+    MyGLCanvas* pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
     if (!pGLCanvas)
         return;
 
@@ -2728,19 +2741,45 @@ void MyFrame::OnSave(wxCommandEvent& WXUNUSED(event))
 
 void MyFrame::OnSaveAs(wxCommandEvent& WXUNUSED(event))
 {
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	if (!pGLCanvas)
 		return;
 
-	wxFileDialog fd(this);
+	// Formats ecrits par VMeshesIO::save, dans l'ordre du filtre.
+	static const wxString kExtensions[] = {_T("obj"), _T("stl")};
+	wxString defaultName;
+	if (Model* mdl = pGLCanvas->GetTargetModel())
+		defaultName = wxFileName(wxString::FromUTF8(mdl->m_name)).GetName();
+	wxFileDialog fd(this, _("Save model as"), wxEmptyString, defaultName,
+		_("Wavefront OBJ (*.obj)|*.obj|Binary STL (*.stl)|*.stl"),
+		wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+	if (fd.ShowModal() != wxID_OK)
+		return;
 
-    if(fd.ShowModal() == wxID_OK)
-    {
-	    wxString strFilename = fd.GetPath();
-	    *m_pWndLogging << _T("Saving as ") << strFilename << _T("\n");
-	    
-	    pGLCanvas->SaveModel(strFilename);
-    }
+	// Sans extension, celle du filtre choisi (le dialogue ne l'ajoute pas partout).
+	wxFileName path(fd.GetPath());
+	const int filter = fd.GetFilterIndex();
+	if (path.GetExt().empty() && filter >= 0 && filter < (int)WXSIZEOF(kExtensions))
+		path.SetExt(kExtensions[filter]);
+	const wxString strFilename = path.GetFullPath();
+	const wxString ext = path.GetExt().Lower();
+	if (ext != _T("obj") && ext != _T("stl"))
+	{
+		*m_pWndLogging << _T("Save As: unsupported format '.") << path.GetExt() << _T("' (obj, stl)\n");
+		wxMessageBox(_("Unsupported format: use .obj or .stl."), _("Save As"), wxOK | wxICON_ERROR, this);
+		return;
+	}
+
+	*m_pWndLogging << _T("Saving as ") << strFilename << _T("\n");
+	wxBusyCursor busy;
+	if (pGLCanvas->SaveModel(strFilename))
+		*m_pWndLogging << _T("Saved ") << strFilename << _T("\n");
+	else
+	{
+		*m_pWndLogging << _T("Save As: failed to write ") << strFilename << _T("\n");
+		wxMessageBox(wxString::Format(_("Failed to save %s."), strFilename), _("Save As"),
+		             wxOK | wxICON_ERROR, this);
+	}
 }
 
 void MyFrame::OnExportImage(wxCommandEvent& WXUNUSED(event))
@@ -2749,7 +2788,7 @@ void MyFrame::OnExportImage(wxCommandEvent& WXUNUSED(event))
     if (sel < 0)
         return;
 
-    MyGLCanvas* pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(sel);
+    MyGLCanvas* pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(sel));
     if (!pGLCanvas)
         return;
 
@@ -2846,11 +2885,11 @@ void MyFrame::OnNewGeometry(wxCommandEvent& event)
 	if (!pMesh)
 		return;
 
-	MyGLCanvas* pGLCanvas = new MyGLCanvas(m_pCtrl, m_pWndLogging, (int*)MyGLCanvas::GetDefaultAttributes());
+	MyGLCanvas* pGLCanvas = new MyGLCanvas(new ViewPage(m_pCtrl), m_pWndLogging, (int*)MyGLCanvas::GetDefaultAttributes());
 	auto pVMeshes = new VMeshes();
 	pVMeshes->AddMesh(pMesh);
 	pGLCanvas->SetVMeshes(pVMeshes);
-	m_pCtrl->AddPage(pGLCanvas, title, true);
+	m_pCtrl->AddPage(AttachViewPage(pGLCanvas), title, true);
 
 	UpdatePropertiesGrid();
 	UpdateContextualPanes();
@@ -2906,13 +2945,13 @@ void MyFrame::OnNewParameterizedGeometry(wxCommandEvent& event)
 	// one) and install it in a fresh VMeshes on a new GL canvas.
 	Mesh *pMesh = pParam->TakeMesh();
 
-	MyGLCanvas *pCanvas = new MyGLCanvas(m_pCtrl, m_pWndLogging,
+	MyGLCanvas *pCanvas = new MyGLCanvas(new ViewPage(m_pCtrl), m_pWndLogging,
 	                                     (int*)MyGLCanvas::GetDefaultAttributes());
 	auto *pVMeshes = new VMeshes();
 	if (pMesh)
 		pVMeshes->AddMesh(pMesh);
 	pCanvas->SetVMeshes(pVMeshes);
-	m_pCtrl->AddPage(pCanvas, title, true);
+	m_pCtrl->AddPage(AttachViewPage(pCanvas), title, true);
 
 	// Register the canvas -> param association and bind the panel.
 	// Page-changed events fired by AddPage will also call Bind, but we
@@ -2967,12 +3006,12 @@ bool MyFrame::AddSvgExtrusionTab(const wxString& path, bool perShapeMaterials)
 	if (!pMesh)
 		return false;
 
-	MyGLCanvas* pCanvas = new MyGLCanvas(m_pCtrl, m_pWndLogging,
+	MyGLCanvas* pCanvas = new MyGLCanvas(new ViewPage(m_pCtrl), m_pWndLogging,
 	                                     (int*)MyGLCanvas::GetDefaultAttributes());
 	auto* pVMeshes = new VMeshes();
 	pVMeshes->AddMesh(pMesh);
 	pCanvas->SetVMeshes(pVMeshes);
-	m_pCtrl->AddPage(pCanvas, wxFileName(path).GetFullName(), true);
+	m_pCtrl->AddPage(AttachViewPage(pCanvas), wxFileName(path).GetFullName(), true);
 
 	IParameterized* pRaw = pParam.get();
 	m_paramByCanvas[pCanvas] = std::move(pParam);
@@ -3025,14 +3064,14 @@ void MyFrame::OnNewParameterizedText3D(wxCommandEvent& WXUNUSED(event))
 		return;
 	}
 
-	MyGLCanvas* pCanvas = new MyGLCanvas(m_pCtrl, m_pWndLogging,
+	MyGLCanvas* pCanvas = new MyGLCanvas(new ViewPage(m_pCtrl), m_pWndLogging,
 	                                     (int*)MyGLCanvas::GetDefaultAttributes());
 	auto* pVMeshes = new VMeshes();
 	pVMeshes->AddMesh(pMesh);
 	pCanvas->SetVMeshes(pVMeshes);
 	// L'onglet porte le nom de la POLICE : le texte, lui, va changer a chaque
 	// frappe, un titre qui le suivrait serait illisible.
-	m_pCtrl->AddPage(pCanvas, dlg.GetFilename(), true);
+	m_pCtrl->AddPage(AttachViewPage(pCanvas), dlg.GetFilename(), true);
 
 	IParameterized* pRaw = pParam.get();
 	m_paramByCanvas[pCanvas] = std::move(pParam);
@@ -3085,12 +3124,12 @@ void MyFrame::OnNewParameterizedImplicit(wxCommandEvent& WXUNUSED(event))
 	Log(wxString::Format(_T("Implicit surface from %s built in %.1f ms (%u faces, %u vertices)"),
 	                     dlg.GetFilename(), buildMs, pMesh->GetNFaces(), pMesh->GetNVertices()));
 
-	MyGLCanvas* pCanvas = new MyGLCanvas(m_pCtrl, m_pWndLogging,
+	MyGLCanvas* pCanvas = new MyGLCanvas(new ViewPage(m_pCtrl), m_pWndLogging,
 	                                     (int*)MyGLCanvas::GetDefaultAttributes());
 	auto* pVMeshes = new VMeshes();
 	pVMeshes->AddMesh(pMesh);
 	pCanvas->SetVMeshes(pVMeshes);
-	m_pCtrl->AddPage(pCanvas, dlg.GetFilename(), true);
+	m_pCtrl->AddPage(AttachViewPage(pCanvas), dlg.GetFilename(), true);
 
 	IParameterized* pRaw = pParam.get();
 	m_paramByCanvas[pCanvas] = std::move(pParam);
@@ -3115,7 +3154,7 @@ void MyFrame::OnParameterChanged()
 	int sel = m_pCtrl->GetSelection();
 	if (sel < 0)
 		return;
-	MyGLCanvas *pCanvas = (MyGLCanvas*)m_pCtrl->GetPage(sel);
+	MyGLCanvas *pCanvas = CanvasOfPage(m_pCtrl->GetPage(sel));
 	if (!pCanvas)
 		return;
 
@@ -3222,7 +3261,7 @@ void MyFrame::ApplyPanelSettings(const PanelSettings& panel)
 	{
 		for (size_t i = 0, n = m_pCtrl->GetPageCount(); i < n; ++i)
 		{
-			MyGLCanvas* pCanvas = (MyGLCanvas*)m_pCtrl->GetPage(i);
+			MyGLCanvas* pCanvas = CanvasOfPage(m_pCtrl->GetPage(i));
 			if (pCanvas)
 			{
 				pCanvas->SetLineWidth(m_lineWidth);
@@ -3260,7 +3299,7 @@ void MyFrame::ApplyPanelSettings(const PanelSettings& panel)
 void MyFrame::On3DFrame(wxCommandEvent& WXUNUSED(event))
 {
 	*m_pWndLogging << _T("Frame\n");
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	if (pGLCanvas)
 	{
 		pGLCanvas->ChangeRepere ();
@@ -3278,7 +3317,7 @@ void MyFrame::On3DFrame(wxCommandEvent& WXUNUSED(event))
 void MyFrame::On3DGrid(wxCommandEvent& WXUNUSED(event))
 {
 	*m_pWndLogging << _T("Grid\n");
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	if (pGLCanvas)
 	{
 		pGLCanvas->ChangeGrid ();
@@ -3346,7 +3385,7 @@ void MyFrame::SyncShadingChoice(MyGLCanvas* pCanvas)
 // de comparer sans recharger.
 void MyFrame::On3DShading(wxCommandEvent& event)
 {
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	if (!pGLCanvas)
 		return;
 
@@ -3361,7 +3400,7 @@ void MyFrame::On3DShading(wxCommandEvent& event)
 void MyFrame::On3DFill(wxCommandEvent& WXUNUSED(event))
 {
 	*m_pWndLogging << _T("Fill\n");
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	if (pGLCanvas)
 	{
 		pGLCanvas->ChangeFill ();
@@ -3379,7 +3418,7 @@ void MyFrame::On3DFill(wxCommandEvent& WXUNUSED(event))
 void MyFrame::On3DWireframe(wxCommandEvent& WXUNUSED(event))
 {
 	*m_pWndLogging << _T("Wireframe\n");
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	if (pGLCanvas)
 	{
 		pGLCanvas->ChangeWireframe ();
@@ -3397,7 +3436,7 @@ void MyFrame::On3DWireframe(wxCommandEvent& WXUNUSED(event))
 void MyFrame::On3DPoint(wxCommandEvent& WXUNUSED(event))
 {
 	*m_pWndLogging << _T("Point\n");
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	if (pGLCanvas)
 	{
 		pGLCanvas->ChangePoint ();
@@ -3415,7 +3454,7 @@ void MyFrame::On3DPoint(wxCommandEvent& WXUNUSED(event))
 void MyFrame::On3DWarning(wxCommandEvent& WXUNUSED(event))
 {
     *m_pWndLogging << _T("Warning\n");
-    MyGLCanvas* pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+    MyGLCanvas* pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
     if (pGLCanvas)
     {
         pGLCanvas->ChangeWarning();
@@ -3430,7 +3469,7 @@ void MyFrame::On3DWarning(wxCommandEvent& WXUNUSED(event))
 void MyFrame::On3DClippingPlane(wxCommandEvent& WXUNUSED(event))
 {
     *m_pWndLogging << _T("Clipping plane\n");
-    MyGLCanvas* pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+    MyGLCanvas* pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
     if (pGLCanvas)
     {
         bool bActive = pGLCanvas->GetClippingPlane();
@@ -3452,7 +3491,7 @@ void MyFrame::On3DClippingPlane(wxCommandEvent& WXUNUSED(event))
 void MyFrame::On3DSmooth(wxCommandEvent& WXUNUSED(event))
 {
 	*m_pWndLogging << _T("Smooth\n");
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	if (pGLCanvas)
 	{
 		bool bSmooth = pGLCanvas->GetSmooth  ();
@@ -3481,7 +3520,7 @@ void MyFrame::On3DSmooth(wxCommandEvent& WXUNUSED(event))
 void MyFrame::On3DFlat(wxCommandEvent& WXUNUSED(event))
 {
 	*m_pWndLogging << _T("Flat\n");
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	if (pGLCanvas)
 	{
 		bool bSmooth = pGLCanvas->GetSmooth  ();
@@ -3513,7 +3552,7 @@ void MyFrame::On3DFlat(wxCommandEvent& WXUNUSED(event))
 void MyFrame::On3DLighting(wxCommandEvent& WXUNUSED(event))
 {
 	*m_pWndLogging << _T("Lighting\n");
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	if (pGLCanvas)
 	{
 		bool bLighting = pGLCanvas->GetLighting ();
@@ -3535,7 +3574,7 @@ void MyFrame::OnToggleShowFps(wxCommandEvent& event)
 
 	// Force a repaint so the next OnPaint kicks the counter into motion (or
 	// clears any leftover text).
-	MyGLCanvas* pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+	MyGLCanvas* pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
 	if (pGLCanvas)
 		pGLCanvas->Refresh(false);
 }
@@ -3545,7 +3584,7 @@ bool MyFrame::CloseActiveTab()
 	if (!m_pCtrl) return false;
 	const int sel = m_pCtrl->GetSelection();
 	if (sel < 0) return false;
-	if (MyGLCanvas* canvas = dynamic_cast<MyGLCanvas*>(m_pCtrl->GetPage(sel)))
+	if (MyGLCanvas* canvas = CanvasOfPage(m_pCtrl->GetPage(sel)))
 		ForgetCanvasState(canvas);
 	return m_pCtrl->DeletePage(sel);
 }
@@ -3572,7 +3611,7 @@ MyGLCanvas* MyFrame::GetActiveCanvas()
 	if (!m_pCtrl) return nullptr;
 	const int sel = m_pCtrl->GetSelection();
 	if (sel < 0) return nullptr;
-	return dynamic_cast<MyGLCanvas*>(m_pCtrl->GetPage(sel));
+	return CanvasOfPage(m_pCtrl->GetPage(sel));
 }
 
 
@@ -3583,7 +3622,7 @@ void MyFrame::OnBgColor(wxCommandEvent& WXUNUSED(event))
 {
 	*m_pWndLogging << _T("Change background color\n");
 
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	if (!pGLCanvas)
 		return;
 
@@ -3603,7 +3642,7 @@ void MyFrame::OnBgColor(wxCommandEvent& WXUNUSED(event))
 //
 void MyFrame::UpdateGeometry (void)
 {
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	if (!pGLCanvas)
 		return;
 
@@ -3751,11 +3790,11 @@ wxAuiNotebook* MyFrame::CreateNotebook(void)
                                     m_notebook_style);
    m_pCtrl->SetArtProvider(new wxAuiSimpleTabArt);
 
-   m_pGLCanvas = new MyGLCanvas (m_pCtrl, m_pWndLogging, (int*)MyGLCanvas::GetDefaultAttributes());
+   m_pGLCanvas = new MyGLCanvas(new ViewPage(m_pCtrl), m_pWndLogging, (int*)MyGLCanvas::GetDefaultAttributes());
    auto pVMeshes = new VMeshes();
    pVMeshes->AddMesh(CreateCube());
    m_pGLCanvas->SetVMeshes(pVMeshes);
-   m_pCtrl->AddPage( m_pGLCanvas , wxT("cube") );
+   m_pCtrl->AddPage(AttachViewPage(m_pGLCanvas), wxT("cube") );
    UpdatePropertiesGrid();
 
    return m_pCtrl;
@@ -3834,7 +3873,7 @@ void MyFrame::OnButtonSmoothingTaubin(wxCommandEvent& WXUNUSED(event))
 {
  	*m_pWndLogging << _T("Smoothing Taubin\n");
 
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 
 /*
   Mesh_half_edge* pMeshHE = pGLCanvas->GetMesh ();
@@ -3847,7 +3886,7 @@ void MyFrame::OnButtonSmoothingTaubin(wxCommandEvent& WXUNUSED(event))
 
 void MyFrame::OnButtonSmoothingLaplacian(wxCommandEvent& WXUNUSED(event))
 {
- 	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+ 	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 /*
   Mesh_half_edge* pMeshHE = pGLCanvas->GetMesh ();
 
@@ -3863,7 +3902,7 @@ void MyFrame::OnButtonSmoothingLaplacian(wxCommandEvent& WXUNUSED(event))
 void MyFrame::OnButtonCurvaturesTaubin (wxCommandEvent& WXUNUSED(event))
 {
  	*m_pWndLogging << _T("Smoothing Laplacian\n");
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 
 /*
   Mesh_half_edge* pMeshHE = pGLCanvas->GetMesh ();
@@ -3885,7 +3924,7 @@ void MyFrame::OnButtonCurvaturesTaubin (wxCommandEvent& WXUNUSED(event))
 
 void MyFrame::OnButtonCurvaturesDesbrun (wxCommandEvent& WXUNUSED(event))
 {
- 	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+ 	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 /*
   Mesh_half_edge* pMeshHE = pGLCanvas->GetMesh ();
 
@@ -3925,13 +3964,13 @@ void MyFrame::OnButtonCurvaturesDesbrun (wxCommandEvent& WXUNUSED(event))
 //
 void MyFrame::OnButtonNPRCompute (wxCommandEvent& WXUNUSED(event))
 {
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	//pGLCanvas->NPRCompute ();
 }
 
 void MyFrame::OnButtonNPRExport (wxCommandEvent& WXUNUSED(event))
 {
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	//pGLCanvas->ExportNPR ();
 }
 
@@ -3949,7 +3988,7 @@ void MyFrame::OnSlider(wxScrollEvent& event)
 	// convert into the interval [ 0 ; 1 ]
 	//float fValue = iValue/100.;
 
-	//MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection ());
+	//MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
 	//pGLCanvas->SetNPRAngleThreshold (fValue);
 
 	//pGLCanvas->Refresh ();
@@ -3965,7 +4004,7 @@ void MyFrame::OnUpdateUITreatmentMakeTriangles(wxUpdateUIEvent& event)
 		event.Enable(false);
 		return;
 	}
-	MyGLCanvas* pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+	MyGLCanvas* pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
 	if (!pGLCanvas)
 	{
 		event.Enable(false);
@@ -3992,7 +4031,7 @@ void MyFrame::OnUpdateUITreatmentMakeTriangles(wxUpdateUIEvent& event)
 
 void MyFrame::OnTreatmentMakeTriangles(wxCommandEvent& WXUNUSED(event))
 {
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
 	if (!pGLCanvas)
 		return;
 
@@ -4017,7 +4056,7 @@ void MyFrame::OnTreatmentMakeTriangles(wxCommandEvent& WXUNUSED(event))
 
 void MyFrame::OnTreatmentMergeVertices(wxCommandEvent& WXUNUSED(event))
 {
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
 	if (!pGLCanvas)
 		return;
 
@@ -4041,6 +4080,123 @@ void MyFrame::OnTreatmentMergeVertices(wxCommandEvent& WXUNUSED(event))
 	UpdatePropertiesGrid();
 }
 
+// Repair : Mesh::Repair (soudure, faces degenerees et en double, separation
+// des aretes et sommets non manifold) sur chaque maillage du modele cible. Le
+// journal donne les sommets et aretes non manifold avant (sommets confondus
+// reunis) et apres (par indices, comme Model information).
+void MyFrame::OnTreatmentRepair(wxCommandEvent& WXUNUSED(event))
+{
+	wxString message;
+	RepairTargetMeshes(message);
+}
+
+bool MyFrame::RepairTargetMeshes(wxString& message)
+{
+	MyGLCanvas *pGLCanvas = GetActiveCanvas();
+	if (!pGLCanvas)
+	{
+		message = _T("no view");
+		return false;
+	}
+
+	VMeshes* pVMeshes = TargetMeshesOrLog(pGLCanvas, _T("Repair"));
+	if (!pVMeshes)
+	{
+		message = pGLCanvas->IsTargetAmbiguous() ? _T("ambiguous target, select a model")
+		                                         : _T("no model");
+		return false;
+	}
+
+	wxBusyCursor busy;
+	const auto t0 = std::chrono::steady_clock::now();
+
+	std::size_t meshes = 0;
+	unsigned long long vBefore = 0, vAfter = 0, fBefore = 0, fAfter = 0, degenerate = 0, duplicate = 0, opposed = 0;
+	unsigned long long nmvBefore = 0, nmeBefore = 0, nmvAfter = 0, nmeAfter = 0, edgesSplit = 0, verticesSplit = 0, added = 0;
+	for (auto& pMesh : pVMeshes->GetMeshes())
+	{
+		if (!pMesh || pMesh->GetNFaces() == 0)
+			continue;
+		const Mesh::RepairStats st = pMesh->Repair();
+		pMesh->ComputeNormals();
+
+		++meshes;
+		vBefore += st.verticesBefore; vAfter += st.verticesAfter;
+		fBefore += st.facesBefore;    fAfter += st.facesAfter;
+		degenerate += st.degenerateFaces;
+		duplicate  += st.duplicateFaces;
+		opposed    += st.opposedFacePairs;
+		nmvBefore += st.nonManifoldVerticesBefore; nmeBefore += st.nonManifoldEdgesBefore;
+		nmvAfter  += st.nonManifoldVerticesAfter;  nmeAfter  += st.nonManifoldEdgesAfter;
+		edgesSplit += st.nonManifoldEdgesSplit; verticesSplit += st.nonManifoldVerticesSplit;
+		added += st.verticesAddedBySplit;
+	}
+
+	const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+	*m_pWndLogging << wxString::Format(
+		_T("Repair (%zu mesh%s, %.2f s): vertices %llu -> %llu, faces %llu -> %llu "
+		   "(%llu degenerate, %llu duplicate, %llu opposed pairs removed)\n"),
+		meshes, meshes > 1 ? _T("es") : _T(""), seconds, vBefore, vAfter, fBefore, fAfter, degenerate, duplicate, opposed);
+	*m_pWndLogging << wxString::Format(
+		_T("Repair: split %llu non-manifold edges and %llu non-manifold vertices (%llu vertices added)\n"),
+		edgesSplit, verticesSplit, added);
+	*m_pWndLogging << wxString::Format(
+		_T("Repair: non-manifold vertices %llu -> %llu, non-manifold edges %llu -> %llu\n"),
+		nmvBefore, nmvAfter, nmeBefore, nmeAfter);
+	message = wxString::Format(
+		_T("faces %llu -> %llu (%llu degenerate, %llu duplicate), split %llu edges / %llu vertices (+%llu), "
+		   "non-manifold vertices %llu -> %llu, edges %llu -> %llu"),
+		fBefore, fAfter, degenerate, duplicate, edgesSplit, verticesSplit, added, nmvBefore, nmvAfter, nmeBefore, nmeAfter);
+
+	pGLCanvas->UpdateTopologicIssues();
+	pGLCanvas->Refresh();
+	UpdatePropertiesGrid();
+	return true;
+}
+
+void MyFrame::OnTreatmentSplitComponents(wxCommandEvent& WXUNUSED(event))
+{
+	wxString message;
+	SplitTargetComponents(message);
+}
+
+bool MyFrame::SplitTargetComponents(wxString& message)
+{
+	MyGLCanvas *pGLCanvas = GetActiveCanvas();
+	if (!pGLCanvas)
+	{
+		message = _T("no view");
+		return false;
+	}
+
+	// Meme regle de cible que les autres traitements (cf. TargetMeshesOrLog).
+	if (!TargetMeshesOrLog(pGLCanvas, _T("Split components")))
+	{
+		message = pGLCanvas->IsTargetAmbiguous() ? _T("ambiguous target, select a model")
+		                                         : _T("no model");
+		return false;
+	}
+	Model* mdl = pGLCanvas->GetTargetModel();
+
+	// Garde-fou : au-dela, chaque piece devient un maillage a rendre ; un STL non
+	// soude en donnerait un par triangle.
+	constexpr std::size_t kMaxParts = 10000;
+	const std::size_t before = mdl->m_meshes.GetNMeshes();
+	wxString error;
+	const long after = pGLCanvas->SplitModelComponents(mdl, kMaxParts, error);
+	if (after < 0)
+	{
+		message = _T("refused, ") + error;
+		*m_pWndLogging << _T("Split components: ") << message << _T("\n");
+		return false;
+	}
+
+	message = wxString::Format(_T("%zu -> %ld meshes"), before, after);
+	*m_pWndLogging << _T("Split components: ") << message << _T("\n");
+	OnSceneChanged();
+	return true;
+}
+
 void MyFrame::OnTreatmentNormalize(wxCommandEvent& WXUNUSED(event))
 {
 	NormalizeActiveModel();
@@ -4052,7 +4208,7 @@ int MyFrame::SetScreenSpaceAOForAllViews(bool enabled)
 	int refused = 0;
 	if (m_pCtrl)
 		for (size_t i = 0, n = m_pCtrl->GetPageCount(); i < n; ++i)
-			if (MyGLCanvas* canvas = dynamic_cast<MyGLCanvas*>(m_pCtrl->GetPage(i)))
+			if (MyGLCanvas* canvas = CanvasOfPage(m_pCtrl->GetPage(i)))
 				if (canvas->SetScreenSpaceAOEnabled(enabled) != MyGLCanvas::SsaoSwitch::Ok)
 					++refused;
 	if (refused)
@@ -4067,7 +4223,7 @@ int MyFrame::SetScreenSpaceAOResolutionForAllViews(cgre::SsaoResolution resoluti
 	int refused = 0;
 	if (m_pCtrl)
 		for (size_t i = 0, n = m_pCtrl->GetPageCount(); i < n; ++i)
-			if (MyGLCanvas* canvas = dynamic_cast<MyGLCanvas*>(m_pCtrl->GetPage(i)))
+			if (MyGLCanvas* canvas = CanvasOfPage(m_pCtrl->GetPage(i)))
 			{
 				cgre::SsaoParams p = canvas->GetScreenSpaceAOParams();
 				p.resolution = resolution;
@@ -4119,7 +4275,7 @@ void MyFrame::NormalizeActiveModel()
 
 void MyFrame::OnTreatmentSmoothingTaubin(wxCommandEvent& WXUNUSED(event))
 {
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
 	if (!pGLCanvas)
 		return;
 
@@ -4150,7 +4306,7 @@ void MyFrame::OnTreatmentSmoothingTaubin(wxCommandEvent& WXUNUSED(event))
 
 void MyFrame::OnTreatmentSmoothingLaplacian(wxCommandEvent& WXUNUSED(event))
 {
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
 	if (!pGLCanvas)
 		return;
 
@@ -4216,7 +4372,7 @@ static void ReplaceMeshGeometry (Mesh *pMesh, Mesh *pNewMesh)
 
 void MyFrame::OnTreatmentSubdivisionLoop(wxCommandEvent& WXUNUSED(event))
 {
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
 	if (!pGLCanvas)
 		return;
 
@@ -4239,7 +4395,7 @@ void MyFrame::OnTreatmentSubdivisionLoop(wxCommandEvent& WXUNUSED(event))
 
 void MyFrame::OnTreatmentSubdivisionKarbacher(wxCommandEvent& WXUNUSED(event))
 {
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
 	if (!pGLCanvas)
 		return;
 
@@ -4266,7 +4422,7 @@ void MyFrame::OnTreatmentSubdivisionKarbacher(wxCommandEvent& WXUNUSED(event))
 
 void MyFrame::OnTreatmentSubdivisionSqrt3(wxCommandEvent& WXUNUSED(event))
 {
-	MyGLCanvas *pGLCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
 	if (!pGLCanvas)
 		return;
 
@@ -4466,7 +4622,7 @@ void MyFrame::UpdateContextualPanes()
 {
 	MyGLCanvas* pCanvas = nullptr;
 	if (m_pCtrl && m_pCtrl->GetSelection() != wxNOT_FOUND)
-		pCanvas = (MyGLCanvas*)m_pCtrl->GetPage(m_pCtrl->GetSelection());
+		pCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection()));
 
 	const bool showParams = pCanvas && m_paramByCanvas.count(pCanvas) > 0;
 

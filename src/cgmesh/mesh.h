@@ -760,6 +760,70 @@ public:
 	// are preserved (coincident vertices whose UV/colour differ are kept).
 	int MergeVertices (float tolerance = 1e-6f);
 
+	// Bilan de Repair. Faces degenerees : celles que la soudure rend
+	// degenerees (indice repete, retirees par MergeVertices) plus celles
+	// d'aire < weldTolerance^2 (sommets alignes ou confondus sans etre soudes,
+	// par exemple de part et d'autre d'une couture UV).
+	//
+	// Defauts non manifold : AVANT, sommets de meme position reunis (ce que
+	// voit un lecteur qui soude) ; APRES, par indices (ce que montre
+	// GetTopologicIssues, et ce que gardent OBJ, GLB, 3MF -- pas le STL, qui
+	// n'a pas d'indices).
+	struct RepairStats
+	{
+		float        weldTolerance   = 0.0f;   // tolerance effectivement employee
+		unsigned int verticesBefore  = 0, verticesAfter = 0;
+		unsigned int facesBefore     = 0, facesAfter    = 0;
+		unsigned int degenerateFaces = 0;      // retirees
+		unsigned int duplicateFaces  = 0;      // retirees
+		unsigned int opposedFacePairs = 0;     // paires de faces opposees retirees (2 faces chacune)
+		unsigned int nonManifoldEdgesBefore = 0, nonManifoldVerticesBefore = 0;
+		unsigned int nonManifoldEdgesSplit  = 0;   // aretes a plus de deux faces separees
+		unsigned int nonManifoldVerticesSplit = 0; // sommets dupliques (au moins une copie)
+		unsigned int verticesAddedBySplit   = 0;
+		unsigned int nonManifoldEdgesAfter  = 0, nonManifoldVerticesAfter = 0;
+	};
+
+	// Reparation topologique, dans cet ordre :
+	//  1. soudure des sommets (MergeVertices, tolerance weldTolerance) ;
+	//  2. retrait des faces degenerees ;
+	//  3. faces en double, a ENSEMBLE de positions egal a celui d'une face
+	//     gardee : de meme orientation, la nouvelle est retiree ; d'orientation
+	//     opposee (deux volumes colles par cette face), les DEUX sont retirees,
+	//     ce qui reunit les deux volumes ;
+	//  4. separation des aretes et sommets non manifold. Autour d'une arete a
+	//     plus de deux faces, les faces sont rangees par angle et associees deux
+	//     a deux, chaque paire bordant un meme volume (d'apres l'orientation des
+	//     faces) ; puis chaque sommet recoit une copie par eventail de faces
+	//     au-dela du premier. Deux volumes qui se touchaient (seuil contre mur)
+	//     deviennent deux coques fermees qui ne partagent plus de sommet. Les
+	//     POSITIONS ne changent pas : le contact demeure, et un lecteur qui
+	//     soude (STL, ValidateMesh) le revoit non manifold.
+	//
+	// Les positions se comparent exactement apres soudure ; deux copies d'un
+	// sommet gardees par une couture UV comptent pour un seul point.
+	// weldTolerance <= 0 : DefaultWeldTolerance (mesh_validation.h). Les
+	// sommets que plus aucune face ne cite restent. Les normales sont a
+	// recalculer (ComputeNormals). Incremente la revision. Idempotent : une
+	// seconde passe ressoude puis resepare a l'identique.
+	RepairStats Repair (float weldTolerance = 0.0f);
+
+	// Aretes portees par plus de deux faces et sommets dont les faces forment
+	// plusieurs eventails, PAR INDICES de sommets (deux sommets confondus mais
+	// distincts ne sont pas reunis). Faces trouees ou a indice hors bornes ignorees.
+	void CountNonManifold (unsigned int &edges, unsigned int &vertices) const;
+
+	// Coins des faces (occurrence d'un sommet dans une face), dans l'ordre des
+	// faces ; usage interne de Repair et CountNonManifold.
+	struct CornerTableData
+	{
+		std::vector<unsigned int> start;   // nFaces + 1 ; face trouee : aucun coin
+		std::vector<unsigned int> vertex;  // coin -> indice de sommet
+		std::vector<unsigned int> face;    // coin -> face
+		std::vector<unsigned int> slot;    // coin -> position dans le pool des faces
+	};
+	CornerTableData BuildCornerTable (void) const;
+
 	// noise
 	void add_gaussian_noise (float variance);
 
@@ -961,6 +1025,41 @@ public:
 	unsigned int CountEdges (void) const;
 	int Append (Mesh *m);
 
+	//
+	// Composantes connexes et decoupage -- mesh_components.cpp
+	//
+	// La connexite suit les INDICES de sommets, pas les positions : une soupe de
+	// triangles (STL non soude) donne une composante par triangle. Souder
+	// d'abord avec MergeVertices si besoin.
+	//
+	//   SharedEdge   : deux faces sont reliees si elles partagent une arete
+	//                  (meme non manifold ou mal orientee). Deux solides qui se
+	//                  touchent par un seul sommet restent SEPARES ;
+	//   SharedVertex : un sommet commun suffit.
+	//
+	enum class Connectivity { SharedEdge, SharedVertex };
+	static constexpr unsigned int kNoComponent = 0xFFFFFFFFu;
+
+	// Remplit faceComponent (une entree par face, indice < GetNFaces ()) et
+	// renvoie le nombre de composantes. Numerotation DETERMINISTE : par ordre de
+	// premiere face. Les faces supprimees (trous) et les faces sans sommet
+	// recoivent kNoComponent.
+	unsigned int ComputeConnectedComponents (std::vector<unsigned int> &faceComponent,
+	                                         Connectivity connectivity = Connectivity::SharedEdge) const;
+
+	// Nouveau maillage fait des faces listees (dans cet ordre), sommets compactes.
+	// Recopie : positions, normales / couleurs / tangentes / occlusion / UV1 par
+	// sommet, normales de face, UV (indices et par coin, tableau compacte),
+	// materiaux UTILISES (clones, indices renumerotes), et les lignes / points
+	// dont tous les sommets sont repris. Nom conserve. Indices de face hors
+	// bornes ou de faces supprimees ignores.
+	std::unique_ptr<Mesh> ExtractFaces (const std::vector<unsigned int> &faces) const;
+
+	// Un maillage par composante, dans l'ordre de ComputeConnectedComponents,
+	// nommes <nom>_<k> (k a partir de 0). Vide si le maillage n'a aucune face.
+	std::vector<std::unique_ptr<Mesh>> SplitConnectedComponents (
+		Connectivity connectivity = Connectivity::SharedEdge) const;
+
 	// Nom du maillage. Init () le remet a "#NoName#".
 	void SetName (const std::string &name) { m_name = name; };
 	const std::string& GetName (void) const { return m_name; };
@@ -1046,6 +1145,17 @@ private:
 	// Ne garde que les faces listees, dans cet ordre, et compacte le pool.
 	// Les trous et les tranches orphelines disparaissent.
 	void KeepFaces (const std::vector<unsigned int> &keep);
+
+	// Corps de ExtractFaces / SplitConnectedComponents. vertexMap et uvMap sont
+	// des tableaux de travail (GetNVertices () et GetNTextureCoordinates ()
+	// entrees, tous a kNoComponent) rendus dans cet etat ; lines et points
+	// listent les segments / points CANDIDATS (indices dans m_lines / 2 et
+	// m_points), repris si tous leurs sommets le sont.
+	std::unique_ptr<Mesh> BuildSubMesh (const std::vector<unsigned int> &faces,
+	                                    std::vector<unsigned int> &vertexMap,
+	                                    std::vector<unsigned int> &uvMap,
+	                                    const std::vector<unsigned int> &lines,
+	                                    const std::vector<unsigned int> &points) const;
 
 	// Corps commun de BuildPolygonRenderData et BuildCreaseRenderData.
 	// `crease` nul : disposition de BuildPolygonRenderData (flat). Non nul :

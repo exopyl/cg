@@ -6,6 +6,7 @@
 #include <wx/dataobj.h>
 #include <chrono>
 #include <cstddef>
+#include <functional>
 #include <list>
 #include <vector>
 #include "../src/cgre/cgre.h"
@@ -88,7 +89,10 @@ public:
 	// de la scène ; s'il coexiste avec d'autres, la vue courante est préservée.
 	// false si m_path est vide, le fichier est introuvable, ou le rechargement échoue.
 	bool ReloadModel(Model* mdl);
-	void SaveModel(const wxString& filename);
+	// Enregistre les maillages du modele CIBLE ; le format suit l'extension
+	// (VMeshesIO::save : .obj, .stl). false si rien n'est cible, si le format
+	// n'est pas pris en charge ou si l'ecriture echoue -- le journal dit pourquoi.
+	bool SaveModel(const wxString& filename);
 
 	Mesh* GetMesh(void);
 	void  SetMesh(Mesh *pMesh);
@@ -445,9 +449,38 @@ public:
 	// s'il est vide).
 	float MoveModelToZeroLevel(Model* mdl);
 
-	void SetClippingPlane(bool bActive) { prop.clipping_plane_active = bActive; Refresh(false); };
+	// Treatments > Split components : remplace chaque maillage du modele par ses
+	// composantes connexes (Mesh::SplitConnectedComponents, connexite par aretes),
+	// dans l'ordre, a la place du maillage d'origine. Un maillage d'une seule
+	// composante est garde tel quel. La geometrie ne bouge pas : ni normalisation
+	// ni recadrage.
+	//
+	// Refuse SANS RIEN CHANGER si un maillage donnerait plus de maxParts pieces --
+	// typiquement un STL non soude, ou chaque triangle est une composante (Merge
+	// vertices d'abord) ; error dit alors lequel. Renvoie le nombre de maillages
+	// du modele apres decoupage, ou -1 en cas de refus.
+	long SplitModelComponents(Model* mdl, std::size_t maxParts, wxString& error);
+
+	void SetClippingPlane(bool bActive) { prop.clipping_plane_active = bActive; Refresh(false); NotifyClipChanged(); };
 	bool GetClippingPlane (void) { return prop.clipping_plane_active; };
-	void SetClippingPlaneZ(float z) { prop.clipping_plane_z = z; Refresh(false); };
+	void SetClippingPlaneZ(float z) { prop.clipping_plane_z = z; Refresh(false); NotifyClipChanged(); };
+	float GetClippingPlaneZ (void) const { return prop.clipping_plane_z; };
+
+	// Graduation commune du plan de coupe : la hauteur de la scene visible
+	// (GetSceneZRange) en kClipPlaneSteps crans. Le curseur de la ViewPage et les
+	// fleches haut / bas avancent du meme cran.
+	static constexpr int kClipPlaneSteps = 1000;
+
+	// Ecouteur du plan de coupe (ViewPage : curseur d'elevation). Appele quand le
+	// plan est active ou desactive et quand sa cote change, par le bouton, les
+	// fleches ou SetClippingPlaneZ.
+	void SetClipListener(std::function<void()> listener) { m_clipListener = std::move(listener); };
+
+	// Etendue en Z de la scene VISIBLE (tapis exclu), en coordonnees monde,
+	// relue sur les modeles et non sur le dernier cadrage : un append, un drop
+	// ou une normalisation la deplacent sans recadrer. false si la scene est
+	// vide ou plate en Z.
+	bool GetSceneZRange(float& zMin, float& zMax);
 
 	void ApplyNormalization(bool normalize);
 	void AdoptScene(VMeshes* pVMeshes);
@@ -631,6 +664,9 @@ private:
 	float m_sceneBoundsMin[3] = { 0.f, 0.f, 0.f };
 	float m_sceneBoundsMax[3] = { 0.f, 0.f, 0.f };
 	bool  m_hasSceneBounds    = false;
+
+	std::function<void()> m_clipListener;
+	void NotifyClipChanged() { if (m_clipListener) m_clipListener(); }
 	float m_framingRadius     = 0.f;   // sphere de CADRAGE : demi-diagonale autour du pivot
 
 	// NIVEAU DE LA BASE DE COUPE. Sa face utile se pose sur le minimum Z de la

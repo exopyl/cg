@@ -28,7 +28,19 @@ bool MyApp::OnInit()
 
     frame->Show();
 
-    RemoteConsole::Get().Start(7777, frame);
+    // Port de la console : 7777 par defaut, SINAIA_CONSOLE_PORT pour en changer.
+    // Un autre programme peut deja ecouter sur 7777 (LycheeSlicer, par exemple) :
+    // sous Windows, les deux liaisons reussissent et les connexions vont a
+    // l'autre programme, sans erreur ni d'un cote ni de l'autre.
+    unsigned short consolePort = 7777;
+    wxString portText;
+    if (wxGetEnv(wxT("SINAIA_CONSOLE_PORT"), &portText))
+    {
+        unsigned long value = 0;
+        if (portText.ToULong(&value) && value > 0 && value <= 65535)
+            consolePort = static_cast<unsigned short>(value);
+    }
+    RemoteConsole::Get().Start(consolePort, frame);
 
     return true;
 }

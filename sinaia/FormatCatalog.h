@@ -58,6 +58,7 @@ inline const std::vector<FormatSpec>& FormatCatalog()
         { "Rhino 3DM",     { "3dm" },                                FormatIcon::Generic },
 #endif
         { "glTF",          { "gltf", "glb" },                        FormatIcon::Generic },
+        { "Autodesk FBX",  { "fbx" },                                FormatIcon::Generic },
 #ifdef CG_HAS_OCCT
         { "STEP",          { "step", "stp" },                        FormatIcon::Generic },
         { "IGES",          { "iges", "igs" },                        FormatIcon::Generic },

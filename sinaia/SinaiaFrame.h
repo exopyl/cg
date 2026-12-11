@@ -164,6 +164,8 @@ class MyFrame : public wxFrame
 
 	ID_TREATMENT_MAKE_TRIANGLES,
 	ID_TREATMENT_MERGE_VERTICES,
+	ID_TREATMENT_REPAIR,
+	ID_TREATMENT_SPLIT_COMPONENTS,
 	ID_TREATMENT_NORMALIZE,
 	ID_TREATMENT_SMOOTHING_TAUBIN,
 	ID_TREATMENT_SMOOTHING_LAPLACIAN,
@@ -279,6 +281,13 @@ public:
     // SetCuttingMat — la console distante doit passer par ici pour que le panneau
     // « Model information » suive les cotes, qui viennent de changer.
     void NormalizeActiveModel();
+    // Treatments > Split components sur le modele CIBLE de l'onglet actif (meme
+    // regle de cible que les autres traitements). Journalise le resultat et rend
+    // un message d'une ligne ; false si rien n'a ete fait (pas de cible, refus).
+    bool SplitTargetComponents(wxString& message);
+    // Treatments > Repair sur les maillages du modele CIBLE de l'onglet actif.
+    // message : bilan d'une ligne (ou cause du refus) ; le journal recoit le detail.
+    bool RepairTargetMeshes(wxString& message);
 
     // Rafraîchit les panneaux dépendant de la scène (arbre d'info à deux niveaux,
     // panneaux contextuels) — appelé par la cible de glisser-déposer après un ajout.
@@ -406,6 +415,8 @@ private:
 
 	void OnTreatmentMakeTriangles(wxCommandEvent& evt);
 	void OnTreatmentMergeVertices(wxCommandEvent& evt);
+	void OnTreatmentRepair(wxCommandEvent& evt);
+	void OnTreatmentSplitComponents(wxCommandEvent& evt);
 	void OnTreatmentNormalize(wxCommandEvent& evt);
 	// Etat par canvas tenu par le cadre, oublie a la fermeture de son onglet.
 	void ForgetCanvasState(MyGLCanvas* canvas);

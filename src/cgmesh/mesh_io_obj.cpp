@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <set>
 #include <memory>
 #include <random>
 #include <sstream>
@@ -918,34 +919,199 @@ int MeshIO::import_obj (Mesh& mesh, const char *filename, ObjObjects *objects)
 	return 0;
 }
 
+namespace
+{
+	// Un materiau du .mtl : `newmtl <name>` et ses termes. Rien pour un type
+	// sans representation MTL.
+	void writeMtlMaterial (FILE *fp, const Material *pMaterial, const std::string &name,
+			       const std::filesystem::path &mtlDir)
+	{
+		// MATERIAL_PBR n'a PAS de representation MTL : le format ne connait
+		// ni facteur metallique ni rugosite. On ecrit donc sa PROJECTION
+		// Phong, qui est un MaterialTexture ou un MaterialColorExt et
+		// retombe ainsi dans les branches ci-dessous.
+		//
+		// Sans cela le `newmtl` manquait alors que le `usemtl` etait ecrit
+		// depuis les faces, inconditionnellement : le .mtl ne definissait
+		// pas le materiau cite, et tout lecteur rendait le modele BLANC
+		// sans un mot. La projection porte le nom du materiau source, donc
+		// le `newmtl` produit resout bien le `usemtl` deja ecrit.
+		std::unique_ptr<Material> projected;
+		if (const MaterialPbr *pPbr = dynamic_cast<const MaterialPbr*> (pMaterial))
+		{
+			projected = cgpbr::toPhong (*pPbr);
+			if (projected)
+				pMaterial = projected.get ();
+	}
+
+	switch (pMaterial->GetType ())
+	{
+	case MATERIAL_COLOR:
+	{
+		const MaterialColor *pMaterialColor = dynamic_cast<const MaterialColor*> (pMaterial);
+		fprintf (fp, "newmtl %s\n", name.c_str());
+		fprintf (fp, "Ka 0.200000 0.200000 0.200000\n");
+		fprintf (fp, "Kd %f %f %f\n",
+			 pMaterialColor->GetFloatRed(), pMaterialColor->GetFloatGreen(), pMaterialColor->GetFloatBlue());
+		// `Ks 1 1 1` avec `Ns 0` etait incoherent : un exposant nul rend le
+		// terme speculaire CONSTANT sur toute la surface (pow(N.H,0)==1), donc
+		// un voile blanc uniforme. Un MaterialColor ne porte qu'une couleur :
+		// pas de speculaire, et illum 1 (diffus seul) pour le dire.
+		fprintf (fp, "Ks 0.000000 0.000000 0.000000\n");
+		fprintf (fp, "Ns 0.000000\n");
+		// OPACITE. L'ancien `Tr 1.000000` disait l'inverse de l'intention :
+		// dans la spec MTL, `Tr` est la TRANSPARENCE (1 = totalement
+		// transparent), et c'est `d` qui vaut 1 pour opaque. Tout lecteur
+		// conforme rendait donc le modele invisible -- sauf en incidence
+		// rasante, ou l'accumulation des epaisseurs le fait reapparaitre.
+		// cgmesh ne s'en apercevait pas : son propre import_mtl lit `d` et
+		// `Tr` puis les jette.
+		fprintf (fp, "d %f\n", pMaterialColor->GetFloatAlpha());
+		fprintf (fp, "illum 1\n");
+		fprintf (fp, "\n");
+	}
+	break;
+	case MATERIAL_TEXTURE:
+	{
+		const MaterialTexture *pMaterialTexture = dynamic_cast<const MaterialTexture*> (pMaterial);
+		// Meme fonction que le usemtl : un nom vide ou a espaces cassait
+		// aussi cette branche, plus discretement.
+		fprintf (fp, "newmtl %s\n", name.c_str());
+		fprintf (fp, "Ka 1.000000 1.000000 1.000000\n");
+		// Kd BLANC, et surtout pas noir : sous illum 2, `map_Kd` MULTIPLIE la
+		// couleur diffuse. L'ancien `Kd 0 0 0` renvoyait donc une texture
+		// entierement noire, quelle que soit l'image.
+		fprintf (fp, "Kd 1.000000 1.000000 1.000000\n");
+		fprintf (fp, "Ks 0.000000 0.000000 0.000000\n");
+		fprintf (fp, "Ns 0.000000\n");
+		// Opacite, et non transparence -- cf. la branche couleur.
+		fprintf (fp, "d 1.000000\n");
+		fprintf (fp, "illum 2\n");
+		// `map_Kd` n'est ecrit QUE SI l'image est la, a cote du .mtl :
+		// cet ecrivain n'en livre aucune, et un map_Kd non resolu ne
+		// provoque aucune erreur chez un lecteur -- le modele sort
+		// blanc, en silence.
+		const std::string texName = pMaterialTexture->GetFilename();
+		std::error_code ec;
+		if (!texName.empty() &&
+		    std::filesystem::exists (mtlDir / texName, ec) && !ec)
+			fprintf (fp, "map_Kd %s\n", texName.c_str());
+		fprintf (fp, "\n");
+	}
+	break;
+	case MATERIAL_COLOR_ADV:
+	{
+		const MaterialColorExt *pExt = dynamic_cast<const MaterialColorExt*> (pMaterial);
+		if (!pExt)
+			break;
+		fprintf (fp, "newmtl %s\n", name.c_str());
+		fprintf (fp, "Ka %f %f %f\n",
+			 pExt->GetAmbient()[0], pExt->GetAmbient()[1], pExt->GetAmbient()[2]);
+		fprintf (fp, "Kd %f %f %f\n",
+			 pExt->GetDiffuse()[0], pExt->GetDiffuse()[1], pExt->GetDiffuse()[2]);
+		fprintf (fp, "Ks %f %f %f\n",
+			 pExt->GetSpecular()[0], pExt->GetSpecular()[1], pExt->GetSpecular()[2]);
+		// L'exposant Phong est STOCKE en fraction de 128 (GL_SHININESS y
+		// plafonne, cf. import_mtl) ; le format, lui, l'attend a son
+		// echelle. Les deux conversions sont donc exactement inverses.
+		fprintf (fp, "Ns %f\n", pExt->GetShininess() * 128.f);
+		// OPACITE, et non transparence -- cf. la branche couleur. Un
+		// alpha nul n'est pas une intention : MaterialColorExt nait a
+		// zero sur les quatre canaux, et `d 0` rendrait le modele
+		// invisible.
+		const float alpha = pExt->GetDiffuse()[3];
+		fprintf (fp, "d %f\n", (alpha > 0.f) ? alpha : 1.f);
+		// illum 2 : diffus ET speculaire, les deux termes que ce
+		// materiau porte.
+		fprintf (fp, "illum 2\n");
+		fprintf (fp, "\n");
+	}
+	break;
+	default:
+		break;
+	}
+	}
+
+	// Nom d'objet OBJ : sans espace (le lecteur coupe au premier blanc), jamais vide.
+	std::string objObjectName (const std::string &name, size_t index)
+	{
+		std::string out = name;
+		for (char &c : out)
+			if (isspace ((unsigned char)c))
+				c = '_';
+		return out.empty () ? "object_" + std::to_string (index) : out;
+	}
+
+	// Rend `name` unique dans `used` par un suffixe _2, _3...
+	std::string uniqueName (const std::string &name, std::set<std::string> &used)
+	{
+		std::string out = name;
+		for (unsigned int k = 2; !used.insert (out).second; ++k)
+			out = name + "_" + std::to_string (k);
+		return out;
+	}
+}
+
 //
 //
 //
 int MeshIO::export_obj (const Mesh& mesh, const char *filename, bool emitObjectGroups)
 {
-	FILE *fp;
-	unsigned int i;
+	return export_obj (std::vector<ObjExportObject> {{&mesh, std::string ()}}, filename, emitObjectGroups);
+}
 
-	fp = fopen(filename,"w");
+// Ecrivain commun. Un objet de nom non vide ouvre son bloc par `o <nom>` ; les
+// indices de sommets et d'UV sont decales objet par objet, les materiaux de
+// tous les objets vont dans le meme .mtl sous des noms rendus uniques.
+int MeshIO::export_obj (const std::vector<ObjExportObject>& objects, const char *filename,
+			bool emitObjectGroups)
+{
+	if (!filename)
+		return -1;
+
+	// Noms : objets uniques entre eux, materiaux uniques dans le .mtl.
+	std::vector<std::string> objectNames (objects.size ());
+	std::vector<std::vector<std::string>> materialNames (objects.size ());
+	{
+		std::set<std::string> usedObjects, usedMaterials;
+		for (size_t o = 0; o < objects.size (); o++)
+		{
+			const Mesh *m = objects[o].mesh;
+			if (!objects[o].name.empty ())
+				objectNames[o] = uniqueName (objObjectName (objects[o].name, o), usedObjects);
+			if (!m)
+				continue;
+			for (unsigned int i = 0; i < m->GetNMaterials (); i++)
+				materialNames[o].push_back (uniqueName (objMaterialName (m->GetMaterial (i), i), usedMaterials));
+		}
+	}
+
+	unsigned long long nVertices = 0, nFaces = 0;
+	bool hasMaterials = false;
+	for (const ObjExportObject &obj : objects)
+		if (obj.mesh)
+		{
+			nVertices += obj.mesh->GetNVertices ();
+			nFaces += obj.mesh->GetNFaces ();
+			hasMaterials = hasMaterials || obj.mesh->GetNMaterials () > 0;
+		}
+
+	FILE *fp = fopen (filename, "w");
 	if (fp == nullptr)
 		return -1;
 
 	// some comments
 	fprintf (fp, "#\n");
-	fprintf (fp, "# number of vertices : %d\n", mesh.GetNVertices ());
-	fprintf (fp, "# number of faces    : %d\n", mesh.GetNFaces ());
+	fprintf (fp, "# number of vertices : %llu\n", nVertices);
+	fprintf (fp, "# number of faces    : %llu\n", nFaces);
+	if (objects.size () > 1)
+		fprintf (fp, "# number of objects  : %zu\n", objects.size ());
 	fprintf (fp, "#\n");
 	fprintf (fp, "\n");
 
 	// materials
-	//
-	// std::string plutot que strdup : la liberation etait conditionnee a une
-	// SECONDE evaluation du nombre de materiaux, 120 lignes plus bas. Toute
-	// divergence entre les deux tests -- et tout retour ajoute entre les deux --
-	// perdait le buffer (cpp:S3584, mesh_io_obj.cpp:763). La duree de vie suit
-	// desormais la portee, sans free a placer.
 	std::string filematname;
-	if (mesh.GetNMaterials () > 0)
+	if (hasMaterials)
 	{
 		filematname = filename;
 		// Remplace l'extension sur place : exactement les 3 derniers caracteres,
@@ -955,11 +1121,8 @@ int MeshIO::export_obj (const Mesh& mesh, const char *filename, bool emitObjectG
 
 		// `mtllib` doit designer le .mtl par son NOM SEUL : il est ecrit a cote du
 		// .obj, et un chemin absolu ne resoudrait plus des que le couple est
-		// deplace ou envoye ailleurs.
-		//
-		// Cherche les DEUX separateurs. Ne tester que '/' laissait passer tout
-		// chemin Windows (`C:\...\model.obj`) : la recherche echouait et le
-		// mtllib recevait le chemin ABSOLU de la machine qui avait exporte.
+		// deplace ou envoye ailleurs. Les DEUX separateurs : un chemin Windows
+		// (`C:\\...\\model.obj`) n'a pas de '/'.
 		const size_t sep = filematname.find_last_of ("/\\");
 		fprintf (fp, "mtllib %s\n\n",
 			 (sep != std::string::npos) ? filematname.c_str() + sep + 1
@@ -967,25 +1130,23 @@ int MeshIO::export_obj (const Mesh& mesh, const char *filename, bool emitObjectG
 	}
 
 	//
-	// vertices
+	// vertices, puis UV, de tous les objets dans l'ordre
 	//
-	for (i = 0; i < mesh.GetNVertices (); i++)
-		fprintf (fp, "v %f %f %f\n",
-			 mesh.GetVertices ()[3*i], mesh.GetVertices ()[3*i+1], mesh.GetVertices ()[3*i+2]);
-	if (0 && !mesh.GetVertexNormals ().empty())
+	for (const ObjExportObject &obj : objects)
 	{
-		for (i=0; i<mesh.GetNVertices (); i++)
-		{
-			fprintf (fp, "vn %f %f %f\n",
-				 mesh.GetVertexNormals ()[3*i],
-				 mesh.GetVertexNormals ()[3*i+1],
-				 mesh.GetVertexNormals ()[3*i+2]);
-		}
+		if (!obj.mesh)
+			continue;
+		const Mesh &mesh = *obj.mesh;
+		for (unsigned int i = 0; i < mesh.GetNVertices (); i++)
+			fprintf (fp, "v %f %f %f\n",
+				 mesh.GetVertices ()[3*i], mesh.GetVertices ()[3*i+1], mesh.GetVertices ()[3*i+2]);
 	}
-	
-	if (!mesh.GetTextureCoordinates ().empty())
+	for (const ObjExportObject &obj : objects)
 	{
-		for (i=0; i<mesh.GetNTextureCoordinates (); i++)
+		if (!obj.mesh)
+			continue;
+		const Mesh &mesh = *obj.mesh;
+		for (unsigned int i = 0; i < mesh.GetNTextureCoordinates (); i++)
 			fprintf (fp, "vt %f %f\n", mesh.GetTextureCoordinates ()[2*i], mesh.GetTextureCoordinates ()[2*i+1]);
 	}
 
@@ -998,89 +1159,81 @@ int MeshIO::export_obj (const Mesh& mesh, const char *filename, bool emitObjectG
 	// titre que le `map_Kd` non resolu du .mtl. Un consommateur qui a besoin
 	// de ces attributs doit passer par le GLB (MeshIO::export_glb_bytes), qui
 	// les ecrit tous deux.
-	if (!mesh.GetTextureCoordinates1 ().empty())
-		fprintf (fp, "# PERTE : second jeu d'UV (%u entrees) non ecrit --"
-			     " le format OBJ ne represente qu'un jeu.\n",
-			 mesh.GetNTextureCoordinates1 ());
-	if (mesh.GetNTangents () > 0)
-		fprintf (fp, "# PERTE : tangentes par sommet (%u) non ecrites --"
-			     " le format OBJ n'a pas d'attribut de tangente.\n",
-			 mesh.GetNTangents ());
-
-	//
-	// faces
-	//
-	unsigned int i_current_material = MATERIAL_NONE;
-	for (i = 0; i <mesh.GetNFaces (); i++)
+	for (const ObjExportObject &obj : objects)
 	{
-		// Un emplacement peut etre TROUE (cf. Mesh::RemoveFace).
-		if (!mesh.FaceAt (i))
+		if (!obj.mesh)
 			continue;
-		
-		if (mesh.FaceAt (i)->GetMaterialId () != MATERIAL_NONE &&
-		    mesh.FaceAt (i)->GetMaterialId () != i_current_material)
-		{
-			const unsigned int mid = (unsigned int)mesh.FaceAt (i)->GetMaterialId ();
-			const std::string mname =
-				objMaterialName (mesh.GetMaterial (mid), mid);
-			// `o` AVANT `usemtl` : c'est l'ordre attendu, la declaration d'objet
-			// ouvrant le bloc auquel le materiau s'applique.
-			if (emitObjectGroups)
-				fprintf (fp, "o %s\n", mname.c_str());
-			fprintf (fp, "usemtl %s\n", mname.c_str());
-			i_current_material = mesh.FaceAt (i)->GetMaterialId ();
-		}
-
-		if (0 && mesh.FaceAt (i)->HasTexCoordIndices ())//mesh.FaceAt (i)->UsesTextureCoordinates ())
-		{
-			for (unsigned int j=0; j<mesh.FaceAt (i)->GetNVertices (); j++)
-			{
-				//fprintf (fp, "vt %f %f\n",
-				//	 mesh.GetTextureCoordinates ()[2*mesh.FaceAt (i)->GetTextureCoordinates ()[j]],
-				//	 mesh.GetTextureCoordinates ()[2*mesh.FaceAt (i)->GetTextureCoordinates ()[j]+1]);
-				float uv[2] = { 0.f, 0.f };
-				mesh.FaceAt (i)->GetTexCoord (j, uv);
-				fprintf (fp, "vt %f %f\n", uv[0], uv[1]);
-			}
-		}
-
-		fprintf (fp, "f ");
-		for (unsigned int j=0; j<mesh.FaceAt (i)->GetNVertices (); j++)
-		{
-			// vertex
-			fprintf (fp, "%d", 1+mesh.FaceAt (i)->GetVertex (j));
-
-			// texture coordinates
-			if (mesh.FaceAt (i)->UsesTextureCoordinates () && mesh.FaceAt (i)->HasTexCoordIndices ())
-				fprintf (fp, "/%d", 1+mesh.FaceAt (i)->GetTexCoordIndex (j));//mesh.FaceAt (i)->m_nVertices);
-
-			// normal
-			if (0 && !mesh.GetVertexNormals ().empty())
-			{
-				if (!mesh.FaceAt (i)->UsesTextureCoordinates ())
-					fprintf (fp, "/");
-				fprintf (fp, "/%d\n", mesh.FaceAt (i)->GetVertex (j));
-			}
-			
-			fprintf (fp, " ");
-		}
-		fprintf (fp, "\n");
+		const Mesh &mesh = *obj.mesh;
+		if (!mesh.GetTextureCoordinates1 ().empty())
+			fprintf (fp, "# PERTE : second jeu d'UV (%u entrees) non ecrit --"
+				     " le format OBJ ne represente qu'un jeu.\n",
+				 mesh.GetNTextureCoordinates1 ());
+		if (mesh.GetNTangents () > 0)
+			fprintf (fp, "# PERTE : tangentes par sommet (%u) non ecrites --"
+				     " le format OBJ n'a pas d'attribut de tangente.\n",
+				 mesh.GetNTangents ());
 	}
 
 	//
-	// line segments ('l') and points ('p') — indices are 1-based in OBJ
+	// faces, segments ('l') et points ('p') de chaque objet ; indices 1-based
 	//
-	for (i = 0; i < mesh.GetNLines(); i++)
-		fprintf (fp, "l %u %u\n", 1 + mesh.GetLines ()[2*i], 1 + mesh.GetLines ()[2*i+1]);
-	for (i = 0; i < mesh.GetNPoints(); i++)
-		fprintf (fp, "p %u\n", 1 + mesh.GetPoints ()[i]);
+	unsigned long long vertexBase = 1, uvBase = 1;
+	for (size_t o = 0; o < objects.size (); o++)
+	{
+		if (!objects[o].mesh)
+			continue;
+		const Mesh &mesh = *objects[o].mesh;
+		if (!objectNames[o].empty ())
+			fprintf (fp, "o %s\n", objectNames[o].c_str ());
 
-	fclose (fp);
+		unsigned int i_current_material = MATERIAL_NONE;
+		for (unsigned int i = 0; i < mesh.GetNFaces (); i++)
+		{
+			// Un emplacement peut etre TROUE (cf. Mesh::RemoveFace).
+			if (!mesh.FaceAt (i))
+				continue;
+
+			const unsigned int mid = (unsigned int)mesh.FaceAt (i)->GetMaterialId ();
+			if (mid != MATERIAL_NONE && mid != i_current_material)
+			{
+				const std::string &mname = mid < materialNames[o].size ()
+					? materialNames[o][mid] : objMaterialName (nullptr, mid);
+				// `o` AVANT `usemtl` : c'est l'ordre attendu, la declaration d'objet
+				// ouvrant le bloc auquel le materiau s'applique.
+				if (emitObjectGroups)
+					fprintf (fp, "o %s\n", mname.c_str());
+				fprintf (fp, "usemtl %s\n", mname.c_str());
+				i_current_material = mid;
+			}
+
+			fprintf (fp, "f ");
+			for (unsigned int j = 0; j < (unsigned int)mesh.FaceAt (i)->GetNVertices (); j++)
+			{
+				fprintf (fp, "%llu", vertexBase + mesh.FaceAt (i)->GetVertex (j));
+				if (mesh.FaceAt (i)->UsesTextureCoordinates () && mesh.FaceAt (i)->HasTexCoordIndices ())
+					fprintf (fp, "/%llu", uvBase + mesh.FaceAt (i)->GetTexCoordIndex (j));
+				fprintf (fp, " ");
+			}
+			fprintf (fp, "\n");
+		}
+
+		for (unsigned int i = 0; i < mesh.GetNLines(); i++)
+			fprintf (fp, "l %llu %llu\n", vertexBase + mesh.GetLines ()[2*i], vertexBase + mesh.GetLines ()[2*i+1]);
+		for (unsigned int i = 0; i < mesh.GetNPoints(); i++)
+			fprintf (fp, "p %llu\n", vertexBase + mesh.GetPoints ()[i]);
+
+		vertexBase += mesh.GetNVertices ();
+		uvBase += mesh.GetNTextureCoordinates ();
+	}
+
+	const bool written = !ferror (fp);
+	if (fclose (fp) != 0 || !written)
+		return -1;
 
 	//
 	// materials
 	//
-	if (mesh.GetNMaterials () > 0)
+	if (hasMaterials)
 	{
 		fp = fopen(filematname.c_str(),"w");
 		if (fp == nullptr)
@@ -1095,119 +1248,19 @@ int MeshIO::export_obj (const Mesh& mesh, const char *filename, bool emitObjectG
 		const std::filesystem::path mtlDir =
 			std::filesystem::path (filematname).parent_path ();
 
-		for (unsigned int i = 0; i < mesh.GetNMaterials (); ++i)
+		for (size_t o = 0; o < objects.size (); o++)
 		{
-			const Material *pMaterial = mesh.GetMaterial (i);
-			if (!pMaterial)
+			if (!objects[o].mesh)
 				continue;
-
-			// MATERIAL_PBR n'a PAS de representation MTL : le format ne connait
-			// ni facteur metallique ni rugosite. On ecrit donc sa PROJECTION
-			// Phong, qui est un MaterialTexture ou un MaterialColorExt et
-			// retombe ainsi dans les branches ci-dessous.
-			//
-			// Sans cela le `newmtl` manquait alors que le `usemtl` etait ecrit
-			// depuis les faces, inconditionnellement : le .mtl ne definissait
-			// pas le materiau cite, et tout lecteur rendait le modele BLANC
-			// sans un mot. La projection porte le nom du materiau source, donc
-			// le `newmtl` produit resout bien le `usemtl` deja ecrit.
-			std::unique_ptr<Material> projected;
-			if (const MaterialPbr *pPbr = dynamic_cast<const MaterialPbr*> (pMaterial))
-			{
-				projected = cgpbr::toPhong (*pPbr);
-				if (projected)
-					pMaterial = projected.get ();
-			}
-
-			switch (pMaterial->GetType ())
-			{
-			case MATERIAL_COLOR:
-			{
-				const MaterialColor *pMaterialColor = dynamic_cast<const MaterialColor*> (pMaterial);
-				fprintf (fp, "newmtl %s\n", objMaterialName (pMaterial, i).c_str());
-				fprintf (fp, "Ka 0.200000 0.200000 0.200000\n");
-				fprintf (fp, "Kd %f %f %f\n",
-					 pMaterialColor->GetFloatRed(), pMaterialColor->GetFloatGreen(), pMaterialColor->GetFloatBlue());
-				// `Ks 1 1 1` avec `Ns 0` etait incoherent : un exposant nul rend le
-				// terme speculaire CONSTANT sur toute la surface (pow(N.H,0)==1), donc
-				// un voile blanc uniforme. Un MaterialColor ne porte qu'une couleur :
-				// pas de speculaire, et illum 1 (diffus seul) pour le dire.
-				fprintf (fp, "Ks 0.000000 0.000000 0.000000\n");
-				fprintf (fp, "Ns 0.000000\n");
-				// OPACITE. L'ancien `Tr 1.000000` disait l'inverse de l'intention :
-				// dans la spec MTL, `Tr` est la TRANSPARENCE (1 = totalement
-				// transparent), et c'est `d` qui vaut 1 pour opaque. Tout lecteur
-				// conforme rendait donc le modele invisible -- sauf en incidence
-				// rasante, ou l'accumulation des epaisseurs le fait reapparaitre.
-				// cgmesh ne s'en apercevait pas : son propre import_mtl lit `d` et
-				// `Tr` puis les jette.
-				fprintf (fp, "d %f\n", pMaterialColor->GetFloatAlpha());
-				fprintf (fp, "illum 1\n");
-				fprintf (fp, "\n");
-			}
-			break;
-			case MATERIAL_TEXTURE:
-			{
-				const MaterialTexture *pMaterialTexture = dynamic_cast<const MaterialTexture*> (pMaterial);
-				// Meme fonction que le usemtl : un nom vide ou a espaces cassait
-				// aussi cette branche, plus discretement.
-				fprintf (fp, "newmtl %s\n", objMaterialName (pMaterial, i).c_str());
-				fprintf (fp, "Ka 1.000000 1.000000 1.000000\n");
-				// Kd BLANC, et surtout pas noir : sous illum 2, `map_Kd` MULTIPLIE la
-				// couleur diffuse. L'ancien `Kd 0 0 0` renvoyait donc une texture
-				// entierement noire, quelle que soit l'image.
-				fprintf (fp, "Kd 1.000000 1.000000 1.000000\n");
-				fprintf (fp, "Ks 0.000000 0.000000 0.000000\n");
-				fprintf (fp, "Ns 0.000000\n");
-				// Opacite, et non transparence -- cf. la branche couleur.
-				fprintf (fp, "d 1.000000\n");
-				fprintf (fp, "illum 2\n");
-				// `map_Kd` n'est ecrit QUE SI l'image est la, a cote du .mtl :
-				// cet ecrivain n'en livre aucune, et un map_Kd non resolu ne
-				// provoque aucune erreur chez un lecteur -- le modele sort
-				// blanc, en silence.
-				const std::string texName = pMaterialTexture->GetFilename();
-				std::error_code ec;
-				if (!texName.empty() &&
-				    std::filesystem::exists (mtlDir / texName, ec) && !ec)
-					fprintf (fp, "map_Kd %s\n", texName.c_str());
-				fprintf (fp, "\n");
-			}
-			break;
-			case MATERIAL_COLOR_ADV:
-			{
-				const MaterialColorExt *pExt = dynamic_cast<const MaterialColorExt*> (pMaterial);
-				if (!pExt)
-					break;
-				fprintf (fp, "newmtl %s\n", objMaterialName (pMaterial, i).c_str());
-				fprintf (fp, "Ka %f %f %f\n",
-					 pExt->GetAmbient()[0], pExt->GetAmbient()[1], pExt->GetAmbient()[2]);
-				fprintf (fp, "Kd %f %f %f\n",
-					 pExt->GetDiffuse()[0], pExt->GetDiffuse()[1], pExt->GetDiffuse()[2]);
-				fprintf (fp, "Ks %f %f %f\n",
-					 pExt->GetSpecular()[0], pExt->GetSpecular()[1], pExt->GetSpecular()[2]);
-				// L'exposant Phong est STOCKE en fraction de 128 (GL_SHININESS y
-				// plafonne, cf. import_mtl) ; le format, lui, l'attend a son
-				// echelle. Les deux conversions sont donc exactement inverses.
-				fprintf (fp, "Ns %f\n", pExt->GetShininess() * 128.f);
-				// OPACITE, et non transparence -- cf. la branche couleur. Un
-				// alpha nul n'est pas une intention : MaterialColorExt nait a
-				// zero sur les quatre canaux, et `d 0` rendrait le modele
-				// invisible.
-				const float alpha = pExt->GetDiffuse()[3];
-				fprintf (fp, "d %f\n", (alpha > 0.f) ? alpha : 1.f);
-				// illum 2 : diffus ET speculaire, les deux termes que ce
-				// materiau porte.
-				fprintf (fp, "illum 2\n");
-				fprintf (fp, "\n");
-			}
-			break;
-			default:
-				break;
-			}
+			const Mesh &mesh = *objects[o].mesh;
+			for (unsigned int i = 0; i < mesh.GetNMaterials (); ++i)
+				if (const Material *pMaterial = mesh.GetMaterial (i))
+					writeMtlMaterial (fp, pMaterial, materialNames[o][i], mtlDir);
 		}
-		
-		fclose (fp);
+
+		const bool mtlWritten = !ferror (fp);
+		if (fclose (fp) != 0 || !mtlWritten)
+			return -1;
 	}
 
 	return 0;

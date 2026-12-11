@@ -1640,7 +1640,7 @@ bool MyGLCanvas::ReloadModel(Model* mdl)
 	return true;
 }
 
-void MyGLCanvas::SaveModel(const wxString& filename)
+bool MyGLCanvas::SaveModel(const wxString& filename)
 {
 #ifdef LINUX
 	locale_t loc;
@@ -1660,10 +1660,10 @@ void MyGLCanvas::SaveModel(const wxString& filename)
 				  _T("selectionne -- choisissez le modele a enregistrer dans le ")
 				  _T("panneau Models, ou en cliquant dessus dans la vue 3D.\n")
 				: _T("Save As : aucun modele a enregistrer.\n"));
-		return;
+		return false;
 	}
 
-	VMeshesIO::save(*vm, (char*)((filename).mb_str(wxConvUTF8)).data());
+	return VMeshesIO::save(*vm, (char*)((filename).mb_str(wxConvUTF8)).data());
 }
 
 // Parcourt les fichiers (Model) VISIBLES, puis leurs maillages. Le renderer
@@ -2453,19 +2453,31 @@ unsigned CanvasModifiers (const wxKeyEvent& event)
 
 } // namespace
 
+bool MyGLCanvas::GetSceneZRange(float& zMin, float& zMax)
+{
+	if (!m_pVModels)
+		return false;
+	const BoundingBox visible = m_pVModels->AggregateBBox(true);
+	if (visible.IsEmpty())
+		return false;
+	float mn[3], mx[3];
+	visible.GetMinMax(mn, mx);
+	if (!(mx[2] > mn[2]))
+		return false;
+	zMin = mn[2];
+	zMax = mx[2];
+	return true;
+}
+
 void MyGLCanvas::OnKeyDown(wxKeyEvent& event)
 {
-	// Le pas du plan de coupe se cale sur l'ECHELLE DU SUJET CADRE : clipping_plane_z
-	// part dans l'equation d'un GL_CLIP_PLANE en unites MONDE, donc un pas fixe est
-	// soit imperceptible, soit traversant, selon la taille du modele charge.
-	//
-	// Ratio : 1/(10*racine(3)). Un appui vaut 1/20 de la plus grande dimension d'un
-	// sujet cubique -- pour lequel le rayon de cadrage, demi-diagonale, vaut
-	// racine(3)/2 fois cette dimension. Soit une vingtaine d'appuis pour traverser
-	// le sujet, quelle que soit son echelle.
-	//
-	// Le repli couvre le cas ou aucun cadrage n'a encore ete fait : sans rayon de
-	// cadrage, il n'y a aucune echelle a lire, et un pas nul bloquerait la touche.
+	// Pas de REPLI du plan de coupe, quand la scene n'a pas d'etendue en Z
+	// (GetSceneZRange faux : scene vide ou plate) ; sinon les fleches avancent du
+	// cran du curseur, voir RaiseClippingPlane plus bas. Il se cale sur l'ECHELLE DU
+	// SUJET CADRE : clipping_plane_z part dans l'equation d'un GL_CLIP_PLANE en
+	// unites MONDE, donc un pas fixe est soit imperceptible, soit traversant.
+	// Ratio 1/(10*racine(3)) : 1/20 de la plus grande dimension d'un sujet cubique.
+	// Sans rayon de cadrage, 0,05 : un pas nul bloquerait la touche.
 	constexpr float kClipStepRatio = 0.0577350f;
 	const float step = (m_framingRadius > 0.f) ? m_framingRadius * kClipStepRatio : 0.05f;
 
@@ -2487,12 +2499,25 @@ void MyGLCanvas::OnKeyDown(wxKeyEvent& event)
 			if (m_CtrlLog) *m_CtrlLog << _T("Warning: Clipping plane is not active. Enable it with the Clipping toolbar button.\n");
 			break;
 		}
-		if (*command == sinaia::CanvasCommand::RaiseClippingPlane)
-			prop.clipping_plane_z += step;
-		else
-			prop.clipping_plane_z -= step;
+		{
+			const bool raise = (*command == sinaia::CanvasCommand::RaiseClippingPlane);
+			float zMin = 0.f, zMax = 0.f;
+			if (GetSceneZRange(zMin, zMax))
+			{
+				// Un cran du curseur : la cote est d'abord ramenee sur la graduation
+				// (elle a pu venir d'un ancien pas ou d'une autre etendue), puis
+				// avancee d'un cran, bornee a la scene comme le curseur.
+				const double cran = (double)(zMax - zMin) / kClipPlaneSteps;
+				double k = std::round((prop.clipping_plane_z - zMin) / cran) + (raise ? 1.0 : -1.0);
+				k = std::clamp(k, 0.0, (double)kClipPlaneSteps);
+				prop.clipping_plane_z = (float)(zMin + k * cran);
+			}
+			else
+				prop.clipping_plane_z += raise ? step : -step;
+		}
 
 		if (m_CtrlLog) *m_CtrlLog << wxString::Format(wxT("Clipping Z: %.2f\n"), prop.clipping_plane_z);
+		NotifyClipChanged();
 		Refresh(false);
 		Update();
 		break;
@@ -2754,6 +2779,60 @@ float MyGLCanvas::MoveModelToZeroLevel(Model* mdl)
 
 	Refresh(false);
 	return dz;
+}
+
+long MyGLCanvas::SplitModelComponents(Model* mdl, std::size_t maxParts, wxString& error)
+{
+	if (!mdl) return -1;
+
+	// Tout est calcule AVANT de toucher au modele : un refus le laisse intact.
+	std::vector<std::vector<std::unique_ptr<Mesh>>> split;
+	split.reserve(mdl->m_meshes.GetNMeshes());
+	for (Mesh* mesh : mdl->m_meshes.GetMeshes())
+	{
+		std::vector<std::unique_ptr<Mesh>> parts;
+		if (mesh)
+		{
+			std::vector<unsigned int> faceComponent;
+			const unsigned int n = mesh->ComputeConnectedComponents(faceComponent);
+			if (n > maxParts)
+			{
+				error = wxString::Format(_T("mesh \"%s\" has %u connected components (limit %zu)")
+				                         _T(" -- unwelded triangles? Run Merge vertices first."),
+				                         wxString::FromUTF8(mesh->GetName().c_str()), n, maxParts);
+				return -1;
+			}
+			if (n > 1)
+				parts = mesh->SplitConnectedComponents();
+		}
+		split.push_back(std::move(parts));
+	}
+
+	std::vector<Mesh*>& meshes = mdl->m_meshes.GetMeshes();
+	std::vector<Mesh*> result;
+	for (std::size_t i = 0; i < meshes.size(); ++i)
+	{
+		if (split[i].empty())
+		{
+			result.push_back(meshes[i]);   // une composante (ou aucune face) : garde
+			continue;
+		}
+		// Detache du renderer AVANT destruction : il indexe par Mesh*.
+		MeshRenderer::getInstance()->RemoveMesh(meshes[i]);
+		delete meshes[i];
+		for (auto& part : split[i])
+			result.push_back(part.release());
+	}
+	meshes.swap(result);
+
+	if (m_hoveredModel == mdl)
+		ClearHoveredModel();
+	mdl->ComputeBBox();
+	// Le BVH de picking reference les tableaux de sommets des maillages detruits.
+	mdl->BuildBVH();
+	UpdateTopologicIssues();
+	Refresh(false);
+	return (long)meshes.size();
 }
 
 void MyGLCanvas::ChangeCuttingMat(void)

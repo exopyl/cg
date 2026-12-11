@@ -59,6 +59,10 @@ int MeshIO::load (Mesh& mesh, const char *filename)
 		res = MeshIO::import_ply(mesh, filename);
 	else if (ext == ".u3d")
 		res = MeshIO::import_u3d(mesh, filename);
+	else if (ext == ".fbx")
+		res = MeshIO::import_fbx(mesh, filename);
+	else if (ext == ".max")
+		res = MeshIO::import_max(mesh, filename);
 
 	// check coherency
 	if (mesh.GetNTextureCoordinates () == 0)

@@ -1,5 +1,5 @@
 //
-//  Mesh::load / Mesh::save -- version WebAssembly, restreinte a l'OBJ.
+//  Mesh::load / Mesh::save -- version WebAssembly, restreinte a l'OBJ (+ FBX en lecture).
 //
 // mesh_io.cpp definit ces deux membres, mais il est HORS du build Emscripten :
 // il inclut mesh_io_3ds.h et appelle les importeurs PLY (rply) et U3D, soit
@@ -50,7 +50,11 @@ int Mesh::load (const char *filename)
 	if (!filename)
 		return -1;
 
-	if (LowerExtension (filename) != ".obj")
+	// FBX : la scene fusionnee en un maillage (mesh_io_fbx.cpp, compile ici).
+	const std::string ext = LowerExtension (filename);
+	if (ext == ".fbx")
+		return MeshIO::import_fbx (*this, filename);
+	if (ext != ".obj")
 		return -1;
 
 	const int res = MeshIO::import_obj (*this, filename);

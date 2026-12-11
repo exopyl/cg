@@ -39,12 +39,21 @@ bool VMeshesIO::save(VMeshes& vm, const char *filename)
 {
 	bool res = false;
 
-	// determine the format
-	int size = strlen(filename);
-	if (size < 4) return false;
+	if (!filename) return false;
+
+	// Format : extension, sans egard a la casse (.OBJ comme .obj).
+	std::string ext;
+	{
+		const std::string fileStr(filename);
+		const size_t dot = fileStr.find_last_of('.');
+		const size_t sep = fileStr.find_last_of("/\\");
+		if (dot != std::string::npos && (sep == std::string::npos || dot > sep))
+			ext = fileStr.substr(dot + 1);
+		for (auto& c : ext) c = (char)tolower((unsigned char)c);
+	}
 
 	// obj
-	if (filename[size - 3] == 'o' && filename[size - 2] == 'b' && filename[size - 1] == 'j')
+	if (ext == "obj")
 		res = export_obj(vm, filename);
 	// stl : BINAIRE.
 	//
@@ -56,7 +65,7 @@ bool VMeshesIO::save(VMeshes& vm, const char *filename)
 	// jusqu'ici le seul export atteignable de VMeshesIO, alors que la variante
 	// binaire -- ecrite, testee, meilleure -- ne l'etait pas. A exposer si un choix
 	// de variante devient necessaire.
-	else if (filename[size - 3] == 's' && filename[size - 2] == 't' && filename[size - 1] == 'l')
+	else if (ext == "stl")
 		res = export_stl_binary(vm, filename);
 
 	return res;
@@ -89,6 +98,14 @@ bool VMeshesIO::load(VMeshes& vm, const char* filename)
 	// 3mf (via lib3mf, gated on CG_HAS_LIB3MF)
 	if (ext == "3mf")
 		res = import_3mf(vm, filename);
+
+	// fbx (via ufbx, vendorise dans extern/ufbx)
+	if (ext == "fbx")
+		res = import_fbx(vm, filename);
+
+	// max (lecteur partiel, mesh_io_max.cpp)
+	if (ext == "max")
+		res = import_max(vm, filename);
 
 	// gltf
 	if (ext == "gltf")
@@ -153,9 +170,26 @@ bool VMeshesIO::load(VMeshes& vm, const char* filename)
 	return false;
 }
 
+// Un objet `o` par maillage (MeshIO::export_obj, liste), nomme comme le
+// maillage, ou object_<i> s'il n'a pas de nom : import_obj redecoupe ainsi le
+// fichier en autant de maillages. Les maillages vides sont omis.
 bool VMeshesIO::export_obj(VMeshes& vm, const char* filename)
 {
-	return false;
+	if (!filename) return false;
+	std::vector<MeshIO::ObjExportObject> objects;
+	for (Mesh* m : vm.GetMeshes())
+	{
+		if (!m || (m->GetNFaces() == 0 && m->GetNVertices() == 0))
+			continue;
+		// "#NoName#" : nom que Mesh::Init donne a un maillage jamais nomme.
+		const std::string& own = m->GetName();
+		const std::string name = (own.empty() || own == "#NoName#")
+			? "object_" + std::to_string(objects.size()) : own;
+		objects.push_back({m, name});
+	}
+	if (objects.empty())
+		return false;
+	return MeshIO::export_obj(objects, filename) == 0;
 }
 
 namespace
@@ -911,6 +945,26 @@ bool VMeshesIO::import_3ds(VMeshes& vm, const char* filename)
 
 	Free3DSModel(p);
 
+	return true;
+}
+
+bool VMeshesIO::import_fbx(VMeshes& vm, const char* filename)
+{
+	std::vector<Mesh*> meshes;
+	if (!MeshIO::import_fbx_parts(filename, meshes))
+		return false;
+	for (Mesh* m : meshes)
+		vm.AddMesh(m);
+	return true;
+}
+
+bool VMeshesIO::import_max(VMeshes& vm, const char* filename)
+{
+	std::vector<Mesh*> meshes;
+	if (!MeshIO::import_max_parts(filename, meshes))
+		return false;
+	for (Mesh* m : meshes)
+		vm.AddMesh(m);
 	return true;
 }
 
