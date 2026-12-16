@@ -326,14 +326,15 @@ TOOLS = {
     "build_column": {
         "fn": tool_build_column,
         "description": "Genere une colonne d'un ordre, d'apres une source (defaut vignole), axe Z, "
-                       "pied a z=0, et l'ecrit en .obj/.glb/.stl. Une grammaire externe (grammar/v2, "
-                       "ou grammar/v1 = Vignole seul) peut etre fournie ; elle doit declarer la source. "
+                       "pied a z=0, et l'ecrit en .obj/.glb/.stl. Une grammaire externe (.grammar de la "
+                       "bibliotheque colonne, sur le modele de colonne-cinq-ordres/v2) peut etre fournie ; "
+                       "elle doit declarer les parametres de la grammaire embarquee. "
                        "Renvoie le chemin, les compteurs et les cotes (pied, fut, "
                        "chapiteau...) en unites de scene. Hors perimetre : acanthe, caulicoles, "
                        "fleurons, volutes composites (rendus par leur noyau ou enveloppe).",
         "inputSchema": {"type": "object", "required": ["order"], "additionalProperties": False,
                         "properties": {"order": ORDER_PROP, "out": OUT_PROP,
-                                       "grammar": {"type": "string", "description": "Chemin vers un fichier JSON grammar/v2 ou grammar/v1."},
+                                       "grammar": {"type": "string", "description": "Chemin vers un fichier .grammar (langage .grammar, bibliotheque colonne) ; un fichier JSON grammar/v2 est refuse."},
                                        **SETTING_PROPS}},
     },
     "build_colonnade": {
@@ -351,11 +352,12 @@ TOOLS = {
     "column_levels": {
         "fn": tool_column_levels,
         "description": "Cotes z d'une colonne (pied, haut du piedestal, fut, chapiteau, sommet, pied "
-                       "de l'entablement) sans generer de maillage. Une grammaire externe (grammar/v2, "
-                       "ou grammar/v1 = Vignole seul) peut etre fournie ; elle doit declarer la source.",
+                       "de l'entablement) sans generer de maillage. Une grammaire externe (.grammar de la "
+                       "bibliotheque colonne, sur le modele de colonne-cinq-ordres/v2) peut etre fournie ; "
+                       "elle doit declarer les parametres de la grammaire embarquee.",
         "inputSchema": {"type": "object", "required": ["order"], "additionalProperties": False,
                         "properties": {"order": ORDER_PROP,
-                                       "grammar": {"type": "string", "description": "Chemin vers un fichier JSON grammar/v2 ou grammar/v1."},
+                                       "grammar": {"type": "string", "description": "Chemin vers un fichier .grammar (langage .grammar, bibliotheque colonne) ; un fichier JSON grammar/v2 est refuse."},
                                        **SETTING_PROPS}},
     },
 }

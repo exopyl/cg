@@ -1202,3 +1202,132 @@ TEST(TEST_cgarchi_shape_grammar_core, an_expression_syntax_without_reserved_word
 {
 	EXPECT_THROW(ExprSyntax (nullptr), std::invalid_argument);
 }
+
+// Puits : une piece dont une face n'est pas un triangle est refusee sans rien
+// ecrire, que ses faces aient toutes la meme arite (coins lus en bloc,
+// Mesh::UniformFaceCorners) ou non (face par face) ; MoveInto cede sommets et
+// faces au maillage et vide le puits.
+TEST(TEST_cgarchi_shape_grammar_core, the_sink_refuses_a_non_triangle_and_moves_its_arrays_into_a_mesh)
+{
+	const std::vector<float> square {0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 1.f, 0.f, 0.5f, 2.f, 0.f};
+	unsigned arity = 0;
+
+	Mesh quads;
+	ASSERT_EQ(quads.SetVertices (square), 0);
+	unsigned quad[4] = {0, 1, 2, 3};
+	quads.SetFaces (1, 4, quad);
+	ASSERT_EQ(quads.GetNFaces (), 1u);
+	ASSERT_NE(quads.UniformFaceCorners (arity), nullptr);
+	ASSERT_EQ(arity, 4u);
+
+	Mesh mixed;
+	ASSERT_EQ(mixed.SetVertices (square), 0);
+	ASSERT_GE(mixed.SetTriangleFaces ({0, 1, 4, 0, 1, 2}), 0);
+	ASSERT_GE(mixed.SetFace (1, 0, 1, 2, 3), 0);
+	ASSERT_EQ(mixed.UniformFaceCorners (arity), nullptr);
+	ASSERT_EQ(mixed.GetFaceNVertices (0), 3);
+	ASSERT_EQ(mixed.GetFaceNVertices (1), 4);
+
+	const std::unique_ptr<Mesh> triangles = TriangleMesh (square, {0, 1, 2, 0, 2, 3, 3, 2, 4});
+	ASSERT_NE(triangles->UniformFaceCorners (arity), nullptr);
+	ASSERT_EQ(arity, 3u);
+
+	MeshSink sink;
+	sink.Append (*triangles, {}, "essai.triangles", {});
+	EXPECT_THROW(sink.Append (quads, {}, "essai.quads", {}), std::logic_error);
+	EXPECT_THROW(sink.Append (mixed, {}, "essai.mixte", {}), std::logic_error);
+	sink.Append (*triangles, {1.0, 0.0, 0.0}, "essai.triangles", {});
+	ASSERT_EQ(sink.Parts ().size (), 2u);
+	ASSERT_EQ(sink.VertexCount (), 10u);
+	const std::vector<unsigned> expectedFaces {0, 1, 2, 0, 2, 3, 3, 2, 4, 5, 6, 7, 5, 7, 8, 8, 7, 9};
+	EXPECT_EQ(sink.Faces (), expectedFaces);
+
+	const std::vector<float> vertices = sink.Vertices ();
+	Mesh moved;
+	sink.MoveInto (moved);
+	EXPECT_EQ(moved.GetVertices (), vertices);
+	ASSERT_EQ(moved.GetNFaces (), 6u);
+	for (unsigned f = 0; f < 6; ++f)
+		for (unsigned k = 0; k < 3; ++k)
+			EXPECT_EQ(static_cast<unsigned> (moved.GetFaceVertex (f, k)), expectedFaces[3 * f + k]) << f << " " << k;
+	EXPECT_EQ(sink.VertexCount (), 0u);
+	EXPECT_EQ(sink.FaceCount (), 0u);
+	EXPECT_TRUE(sink.Parts ().empty ());
+}
+
+// Puits, voie face par face : une piece toute en triangles, mais stockee en
+// arite mixte (Mesh::SetFace apres un quadrilatere : UniformFaceCorners rend
+// nullptr), est acceptee, et ecrit les memes sommets et faces que la meme
+// piece stockee en arite uniforme (coins lus en bloc).
+TEST(TEST_cgarchi_shape_grammar_core, the_sink_accepts_triangles_stored_with_mixed_arity_like_uniform_ones)
+{
+	const std::vector<float> square {0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 1.f, 0.f, 0.5f, 2.f, 0.f};
+	const std::vector<unsigned> corners {0, 1, 2, 0, 2, 3, 3, 2, 4};
+	unsigned arity = 0;
+
+	const std::unique_ptr<Mesh> uniform = TriangleMesh (square, corners);
+	ASSERT_NE(uniform->UniformFaceCorners (arity), nullptr);
+	ASSERT_EQ(arity, 3u);
+
+	Mesh mixed;
+	ASSERT_EQ(mixed.SetVertices (square), 0);
+	ASSERT_GE(mixed.SetTriangleFaces ({0, 1, 2, 4, 4, 4, 3, 2, 4}), 0);
+	ASSERT_GE(mixed.SetFace (1, 0, 1, 2, 3), 0);
+	ASSERT_GE(mixed.SetFace (1, 0, 2, 3), 0);
+	ASSERT_EQ(mixed.UniformFaceCorners (arity), nullptr);
+	ASSERT_EQ(mixed.GetNFaces (), 3u);
+	for (unsigned f = 0; f < 3; ++f)
+	{
+		ASSERT_EQ(mixed.GetFaceNVertices (f), 3) << f;
+		for (unsigned k = 0; k < 3; ++k)
+			ASSERT_EQ(static_cast<unsigned> (mixed.GetFaceVertex (f, k)), corners[3 * f + k]) << f << " " << k;
+	}
+
+	const Translation t {0.25, -1.0, 3.0};
+	MeshSink fast, slow;
+	fast.Append (*uniform, {}, "essai.uniforme", {});
+	slow.Append (*uniform, {}, "essai.uniforme", {});
+	fast.Append (*uniform, t, "essai.uniforme", {});
+	ASSERT_NO_THROW(slow.Append (mixed, t, "essai.mixte", {}));
+	EXPECT_EQ(slow.Vertices (), fast.Vertices ());
+	EXPECT_EQ(slow.Faces (), fast.Faces ());
+	ASSERT_EQ(slow.Parts ().size (), 2u);
+	EXPECT_EQ(slow.Parts ()[1].firstVertex, 5u);
+	EXPECT_EQ(slow.Parts ()[1].faceCount, 3u);
+}
+
+// MoveInto exige un maillage sans sommet ni face : sur un maillage qui a des
+// sommets, ou des faces, il leve std::logic_error sans rien changer ni au
+// maillage ni au puits ; le puits se cede ensuite a un maillage neuf.
+TEST(TEST_cgarchi_shape_grammar_core, the_sink_moves_into_an_empty_mesh_only)
+{
+	const std::vector<float> square {0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 1.f, 0.f};
+	MeshSink sink;
+	sink.Append (*TriangleMesh (square, {0, 1, 2, 0, 2, 3}), {}, "essai.triangles", {});
+	const std::vector<float> vertices = sink.Vertices ();
+	const std::vector<unsigned> faces = sink.Faces ();
+
+	Mesh withVertices;
+	ASSERT_EQ(withVertices.SetVertices (std::vector<float> {5.f, 6.f, 7.f}), 0);
+	ASSERT_EQ(withVertices.GetNFaces (), 0u);
+	EXPECT_THROW(sink.MoveInto (withVertices), std::logic_error);
+	EXPECT_EQ(withVertices.GetVertices (), (std::vector<float> {5.f, 6.f, 7.f}));
+
+	Mesh withFaces;
+	withFaces.SetNFaces (1);
+	ASSERT_EQ(withFaces.GetNVertices (), 0u);
+	ASSERT_EQ(withFaces.GetNFaces (), 1u);
+	EXPECT_THROW(sink.MoveInto (withFaces), std::logic_error);
+	EXPECT_EQ(withFaces.GetNFaces (), 1u);
+
+	EXPECT_EQ(sink.Vertices (), vertices);
+	EXPECT_EQ(sink.Faces (), faces);
+	EXPECT_EQ(sink.Parts ().size (), 1u);
+
+	Mesh fresh;
+	sink.MoveInto (fresh);
+	EXPECT_EQ(fresh.GetVertices (), vertices);
+	EXPECT_EQ(fresh.GetNFaces (), 2u);
+	EXPECT_EQ(sink.VertexCount (), 0u);
+	EXPECT_TRUE(sink.Parts ().empty ());
+}

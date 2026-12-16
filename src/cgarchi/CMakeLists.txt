@@ -46,24 +46,6 @@ while(CGARCHI_ORDER_SOURCES)
     target_sources(cgarchi PRIVATE "${ordersCpp}")
 endwhile()
 
-# Grammaire de formes initiale des colonnes de Vignole : le JSON reste la
-# source lisible et son texte est embarque dans la bibliotheque.
-set(CGARCHI_VIGNOLE_GRAMMAR_JSON "${PROJECT_SOURCE_DIR}/data/grammar_vignole_column.json")
-set(CGARCHI_VIGNOLE_GRAMMAR_CPP  "${CMAKE_CURRENT_BINARY_DIR}/generated/classical_grammar_data.cpp")
-add_custom_command(
-    OUTPUT  "${CGARCHI_VIGNOLE_GRAMMAR_CPP}"
-    COMMAND ${CMAKE_COMMAND}
-            -DINPUT=${CGARCHI_VIGNOLE_GRAMMAR_JSON}
-            -DOUTPUT=${CGARCHI_VIGNOLE_GRAMMAR_CPP}
-            -DNAMESPACE=cgarchi
-            -DFUNCTION=VignoleColumnGrammarJson
-            -DHEADER=cgarchi/classical_grammar_data.h
-            -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
-    DEPENDS "${CGARCHI_VIGNOLE_GRAMMAR_JSON}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
-    COMMENT "Embedding data/grammar_vignole_column.json"
-    VERBATIM)
-target_sources(cgarchi PRIVATE "${CGARCHI_VIGNOLE_GRAMMAR_CPP}")
-
 # Grammaire du temple dorique en langage .grammar (doric-temple/v2,
 # shape_grammar_temple.h) : le texte reste la source lisible, embarque tel quel
 # (fins de ligne LF, .gitattributes).
@@ -82,6 +64,24 @@ add_custom_command(
     COMMENT "Embedding data/grammar_doric_temple.grammar"
     VERBATIM)
 target_sources(cgarchi PRIVATE "${CGARCHI_DORIC_TEMPLE_GRAMMAR_V2_CPP}")
+
+# Grammaire de la colonne des cinq ordres en langage .grammar
+# (colonne-cinq-ordres/v2, shape_grammar_column.h), embarquee de meme.
+set(CGARCHI_COLUMN_ORDERS_GRAMMAR     "${PROJECT_SOURCE_DIR}/data/grammar_column_orders.grammar")
+set(CGARCHI_COLUMN_ORDERS_GRAMMAR_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/shape_grammar_column_orders_data.cpp")
+add_custom_command(
+    OUTPUT  "${CGARCHI_COLUMN_ORDERS_GRAMMAR_CPP}"
+    COMMAND ${CMAKE_COMMAND}
+            -DINPUT=${CGARCHI_COLUMN_ORDERS_GRAMMAR}
+            -DOUTPUT=${CGARCHI_COLUMN_ORDERS_GRAMMAR_CPP}
+            -DNAMESPACE=cgarchi::shape_grammar
+            -DFUNCTION=ColumnOrdersGrammarText
+            -DHEADER=cgarchi/shape_grammar_column.h
+            -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    DEPENDS "${CGARCHI_COLUMN_ORDERS_GRAMMAR}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    COMMENT "Embedding data/grammar_column_orders.grammar"
+    VERBATIM)
+target_sources(cgarchi PRIVATE "${CGARCHI_COLUMN_ORDERS_GRAMMAR_CPP}")
 
 # Gabarits plans de la feuille d'acanthe ("cgarchi-acanthus-leaves/2"), embarques
 # de meme. Le JSON est la sortie de data/acanthus_leaves_from_drawing.py sur

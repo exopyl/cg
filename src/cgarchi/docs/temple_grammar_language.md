@@ -38,6 +38,12 @@ colonnes sont calculés par la grammaire (`let` et boucles) et placent les colon
 lu dans les champs d'ancre du constructeur `temple.peristyle`, calculés par la disposition existante
 (B-1, réserve R-FMA et QB-1 du plan). Aucune règle du langage ne change.
 
+**Amendement approuvé par l'utilisateur le 2026-12-16** (décision QC-2 de
+`column_grammar_feasibility.md`, §9) : contexte de dérivation opaque, donné par l'hôte, transmis à
+chaque terminal, entrée et sortie des bibliothèques (§1, §8.5), repéré **[A-10]**. Deuxième client :
+la grammaire de colonne `colonne-cinq-ordres/v2` (bibliothèque `colonne`). Le texte d'une grammaire
+ne change pas : aucun mot, aucune construction, aucune catégorie d'erreur n'est ajouté.
+
 Portée : le langage unique de la famille `.grammar` (Q3), dont le premier client est le temple
 dorique (`grammar_doric_temple.grammar`, en-tête `grammar doric-temple/v2`). La spécification ne
 couvre que ce dont le temple a besoin (règle F-6 du plan) : ni `emit`/`reduce`, ni sorte `Region`,
@@ -58,6 +64,7 @@ l'axiome et émission des pièces).
    paramètres, puis `let` et `require` dans l'ordre du fichier (§6).
 3. **Dérivation** depuis l'axiome, en profondeur d'abord, de gauche à droite (§7). Les terminaux
    s'exécutent au moment où la dérivation les atteint et émettent leurs pièces dans un puits (§8).
+   L'hôte peut donner un contexte, que chaque terminal reçoit (§8.5). **[A-10]**
 
 La dérivation est déterministe : ni aléa, ni graine (Q13), ni dépendance à l'ordre d'un conteneur non
 ordonné.
@@ -428,6 +435,30 @@ Un terminal de suite rend une liste de repères. Chaque élément porte, en plus
 noyau n'inspecte pas ; un terminal de la même bibliothèque qui reçoit l'élément en argument `frame` la
 lit. La translation d'un élément est celle que calcule la primitive (B-1), dans le repère du monde.
 **[O-5]**
+
+### 8.5 Contexte de dérivation **[A-10]**
+
+Un **contexte** est une valeur opaque (`std::any`) que l'hôte donne à une dérivation, en plus de
+l'instance et du puits (`Derive (instance, puits, contexte)`).
+
+- **Transmission.** Chaque exécution de terminal, de pièces ou de suite, reçoit l'adresse du contexte
+  (`TerminalCall::context`) : le même objet pour toute la dérivation, jamais nul pendant elle.
+- **Opacité.** Le noyau ne lit ni n'écrit le contexte, et aucune règle de la grammaire ne le voit :
+  ni nom, ni expression, ni garde. Le texte d'une grammaire et sa dérivation (ordre, pièces, ancres,
+  erreurs) ne dépendent du contexte que par ce qu'en font les terminaux.
+- **Entrée et sortie.** Une bibliothèque y lit des entrées que les paramètres texte ne portent pas
+  (données en mémoire) et y écrit des sorties autres que des pièces (résultat calculé). Le type
+  attendu et ses champs sont le contrat de la bibliothèque ; un contexte d'un autre type est une
+  faute de l'hôte, que la bibliothèque traite comme une faute de programmation.
+- **Faute.** Après une faute de dérivation, le contexte garde ce que les terminaux y ont écrit avant
+  elle, comme le puits (§8.2) ; l'hôte ne s'y fie pas.
+- **Sans contexte.** `Derive (instance, puits)` dérive avec un contexte vide, propre à l'appel : une
+  grammaire dont les terminaux n'en lisent pas (le temple) se dérive à l'identique avec ou sans.
+- **Durée.** Le contexte appartient à l'hôte et vit au moins le temps de la dérivation. Un objet
+  [A-8] ne s'y range pas : il ne survit pas à la dérivation (§8.3) ; une bibliothèque y copie des
+  valeurs. L'adresse reçue par un terminal (`TerminalCall::context`) n'est valide que pendant son
+  appel : il ne la conserve pas, ni dans un objet, ni dans l'étiquette d'une pièce, ni dans un état
+  de la bibliothèque.
 
 ## 9. Erreurs
 

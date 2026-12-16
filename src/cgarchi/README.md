@@ -14,8 +14,8 @@ catalogues et leur sérialisation.
 - **classique** : les cinq ordres d'après cinq sources, Vignole, Vitruve, Serlio, Palladio et Scamozzi
   (`classical_*`, `parameterized_classical` ; `classical::OrderSource`, Vignole par défaut), dont les données
   `data/<source>_cinq_ordres.json` sont embarquées dans le binaire à la construction (`CMakeLists.txt:16-47`) ; la
-  grammaire de la colonne `data/grammar_vignole_column.json` (`grammar/v2`, schéma `schemas/grammar-v2.schema`,
-  `grammar/v1` toujours lu comme alias de Vignole) est chargée une fois par source (`ColumnGrammar`) ; hors Vignole,
+  colonne est dérivée par la grammaire `.grammar` `colonne-cinq-ordres/v2` (`data/grammar_column_orders.grammar`,
+  bibliothèque `colonne`, `shape_grammar_column.h`), embarquée de même, pour toutes les sources ; hors Vignole,
   une configuration absente des données (bloc en lacune, ordre absent) est refusée en la nommant, sans repli sur
   Vignole, et la colonnade n'est pas disponible ; et les
   ornements sculptés du chapiteau corinthien (`classical_acanthus` : feuilles d'acanthe des rangs F et E en un
@@ -117,7 +117,7 @@ ils ne changent pas. Un paramètre ajouté s'insère sans déplacer les autres l
 |---|---|---|
 | interne | `cgmesh`, lien `PUBLIC` (`CMakeLists.txt:56`), donc `cgimg` et `cgmath` | toujours |
 | tierce | nlohmann/json, Clipper2, threads : reçus de `cgmesh`, non déclarés ici (`CMakeLists.txt:52-55`) | toujours |
-| génération | `embed_file.cmake` produit `classical_orders_data_<source>.cpp` depuis chaque `data/<source>_cinq_ordres.json`, et `classical_grammar_data.cpp` depuis `data/grammar_vignole_column.json` | toujours |
+| génération | `embed_file.cmake` produit `classical_orders_data_<source>.cpp` depuis chaque `data/<source>_cinq_ordres.json`, et le texte des grammaires `.grammar` depuis `data/grammar_doric_temple.grammar` et `data/grammar_column_orders.grammar` | toujours |
 
 Aucune option `ENABLE_*` ne touche ce module. Les en-têtes de `cgarchi` s'incluent par `<cgarchi/x.h>` ; ceux de
 `cgmesh`, par leur nom seul (`CMakeLists.txt:35-38, 48-50`).

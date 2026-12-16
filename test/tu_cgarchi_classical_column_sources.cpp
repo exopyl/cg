@@ -15,8 +15,8 @@
 #include <nlohmann/json.hpp>
 
 #include <cgarchi/architecture_gothic.h>
+#include <cgarchi/classical_acanthus.h>
 #include <cgarchi/classical_column_detail.h>
-#include <cgarchi/classical_grammar.h>
 #include <cgarchi/classical_orders.h>
 #include <cgarchi/parameterized_classical.h>
 #include <cgarchi/parameterized_classical_json.h>
@@ -35,7 +35,7 @@ namespace
 {
 
 // Disponibilite deduite des blocs charges et des lacunes, independamment de la
-// grammaire et du maillage (meme regle que tu_cgarchi_classical_grammar_sources.cpp).
+// grammaire et du maillage.
 bool Available (const cl::OrderData &o, bool pedestal, bool entablature)
 {
 	const bool column = o.FindBlock ("base") && o.FindBlock ("fut_haut") && o.FindBlock ("chapiteau") &&
@@ -423,6 +423,41 @@ TEST (TEST_cgarchi_classical_column_sources, ornament_warning_covers_exactly_the
 				warned.push_back (cl::SourceOrderLabel (source, o->order));
 		}
 	EXPECT_EQ (warned, (std::vector<std::string> {"scamozzi ionique", "scamozzi corinthien", "scamozzi composite (romano)"}));
+}
+
+// Capacites de donnees lues par l'avertissement (detail::OrderHasData) : la
+// capacite "acanthus" est calculee sur les donnees chargees (HasAcanthusData) ;
+// seul le corinthien de Vignole la porte, et retirer l'abaque la lui ote.
+// "volute" et "flutes" suivent les donnees lues ; toute autre cle est fausse.
+TEST (TEST_cgarchi_classical_column_sources, the_data_capabilities_are_computed_from_the_loaded_data)
+{
+	std::size_t capable = 0;
+	for (int src = 0; src < cl::kOrderSourceCount; ++src)
+		for (int i = 0; i < cl::kOrderCount; ++i)
+		{
+			const cl::OrderSource source = static_cast<cl::OrderSource> (src);
+			const cl::OrderData *o = cl::ClassicalOrders (source).Find (static_cast<cl::Order> (i));
+			if (!o) continue;
+			SCOPED_TRACE (cl::SourceOrderLabel (source, o->order));
+			const bool expected = source == cl::OrderSource::Vignole && o->order == cl::Order::Corinthian;
+			EXPECT_EQ (cl::HasAcanthusData (*o), expected);
+			EXPECT_EQ (cl::detail::OrderHasData (*o, "acanthus"), expected);
+			EXPECT_EQ (cl::detail::OrderHasData (*o, "volute"), o->volute.has_value ());
+			EXPECT_EQ (cl::detail::OrderHasData (*o, "flutes"), o->flutes.has_value ());
+			EXPECT_FALSE (cl::detail::OrderHasData (*o, "unknown"));
+			capable += cl::HasAcanthusData (*o) ? 1 : 0;
+		}
+	EXPECT_EQ (capable, 1u);
+
+	cl::OrderData corinthian = cl::ClassicalOrders ().Get (cl::Order::Corinthian);
+	ASSERT_TRUE (cl::HasAcanthusData (corinthian));
+	for (cl::Block &block : corinthian.blocks)
+		if (block.key == "chapiteau")
+			block.members.erase (std::remove_if (block.members.begin (), block.members.end (),
+			                                     [] (const cl::Member &m) { return m.name == "B · abaco"; }),
+			                     block.members.end ());
+	EXPECT_FALSE (cl::HasAcanthusData (corinthian));
+	EXPECT_FALSE (cl::detail::OrderHasData (corinthian, "acanthus"));
 }
 
 // Corniche a mutules d'un dorique a entablement : refusee si les donnees n'ont

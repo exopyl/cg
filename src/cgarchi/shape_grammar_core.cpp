@@ -25,6 +25,21 @@ constexpr std::size_t kMaxIndexCount = std::numeric_limits<unsigned>::max ();
 
 Position PositionOf (const Expr &e) { return {e.line, e.column}; }
 
+// Indice de la premiere face de `piece` qui n'est pas un triangle ; le nombre
+// de faces s'il n'y en a pas. Coins lus en bloc quand toutes les faces ont la
+// meme arite (Mesh::UniformFaceCorners), face par face sinon.
+unsigned FirstNonTriangle (const Mesh &piece)
+{
+	const unsigned faces = piece.GetNFaces ();
+	unsigned arity = 0;
+	if (piece.UniformFaceCorners (arity))
+		return arity == 3 || faces == 0 ? faces : 0;
+	for (unsigned f = 0; f < faces; ++f)
+		if (piece.GetFaceNVertices (f) != 3)
+			return f;
+	return faces;
+}
+
 // Indice du premier sommet de `piece` dont une coordonnee double(v) + t sort de
 // [-FLT_MAX, FLT_MAX] (NaN compris) ; le nombre de sommets s'il n'y en a pas.
 std::size_t FirstVertexBeyondFloat (const Mesh &piece, const Translation &t)
@@ -175,9 +190,8 @@ Instance Instantiate (std::shared_ptr<const GrammarTree> grammar, const GrammarP
 void MeshSink::Append (const Mesh &piece, const Translation &t, std::string terminal, std::any tag)
 {
 	const unsigned faces = piece.GetNFaces ();
-	for (unsigned f = 0; f < faces; ++f)
-		if (piece.GetFaceNVertices (f) != 3)
-			throw std::logic_error ("puits maillage : piece de '" + terminal + "' non triangulee");
+	if (FirstNonTriangle (piece) < faces)
+		throw std::logic_error ("puits maillage : piece de '" + terminal + "' non triangulee");
 	const std::size_t vertices = piece.GetVertices ().size () / 3;
 	if (vertices > kMaxIndexCount - VertexCount () || faces > kMaxIndexCount - FaceCount ())
 		throw std::length_error ("puits maillage : piece de '" + terminal + "' au-dela de 2^32 - 1 sommets ou faces");
@@ -189,18 +203,40 @@ void MeshSink::Append (const Mesh &piece, const Translation &t, std::string term
 	part.firstVertex = static_cast<unsigned> (m_vertices.size () / 3);
 	part.firstFace = static_cast<unsigned> (m_faces.size () / 3);
 	const std::vector<float> &v = piece.GetVertices ();
-	for (std::size_t i = 0; i + 2 < v.size (); i += 3)
+	const std::size_t vertexBase = m_vertices.size (), faceBase = m_faces.size ();
+	m_vertices.resize (vertexBase + 3 * vertices);
+	m_faces.resize (faceBase + 3 * std::size_t (faces));
+	float *outVertex = m_vertices.data () + vertexBase;
+	for (std::size_t i = 0; i < vertices; ++i)
 	{
-		m_vertices.push_back (static_cast<float> (static_cast<double> (v[i]) + t.x));
-		m_vertices.push_back (static_cast<float> (static_cast<double> (v[i + 1]) + t.y));
-		m_vertices.push_back (static_cast<float> (static_cast<double> (v[i + 2]) + t.z));
+		outVertex[3 * i] = static_cast<float> (static_cast<double> (v[3 * i]) + t.x);
+		outVertex[3 * i + 1] = static_cast<float> (static_cast<double> (v[3 * i + 1]) + t.y);
+		outVertex[3 * i + 2] = static_cast<float> (static_cast<double> (v[3 * i + 2]) + t.z);
 	}
-	for (unsigned f = 0; f < faces; ++f)
-		for (unsigned k = 0; k < 3; ++k)
-			m_faces.push_back (part.firstVertex + static_cast<unsigned> (piece.GetFaceVertex (f, k)));
+	unsigned *outFace = m_faces.data () + faceBase;
+	unsigned arity = 0;
+	if (const unsigned *corners = piece.UniformFaceCorners (arity))
+		for (std::size_t c = 0; c < 3 * std::size_t (faces); ++c)
+			outFace[c] = part.firstVertex + corners[c];
+	else
+		for (unsigned f = 0; f < faces; ++f)
+			for (unsigned k = 0; k < 3; ++k)
+				outFace[3 * std::size_t (f) + k] = part.firstVertex + static_cast<unsigned> (piece.GetFaceVertex (f, k));
 	part.vertexCount = static_cast<unsigned> (m_vertices.size () / 3) - part.firstVertex;
 	part.faceCount = static_cast<unsigned> (m_faces.size () / 3) - part.firstFace;
 	m_parts.push_back (std::move (part));
+}
+
+void MeshSink::MoveInto (Mesh &mesh)
+{
+	if (mesh.GetNVertices () != 0 || mesh.GetNFaces () != 0)
+		throw std::logic_error ("puits maillage : MoveInto exige un maillage sans sommet ni face");
+	// Tailles multiples de 3 par construction : Mesh les accepte toujours.
+	if (mesh.SetVertices (std::move (m_vertices)) < 0 || mesh.SetTriangleFaces (std::move (m_faces)) < 0)
+		throw std::logic_error ("puits maillage : tableaux refuses par le maillage");
+	m_vertices.clear ();
+	m_faces.clear ();
+	m_parts.clear ();
 }
 
 // ---------------------------------------------------------------------------
@@ -213,8 +249,8 @@ namespace
 class Deriver
 {
 public:
-	Deriver (const Instance &instance, MeshSink &sink, const DerivationLimits &limits)
-		: m_g (*instance.grammar), m_registry (*m_g.libraries), m_sink (sink), m_limits (limits),
+	Deriver (const Instance &instance, MeshSink &sink, std::any &context, const DerivationLimits &limits)
+		: m_g (*instance.grammar), m_registry (*m_g.libraries), m_sink (sink), m_context (context), m_limits (limits),
 		  m_globals (instance.globals), m_functions (m_g, [this] (const Expr &call) { CountDevelopments (PositionOf (call)); }),
 		  m_firstFace (sink.FaceCount ()), m_firstVertex (sink.VertexCount ())
 	{
@@ -434,6 +470,7 @@ private:
 		call.line = s.name.at.line;
 		call.column = s.name.at.column;
 		call.shape = shape;
+		call.context = &m_context;
 		for (std::size_t i = 0; i < t.positional.size (); ++i)
 			call.positional.push_back (Argument (*s.arguments[i], t.positional[i].genre, scope));
 		return call;
@@ -492,11 +529,10 @@ private:
 	void Emit (const Step &s, const Mesh &piece, const Translation &at, std::any tag)
 	{
 		const unsigned faces = piece.GetNFaces ();
-		for (unsigned f = 0; f < faces; ++f)
-			if (piece.GetFaceNVertices (f) != 3)
-				Fail (ErrorCategory::Primitive, s.name.name, s.name.at,
-				      "terminal '" + s.name.name + "' : piece non triangulee (face " + std::to_string (f) + ", " +
-				          std::to_string (piece.GetFaceNVertices (f)) + " sommets)");
+		if (const unsigned f = FirstNonTriangle (piece); f < faces)
+			Fail (ErrorCategory::Primitive, s.name.name, s.name.at,
+			      "terminal '" + s.name.name + "' : piece non triangulee (face " + std::to_string (f) + ", " +
+			          std::to_string (piece.GetFaceNVertices (f)) + " sommets)");
 		const std::size_t vertices = piece.GetVertices ().size () / 3;
 		if (faces > m_limits.faces - (m_sink.FaceCount () - m_firstFace))
 			Fail (ErrorCategory::Limite, "", s.name.at, "plus de " + std::to_string (m_limits.faces) + " faces");
@@ -702,7 +738,8 @@ private:
 	const GrammarTree                                   &m_g;
 	const LibraryRegistry                               &m_registry;
 	MeshSink                                            &m_sink;
-	DerivationLimits                                     m_limits;
+	std::any                                            &m_context;   // [A-10], opaque
+	DerivationLimits                                    m_limits;
 	std::map<std::string, Value>                         m_globals;   // parametres, let, puis champs d'ancre "a.f"
 	Functions                                            m_functions;
 	std::map<std::string, std::vector<const Rule *>>     m_alternatives;
@@ -719,6 +756,12 @@ private:
 
 void Derive (const Instance &instance, MeshSink &sink, const DerivationLimits &limits)
 {
+	std::any context;
+	Derive (instance, sink, context, limits);
+}
+
+void Derive (const Instance &instance, MeshSink &sink, std::any &context, const DerivationLimits &limits)
+{
 	if (!instance.grammar)
 		throw std::invalid_argument ("Derive : instance sans grammaire");
 	if (!instance.grammar->libraries)
@@ -726,7 +769,7 @@ void Derive (const Instance &instance, MeshSink &sink, const DerivationLimits &l
 	if (limits.faces > kMaxIndexCount / 3)
 		throw std::invalid_argument ("Derive : limite de " + std::to_string (limits.faces) +
 		                             " faces au-dela de (2^32 - 1) / 3, sommets non indexables en 32 bits");
-	Deriver (instance, sink, limits).Run ();
+	Deriver (instance, sink, context, limits).Run ();
 }
 
 } // namespace cgarchi::shape_grammar

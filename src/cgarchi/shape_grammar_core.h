@@ -31,6 +31,8 @@
 //   - Placement : une translation composee non finie est une faute
 //     d'evaluation, au '@'.
 //   - Ancres : liees a l'execution, lues comme des noms "a.f".
+//   - Contexte [A-10] : un std::any de l'hote, transmis a chaque terminal,
+//     opaque pour le noyau.
 //
 // Categories levees a la derivation : evaluation, ancre-absente,
 // ancre-dupliquee, limite, primitive (GrammarError).
@@ -117,6 +119,15 @@ public:
 	std::size_t                  VertexCount () const { return m_vertices.size () / 3; }
 	std::size_t                  FaceCount () const { return m_faces.size () / 3; }
 
+	// Cede sommets et faces a `mesh` par deplacement, sans copie
+	// (Mesh::SetVertices, Mesh::SetTriangleFaces) : `mesh` a ensuite les sommets
+	// et les faces du puits, et le puits est vide, pieces comprises. `mesh` doit
+	// etre sans sommet ni face, comme un Mesh construit par defaut : MoveInto
+	// n'ecrit que sommets et faces, et n'efface aucun autre attribut (normales,
+	// materiaux, coordonnees de texture). Sinon leve std::logic_error, sans rien
+	// changer ni a `mesh` ni au puits.
+	void MoveInto (Mesh &mesh);
+
 private:
 	std::vector<float>    m_vertices;
 	std::vector<unsigned> m_faces;
@@ -152,5 +163,12 @@ struct DerivationLimits
 // pas de grammaire, si la grammaire n'a pas de registre, ou si `limits.faces`
 // depasse (2^32 - 1) / 3 (sommets non indexables en 32 bits).
 void Derive (const Instance &instance, MeshSink &sink, const DerivationLimits &limits = DerivationLimits ());
+
+// Derive avec un contexte (specification [A-10]) : chaque terminal recoit
+// `&context` dans TerminalCall::context. Le noyau ne lit ni n'ecrit `context` ;
+// apres une faute, il garde ce que les terminaux y ont ecrit avant elle. La
+// forme sans contexte derive avec un contexte vide, propre a l'appel.
+void Derive (const Instance &instance, MeshSink &sink, std::any &context,
+             const DerivationLimits &limits = DerivationLimits ());
 
 } // namespace cgarchi::shape_grammar

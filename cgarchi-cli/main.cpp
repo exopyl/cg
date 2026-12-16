@@ -1,31 +1,38 @@
 // cgarchi-cli : acces en ligne de commande aux colonnes des cinq ordres
 // (cgarchi), d'apres Vignole ou un autre auteur, et a leurs donnees embarquees.
 //
-//   cgarchi-cli column    --settings <fichier|-> --out <chemin.obj|.glb|.stl> [--grammar <fichier>] [--trace]
+//   cgarchi-cli column    --settings <fichier|-> --out <chemin.obj|.glb|.stl> [--grammar <fichier.grammar>]
 //   cgarchi-cli colonnade --settings <fichier|-> --out <chemin> [--columns N] [--no-ornaments]
-//   cgarchi-cli levels    --settings <fichier|-> [--grammar <fichier>]
+//   cgarchi-cli levels    --settings <fichier|-> [--grammar <fichier.grammar>]
 //   cgarchi-cli defaults  [--order <ordre>] [--source <source>]
-//   cgarchi-cli data      orders [--source <source>] | hephaistos | grammar
+//   cgarchi-cli data      orders [--source <source>] | hephaistos
 //   cgarchi-cli grammar   <id|fichier> [--param nom=valeur]... --glb <chemin.glb>
 //
-// `grammar` derive une grammaire .grammar de la bibliotheque `temple`
-// (shape_grammar_temple.h) : `<id>` egal a l'identifiant de la grammaire
-// embarquee (doric-temple/v2) la choisit, sinon l'argument est le chemin d'un
-// fichier. Les parametres absents prennent leur valeur par defaut. La derivation
-// est faite entiere en memoire, puis le GLB ecrit en millimetres, comme le noeud
-// shape.classical.greek_temple, avec ses aretes vives (BuildCreaseSplitMesh) :
-// un refus n'ecrit aucun fichier. Un refus de la grammaire rend sa categorie,
-// son sujet et sa ligne.
+// `grammar` derive une grammaire .grammar des bibliotheques `temple`
+// (shape_grammar_temple.h) et `colonne` (shape_grammar_column.h) : `<id>` egal
+// a l'identifiant d'une grammaire embarquee (doric-temple/v2,
+// colonne-cinq-ordres/v2) la choisit, sinon l'argument est le chemin d'un
+// fichier. Les parametres absents prennent leur valeur par defaut ; la
+// grammaire de colonne n'emet de pieces qu'avec `--param sortie=maillage`. La
+// derivation est faite entiere en memoire, puis le GLB ecrit en millimetres,
+// comme le noeud shape.classical.greek_temple, avec ses aretes vives
+// (BuildCreaseSplitMesh) : un refus n'ecrit aucun fichier.
 //
 // Les reglages sont un document "classical-column/v1"
 // (src/cgarchi/schemas/classical-column-v1.schema), lu par
 // LoadClassicalColumnFromJson ; son champ facultatif `source` choisit les
 // donnees (vignole par defaut). Une configuration absente des donnees de la
-// source est un refus (code 1) qui la nomme. `--grammar` est valide contre les
-// donnees de la source des reglages. Toute sortie est un JSON sur stdout :
-// {"ok": true, ...} ou {"ok": false, "error": ..., "report": ...} ; code de
-// retour 0 en succes, 1 sur refus ou echec, 2 sur ligne de commande invalide.
-// `data` ecrit le JSON embarque tel quel.
+// source est un refus (code 1) qui la nomme. `column` et `levels` derivent la
+// grammaire embarquee colonne-cinq-ordres/v2, ou celle du fichier `--grammar`,
+// chargee contre la seule bibliotheque `colonne` et instanciee avec les
+// parametres que les reglages fixent (ColumnMeshParameters) : elle doit les
+// declarer tous ; un fichier JSON (premier caractere non blanc `{`) y est
+// refuse, code 1. `column --trace` est refuse comme option retiree, code 2.
+// Toute sortie est un JSON sur stdout : {"ok": true, ...} ou
+// {"ok": false, "error": ..., "report": ...} ; un refus d'une grammaire .grammar
+// (chargement ou derivation) rend en outre sa categorie, son sujet et sa ligne.
+// Code de retour 0 en succes, 1 sur refus ou echec, 2 sur ligne de commande
+// invalide. `data` ecrit le JSON embarque tel quel.
 //
 // Les arguments sont lus en UTF-8 sur toutes les plateformes : sous Windows, ils
 // sont relus depuis la ligne de commande UTF-16 du processus (argv est dans la
@@ -40,11 +47,9 @@
 #include <cgarchi/architecture_gothic.h>
 #include <cgarchi/classical_monument_data.h>
 #include <cgarchi/classical_orders_data.h>
-#include <cgarchi/classical_grammar.h>
-#include <cgarchi/classical_grammar_column.h>
-#include <cgarchi/classical_grammar_data.h>
 #include <cgarchi/parameterized_classical.h>
 #include <cgarchi/parameterized_classical_json.h>
+#include <cgarchi/shape_grammar_column.h>
 #include <cgarchi/shape_grammar_core.h>
 #include <cgarchi/shape_grammar_temple.h>
 
@@ -89,12 +94,12 @@ namespace
 
 constexpr const char *kUsage =
 	"usage:\n"
-	"  cgarchi-cli column    --settings <file|-> --out <path.obj|.glb|.stl> [--grammar <file>] [--trace]\n"
+	"  cgarchi-cli column    --settings <file|-> --out <path.obj|.glb|.stl> [--grammar <file.grammar>]\n"
 	"  cgarchi-cli colonnade --settings <file|-> --out <path> [--columns N] [--no-ornaments]\n"
-	"  cgarchi-cli levels    --settings <file|-> [--grammar <file>]\n"
+	"  cgarchi-cli levels    --settings <file|-> [--grammar <file.grammar>]\n"
 	"  cgarchi-cli defaults  [--order toscan|dorique|ionique|corinthien|composite]\n"
 	"                        [--source vignole|vitruve|serlio|palladio|scamozzi]\n"
-	"  cgarchi-cli data      orders [--source vignole|vitruve|serlio|palladio|scamozzi] | hephaistos | grammar\n"
+	"  cgarchi-cli data      orders [--source vignole|vitruve|serlio|palladio|scamozzi] | hephaistos\n"
 	"  cgarchi-cli grammar   <id|file> [--param name=value]... --glb <path.glb>\n";
 
 // Cles des ordres, dans l'ordre de classical::Order (schema classical-column/v1).
@@ -227,25 +232,32 @@ cgarchi::classical::OrderSource SourceOption (const std::string &key)
 	return *source;
 }
 
-// Grammaire du fichier, validee contre les donnees de la source des reglages.
-cgarchi::classical::grammar::Grammar LoadGrammar (const std::string &path, const cgarchi::ClassicalColumnSettings &s)
+// Grammaire de colonne de `--grammar` si l'option est donnee, sinon la grammaire
+// embarquee. Un fichier dont le premier caractere non blanc est `{` (un JSON,
+// format grammar/v2 retire) est refuse (CliError 1). Leve GrammarError si
+// le fichier est refuse au chargement.
+std::shared_ptr<const cgarchi::shape_grammar::GrammarTree> ColumnGrammarOption (const std::map<std::string, std::string> &opts)
 {
-	const std::string text = ReadText (path);
-	cgarchi::GothicBuildReport report;
-	auto grammar = cgarchi::classical::grammar::LoadGrammarFromJson (
-	    text, cgarchi::classical::ClassicalOrders (static_cast<cgarchi::classical::OrderSource> (s.source)), &report);
-	if (!grammar)
-		throw CliError {1, "grammaire refusee (" + path + ")\n" + cgarchi::GothicBuildReportToJson (report)};
-	return std::move (*grammar);
+	namespace sg = cgarchi::shape_grammar;
+	const auto it = opts.find ("--grammar");
+	if (it == opts.end ())
+		return sg::ColumnOrdersGrammar ();
+	const std::string text = ReadText (it->second);
+	const std::size_t first = text.find_first_not_of (" \t\r\n");
+	if (first != std::string::npos && text[first] == '{')
+		throw CliError {1, "grammaire JSON grammar/v2 non acceptée : fichier .grammar attendu"};
+	return sg::LoadColumnGrammar (text, it->second);
 }
 
-json TraceJson (const cgarchi::classical::grammar::Derivation &derivation)
+// Refus d'une grammaire .grammar : message, categorie, sujet et ligne.
+int GrammarFailure (const cgarchi::shape_grammar::GrammarError &e)
 {
-	json trace = json::array ();
-	for (const auto &step : derivation.trace)
-		trace.push_back ({{"rule", step.rule}, {"address", step.address}, {"block", step.block},
-		                  {"member", step.member}, {"y0", step.y0}, {"y1", step.y1}});
-	return trace;
+	return Emit ({{"ok", false},
+	              {"error", e.what ()},
+	              {"category", cgarchi::shape_grammar::CategoryId (e.Category ())},
+	              {"subject", e.Subject ()},
+	              {"line", e.Line ()}},
+	             1);
 }
 
 std::string Extension (const std::string &path)
@@ -298,35 +310,36 @@ json LevelsJson (const cgarchi::ClassicalColumnLevels &l)
 
 int CmdColumn (const std::vector<std::string> &args)
 {
-	auto opts = ParseOptions (args, 2, {"--trace"});
-	CheckKnown (opts, {"--settings", "--out", "--grammar", "--trace"});
+	namespace sg = cgarchi::shape_grammar;
+	if (std::find (args.begin () + 2, args.end (), "--trace") != args.end ())
+		throw CliError {2, "option retirée : --trace (la trace de dérivation de l'ancienne grammaire JSON n'existe plus)"};
+	auto opts = ParseOptions (args, 2, {});
+	CheckKnown (opts, {"--settings", "--out", "--grammar"});
 	const cgarchi::ClassicalColumnSettings s = LoadSettings (Require (opts, "--settings"));
 	const std::string out = Require (opts, "--out");
-	std::vector<cgarchi::classical::PlanConflict> conflicts;
-	cgarchi::classical::grammar::Derivation derivation;
-	std::optional<cgarchi::classical::grammar::Grammar> grammar;
-	if (opts.count ("--grammar")) grammar = LoadGrammar (opts.at ("--grammar"), s);
-	std::unique_ptr<Mesh> mesh;
-	if (grammar || opts.count ("--trace"))
-		mesh = cgarchi::BuildClassicalColumnMeshFromGrammar (
-		    grammar ? *grammar
-		            : cgarchi::classical::grammar::ColumnGrammar (static_cast<cgarchi::classical::OrderSource> (s.source)),
-		    s, nullptr, &conflicts, opts.count ("--trace") ? &derivation : nullptr);
-	else
-		mesh = cgarchi::BuildClassicalColumnMesh (s, nullptr, &conflicts);
-	if (!mesh || mesh->GetNFaces () == 0)
-		return Fail ("maillage vide");
-	WriteMesh (*mesh, out);
-	json j = MeshSummary (*mesh, out);
-	j["ok"] = true;
-	j["settings"] = json::parse (cgarchi::ExportClassicalColumnJson (s));
-	j["levels"] = LevelsJson (cgarchi::ComputeClassicalColumnLevels (s));
-	j["planConflicts"] = conflicts.size ();
-	const std::string warnings = cgarchi::ClassicalColumnWarnings (s);
-	if (!warnings.empty ())
-		j["warnings"] = warnings;
-	if (opts.count ("--trace")) j["trace"] = TraceJson (derivation);
-	return Emit (j, 0);
+	try
+	{
+		const std::shared_ptr<const sg::GrammarTree> grammar = ColumnGrammarOption (opts);
+		std::vector<cgarchi::classical::PlanConflict> conflicts;
+		const std::unique_ptr<Mesh> mesh = sg::BuildColumnGrammarMesh (grammar, s, nullptr, &conflicts);
+		if (!mesh || mesh->GetNFaces () == 0)
+			return Fail ("maillage vide");
+		const cgarchi::ClassicalColumnLevels levels = sg::ComputeColumnGrammarLevels (grammar, s);
+		WriteMesh (*mesh, out);
+		json j = MeshSummary (*mesh, out);
+		j["ok"] = true;
+		j["settings"] = json::parse (cgarchi::ExportClassicalColumnJson (s));
+		j["levels"] = LevelsJson (levels);
+		j["planConflicts"] = conflicts.size ();
+		const std::string warnings = cgarchi::ClassicalColumnWarnings (s);
+		if (!warnings.empty ())
+			j["warnings"] = warnings;
+		return Emit (j, 0);
+	}
+	catch (const sg::GrammarError &e)
+	{
+		return GrammarFailure (e);
+	}
 }
 
 // Reporte les reglages sur les Parameter de la colonnade, par identifiant.
@@ -393,19 +406,22 @@ int CmdColonnade (const std::vector<std::string> &args)
 
 int CmdLevels (const std::vector<std::string> &args)
 {
+	namespace sg = cgarchi::shape_grammar;
 	auto opts = ParseOptions (args, 2, {});
 	CheckKnown (opts, {"--settings", "--grammar"});
 	const cgarchi::ClassicalColumnSettings s = LoadSettings (Require (opts, "--settings"));
-	if (opts.count ("--grammar"))
+	try
 	{
-		const auto grammar = LoadGrammar (opts.at ("--grammar"), s);
-		return Emit ({{"ok", true}, {"settings", json::parse (cgarchi::ExportClassicalColumnJson (s))},
-		              {"levels", LevelsJson (cgarchi::ComputeClassicalColumnLevelsFromGrammar (grammar, s))}}, 0);
+		const cgarchi::ClassicalColumnLevels levels = sg::ComputeColumnGrammarLevels (ColumnGrammarOption (opts), s);
+		return Emit ({{"ok", true},
+		              {"settings", json::parse (cgarchi::ExportClassicalColumnJson (s))},
+		              {"levels", LevelsJson (levels)}},
+		             0);
 	}
-	return Emit ({{"ok", true},
-	              {"settings", json::parse (cgarchi::ExportClassicalColumnJson (s))},
-	              {"levels", LevelsJson (cgarchi::ComputeClassicalColumnLevels (s))}},
-	             0);
+	catch (const sg::GrammarError &e)
+	{
+		return GrammarFailure (e);
+	}
 }
 
 int CmdDefaults (const std::vector<std::string> &args)
@@ -429,7 +445,7 @@ int CmdDefaults (const std::vector<std::string> &args)
 int CmdData (const std::vector<std::string> &args)
 {
 	if (args.size () < 3)
-		throw CliError {2, "usage : cgarchi-cli data orders [--source <source>] | hephaistos | grammar"};
+		throw CliError {2, "usage : cgarchi-cli data orders [--source <source>] | hephaistos"};
 	const auto opts = ParseOptions (args, 3, {});
 	CheckKnown (opts, args[2] == "orders" ? std::vector<std::string> {"--source"} : std::vector<std::string> {});
 	if (args[2] == "orders")
@@ -437,8 +453,6 @@ int CmdData (const std::vector<std::string> &args)
 		                                                                 : cgarchi::classical::OrderSource::Vignole);
 	else if (args[2] == "hephaistos")
 		std::cout << cgarchi::TempleHephaistosJson ();
-	else if (args[2] == "grammar")
-		std::cout << cgarchi::VignoleColumnGrammarJson ();
 	else
 		throw CliError {2, "jeu de donnees inconnu : " + args[2]};
 	return 0;
@@ -488,11 +502,16 @@ int CmdGrammar (const std::vector<std::string> &args)
 
 	auto registry = std::make_shared<sg::LibraryRegistry> ();
 	registry->Add (sg::TempleLibrary ());
+	registry->Add (sg::ColumnLibrary ());
 	try
 	{
-		std::shared_ptr<const sg::GrammarTree> tree =
-		    sg::LoadGrammar (sg::DoricTempleGrammarV2Text (), "embedded:grammar_doric_temple.grammar", registry);
-		if (which != tree->id)
+		std::shared_ptr<const sg::GrammarTree> tree;
+		for (const std::shared_ptr<const sg::GrammarTree> &embedded :
+		     {sg::LoadGrammar (sg::DoricTempleGrammarV2Text (), "embedded:grammar_doric_temple.grammar", registry),
+		      sg::LoadGrammar (sg::ColumnOrdersGrammarText (), "embedded:grammar_column_orders.grammar", registry)})
+			if (which == embedded->id)
+				tree = embedded;
+		if (!tree)
 			tree = sg::LoadGrammar (ReadText (which), which, registry);
 		const sg::Instance instance = sg::Instantiate (tree, params);
 		sg::MeshSink sink;
@@ -517,12 +536,7 @@ int CmdGrammar (const std::vector<std::string> &args)
 	}
 	catch (const sg::GrammarError &e)
 	{
-		return Emit ({{"ok", false},
-		              {"error", e.what ()},
-		              {"category", sg::CategoryId (e.Category ())},
-		              {"subject", e.Subject ()},
-		              {"line", e.Line ()}},
-		             1);
+		return GrammarFailure (e);
 	}
 }
 

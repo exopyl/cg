@@ -32,7 +32,7 @@ Inscrites en T0 (2026-12-12). Le texte ci-dessous fait foi ; le plan (§12) y re
 
 | Réf. | Convention | Source | Inscrite |
 |---|---|---|---|
-| C-1 | **Portée de D-G5 et D-G11.** D-G5 (gardes structurées en JSON, sans chaîne d'expression) et D-G11 (la grammaire n'exprime jamais une cote calculée), `../../../plan_implementation_orders.md:119, 125` [V 2026-12-12], régissent la grammaire de colonne `grammar/v2` et elle seule. La famille `.grammar` (et la grammaire txt `doric-temple/v1` qui la précède) admet des expressions textuelles et des cotes calculées. La grammaire txt contredisait déjà les deux décisions sans que l'écart soit consigné (Dt-3) : il l'est ici. Ce qui reste de D-G11 : une cote qui dépend d'un arrondi de producteur se lit par une ancre (C-4), elle ne se recalcule pas | plan §12 ; `shape_grammar_feasibility.md` §4.6 | T0 |
+| C-1 | **Portée de D-G5 et D-G11.** D-G5 (gardes structurées en JSON, sans chaîne d'expression) et D-G11 (la grammaire n'exprime jamais une cote calculée), `../../../plan_implementation_orders.md:119, 125` [V 2026-12-12], régissent la grammaire de colonne `grammar/v2` et elle seule. La famille `.grammar` (et la grammaire txt `doric-temple/v1` qui la précède) admet des expressions textuelles et des cotes calculées. La grammaire txt contredisait déjà les deux décisions sans que l'écart soit consigné (Dt-3) : il l'est ici. Ce qui reste de D-G11 : une cote qui dépend d'un arrondi de producteur se lit par une ancre (C-4), elle ne se recalcule pas. **Amendé au lot C4 de la colonne (2026-12-16)** : `grammar/v2` est retiré ; D-G1 à D-G11 deviennent historiques. La colonne `colonne-cinq-ordres/v2` tient D-G11 de fait, sans l'exiger (aucune cote recalculée par l'évaluateur, `column_grammar_feasibility.md` §1) | plan §12 ; `shape_grammar_feasibility.md` §4.6 | T0 |
 | C-2 | **Parité.** P1-P3 sont comparés à l'octet (tableau de sommets `float`, tableau de faces, suite des `TempleMeshPart`) ; P4 compare les GLB à l'octet ; P5 compare la catégorie d'erreur structurée et le paramètre ou la clé identifiés, selon le §4 du plan et les catégories de la spécification (`temple_grammar_language.md` §9) | plan §4 | T0 |
 | C-3 | **Ordre d'émission** = ordre de dérivation : en profondeur d'abord, de gauche à droite, itérations par indice croissant (DT-2) | plan §1 | T0 |
 | C-4 | **Ancres** : valeur rendue par le terminal, avec l'arrondi de son producteur (DT-4) | plan §1 | T0 |
@@ -3413,3 +3413,8 @@ vérifié (`shape_grammar_core_expr.cpp` `7c69255e…`, `shape_grammar_core_expr
 | GLB de `cgarchi-cli grammar` (P4) | `96773b4d`, `e9fb6121`, `5982acd3` : inchangés |
 | Script de la CLI | 9 / 9, code 0 |
 | `TU` complet depuis la racine | **3 796 exécutés (3 795 + 1), 282 suites, 3 784 passés, 12 sautés (`ImportScad`), 0 échec, 37 désactivés, 446 s**, code 0 |
+
+**CI Linux (`ci-linux`, GCC), consignée le 2026-12-16 d'après l'utilisateur** : verte sur `2ff7c98`.
+GCC accepte le `constexpr ExprSyntax` (constructeur `explicit constexpr`, `kGrammarExpr` `constexpr`) :
+l'hypothèse **[H]** de la ligne « GCC » ci-dessus est levée par ce statut rapporté, non vérifié
+localement (ni GCC ni journal de CI sur le poste).

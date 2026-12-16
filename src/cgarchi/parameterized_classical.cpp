@@ -4,6 +4,7 @@
 #include <array>
 #include <exception>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <memory>
 #include <stdexcept>
@@ -17,8 +18,7 @@
 #include <cgarchi/classical_ionic_capital.h>
 #include <cgarchi/classical_lathe.h>
 #include <cgarchi/classical_orders.h>
-#include <cgarchi/classical_grammar.h>
-#include <cgarchi/classical_grammar_column.h>
+#include <cgarchi/shape_grammar_column.h>
 #include "polygon_extrude.h"   // appendMesh
 
 namespace cgarchi
@@ -105,6 +105,14 @@ void CheckSourceOrnaments (const OrderData &order, const ClassicalColumnSettings
 		throw std::invalid_argument (std::string (caller) + " : " + SourceOrderLabel (order.source, order.order) +
 		                             " : corniche a mutules indisponible : bloc corniche_mutules absent des donnees "
 		                             "de la source");
+}
+
+bool OrderHasData (const OrderData &order, std::string_view key)
+{
+	if (key == "volute") return order.volute.has_value ();
+	if (key == "flutes") return order.flutes.has_value ();
+	if (key == "acanthus") return HasAcanthusData (order);
+	return false;
 }
 
 ColumnOptions ColumnOptionsOf (const OrderData &order, const ClassicalColumnSettings &settings)
@@ -203,58 +211,11 @@ void AppendCorinthianOrnament (Mesh &mesh, const OrderData &order, const Classic
 } // namespace detail
 } // namespace classical
 
-std::unique_ptr<Mesh> BuildClassicalColumnMeshFromGrammar (const classical::grammar::Grammar &grammar,
-                                                           const ClassicalColumnSettings &settings,
-                                                           classical::ColumnProfile *profileOut,
-                                                           std::vector<classical::PlanConflict> *conflictsOut,
-                                                           classical::grammar::Derivation *details)
-{
-	namespace g = classical::grammar;
-	const classical::OrderData &order = classical::detail::CheckedOrder (settings, "BuildClassicalColumnMeshFromGrammar");
-	if (settings.capitalOrnaments < 0 || settings.capitalOrnaments >= kCapitalOrnamentsCount)
-		throw std::invalid_argument ("BuildClassicalColumnMeshFromGrammar : capitalOrnaments " +
-		                             std::to_string (settings.capitalOrnaments) + " hors de [0, " +
-		                             std::to_string (kCapitalOrnamentsCount) + ")");
-	const classical::ColumnOptions options = classical::detail::ColumnOptionsOf (order, settings);
-	classical::ColumnProfile profile = g::DeriveColumnProfile (grammar, order, options, details);
-	classical::detail::CheckSourceOrnaments (order, settings, "BuildClassicalColumnMeshFromGrammar");
-	if (conflictsOut) *conflictsOut = classical::FindPlanConflicts (profile);
-	g::CloseParameters close;
-	close.volutes = settings.volutes;
-	close.capitalOrnaments = static_cast<g::OrnamentLevel> (settings.capitalOrnaments);
-	std::unique_ptr<Mesh> mesh;
-	for (const g::CloseStep &step : grammar.close)
-	{
-		if (step.when && !g::EvaluateGuard (*step.when, order, options, &close)) continue;
-		if (step.terminal == g::Terminal::Lathe)
-		{
-			if (mesh) throw std::invalid_argument (grammar.name + "/" + step.id + " : lathe déjà exécuté");
-			mesh = classical::detail::LatheColumn (order, settings, profile);
-		}
-		else if (step.terminal == g::Terminal::IonicVolutes)
-		{
-			if (!mesh) throw std::invalid_argument (grammar.name + "/" + step.id + " : lathe absent avant volutes");
-			classical::detail::AppendIonicVolutes (*mesh, order, settings, profile);
-		}
-		else if (step.terminal == g::Terminal::CorinthianOrnament)
-		{
-			if (!mesh) throw std::invalid_argument (grammar.name + "/" + step.id + " : lathe absent avant ornement");
-			classical::detail::AppendCorinthianOrnament (*mesh, order, settings, profile);
-		}
-		else throw std::invalid_argument (grammar.name + "/" + step.id + " : terminal de clôture invalide");
-	}
-	if (!mesh) throw std::invalid_argument (grammar.name + " : clôture sans terminal lathe applicable");
-	if (profileOut) *profileOut = profile;
-	return mesh;
-}
-
 std::unique_ptr<Mesh> BuildClassicalColumnMesh (const ClassicalColumnSettings &settings,
                                                 classical::ColumnProfile *profileOut,
                                                 std::vector<classical::PlanConflict> *conflictsOut)
 {
-	const classical::OrderSource source = classical::detail::CheckedSource (settings, "BuildClassicalColumnMesh");
-	return BuildClassicalColumnMeshFromGrammar (classical::grammar::ColumnGrammar (source), settings, profileOut,
-	                                            conflictsOut);
+	return shape_grammar::BuildColumnGrammarMesh (settings, profileOut, conflictsOut);
 }
 
 std::string ClassicalColumnWarnings (const ClassicalColumnSettings &settings)
@@ -269,11 +230,11 @@ std::string ClassicalColumnWarnings (const ClassicalColumnSettings &settings)
 	{
 	case classical::Order::Ionic:
 	case classical::Order::Composite:
-		if (!classical::grammar::OrderHasData (order, "volute"))
+		if (!classical::detail::OrderHasData (order, "volute"))
 			missing = "volutes non tracees, absentes des donnees de la source ; Volutes sans effet";
 		break;
 	case classical::Order::Corinthian:
-		if (!classical::grammar::OrderHasData (order, "acanthus"))
+		if (!classical::detail::OrderHasData (order, "acanthus"))
 			missing = "acanthe non tracee, absente des donnees de la source ; Volutes et Capital ornaments sans effet";
 		break;
 	default:
@@ -286,48 +247,7 @@ std::string ClassicalColumnWarnings (const ClassicalColumnSettings &settings)
 
 ClassicalColumnLevels ComputeClassicalColumnLevels (const ClassicalColumnSettings &settings)
 {
-	const classical::OrderSource source = classical::detail::CheckedSource (settings, "ComputeClassicalColumnLevels");
-	return ComputeClassicalColumnLevelsFromGrammar (classical::grammar::ColumnGrammar (source), settings);
-}
-
-ClassicalColumnLevels ComputeClassicalColumnLevelsFromGrammar (const classical::grammar::Grammar &grammar,
-                                                               const ClassicalColumnSettings &settings,
-                                                               classical::grammar::Derivation *details)
-{
-	const classical::OrderData &order = classical::detail::CheckedOrder (settings, "ComputeClassicalColumnLevels");
-	classical::grammar::Derivation localDetails;
-	classical::grammar::Derivation *derivation = details ? details : &localDetails;
-	const classical::ColumnProfile profile = classical::grammar::DeriveColumnProfile (
-	    grammar, order, classical::detail::ColumnOptionsOf (order, settings), derivation);
-	classical::detail::CheckSourceOrnaments (order, settings, "ComputeClassicalColumnLevels");
-	const double scale = classical::detail::LatheScale (order, settings);
-	if (profile.vertices.empty ())
-		throw std::runtime_error ("ComputeClassicalColumnLevels : profil sans sommet : " + order.key);
-	const auto anchor = [&] (classical::grammar::Anchor key) {
-		const auto &value = derivation->anchors[static_cast<std::size_t> (key)];
-		if (!value)
-			throw std::runtime_error ("ComputeClassicalColumnLevels : ancrage de grammaire absent : " + order.key);
-		return *value * scale;
-	};
-
-	// Le pied public du fut est celui que le terminal profile.shaft ecrit
-	// (ShaftZone::foot), au-dessus des membres hors module de la base. L'ancrage
-	// shaftFoot est la cote d'assemblage que ce terminal lit, sous ces membres.
-	if (!(profile.shaft.top > profile.shaft.foot))
-		throw std::runtime_error ("ComputeClassicalColumnLevels : profil sans fut : " + order.key);
-
-	ClassicalColumnLevels levels;
-	levels.foot = profile.vertices.front ().y * scale;
-	if (settings.pedestal)
-		levels.pedestalTop = anchor (classical::grammar::Anchor::PedestalTop);
-	levels.shaftFoot = profile.shaft.foot * scale;
-	levels.shaftTop = anchor (classical::grammar::Anchor::ShaftTop);
-	levels.capitalBottom = anchor (classical::grammar::Anchor::CapitalBottom);
-	levels.capitalTop = anchor (classical::grammar::Anchor::CapitalTop);
-	levels.top = profile.height * scale;
-	if (settings.entablature)
-		levels.entablatureFoot = anchor (classical::grammar::Anchor::EntablatureFoot);
-	return levels;
+	return shape_grammar::ComputeColumnGrammarLevels (shape_grammar::ColumnOrdersGrammar (), settings);
 }
 
 ParameterizedClassicalColumn::ParameterizedClassicalColumn ()

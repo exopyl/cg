@@ -9,11 +9,10 @@
 #include <vector>
 
 #include <cgarchi/classical_diminution.h>
-#include <cgarchi/classical_grammar.h>
-#include <cgarchi/classical_grammar_column.h>
 #include <cgarchi/classical_orders.h>
 #include <cgarchi/classical_profile.h>
 #include <cgarchi/parameterized_classical.h>
+#include <cgarchi/shape_grammar_column.h>
 #include "../src/cgmesh/mesh.h"
 #include "../src/cgmesh/mesh_validation.h"
 #include "../src/cgmesh/parameterized.h"
@@ -32,13 +31,11 @@ using namespace cgarchi;   // fichier de test de cgarchi seul
 //     y = H (diametres de la source) ;
 //   - aux defauts, la colonne est celle de la source au bit pres : c'est ce que
 //     gardent les empreintes figees des autres suites, inchangees.
-// Les cotes viennent des ancrages de la derivation (en parties) ; le contour,
+// Les cotes viennent des marques de la derivation (en parties) ; le contour,
 // des anneaux du profil dont le membre est le fut (-1).
 
 namespace
 {
-	namespace g = classical::grammar;
-
 	struct Config
 	{
 		classical::OrderSource source;
@@ -87,7 +84,7 @@ namespace
 		return classical::ClassicalOrders (c.source).Get (c.order);
 	}
 
-	// Ancrages de la derivation, en parties.
+	// Marques de la derivation (colonne.marque), en parties.
 	struct Anchors
 	{
 		double shaftFoot = 0.0, capitalBottom = 0.0, capitalTop = 0.0, height = 0.0;
@@ -95,19 +92,18 @@ namespace
 
 	Anchors AnchorsOf (const ClassicalColumnSettings &s)
 	{
-		g::Derivation details;
-		ComputeClassicalColumnLevelsFromGrammar (g::ColumnGrammar (static_cast<classical::OrderSource> (s.source)), s, &details);
 		classical::ColumnProfile profile;
-		BuildClassicalColumnMesh (s, &profile);
-		const auto at = [&] (g::Anchor a) {
-			const std::optional<double> &v = details.anchors[static_cast<std::size_t> (a)];
+		shape_grammar::ColumnMarks marks;
+		shape_grammar::BuildColumnGrammarMesh (s, &profile, nullptr, &marks);
+		const auto at = [&] (shape_grammar::ColumnMark m) {
+			const std::optional<double> &v = marks[static_cast<std::size_t> (m)];
 			EXPECT_TRUE (v.has_value ());
 			return v.value_or (0.0);
 		};
 		Anchors a;
-		a.shaftFoot = at (g::Anchor::ShaftFoot);
-		a.capitalBottom = at (g::Anchor::CapitalBottom);
-		a.capitalTop = at (g::Anchor::CapitalTop);
+		a.shaftFoot = at (shape_grammar::ColumnMark::ShaftFoot);
+		a.capitalBottom = at (shape_grammar::ColumnMark::CapitalBottom);
+		a.capitalTop = at (shape_grammar::ColumnMark::CapitalTop);
 		a.height = profile.height;
 		return a;
 	}

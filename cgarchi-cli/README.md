@@ -27,18 +27,23 @@ DLL qu'importe cgmesh (OpenNURBS, lib3mf, OCCT) sont copiées à côté.
 | Commande | Effet |
 |---|---|
 | `defaults [--order <ordre>] [--source <source>]` | Réglages par défaut, document `classical-column/v1` (`source` écrit hors Vignole) |
-| `column --settings <fichier\|-> --out <chemin> [--grammar <fichier>] [--trace]` | Colonne en `.obj`, `.glb` ou `.stl`, plus ses cotes; grammaire externe facultative, trace sur demande |
+| `column --settings <fichier\|-> --out <chemin> [--grammar <fichier.grammar>]` | Colonne en `.obj`, `.glb` ou `.stl`, plus ses cotes ; grammaire externe facultative |
 | `colonnade --settings <fichier\|-> --out <chemin> [--columns N] [--no-ornaments]` | Colonnade sous entablement filé |
-| `levels --settings <fichier\|-> [--grammar <fichier>]` | Cotes z sans maillage, calculées avec la grammaire choisie |
-| `data orders [--source <source>]\|hephaistos\|grammar` | JSON embarqué, tel quel (`orders` : Vignole par défaut) |
+| `levels --settings <fichier\|-> [--grammar <fichier.grammar>]` | Cotes z sans maillage, calculées avec la grammaire choisie |
+| `data orders [--source <source>]\|hephaistos` | JSON embarqué, tel quel (`orders` : Vignole par défaut) |
+| `grammar <id\|fichier> [--param nom=valeur]... --glb <chemin.glb>` | Dérivation d'une grammaire `.grammar` (bibliothèques `temple` et `colonne`) en GLB millimétrique ; `<id>` : `doric-temple/v2` ou `colonne-cinq-ordres/v2` (avec `--param sortie=maillage`) |
 
-Les grammaires externes suivent `src/cgarchi/schemas/grammar-v2.schema` (`data` :
-liste des sources déclarées) ou `grammar-v1.schema` (lu comme Vignole seul). Une
-grammaire est validée contre les données de la source des réglages : celle qui ne
-la déclare pas est refusée (code 1, rapport `data`). Exemple :
-`cgarchi-cli column --settings colonne.json --out colonne.obj --grammar grammar.json --trace`.
-Avec `--trace`, la réponse inclut les règles, adresses, membres et intervalles en
-parties de module de la dérivation.
+`column` et `levels` dérivent la grammaire embarquée `colonne-cinq-ordres/v2`
+(`src/cgarchi/data/grammar_column_orders.grammar`, langage décrit dans
+`src/cgarchi/docs/temple_grammar_language.md`). Une grammaire externe
+(`--grammar`) est chargée contre la seule bibliothèque `colonne` et instanciée
+avec les paramètres que fixent les réglages : elle doit tous les déclarer, et
+n'a pas d'autre garantie que celles du chargeur. Son refus, au chargement ou à
+la dérivation, rend la catégorie, le sujet et la ligne. Un fichier JSON (format
+`grammar/v2`, retiré) est refusé (« grammaire JSON grammar/v2 non
+acceptée : fichier .grammar attendu », code 1) ; l'option `--trace` de `column`
+est retirée et refusée (code 2). Exemple :
+`cgarchi-cli column --settings colonne.json --out colonne.obj --grammar colonne.grammar`.
 
 Les réglages suivent `src/cgarchi/schemas/classical-column-v1.schema`. Toute
 sortie (sauf `defaults` et `data`) est un JSON `{"ok": true, ...}` ou
@@ -62,9 +67,9 @@ Il trouve l'exécutable par la variable `CGARCHI_CLI`, sinon dans
 |---|---|
 | `list_orders` | Ordres d'une source (`source`, défaut `vignole`), proportions générales, éditions de référence, et disponibilité de chaque configuration (colonne, piédestal, entablement, les deux) : `true` ou le refus de cgarchi ; ordre absent : `{"absent": true}` |
 | `get_data` | Sous-arbre des données par chemin pointé (`ordres.corinthien.blocs.chapiteau`) ; `dataset` : `vignole`, `vitruve`, `serlio`, `palladio`, `scamozzi`, `orders` (= `vignole`) ou `hephaistos` ; aperçu si trop gros |
-| `build_column` | Colonne écrite sur disque, cotes en retour ; propriété `source` ; propriété `grammar` facultative pour un chemin JSON externe |
+| `build_column` | Colonne écrite sur disque, cotes en retour ; propriété `source` ; propriété `grammar` facultative pour un chemin `.grammar` externe |
 | `build_colonnade` | Colonnade de 1 à 12 colonnes |
-| `column_levels` | Cotes seules; propriété `grammar` facultative pour un chemin JSON externe |
+| `column_levels` | Cotes seules ; propriété `grammar` facultative pour un chemin `.grammar` externe |
 
 Hors périmètre de cgarchi : acanthe, caulicoles, fleurons, volutes composites
 (rendus par leur noyau ou leur enveloppe).

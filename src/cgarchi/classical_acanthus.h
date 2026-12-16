@@ -92,7 +92,8 @@ CapitalOrnament BuildCorinthianOrnament (const OrderData &order, const ColumnPro
 // noyau/enveloppe, et une fois chacun les membres de l'abaque et de sa cimaise,
 // sous les noms de la table de ce module (ceux de Vignole). Ne construit rien et
 // ne garantit pas la construction (cotes, contiguite des bandes). Capacite
-// `has_data: "acanthus"` des gardes de grammar/v2 (classical_grammar.h).
+// "acanthus" de detail::OrderHasData (classical_column_detail.h) et champ
+// `acanthe` de colonne.ordre (shape_grammar_column.h).
 bool HasAcanthusData (const OrderData &order);
 
 } // namespace cgarchi::classical

@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <cgarchi/parameterized_classical.h>
@@ -26,6 +27,10 @@ const OrderData &CheckedOrder (const ClassicalColumnSettings &settings, const ch
 // Appele apres la
 // derivation, pour que l'indisponibilite d'un bloc soit nommee en premier.
 void CheckSourceOrnaments (const OrderData &order, const ClassicalColumnSettings &settings, const char *caller);
+// Capacite de donnees `key` de `order` : "volute" et "flutes", donnees lues
+// (OrderData::volute, OrderData::flutes) ; "acanthus", HasAcanthusData
+// (classical_acanthus.h). Faux pour toute autre cle.
+bool OrderHasData (const OrderData &order, std::string_view key);
 ColumnOptions ColumnOptionsOf (const OrderData &order, const ClassicalColumnSettings &settings);
 double LatheScale (const OrderData &order, const ClassicalColumnSettings &settings);
 std::unique_ptr<Mesh> LatheColumn (const OrderData &order, const ClassicalColumnSettings &settings,

@@ -116,6 +116,12 @@ struct PositionalValue
 	std::any    object;   // Object : l'objet lie a l'ancre nommee
 };
 
+// `context` : contexte de la derivation (specification [A-10]), le meme objet
+// pour chaque terminal d'une derivation, jamais nul pendant elle. Le noyau ne
+// le lit ni ne l'ecrit ; une bibliotheque y lit ses entrees et y ecrit ses
+// sorties. Vide si l'hote n'en donne pas. Le pointeur n'est valide que pendant
+// l'appel du terminal : un terminal ne le conserve pas (ni dans un objet, ni
+// dans l'etiquette d'une piece, ni dans un etat de la bibliotheque).
 struct TerminalCall
 {
 	std::string                       terminal;   // "bibliotheque.terminal"
@@ -123,6 +129,7 @@ struct TerminalCall
 	Shape                             shape;      // sorte et repere du terminal
 	std::vector<PositionalValue>      positional;
 	std::map<std::string, NamedValue> named;      // arguments donnes seulement
+	std::any                         *context = nullptr;
 };
 
 // Sortie d'un terminal de pieces.

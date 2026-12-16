@@ -241,9 +241,11 @@ struct ColumnProfile
 // fut_M x P x shaftHeightFactor, membres hors module, conges et fut_haut
 // compris. Les sommets
 // consecutifs identiques sont fusionnes.
-// Derive par la grammaire embarquee de la source de l'ordre (ColumnGrammar
-// (order.source)) ; defini, comme BuildEntablatureProfile, dans
-// classical_grammar_column.cpp.
+// Derive par la grammaire embarquee colonne-cinq-ordres/v2, `order` passe en
+// contexte (options.order n'est pas lu) ; defini dans shape_grammar_column.cpp
+// (DeriveColumnGrammarProfile). Leve std::invalid_argument (GrammarError) a la
+// premiere faute, dont les configurations indisponibles (« ... : <source>
+// <ordre> : configuration indisponible : bloc <cle> : <raison> (<chemin JSON>) »).
 ColumnProfile BuildColumnProfile (const OrderData &order, const ColumnOptions &options);
 
 // Saillie imposee a un membre (bande au fond d'un ornement).
@@ -256,7 +258,14 @@ struct BandOverride
 
 // Entablement seul (architrave, frise, corniche), de y = 0 a sa hauteur, comme
 // BuildColumnProfile l'empile ; `overrides` remplace la saillie des membres
-// nommes. Leve std::invalid_argument si un membre de `overrides` n'existe pas.
+// nommes. Sequence C++, hors grammaire (Dt-60) : architrave, frise, puis la
+// corniche a mutules si les donnees l'ont et que options.doricCornice la
+// demande, sinon celle a denticules si les donnees l'ont, sinon la corniche
+// commune ; tous les membres de chaque bloc, de bas en haut. Leve
+// std::invalid_argument, prefixe « BuildEntablatureProfile : », si un membre de
+// `overrides` n'existe pas, si un bloc lu est en lacune (« <source> <ordre> :
+// configuration indisponible : bloc <cle> : <raison> (<chemin JSON>) », avant
+// tout calcul) ou absent, ou si un membre ne s'assemble pas.
 ColumnProfile BuildEntablatureProfile (const OrderData &order, const ColumnOptions &options,
                                        const std::vector<BandOverride> &overrides = {});
 

@@ -1,0 +1,124 @@
+# Grammaire de la colonne des cinq ordres (colonne-cinq-ordres/v2)
+#
+# Langage .grammar (src/cgarchi/docs/temple_grammar_language.md), bibliotheque
+# `colonne` (shape_grammar_column.h). Registre des conventions :
+# src/cgarchi/docs/column_grammar_implementation.md.
+#
+# La grammaire porte la structure au grain du bloc (K-1) : l'ordre des zones
+# de bas en haut (piedestal, base, fut, haut du fut, chapiteau, entablement),
+# les gardes de zone, le choix de la corniche, les cotes nommees et, en sortie
+# maillage, la cloture (tour, volutes, ornement corinthien). Les membres
+# de chaque bloc viennent des donnees de l'auteur (colonne.ordre, K-2) ; chaque
+# terminal rend un nouvel objet profil, l'objet recu restant inchange.
+#
+# Unites : parties de module de la source ; aucune cote n'est calculee ici.
+#
+# Parametres : ceux de ColumnOptions (classical_profile.h), memes defauts, puis
+# ceux de la cloture (ClassicalColumnSettings, memes defauts). Un entier ou un
+# reel n'est pas borne plus que le code C++ ne le borne (K-10).
+
+grammar colonne-cinq-ordres/v2
+uses colonne
+
+param auteur enum { vignole, vitruve, serlio, palladio, scamozzi } = vignole "auteur des donnees (OrderSourceKey)"
+param ordre enum { toscan, dorique, ionique, corinthien, composite } = toscan "ordre (OrderKey)"
+param piedestal int 0..1 = 0 "piedestal sous la base"
+param entablement int 0..1 = 0 "architrave, frise et corniche sur le chapiteau"
+param corniche enum { denticules, mutules } = denticules "corniche du dorique, si ses donnees ont les deux"
+param enveloppe int 0..1 = 0 "saillies d'enveloppe des membres noyau/enveloppe"
+param segments_courbe int -2147483648..2147483647 = 6 "segments d'une moulure courbe"
+param segments_fut int -2147483648..2147483647 = 24 "segments du vif du fut"
+param volutes_ioniques int 0..1 = 0 "bande des volutes au plan de leurs faces"
+param conges int 0..1 = 1 "conges du fut"
+param elancement real -1e300..1e300 = 1 "facteur de hauteur du fut"
+param entasis int 0..1 = 1 "renflement du fut ; 0 : fut tronconique"
+param cannelures int 0..1 = 0 "cannelures du fut, si les donnees en ont"
+param cannelures_doriques enum { segment60, demi_cercle } = segment60 "section des cannelures du dorique"
+param echantillons_cannelure int -2147483648..2147483647 = 0 "segments d'arc par demi-cannelure ; 0 : automatique"
+param anneaux_tete int -2147483648..2147483647 = 2 "anneaux de tete des cannelures"
+param sortie enum { profil, maillage } = profil "produit de la derivation : le profil et ses cotes, dans le contexte ; maillage : en outre, la cloture dans le puits"
+param module real -1e300..1e300 m = 1 "module de la colonne, en metres (cloture)"
+param segments_radiaux int -2147483648..2147483647 = 48 "segments radiaux du tour et de l'ornement (cloture)"
+param volutes int 0..1 = 1 "volutes ioniques, et condition de l'ornement corinthien (cloture)"
+param ornements enum { aucun, leger, lourd } = aucun "ornement du chapiteau corinthien (cloture)"
+
+axiom Colonne
+
+Colonne --> {
+    colonne.ordre(auteur, ordre) -> od
+    colonne.depart(od, corniche, cannelures_doriques) {
+        piedestal = piedestal 1
+        entablement = entablement 1
+        enveloppe = enveloppe 1
+        segments_courbe = segments_courbe 1
+        segments_fut = segments_fut 1
+        volutes_ioniques = volutes_ioniques 1
+        conges = conges 1
+        elancement = elancement ratio
+        entasis = entasis 1
+        cannelures = cannelures 1
+        echantillons_cannelure = echantillons_cannelure 1
+        anneaux_tete = anneaux_tete 1
+    } -> p0
+    Piedestal
+    colonne.bloc(p1, "base", "module") -> p2
+    colonne.marque("shaftFoot", p2.haut)
+    Fut
+    colonne.marque("shaftTop", p4.haut)
+    colonne.bloc(p4, "fut_haut", "tous") -> p5
+    colonne.marque("capitalBottom", p5.haut)
+    colonne.bloc(p5, "chapiteau", "tous") -> p6
+    colonne.marque("capitalTop", p6.haut)
+    Entablement
+    Sortie
+}
+
+Piedestal : piedestal == 1 --> {
+    colonne.bloc(p0, "piedestal", "tous") -> p1
+    colonne.marque("pedestalTop", p1.haut)
+}
+Piedestal --> colonne.passe(p0) -> p1
+
+# Membres de la base hors du module, puis le fut, pose au sommet de la base
+# dans le module (p2.haut).
+Fut --> {
+    colonne.bloc(p2, "base", "hors_module") -> p3
+    colonne.fut(p3, p2.haut) -> p4
+}
+
+Entablement : entablement == 1 --> {
+    colonne.marque("entablatureFoot", p6.haut)
+    colonne.bloc(p6, "architrave", "tous") -> p7
+    colonne.bloc(p7, "frise", "tous") -> p8
+    Corniche
+}
+Entablement --> colonne.passe(p6) -> p9
+
+# Premiere alternative vraie : la corniche a mutules si les donnees l'ont et
+# qu'elle est demandee, sinon celle a denticules si les donnees l'ont, sinon la
+# corniche commune.
+Corniche : od.mutules == 1 and corniche == "mutules" --> colonne.bloc(p8, "corniche_mutules", "tous") -> p9
+Corniche : od.denticules == 1 --> colonne.bloc(p8, "corniche_denticules", "tous") -> p9
+Corniche --> colonne.bloc(p8, "corniche", "tous") -> p9
+
+Sortie : sortie == "profil" --> colonne.resultat(p9)
+Sortie : sortie == "maillage" --> {
+    colonne.resultat(p9)
+    colonne.tour(p9) {
+        module = module m
+        segments_radiaux = segments_radiaux 1
+    }
+    Volutes
+    Acanthe
+}
+
+# Cloture, apres le tour : les coussinets des volutes si elles sont demandees
+# et que les donnees en ont ; l'ornement du corinthien si ses donnees ont
+# l'acanthe, que les volutes sont demandees et qu'un ornement l'est.
+Volutes : volutes == 1 and od.volute == 1 --> colonne.volutes(p9) {
+    module = module m
+}
+Acanthe : ordre == "corinthien" and od.acanthe == 1 and volutes == 1 and ornements != "aucun" --> colonne.acanthe(p9, ornements) {
+    module = module m
+    segments_radiaux = segments_radiaux 1
+}

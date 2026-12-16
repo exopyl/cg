@@ -650,6 +650,59 @@ ColumnProfile detail::BuildColumnProfileHandCoded (const OrderData &order, const
 	return profile;
 }
 
+ColumnProfile BuildEntablatureProfile (const OrderData &order, const ColumnOptions &options,
+                                       const std::vector<BandOverride> &overrides)
+{
+	const std::string caller = "BuildEntablatureProfile : ";
+	for (const BandOverride &o : overrides)
+	{
+		const Block *b = order.FindBlock (o.block);
+		if (!b || std::none_of (b->members.begin (), b->members.end (), [&] (const Member &m) { return m.name == o.member; }))
+			throw std::invalid_argument (caller + "membre inconnu " + o.block + "/" + o.member);
+	}
+
+	// Blocs lus, de bas en haut, et lacunes refusees avant tout calcul, y compris
+	// celles des deux corniches que lit le choix de la corniche.
+	const auto refuseGap = [&] (const char *key) {
+		if (order.FindBlock (key))
+			return;
+		if (const BlockGap *gap = order.FindGap (key))
+			throw std::invalid_argument (caller + SourceOrderLabel (order.source, order.order) +
+			                             " : configuration indisponible : bloc " + gap->block + " : " + gap->reason + " (" +
+			                             gap->path + ")");
+	};
+	refuseGap ("architrave");
+	refuseGap ("frise");
+	// Corniche : a mutules si les donnees l'ont et qu'elle est demandee, sinon a
+	// denticules si les donnees l'ont, sinon la corniche commune.
+	refuseGap ("corniche_mutules");
+	const char *cornice = "corniche_mutules";
+	if (!order.FindBlock (cornice) || options.doricCornice != DoricCornice::Mutules)
+	{
+		refuseGap ("corniche_denticules");
+		cornice = order.FindBlock ("corniche_denticules") ? "corniche_denticules" : "corniche";
+		refuseGap (cornice);
+	}
+
+	ColumnProfile profile;
+	detail::ProfileAssembler as (profile, options, detail::IonicBandOf (order, options), &overrides);
+	try
+	{
+		for (const char *key : {"architrave", "frise", cornice})
+		{
+			const Block &block = detail::RequireBlock (order, key);
+			for (auto it = block.members.rbegin (); it != block.members.rend (); ++it)
+				as.AppendMember (block, *it);
+		}
+	}
+	catch (const std::invalid_argument &e)
+	{
+		throw std::invalid_argument (caller + e.what ());
+	}
+	profile.height = as.Y ();
+	return profile;
+}
+
 std::vector<PlanConflict> FindPlanConflicts (const ColumnProfile &profile)
 {
 	auto label = [&] (int member) {
