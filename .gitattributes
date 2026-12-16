@@ -1,1 +1,3 @@
 src/cgarchi/data/*.json text eol=lf
+src/cgarchi/data/*.grammar text eol=lf
+test/data/cgarchi_doric_temple_documents/*.json text eol=lf

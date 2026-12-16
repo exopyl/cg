@@ -86,9 +86,14 @@ void ValidateKrepisSettings (const KrepisSettings &settings);
 // demi-cotes du stylobate. Valide d'abord les reglages.
 KrepisLayout LayoutKrepis (const KrepisSettings &settings);
 
-// Un extrudeToMesh par degre, dans l'ordre de layout.steps, concatenes : 16
-// sommets et 12 faces par degre, sommets non partages entre degres. Valide les
-// reglages avant toute ecriture dans `layout`.
+// Un degre : extrudeToMesh du rectangle de demi-cotes float (halfWidth),
+// float (halfDepth), de zBottom a zTop ; 16 sommets et 12 faces. Ne valide pas
+// la boite.
+std::unique_ptr<Mesh> BuildKrepisCourseMesh (const KrepisBox &box);
+
+// Un BuildKrepisCourseMesh par degre, dans l'ordre de layout.steps,
+// concatenes : sommets non partages entre degres. Valide les reglages avant
+// toute ecriture dans `layout`.
 std::unique_ptr<Mesh> BuildKrepisMesh (const KrepisSettings &settings, KrepisLayout *layout = nullptr);
 
 struct RefinementStations;   // classical_temple_refinement.h

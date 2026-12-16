@@ -977,12 +977,11 @@ RingInner RingInnerOf (const PeristyleLayout &peristyle, const GreekEntablatureS
 	return {peristyle.halfWidth + u, peristyle.halfDepth + u};
 }
 
-// Cella dans le temple (CE-4, CE-9) : refus du raffinement, mise en place
-// propre, emprise hors des colonnes du peristyle et, avec un entablement, a
-// l'interieur de l'anneau et sous son dessus.
-CellaLayout LayoutCellaInTemple (const TempleSettings &s, const TempleLayout &l, const TempleWork &work)
+} // namespace
+
+void detail::RequireCellaInTemple (const CellaLayout &cella, const TempleLayout &l, const GreekEntablatureSettings *entablature,
+                                   const MeasuredEntablature *measured)
 {
-	CellaLayout cella = LayoutGreekCella (*s.cella, l.krepis);
 	for (const TemplePlacement &c : l.columns)
 	{
 		const double e = c.corner ? l.cornerColumnExtents.overall : l.columnExtents.overall;
@@ -991,15 +990,28 @@ CellaLayout LayoutCellaInTemple (const TempleSettings &s, const TempleLayout &l,
 		if (!(apartX || apartY))
 			Fail ("cella", "place le toichobate au contact d'une colonne du peristyle");
 	}
-	if (s.entablature && work.entablature)
+	if (entablature && measured)
 	{
-		const RingInner ring = RingInnerOf (l.peristyle, *s.entablature);
+		const RingInner ring = RingInnerOf (l.peristyle, *entablature);
 		if (!(cella.halfWidth < ring.halfWidth && -cella.front < ring.halfDepth && cella.back < ring.halfDepth))
 			Fail ("cella", "sort de la face interieure de l'anneau de l'entablement");
-		const double ringTop = l.entablatureFoot + work.entablature->Bounds ().back ();
+		const double ringTop = l.entablatureFoot + measured->Bounds ().back ();
 		if (!(cella.top < ringTop))
 			Fail ("cella", "depasse le dessus de l'entablement, sous le comble (registre CE-4)");
 	}
+}
+
+namespace
+{
+
+// Cella dans le temple (CE-4, CE-9) : refus du raffinement, mise en place
+// propre, emprise hors des colonnes du peristyle et, avec un entablement, a
+// l'interieur de l'anneau et sous son dessus.
+CellaLayout LayoutCellaInTemple (const TempleSettings &s, const TempleLayout &l, const TempleWork &work)
+{
+	CellaLayout cella = LayoutGreekCella (*s.cella, l.krepis);
+	detail::RequireCellaInTemple (cella, l, s.entablature ? &*s.entablature : nullptr,
+	                              work.entablature ? &*work.entablature : nullptr);
 	return cella;
 }
 
@@ -1223,16 +1235,16 @@ void RequireFeetOnStylobate (const TempleLayout &layout, const KrepisSettings &k
 	}
 }
 
-// Mise en place ; `work` recoit les preuves de validation de l'entablement et
-// du fronton et, avec un raffinement, les maillages des colonnes construits
-// pour la borne de la seconde famille.
-TempleLayout LayoutWithColumns (const TempleSettings &s, TempleWork &work)
+} // namespace
+
+TempleLayout detail::LayoutTempleColumns (const KrepisSettings &krepis, const PeristyleSettings &peristyle,
+                                          const GreekDoricColumnSettings &column, const GreekDoricColumnSettings &cornerColumn)
 {
 	TempleLayout layout;
-	layout.krepis = LayoutKrepis (s.krepis);
-	layout.peristyle = LayoutPeristyle (s.peristyle);
-	layout.columnExtents = ComputeGreekDoricColumnHalfExtents (s.column);
-	layout.cornerColumnExtents = ComputeGreekDoricColumnHalfExtents (s.cornerColumn);
+	layout.krepis = LayoutKrepis (krepis);
+	layout.peristyle = LayoutPeristyle (peristyle);
+	layout.columnExtents = ComputeGreekDoricColumnHalfExtents (column);
+	layout.cornerColumnExtents = ComputeGreekDoricColumnHalfExtents (cornerColumn);
 
 	const double en = layout.columnExtents.overall, ec = layout.cornerColumnExtents.overall;
 	const PeristyleLayout &pl = layout.peristyle;
@@ -1256,7 +1268,27 @@ TempleLayout LayoutWithColumns (const TempleSettings &s, TempleWork &work)
 		placement.corner = c.corner;
 		layout.columns.push_back (placement);
 	}
-	RequireFeetOnStylobate (layout, s.krepis);
+	RequireFeetOnStylobate (layout, krepis);
+	return layout;
+}
+
+float detail::RequireOneColumnTop (const GreekDoricColumnSettings &column, const GreekDoricColumnSettings &cornerColumn)
+{
+	const float top = static_cast<float> (column.height);
+	if (!(static_cast<float> (cornerColumn.height) == top))
+		Fail ("cornerColumn.height", "differe en float de 'column.height' : l'entablement ne peut poser sur deux hauteurs");
+	return top;
+}
+
+namespace
+{
+
+// Mise en place ; `work` recoit les preuves de validation de l'entablement et
+// du fronton et, avec un raffinement, les maillages des colonnes construits
+// pour la borne de la seconde famille.
+TempleLayout LayoutWithColumns (const TempleSettings &s, TempleWork &work)
+{
+	TempleLayout layout = detail::LayoutTempleColumns (s.krepis, s.peristyle, s.column, s.cornerColumn);
 
 	if (s.entablature)
 	{
@@ -1264,9 +1296,7 @@ TempleLayout LayoutWithColumns (const TempleSettings &s, TempleWork &work)
 		// EN10 : l'anneau pose sur le sommet float des abaques, a la cote que
 		// Accumulator::Append donne au sommet d'un tour (float (height) plus
 		// stylobateTop, en double).
-		const float top = static_cast<float> (s.column.height);
-		if (!(static_cast<float> (s.cornerColumn.height) == top))
-			Fail ("cornerColumn.height", "differe en float de 'column.height' : l'entablement ne peut poser sur deux hauteurs");
+		const float top = detail::RequireOneColumnTop (s.column, s.cornerColumn);
 		layout.entablatureFoot = static_cast<double> (top) + layout.krepis.stylobateTop;
 		// Cotes des bandes apres EN10 : leurs refus suivent le sien.
 		work.entablature = detail::MeasureEntablature (checked);
@@ -1426,6 +1456,10 @@ TempleLayout LayoutWithColumns (const TempleSettings &s, TempleWork &work)
 		const TempleRefinementSettings &r = *s.refinement;
 		ValidateTempleRefinementSettings (r, layout.krepis);
 		// TE4 elargie : chaque somme de deux demi-etendues augmente de |i|.
+		const double en = layout.columnExtents.overall, ec = layout.cornerColumnExtents.overall;
+		const PeristyleLayout &pl = layout.peristyle;
+		const std::vector<double> xs = PlacedRow (pl, PeristyleSide::Front, pl.halfWidth);
+		const std::vector<double> ys = PlacedRow (pl, PeristyleSide::Right, pl.halfDepth);
 		const double half = r.inclination / 2.0;
 		RequireRowSeparation (xs, pl.flank, en + half, ec + half, "refinement", "refinement");
 		RequireRowSeparation (ys, pl.front, en + half, ec + half, "refinement", "refinement");

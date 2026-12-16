@@ -79,8 +79,13 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMENT "Preparing test working directory ${TU_RUN_DIR}"
 )
 
+# La copie ajoute et remplace, elle n'efface rien. Le repertoire des documents
+# figes du temple dorique est donc supprime avant elle : un test y exige exactement
+# les fichiers du depot (test/data/cgarchi_doric_temple_documents/README.md).
 if(EXISTS "${CMAKE_SOURCE_DIR}/test/data")
     add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E rm -rf
+            "${TU_RUN_DIR}/test/data/cgarchi_doric_temple_documents"
         COMMAND ${CMAKE_COMMAND} -E ${CG_COPY_DIRECTORY}
             "${CMAKE_SOURCE_DIR}/test/data"
             "${TU_RUN_DIR}/test/data"

@@ -128,23 +128,26 @@ KrepisLayout LayoutKrepis (const KrepisSettings &s)
 	return layout;
 }
 
+std::unique_ptr<Mesh> BuildKrepisCourseMesh (const KrepisBox &box)
+{
+	const float x = static_cast<float> (box.halfWidth);
+	const float y = static_cast<float> (box.halfDepth);
+	// Contour exterieur en sens trigonometrique (convention d'extrudeToMesh).
+	float corners[8] = {-x, -y, x, -y, x, y, -x, y};
+	Polygon2 rectangle;
+	rectangle.add_contour (0, 4, corners);
+	auto step = std::make_unique<Mesh> ();
+	extrudeToMesh (rectangle, *step, box.zBottom, box.zTop);
+	return step;
+}
+
 std::unique_ptr<Mesh> BuildKrepisMesh (const KrepisSettings &settings, KrepisLayout *layout)
 {
 	KrepisLayout built = LayoutKrepis (settings);
 
 	auto mesh = std::make_unique<Mesh> ();
 	for (const KrepisBox &box : built.steps)
-	{
-		const float x = static_cast<float> (box.halfWidth);
-		const float y = static_cast<float> (box.halfDepth);
-		// Contour exterieur en sens trigonometrique (convention d'extrudeToMesh).
-		float corners[8] = {-x, -y, x, -y, x, y, -x, y};
-		Polygon2 rectangle;
-		rectangle.add_contour (0, 4, corners);
-		Mesh step;
-		extrudeToMesh (rectangle, step, box.zBottom, box.zTop);
-		appendMesh (*mesh, step);
-	}
+		appendMesh (*mesh, *BuildKrepisCourseMesh (box));
 	if (layout)
 		*layout = std::move (built);
 	return mesh;

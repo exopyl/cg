@@ -1,0 +1,982 @@
+{
+  "schema": "monument/v25",
+  "monument": "temple-dorique",
+  "source": {
+    "document": "embedded:grammar_doric_temple",
+    "sha256": "c2b921ce3d13a7e5908273c70ebe0543f68cd003ee108fef458d2196526151ba",
+    "bytes": 17547,
+    "derivedBy": "src/cgarchi/classical_temple_grammar.cpp"
+  },
+  "sources": {
+    "V": "Vitruve, De architectura, livre IV, chapitre 3 : triglyphe d'un module, metope d'un module et demi",
+    "C": "Canon de cgarchi : moyenne des rapports en modules du temple d'Hephaistos et du Parthenon (data/temple_hephaistos.json, data/temple_parthenon.json)",
+    "H": "Temple d'Hephaistos, data/temple_hephaistos.json : rapport repris seul"
+  },
+  "krepis": {
+    "stylobateWidth": {
+      "value": 23.642640000000004,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [],
+      "readme": "grammaire, l. 84 (Krepis)"
+    },
+    "stylobateLength": {
+      "value": 50.942640000000004,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [],
+      "readme": "grammaire, l. 85 (Krepis)"
+    },
+    "stepCount": {
+      "value": 3,
+      "unit": "1",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 86 (Krepis)"
+    },
+    "stylobateHeight": {
+      "value": 0.273,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 87 (Krepis)"
+    },
+    "secondStepHeight": {
+      "value": 0.2562,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 88 (Krepis)"
+    },
+    "thirdStepHeight": {
+      "value": 0.2562,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 89 (Krepis)"
+    },
+    "secondStepTread": {
+      "value": 0.31079999999999997,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 90 (Krepis)"
+    },
+    "thirdStepTread": {
+      "value": 0.31079999999999997,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 91 (Krepis)"
+    },
+    "cornerMargin": {
+      "value": 0.0336,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 92 (Krepis)"
+    },
+    "euthynteriaHeight": {
+      "value": 0.21,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 93 (Krepis)"
+    },
+    "euthynteriaTread": {
+      "value": 0.0672,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 94 (Krepis)"
+    }
+  },
+  "peristyle": {
+    "frontColumns": {
+      "value": 12,
+      "unit": "1",
+      "status": "déduit",
+      "sources": [],
+      "readme": "grammaire, l. 98 (Peristyle)"
+    },
+    "flankColumns": {
+      "value": 25,
+      "unit": "1",
+      "status": "déduit",
+      "sources": [],
+      "readme": "grammaire, l. 99 (Peristyle)"
+    },
+    "frontSpacing": {
+      "value": 2.1,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [
+        "V"
+      ],
+      "readme": "grammaire, l. 100 (Peristyle)"
+    },
+    "flankSpacing": {
+      "value": 2.1,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [
+        "V"
+      ],
+      "readme": "grammaire, l. 101 (Peristyle)"
+    },
+    "frontCornerSpacing": {
+      "value": 1.9084800000000002,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [],
+      "readme": "grammaire, l. 102 (Peristyle)"
+    },
+    "flankCornerSpacing": {
+      "value": 1.9084800000000002,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [],
+      "readme": "grammaire, l. 103 (Peristyle)"
+    }
+  },
+  "controls": {
+    "frontAxesY": {
+      "values": [
+        -11.358480000000002,
+        -9.450000000000001,
+        -7.350000000000001,
+        -5.250000000000001,
+        -3.1500000000000004,
+        -1.0500000000000007,
+        1.049999999999999,
+        3.1500000000000004,
+        5.25,
+        7.35,
+        9.450000000000001,
+        11.358480000000002
+      ],
+      "readme": "grammaire, l. 109 (Axes)"
+    },
+    "flankAxesX": {
+      "values": [
+        -25.008480000000002,
+        -23.1,
+        -21.0,
+        -18.900000000000002,
+        -16.8,
+        -14.700000000000001,
+        -12.600000000000001,
+        -10.5,
+        -8.4,
+        -6.300000000000001,
+        -4.199999999999999,
+        -2.1000000000000014,
+        0.0,
+        2.1000000000000014,
+        4.199999999999999,
+        6.300000000000001,
+        8.399999999999999,
+        10.5,
+        12.600000000000001,
+        14.700000000000003,
+        16.799999999999997,
+        18.9,
+        21.0,
+        23.1,
+        25.008480000000002
+      ],
+      "readme": "grammaire, l. 110 (Axes)"
+    }
+  },
+  "columns": {
+    "lowerDiameter": {
+      "value": 0.84,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [],
+      "readme": "grammaire, l. 114 (Colonnes)"
+    },
+    "cornerLowerDiameter": {
+      "value": 0.85848,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 115 (Colonnes)"
+    },
+    "upperDiameter": {
+      "value": 0.64848,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 116 (Colonnes)"
+    },
+    "height": {
+      "value": 4.662,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 117 (Colonnes)"
+    },
+    "fluteCount": {
+      "value": 20,
+      "unit": "1",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 118 (Colonnes)"
+    },
+    "fluteDepth": {
+      "value": 0.021,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 119 (Colonnes)"
+    },
+    "entasisSagitta": {
+      "value": 0.00672,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 120 (Colonnes)"
+    },
+    "entasisHeight": {
+      "value": 2.00466,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 121 (Colonnes)"
+    },
+    "abacusHeight": {
+      "value": 0.1596,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 122 (Colonnes)"
+    },
+    "abacusHalfWidth": {
+      "value": 0.46284000000000003,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 123 (Colonnes)"
+    },
+    "echinusHeight": {
+      "value": 0.12768,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 124 (Colonnes)"
+    },
+    "echinusJunctionDepth": {
+      "value": 0.02646,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 125 (Colonnes)"
+    },
+    "echinusJunctionRetreat": {
+      "value": 0.01722,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 126 (Colonnes)"
+    },
+    "echinusTopRetreat": {
+      "value": 0.01218,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 127 (Colonnes)"
+    },
+    "echinusLipRadius": {
+      "value": 0.02016,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 128 (Colonnes)"
+    },
+    "annuletCount": {
+      "value": 4,
+      "unit": "1",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 129 (Colonnes)"
+    },
+    "annuletsHeight": {
+      "value": 0.024779999999999996,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 130 (Colonnes)"
+    },
+    "annuletsTopRetreat": {
+      "value": 0.10374,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 131 (Colonnes)"
+    },
+    "annuletsBottomRetreat": {
+      "value": 0.12053999999999998,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 132 (Colonnes)"
+    },
+    "hypotrachelionHeight": {
+      "value": 0.08736,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 133 (Colonnes)"
+    },
+    "grooveHeight": {
+      "value": 0.00252,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 134 (Colonnes)"
+    },
+    "grooveDepth": {
+      "value": 0.00294,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 135 (Colonnes)"
+    }
+  },
+  "entablature": {
+    "taeniaHeight": {
+      "value": 0.056280000000000004,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 140 (Entablement)"
+    },
+    "regulaHeight": {
+      "value": 0.0462,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 141 (Entablement)"
+    },
+    "guttaeHeight": {
+      "value": 0.0189,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 142 (Entablement)"
+    },
+    "architraveHeight": {
+      "value": 0.6426,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 143 (Entablement)"
+    },
+    "architraveFaceHeight": {
+      "value": 0.5212199999999999,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [],
+      "readme": "grammaire, l. 144 (Entablement)"
+    },
+    "friezeHeight": {
+      "value": 0.63,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [
+        "V"
+      ],
+      "readme": "grammaire, l. 145 (Entablement)"
+    },
+    "triglyphCapitalListelHeight": {
+      "value": 0.015119999999999998,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 146 (Entablement)"
+    },
+    "triglyphCapitalBandHeight": {
+      "value": 0.07223999999999998,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 147 (Entablement)"
+    },
+    "triglyphCapitalHeight": {
+      "value": 0.08735999999999998,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [],
+      "readme": "grammaire, l. 148 (Entablement)"
+    },
+    "mutulePlateHeight": {
+      "value": 0.060059999999999995,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 149 (Entablement)"
+    },
+    "dripHeight": {
+      "value": 0.01722,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 150 (Entablement)"
+    },
+    "coronaHeight": {
+      "value": 0.15203999999999998,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 151 (Entablement)"
+    },
+    "filletHeight": {
+      "value": 0.0071400000000000005,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 152 (Entablement)"
+    },
+    "crownHeight": {
+      "value": 0.025619999999999997,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 153 (Entablement)"
+    },
+    "corniceHeight": {
+      "value": 0.26208,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [],
+      "readme": "grammaire, l. 154 (Entablement)"
+    },
+    "architraveTopProjection": {
+      "value": 0.40277999999999997,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 156 (Entablement)"
+    },
+    "architraveFootProjection": {
+      "value": 0.40824,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 157 (Entablement)"
+    },
+    "taeniaProjection": {
+      "value": 0.43428,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 158 (Entablement)"
+    },
+    "triglyphFace": {
+      "value": 0.40152,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 159 (Entablement)"
+    },
+    "triglyphCapitalBandProjection": {
+      "value": 0.41328,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 160 (Entablement)"
+    },
+    "triglyphCapitalListelProjection": {
+      "value": 0.41747999999999996,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 161 (Entablement)"
+    },
+    "metopeFace": {
+      "value": 0.34818,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 162 (Entablement)"
+    },
+    "mutulePlateProjection": {
+      "value": 0.6938399999999999,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 163 (Entablement)"
+    },
+    "dripProjection": {
+      "value": 0.72114,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 164 (Entablement)"
+    },
+    "coronaProjection": {
+      "value": 0.72282,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 165 (Entablement)"
+    },
+    "filletProjection": {
+      "value": 0.73332,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 166 (Entablement)"
+    },
+    "crownProjection": {
+      "value": 0.75096,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 167 (Entablement)"
+    },
+    "innerFace": {
+      "value": 0.4179,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "H"
+      ],
+      "readme": "grammaire, l. 168 (Entablement)"
+    },
+    "triglyphWidth": {
+      "value": 0.42,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [
+        "V"
+      ],
+      "readme": "grammaire, l. 170 (Entablement)"
+    },
+    "metopeWidth": {
+      "value": 0.63,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [
+        "V"
+      ],
+      "readme": "grammaire, l. 171 (Entablement)"
+    },
+    "triglyphDivisions": {
+      "values": [
+        0.042,
+        0.058800000000000005,
+        0.0798,
+        0.058800000000000005,
+        0.0798,
+        0.058800000000000005,
+        0.042
+      ],
+      "kinds": [
+        "demi-canal",
+        "bande",
+        "canal",
+        "bande",
+        "canal",
+        "bande",
+        "demi-canal"
+      ],
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 172 (Entablement)"
+    },
+    "channelDepth": {
+      "value": 0.0378,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 173 (Entablement)"
+    },
+    "regulaProjection": {
+      "value": 0.43344,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 175 (Entablement)"
+    },
+    "regulaGuttaCount": {
+      "value": 6,
+      "unit": "1",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 176 (Entablement)"
+    },
+    "regulaGuttaDiameter": {
+      "value": 0.030239999999999996,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 177 (Entablement)"
+    },
+    "regulaGuttaGap": {
+      "value": 0.042,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 178 (Entablement)"
+    },
+    "regulaGuttaTopProjection": {
+      "value": 0.43217999999999995,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 179 (Entablement)"
+    },
+    "regulaGuttaFootProjection": {
+      "value": 0.43344,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 180 (Entablement)"
+    },
+    "mutuleWidth": {
+      "value": 0.42,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 182 (Entablement)"
+    },
+    "mutuleDepth": {
+      "value": 0.294,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 183 (Entablement)"
+    },
+    "soffitSlope": {
+      "value": 10.0,
+      "unit": "°",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 184 (Entablement)"
+    },
+    "mutuleGuttaFrontDiameter": {
+      "value": 0.029400000000000003,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 185 (Entablement)"
+    },
+    "mutuleGuttaMiddleDiameter": {
+      "value": 0.029400000000000003,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 186 (Entablement)"
+    },
+    "mutuleGuttaRearDiameter": {
+      "value": 0.029400000000000003,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 187 (Entablement)"
+    },
+    "mutuleGuttaFrontGap": {
+      "value": 0.084,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 188 (Entablement)"
+    },
+    "mutuleGuttaRearGap": {
+      "value": 0.084,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 189 (Entablement)"
+    },
+    "mutuleGuttaHeight": {
+      "value": 0.01638,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 190 (Entablement)"
+    },
+    "mutuleGuttaEdgeAxis": {
+      "value": 0.02772,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 191 (Entablement)"
+    },
+    "mutuleGuttaPerRow": {
+      "value": 6,
+      "unit": "1",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 192 (Entablement)"
+    },
+    "mutuleGuttaFootFlare": {
+      "value": 0.00546,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 193 (Entablement)"
+    }
+  },
+  "pediment": {
+    "rakingRun": {
+      "value": 4.1,
+      "unit": "ratio",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 200 (Fronton)"
+    },
+    "apexRise": {
+      "value": 2.938754341463415,
+      "unit": "m",
+      "status": "déduit",
+      "sources": [],
+      "readme": "grammaire, l. 201 (Fronton)"
+    },
+    "rakingProjection": {
+      "value": 0.43784999999999996,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "H"
+      ],
+      "readme": "grammaire, l. 202 (Fronton)"
+    },
+    "tympanumFace": {
+      "value": 0.3318,
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "C"
+      ],
+      "readme": "grammaire, l. 203 (Fronton)"
+    },
+    "rakingHeights": {
+      "values": [
+        0.022049999999999997,
+        0.007350000000000001,
+        0.08819999999999999,
+        0.030449999999999998,
+        0.01365
+      ],
+      "kinds": [
+        "listel",
+        "filet",
+        "larmier",
+        "gorge de la sous-face (bec)",
+        "filet"
+      ],
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "H"
+      ],
+      "readme": "grammaire, l. 204 (Fronton)"
+    },
+    "rakingSection": {
+      "u": [
+        0.0,
+        0.01785,
+        0.01785,
+        0.0462,
+        0.0462,
+        0.23520000000000002,
+        0.2961,
+        0.33390000000000003,
+        0.357,
+        0.3696,
+        0.3822,
+        0.3948,
+        0.40656,
+        0.40656,
+        0.41265,
+        0.43784999999999996,
+        0.43784999999999996,
+        0.0
+      ],
+      "h": [
+        0.0,
+        0.0,
+        0.01365,
+        0.01365,
+        0.04409999999999999,
+        0.04409999999999999,
+        0.042,
+        0.035070000000000004,
+        0.028560000000000002,
+        0.02436,
+        0.018269999999999998,
+        0.007350000000000001,
+        0.007350000000000001,
+        0.13965,
+        0.1533,
+        0.15539999999999998,
+        0.1617,
+        0.1617
+      ],
+      "unit": "m",
+      "status": "convention",
+      "sources": [
+        "H"
+      ],
+      "readme": "grammaire, l. 205 (Fronton)"
+    },
+    "sima": {
+      "unit": "m",
+      "status": "manquant",
+      "sources": [],
+      "readme": "grammaire, l. 206 (Fronton)"
+    }
+  }
+}

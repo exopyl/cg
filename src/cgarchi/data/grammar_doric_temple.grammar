@@ -1,0 +1,358 @@
+# Grammaire du temple dorique periptere (doric-temple/v2)
+#
+# Langage .grammar (src/cgarchi/docs/temple_grammar_language.md), bibliotheque
+# `temple` (shape_grammar_temple.h).
+# Les parametres et les attributs derives (`let`) precedent les blocs krepis,
+# peristyle, columns, entablature, pediment et cella. Une valeur lue par
+# plusieurs blocs est un `let` commun, de meme expression que la cle du bloc
+# qui la porte (C-73) ; les assises de la krepis et les axes des colonnes sont
+# aussi des `let` communs.
+# Les terminaux emettent les pieces du temple dans l'ordre de BuildTempleMesh.
+# Registre des conventions : temple_grammar_implementation.md, C-69 a C-105.
+#
+# Etendue : le temple entier : krepis, colonnes du peristyle, anneau de
+# l'entablement, triglyphes, regulae et mutules, corniches rampantes et comble
+# du fronton, pieces de la cella in antis et colonnes de ses porches.
+#
+# Unites : longueurs en metres, le module est le DEMI-diametre inferieur du fut.
+# Ecrit M ci-dessous.
+#
+# Provenance des rapports :
+#   V  Vitruve, rythme des triglyphes : triglyphe 1 M, metope 1,5 M.
+#   C  canon de cgarchi : moyenne des rapports en modules d'Hephaistos et du
+#      Parthenon (convention, pas une regle antique).
+#   H  rapport d'Hephaistos seul.
+
+grammar doric-temple/v2
+uses temple
+
+source V "Vitruve, De architectura, livre IV, chapitre 3 : triglyphe d'un module, metope d'un module et demi"
+source C "Canon de cgarchi : moyenne des rapports en modules du temple d'Hephaistos et du Parthenon (data/temple_hephaistos.json, data/temple_parthenon.json)"
+source H "Temple d'Hephaistos, data/temple_hephaistos.json : rapport repris seul"
+
+# ---------------------------------------------------------------------------
+# Les cinq parametres
+# ---------------------------------------------------------------------------
+
+param ordre enum { dorique } = dorique "ordre du temple ; seul l'ordre dorique a des constructeurs de temple dans cgarchi"
+param colonnes int 4..12 = 6 "colonnes en facade, paire ; le flanc en a 2 n + 1"
+param module real 0.1..3 m = 0.5 "demi-diametre inferieur du fut, en metres"
+param entrecolonnement enum { monotriglyphe, ditriglyphe } = monotriglyphe "un triglyphe intermediaire par travee, ou deux"
+param cella enum { in_antis, aucune } = in_antis "cella in antis a deux colonnes de porche a chaque bout, ou peristyle seul"
+
+require colonnes % 2 == 0 : colonnes "colonnes : nombre pair attendu (une colonne dans l'axe boucherait la porte)"
+# Le constructeur d'entablement place UN triglyphe intermediaire par travee.
+require entrecolonnement == "monotriglyphe" : entrecolonnement "entrecolonnement ditriglyphe : non pris en charge, le constructeur d'entablement ne place qu'un triglyphe intermediaire par travee"
+
+# ---------------------------------------------------------------------------
+# Attributs derives
+# ---------------------------------------------------------------------------
+
+let M = module
+let D = 2 * M                                   # diametre inferieur
+let Dc = 2.044 * M                              # colonne d'angle epaissie (C : 2,043 et 2,045 M)
+let flanc = 2 * colonnes + 1
+
+# Rythme des triglyphes (V) : il fixe l'entraxe.
+let triglyphe = M
+let metope = 1.5 * M
+let triglyphesParTravee = if entrecolonnement == "ditriglyphe" then 3 else 2
+let entraxe = triglyphesParTravee * (triglyphe + metope)
+
+# Contraction d'angle simple : la travee d'angle est contractee de (nu de la
+# frise - triglyphe / 2), ce qui garde toutes les metopes egales.
+let nuFrise = 0.956 * M
+let contraction = nuFrise - triglyphe / 2
+let entraxeAngle = entraxe - contraction
+
+# Demi-distances entre les axes des colonnes d'angle (origine au centre du stylobate).
+let demiFacade = (colonnes - 3) / 2 * entraxe + entraxeAngle
+let demiFlanc = (flanc - 3) / 2 * entraxe + entraxeAngle
+let margeAngle = 0.08 * M
+
+# Cella in antis (H), rapportee au peristyle.
+let nuMur = 0.617 * demiFacade
+let epaisseurMur = 1.498 * M
+let pteronAvant = 1.92 * entraxe
+let pteronArriere = 1.64 * entraxe
+let longueurToichobate = 2 * (demiFlanc + Dc / 2 + margeAngle) - pteronAvant - pteronArriere
+
+# ---------------------------------------------------------------------------
+# Valeurs lues par plusieurs blocs : une par cle lue par un autre bloc,
+# meme expression que la cle (C-73)
+# ---------------------------------------------------------------------------
+
+let hauteurColonne = 11.1 * M                                # columns.height
+let hauteurArchitrave = 1.530 * M                            # entablature.architraveHeight
+let hauteurTenia = 0.134 * M                                 # entablature.taeniaHeight
+let hauteurRegula = 0.110 * M                                # entablature.regulaHeight
+let hauteurGouttes = 0.045 * M                               # entablature.guttaeHeight
+let hauteurFrise = 1.5 * M                                   # entablature.friezeHeight
+let hauteurListelTriglyphe = 0.036 * M                       # entablature.triglyphCapitalListelHeight
+let hauteurBandeTriglyphe = 0.172 * M                        # entablature.triglyphCapitalBandHeight
+let hauteurPlaqueMutules = 0.143 * M                         # entablature.mutulePlateHeight
+let hauteurBec = 0.041 * M                                   # entablature.dripHeight
+let hauteurLarmier = 0.362 * M                               # entablature.coronaHeight
+let hauteurFilet = 0.017 * M                                 # entablature.filletHeight
+let hauteurCouronnement = 0.061 * M                          # entablature.crownHeight
+let saillieCouronnement = 1.788 * M                          # entablature.crownProjection
+let penteRampant = 4.1                                       # pediment.rakingRun
+let longueurStylobate = 2 * (demiFlanc + Dc / 2 + margeAngle)   # krepis.stylobateLength
+let hauteurToichobate = 0.193 * M                            # cella.toichobateRise
+let porteeMur = 2 * (nuMur - epaisseurMur)                   # cella.longWallSpan
+let hautMur = hauteurColonne + hauteurArchitrave + hauteurFrise - 0.04 * M   # cella.wallTop
+let epaisseurRefendEst = 1.59 * M                            # cella.eastCrossWallThickness
+let largeurPorte = 0.434 * porteeMur                         # cella.doorWidth
+let hauteurSolNaos = 0.59 * M                                # cella.naosFloorHeight
+let profondeurEntablementPorche = 0.99 * D                   # cella.porchEntablatureDepth
+
+# ---------------------------------------------------------------------------
+# Krepis : assises et cumuls, une addition par `let`, dans l'ordre de
+# LayoutKrepis (demi-cotes du stylobate vers l'euthynteria, cotes depuis 0 vers
+# le haut)
+# ---------------------------------------------------------------------------
+
+let largeurStylobate = 2 * (demiFacade + Dc / 2 + margeAngle)
+let hauteurStylobate = 0.65 * M
+let hauteurDeuxiemeDegre = 0.61 * M
+let hauteurTroisiemeDegre = 0.61 * M
+let hauteurEuthynteria = 0.50 * M
+let gironDeuxiemeDegre = 0.74 * M
+let gironTroisiemeDegre = 0.74 * M
+let gironEuthynteria = 0.16 * M
+
+let demiLargeurStylobate = 0.5 * largeurStylobate
+let demiLargeurDeuxiemeDegre = demiLargeurStylobate + gironDeuxiemeDegre
+let demiLargeurTroisiemeDegre = demiLargeurDeuxiemeDegre + gironTroisiemeDegre
+let demiLargeurEuthynteria = demiLargeurTroisiemeDegre + gironEuthynteria
+let demiProfondeurStylobate = 0.5 * longueurStylobate
+let demiProfondeurDeuxiemeDegre = demiProfondeurStylobate + gironDeuxiemeDegre
+let demiProfondeurTroisiemeDegre = demiProfondeurDeuxiemeDegre + gironTroisiemeDegre
+let demiProfondeurEuthynteria = demiProfondeurTroisiemeDegre + gironEuthynteria
+
+let dessusEuthynteria = 0 + hauteurEuthynteria
+let dessusTroisiemeDegre = dessusEuthynteria + hauteurTroisiemeDegre
+let dessusDeuxiemeDegre = dessusTroisiemeDegre + hauteurDeuxiemeDegre
+let dessusStylobate = dessusDeuxiemeDegre + hauteurStylobate
+
+# ---------------------------------------------------------------------------
+# Axes des colonnes : axe k d'une rangee de n colonnes a l'entraxe courant,
+# (k - (n - 1) / 2) entraxes du centre. Les axes d'angle, contractes, sont lus
+# dans les ancres du peristyle (C-70).
+# ---------------------------------------------------------------------------
+
+let axeFacade(k) = (k - 0.5 * (colonnes - 1)) * entraxe
+let axeFlanc(k) = (k - 0.5 * (flanc - 1)) * entraxe
+
+# ---------------------------------------------------------------------------
+# Derivation
+# ---------------------------------------------------------------------------
+
+axiom Temple
+
+Temple --> Krepis Peristyle Colonnes Entablement Fronton Cella Degres Peristasis AnneauEtOrnements RampantsEtComble MursEtPorches
+
+Krepis --> temple.krepis {
+    stylobateWidth        = largeurStylobate                         m
+    stylobateLength       = longueurStylobate                        m
+    stepCount             = 3                                        1   convention @C
+    stylobateHeight       = hauteurStylobate                         m   convention @C
+    secondStepHeight      = hauteurDeuxiemeDegre                     m   convention @C
+    thirdStepHeight       = hauteurTroisiemeDegre                    m   convention @C
+    secondStepTread       = gironDeuxiemeDegre                       m   convention @C
+    thirdStepTread        = gironTroisiemeDegre                      m   convention @C
+    cornerMargin          = margeAngle                               m   convention @C
+    euthynteriaHeight     = hauteurEuthynteria                       m   convention @C
+    euthynteriaTread      = gironEuthynteria                         m   convention @C
+} -> kr
+
+Peristyle --> temple.peristyle {
+    frontColumns          = colonnes                                 1
+    flankColumns          = flanc                                    1
+    frontSpacing          = entraxe                                  m   @V
+    flankSpacing          = entraxe                                  m   @V
+    frontCornerSpacing    = entraxeAngle                             m
+    flankCornerSpacing    = entraxeAngle                             m
+} -> pe
+
+Colonnes --> temple.columns(kr, pe) {
+    lowerDiameter         = D                                        m
+    cornerLowerDiameter   = Dc                                       m   convention @C
+    upperDiameter         = 1.544 * M                                m   convention @C
+    height                = hauteurColonne                           m   convention @C
+    fluteCount            = 20                                       1   convention @C
+    fluteDepth            = 0.050 * M                                m   convention @C
+    entasisSagitta        = 0.016 * M                                m   convention @C
+    entasisHeight         = 0.43 * hauteurColonne                    m   convention @C
+    abacusHeight          = 0.380 * M                                m   convention @C
+    abacusHalfWidth       = 1.102 * M                                m   convention @C
+    echinusHeight         = 0.304 * M                                m   convention @C
+    echinusJunctionDepth  = 0.063 * M                                m   convention @C
+    echinusJunctionRetreat = 0.041 * M                               m   convention @C
+    echinusTopRetreat     = 0.029 * M                                m   convention @C
+    echinusLipRadius      = 0.048 * M                                m   convention @C
+    annuletCount          = 4                                        1   convention @C
+    annuletsHeight        = 0.059 * M                                m   convention @C
+    annuletsTopRetreat    = 0.247 * M                                m   convention @C
+    annuletsBottomRetreat = 0.287 * M                                m   convention @C
+    hypotrachelionHeight  = 0.208 * M                                m   convention @C
+    grooveHeight          = 0.006 * M                                m   convention @C
+    grooveDepth           = 0.007 * M                                m   convention @C
+} @ (0, 0, kr.dessus) -> co
+
+Entablement --> temple.entablature(pe) {
+    # Hauteurs
+    taeniaHeight          = hauteurTenia                             m   convention @C
+    regulaHeight          = hauteurRegula                            m   convention @C
+    guttaeHeight          = hauteurGouttes                           m   convention @C
+    architraveHeight      = hauteurArchitrave                        m   convention @C
+    architraveFaceHeight  = hauteurArchitrave - hauteurTenia - hauteurRegula - hauteurGouttes   m
+    friezeHeight          = hauteurFrise                             m   @V
+    triglyphCapitalListelHeight = hauteurListelTriglyphe             m   convention @C
+    triglyphCapitalBandHeight   = hauteurBandeTriglyphe              m   convention @C
+    triglyphCapitalHeight = hauteurListelTriglyphe + hauteurBandeTriglyphe   m
+    mutulePlateHeight     = hauteurPlaqueMutules                     m   convention @C
+    dripHeight            = hauteurBec                               m   convention @C
+    coronaHeight          = hauteurLarmier                           m   convention @C
+    filletHeight          = hauteurFilet                             m   convention @C
+    crownHeight           = hauteurCouronnement                      m   convention @C
+    corniceHeight         = hauteurPlaqueMutules + hauteurBec + hauteurLarmier + hauteurFilet + hauteurCouronnement   m
+    # Saillies, depuis la ligne des axes
+    architraveTopProjection = 0.959 * M                              m   convention @C
+    architraveFootProjection = 0.972 * M                             m   convention @C
+    taeniaProjection      = 1.034 * M                                m   convention @C
+    triglyphFace          = nuFrise                                  m   convention @C
+    triglyphCapitalBandProjection = 0.984 * M                        m   convention @C
+    triglyphCapitalListelProjection = 0.994 * M                      m   convention @C
+    metopeFace            = 0.829 * M                                m   convention @C
+    mutulePlateProjection = 1.652 * M                                m   convention @C
+    dripProjection        = 1.717 * M                                m   convention @C
+    coronaProjection      = 1.721 * M                                m   convention @C
+    filletProjection      = 1.746 * M                                m   convention @C
+    crownProjection       = saillieCouronnement                      m   convention @C
+    innerFace             = 0.995 * M                                m   convention @H
+    # Frise : rythme de Vitruve
+    triglyphWidth         = triglyphe                                m   @V
+    metopeWidth           = metope                                   m   @V
+    triglyphDivisions     = serie [0.10 * triglyphe, 0.14 * triglyphe, 0.19 * triglyphe, 0.14 * triglyphe, 0.19 * triglyphe, 0.14 * triglyphe, 0.10 * triglyphe] kinds ["demi-canal", "bande", "canal", "bande", "canal", "bande", "demi-canal"]   m   convention @C
+    channelDepth          = 0.090 * M                                m   convention @C
+    # Regulae et gouttes
+    regulaProjection      = 1.032 * M                                m   convention @C
+    regulaGuttaCount      = 6                                        1   convention @C
+    regulaGuttaDiameter   = 0.072 * M                                m   convention @C
+    regulaGuttaGap        = 0.100 * M                                m   convention @C
+    regulaGuttaTopProjection = 1.029 * M                             m   convention @C
+    regulaGuttaFootProjection = 1.032 * M                            m   convention @C
+    # Mutules
+    mutuleWidth           = triglyphe                                m   convention @C
+    mutuleDepth           = 0.700 * M                                m   convention @C
+    soffitSlope           = 10                                       deg convention @C
+    mutuleGuttaFrontDiameter = 0.070 * M                             m   convention @C
+    mutuleGuttaMiddleDiameter = 0.070 * M                            m   convention @C
+    mutuleGuttaRearDiameter = 0.070 * M                              m   convention @C
+    mutuleGuttaFrontGap   = 0.200 * M                                m   convention @C
+    mutuleGuttaRearGap    = 0.200 * M                                m   convention @C
+    mutuleGuttaHeight     = 0.039 * M                                m   convention @C
+    mutuleGuttaEdgeAxis   = 0.066 * M                                m   convention @C
+    mutuleGuttaPerRow     = 6                                        1   convention @C
+    mutuleGuttaFootFlare  = 0.013 * M                                m   convention @C
+} -> en
+
+# Pente 1 : 4,1 (C : 4,08 et 4,14). La corniche rampante atteint le dessus de
+# l'entablement en deca de l'avant du couronnement (X_e = demi-facade + saillie
+# du couronnement) : le faite est pose 0,5 % sous la borne.
+Fronton --> temple.pediment(en) {
+    rakingRun             = penteRampant                             ratio   convention @C
+    apexRise              = 0.995 * (demiFacade + saillieCouronnement) / penteRampant   m
+    rakingProjection      = 1.0425 * M                               m   convention @H
+    tympanumFace          = 0.79 * M                                 m   convention @C
+    rakingHeights         = serie [0.0525 * M, 0.0175 * M, 0.21 * M, 0.0725 * M, 0.0325 * M] kinds ["listel", "filet", "larmier", "gorge de la sous-face (bec)", "filet"]   m   convention @H
+    rakingSection         = polygone u [0, 0.0425 * M, 0.0425 * M, 0.11 * M, 0.11 * M, 0.56 * M, 0.705 * M, 0.795 * M, 0.85 * M, 0.88 * M, 0.91 * M, 0.94 * M, 0.968 * M, 0.968 * M, 0.9825 * M, 1.0425 * M, 1.0425 * M, 0] h [0, 0, 0.0325 * M, 0.0325 * M, 0.105 * M, 0.105 * M, 0.1 * M, 0.0835 * M, 0.068 * M, 0.058 * M, 0.0435 * M, 0.0175 * M, 0.0175 * M, 0.3325 * M, 0.365 * M, 0.37 * M, 0.385 * M, 0.385 * M]   m   convention @H
+    sima                  = manquant                                 m
+} -> pd
+
+# Cella in antis (H), rapportee au peristyle : nu exterieur des murs longs a
+# 0,617 de la demi-facade, pteras et refends en entraxes et en fraction du
+# toichobate, hauteurs en modules ou calees sur l'entablement. Sans cella, ni
+# cette regle ni MursEtPorches ne produisent rien.
+Cella : cella == "in_antis" --> temple.cella(co) {
+    toichobateRise        = hauteurToichobate                        m   convention @H
+    pteronEast            = pteronAvant                              m   convention @H
+    pteronWest            = pteronArriere                            m   convention @H
+    toichobateOverhang    = 0.193 * M                                m   convention @H
+    longWallThickness     = epaisseurMur                             m   convention @H
+    longWallSpan          = porteeMur                                m   convention @H
+    wallTop               = hautMur                                  m   convention @H
+    eastCrossWallPosition = 0.223 * longueurToichobate               m   convention @H
+    eastCrossWallThickness = epaisseurRefendEst                      m   convention @H
+    westCrossWallPosition = 0.169 * longueurToichobate               m   convention @H
+    westCrossWallThickness = epaisseurMur                            m   convention @H
+    doorWidth             = largeurPorte                             m   convention @H
+    naosFloorHeight       = hauteurSolNaos                           m   convention @H
+    lintelHeight          = 0.767 * (hautMur - hauteurSolNaos)       m   convention @H
+    doorJambOffset        = (porteeMur - largeurPorte) / 2           m
+    thresholdLength       = 1.41 * largeurPorte                      m   convention @H
+    thresholdProjection   = 0.726 * M                                m   convention @H
+    thresholdDepth        = epaisseurRefendEst                       m
+    eastAntaRetreat       = 0.191 * M                                m   convention @H
+    westAntaRetreat       = 0.171 * M                                m   convention @H
+    antaInnerProjection   = 0.205 * M                                m   convention @H
+    antaOuterProjection   = 0.169 * M                                m   convention @H
+    antaHeadLength        = 1.909 * M                                m   convention @H
+    porchColumnDiameter   = 0.99 * D                                 m   convention @H
+    porchColumnHeight     = hauteurColonne - hauteurToichobate       m
+    porchColumnOffset     = 0.2 * porteeMur                          m   convention @H
+    pronaosColumnAxis     = longueurStylobate / 2 - pteronAvant - 1.30 * M    m   convention @H
+    opisthodomosColumnAxis = longueurStylobate / 2 - pteronArriere - 1.17 * M m   convention @H
+    porchArchitraveHeight = hauteurArchitrave                        m
+    porchFriezeHeight     = hauteurFrise                             m
+    porchEntablatureDepth = profondeurEntablementPorche              m   convention @H
+    porchEntablatureFront = profondeurEntablementPorche / 2          m
+} -> ce
+
+# Assises, du stylobate (rang 0) a l'euthynteria (rang 3).
+Degres --> {
+    temple.krepisCourse(demiLargeurStylobate, demiProfondeurStylobate, dessusDeuxiemeDegre, dessusStylobate, 0)
+    temple.krepisCourse(demiLargeurDeuxiemeDegre, demiProfondeurDeuxiemeDegre, dessusTroisiemeDegre, dessusDeuxiemeDegre, 1)
+    temple.krepisCourse(demiLargeurTroisiemeDegre, demiProfondeurTroisiemeDegre, dessusEuthynteria, dessusTroisiemeDegre, 2)
+    temple.krepisCourse(demiLargeurEuthynteria, demiProfondeurEuthynteria, 0, dessusEuthynteria, 3)
+}
+
+# Colonnes du peristyle, cote par cote (Front, Right, Back, Left), chaque cote
+# de son angle (rang 0, colonne d'angle) a la colonne qui precede l'angle
+# suivant ; posees sur le stylobate.
+Peristasis --> {
+    for i in 0 .. colonnes - 2 : temple.column(co, if i == 0 then "angle" else "courante", "Front", i) @ (
+        if i == 0 then pe.axeXmin else axeFacade(i), pe.axeYmin, kr.dessus)
+    for j in 0 .. flanc - 2 : temple.column(co, if j == 0 then "angle" else "courante", "Right", j) @ (
+        pe.axeXmax, if j == 0 then pe.axeYmin else axeFlanc(j), kr.dessus)
+    for i in 0 .. colonnes - 2 : temple.column(co, if i == 0 then "angle" else "courante", "Back", i) @ (
+        if i == 0 then pe.axeXmax else axeFacade(colonnes - 1 - i), pe.axeYmax, kr.dessus)
+    for j in 0 .. flanc - 2 : temple.column(co, if j == 0 then "angle" else "courante", "Left", j) @ (
+        pe.axeXmin, if j == 0 then pe.axeYmax else axeFlanc(flanc - 1 - j), kr.dessus)
+}
+
+# Anneau de l'entablement, puis triglyphes, regulae et mutules, chacun dans
+# l'ordre de sa disposition ; tous posent sur le sommet des colonnes (EN10).
+AnneauEtOrnements --> {
+    temple.ring(en, co.sommet)
+    each p in temple.frieze(en) : temple.triglyph(p, co.sommet)
+    each p in temple.regulae(en) : temple.regula(p, co.sommet)
+    each p in temple.mutules(en) : temple.mutule(p, co.sommet)
+}
+
+# Corniches rampantes Front et Back, puis le comble, dans l'ordre de
+# BuildPedimentPieces ; posees sur le sommet des colonnes (EN10).
+RampantsEtComble --> {
+    temple.rakingCornice(pd, "Front", co.sommet)
+    temple.rakingCornice(pd, "Back", co.sommet)
+    temple.roofPocket(pd, co.sommet)
+}
+
+# Pieces de la cella, dans l'ordre de BuildGreekCellaPieces, puis les colonnes
+# des porches, chacune a son axe ; le sommet des colonnes sert au controle de la
+# cella sous l'anneau de l'entablement.
+MursEtPorches : cella == "in_antis" --> {
+    temple.cellaPieces(ce, en, co.sommet) -> cl
+    each p in temple.porchAxes(cl) : temple.porchColumn(ce, p) @ p
+}

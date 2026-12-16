@@ -7,6 +7,10 @@ project(cgarchi-cli)
 # sortie. Le serveur MCP de mcp/ l'appelle.
 add_executable(cgarchi-cli main.cpp)
 target_link_libraries(cgarchi-cli PRIVATE cgarchi)
+# Arguments relus en UTF-16 (CommandLineToArgvW).
+if (WIN32)
+    target_link_libraries(cgarchi-cli PRIVATE shell32)
+endif()
 
 # Bibliotheques que cgmesh importe : copiees a cote de l'exe pour qu'il demarre
 # hors de l'arbre de build (memes blocs que test/CMakeLists.txt).

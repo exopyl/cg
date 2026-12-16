@@ -6,18 +6,16 @@
 //   cgarchi-cli levels    --settings <fichier|-> [--grammar <fichier>]
 //   cgarchi-cli defaults  [--order <ordre>] [--source <source>]
 //   cgarchi-cli data      orders [--source <source>] | hephaistos | grammar
-//   cgarchi-cli temple    [--params <fichier|->] --out <chemin.obj|.glb|.stl> [--grammar <fichier>]
-//                         [--document <chemin.json>]
-//   cgarchi-cli temple-params [--grammar <fichier>]
+//   cgarchi-cli grammar   <id|fichier> [--param nom=valeur]... --glb <chemin.glb>
 //
-// `temple` derive un temple de la grammaire (doric-temple/v1, embarquee par
-// defaut, classical_temple_grammar.h) : parametres en objet JSON
-// {"colonnes": 8, "module": 0.6, ...}, absents a leur valeur par defaut. Le
-// document "monument/v25" derive est lu par le lecteur strict du monument puis
-// construit par BuildMonumentMesh ; --document l'ecrit. OBJ en metres ; GLB et
-// STL en millimetres, comme le noeud shape.classical.greek_temple, le GLB avec
-// ses aretes vives (BuildCreaseSplitMesh). `temple-params` ecrit les parametres
-// de la grammaire, leur domaine et leur valeur par defaut.
+// `grammar` derive une grammaire .grammar de la bibliotheque `temple`
+// (shape_grammar_temple.h) : `<id>` egal a l'identifiant de la grammaire
+// embarquee (doric-temple/v2) la choisit, sinon l'argument est le chemin d'un
+// fichier. Les parametres absents prennent leur valeur par defaut. La derivation
+// est faite entiere en memoire, puis le GLB ecrit en millimetres, comme le noeud
+// shape.classical.greek_temple, avec ses aretes vives (BuildCreaseSplitMesh) :
+// un refus n'ecrit aucun fichier. Un refus de la grammaire rend sa categorie,
+// son sujet et sa ligne.
 //
 // Les reglages sont un document "classical-column/v1"
 // (src/cgarchi/schemas/classical-column-v1.schema), lu par
@@ -29,6 +27,14 @@
 // retour 0 en succes, 1 sur refus ou echec, 2 sur ligne de commande invalide.
 // `data` ecrit le JSON embarque tel quel.
 //
+// Les arguments sont lus en UTF-8 sur toutes les plateformes : sous Windows, ils
+// sont relus depuis la ligne de commande UTF-16 du processus (argv est dans la
+// page de code ANSI, qui perd ou remplace les caracteres hors de celle-ci). Les
+// fichiers lus et le GLB sont ouverts par leur chemin Unicode. OBJ
+// et STL sont ecrits par MeshIO, qui ouvre un chemin etroit : sous Windows, un
+// chemin non representable dans la page de code ANSI y est refuse (code 1). Le
+// JSON de sortie remplace un octet non UTF-8 par U+FFFD au lieu d'echouer.
+//
 // Toute la logique vit dans cgarchi ; ce fichier ne fait que la cabler.
 
 #include <cgarchi/architecture_gothic.h>
@@ -37,10 +43,10 @@
 #include <cgarchi/classical_grammar.h>
 #include <cgarchi/classical_grammar_column.h>
 #include <cgarchi/classical_grammar_data.h>
-#include <cgarchi/classical_monument.h>
-#include <cgarchi/classical_temple_grammar.h>
 #include <cgarchi/parameterized_classical.h>
 #include <cgarchi/parameterized_classical_json.h>
+#include <cgarchi/shape_grammar_core.h>
+#include <cgarchi/shape_grammar_temple.h>
 
 #include "mesh.h"
 #include "mesh_crease_normals.h"
@@ -51,6 +57,7 @@
 #include <algorithm>
 #include <cctype>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -65,6 +72,14 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <shellapi.h>
 #endif
 
 using nlohmann::json;
@@ -80,9 +95,7 @@ constexpr const char *kUsage =
 	"  cgarchi-cli defaults  [--order toscan|dorique|ionique|corinthien|composite]\n"
 	"                        [--source vignole|vitruve|serlio|palladio|scamozzi]\n"
 	"  cgarchi-cli data      orders [--source vignole|vitruve|serlio|palladio|scamozzi] | hephaistos | grammar\n"
-	"  cgarchi-cli temple    [--params <file|->] --out <path.obj|.glb|.stl> [--grammar <file>]\n"
-	"                        [--document <path.json>]\n"
-	"  cgarchi-cli temple-params [--grammar <file>]\n";
+	"  cgarchi-cli grammar   <id|file> [--param name=value]... --glb <path.glb>\n";
 
 // Cles des ordres, dans l'ordre de classical::Order (schema classical-column/v1).
 const std::vector<std::string> kOrderKeys = {"toscan", "dorique", "ionique", "corinthien", "composite"};
@@ -93,9 +106,11 @@ struct CliError
 	std::string message;
 };
 
+// Un octet non UTF-8 d'une chaine (message d'une bibliotheque, contenu d'un
+// fichier lu) devient U+FFFD : le refus garde sa categorie et son sujet.
 int Emit (const json &j, int code)
 {
-	std::cout << j.dump (2) << '\n';
+	std::cout << j.dump (2, ' ', false, json::error_handler_t::replace) << '\n';
 	return code;
 }
 
@@ -144,11 +159,50 @@ void CheckKnown (const std::map<std::string, std::string> &opts, const std::vect
 			throw CliError {2, "option inconnue : " + kv.first};
 }
 
+// Chemin d'un argument, lu en UTF-8.
+std::filesystem::path PathOf (const std::string &utf8)
+{
+	return std::filesystem::u8path (utf8);
+}
+
+// Chemin etroit pour une API qui ouvre le fichier par fopen (MeshIO). Sous
+// Windows, fopen lit la page de code ANSI : le chemin UTF-8 y est converti sans
+// correspondance approchee, et refuse (CliError 1) s'il n'y est pas representable.
+std::string NarrowPathOf (const std::string &utf8)
+{
+#ifdef _WIN32
+	if (GetACP () == CP_UTF8)
+		return utf8;
+	const std::wstring wide = PathOf (utf8).wstring ();
+	BOOL lossy = FALSE;
+	const int size = WideCharToMultiByte (CP_ACP, WC_NO_BEST_FIT_CHARS, wide.c_str (), int (wide.size ()), nullptr, 0,
+	                                      nullptr, &lossy);
+	std::string narrow (std::size_t (size > 0 ? size : 0), '\0');
+	if (size > 0)
+		WideCharToMultiByte (CP_ACP, WC_NO_BEST_FIT_CHARS, wide.c_str (), int (wide.size ()), narrow.data (), size,
+		                     nullptr, &lossy);
+	if (lossy || (size == 0 && !wide.empty ()))
+		throw CliError {1, "chemin non representable dans la page de code ANSI (" + std::to_string (GetACP ()) +
+		                       "), seul le GLB l'accepte : " + utf8};
+	return narrow;
+#else
+	return utf8;
+#endif
+}
+
+// Ecrit `bytes` dans le fichier `path` (UTF-8) ; leve CliError 1 en echec.
+void WriteBytes (const std::string &path, const std::string &bytes)
+{
+	std::ofstream out (PathOf (path), std::ios::binary);
+	if (!out.write (bytes.data (), std::streamsize (bytes.size ())) || !out.flush ())
+		throw CliError {1, "ecriture impossible : " + path};
+}
+
 std::string ReadText (const std::string &path)
 {
 	if (path == "-")
 		return std::string (std::istreambuf_iterator<char> (std::cin), {});
-	std::ifstream in (path, std::ios::binary);
+	std::ifstream in (PathOf (path), std::ios::binary);
 	if (!in)
 		throw CliError {1, "lecture impossible : " + path};
 	return std::string (std::istreambuf_iterator<char> (in), {});
@@ -202,19 +256,24 @@ std::string Extension (const std::string &path)
 	return ext;
 }
 
-// Ecrit le maillage selon l'extension ; leve CliError en echec.
+// Ecrit le maillage selon l'extension ; leve CliError en echec. Le GLB est
+// serialise en memoire puis ecrit par son chemin Unicode ; OBJ et STL passent
+// par le chemin etroit de NarrowPathOf.
 void WriteMesh (const Mesh &mesh, const std::string &path)
 {
 	const std::string ext = Extension (path);
-	int rc = -1;
-	if (ext == "obj")
-		rc = MeshIO::export_obj (mesh, path.c_str ());
-	else if (ext == "glb")
-		rc = MeshIO::export_glb (mesh, path.c_str ());
-	else if (ext == "stl")
-		rc = MeshIO::export_stl_binary (mesh, path.c_str ());
-	else
+	if (ext == "glb")
+	{
+		const std::string bytes = MeshIO::export_glb_bytes (mesh);
+		if (bytes.empty ())
+			throw CliError {1, "ecriture impossible : " + path};
+		WriteBytes (path, bytes);
+		return;
+	}
+	if (ext != "obj" && ext != "stl")
 		throw CliError {2, "format de sortie non pris en charge (obj, glb, stl) : " + path};
+	const std::string narrow = NarrowPathOf (path);
+	const int rc = ext == "obj" ? MeshIO::export_obj (mesh, narrow.c_str ()) : MeshIO::export_stl_binary (mesh, narrow.c_str ());
 	if (rc != 0)
 		throw CliError {1, "ecriture impossible : " + path};
 }
@@ -385,110 +444,117 @@ int CmdData (const std::vector<std::string> &args)
 	return 0;
 }
 
-// Grammaire du temple : celle du fichier, ou la grammaire embarquee.
-cgarchi::classical::TempleGrammar LoadTempleGrammar (const std::map<std::string, std::string> &opts)
+// Arguments de `grammar` apres <id|fichier> : "--param nom=valeur" (repetable)
+// et "--glb chemin" ; CliError 2 sur toute autre forme.
+void ParseGrammarOptions (const std::vector<std::string> &args, cgarchi::shape_grammar::GrammarParameters &params,
+                          std::string &out)
 {
-	if (!opts.count ("--grammar"))
-		return cgarchi::classical::DoricTempleGrammar ();
-	const std::string &path = opts.at ("--grammar");
-	return cgarchi::classical::TempleGrammar::Parse (ReadText (path), path);
+	for (std::size_t i = 3; i < args.size (); ++i)
+	{
+		const std::string &a = args[i];
+		if (a != "--param" && a != "--glb")
+			throw CliError {2, "argument inattendu : " + a};
+		if (i + 1 >= args.size ())
+			throw CliError {2, "valeur manquante pour " + a};
+		const std::string &v = args[++i];
+		if (a == "--glb")
+		{
+			if (!out.empty ())
+				throw CliError {2, "--glb donne deux fois"};
+			out = v;
+			continue;
+		}
+		const std::size_t eq = v.find ('=');
+		if (eq == std::string::npos || eq == 0)
+			throw CliError {2, "--param : nom=valeur attendu, lu '" + v + "'"};
+		if (!params.emplace (v.substr (0, eq), v.substr (eq + 1)).second)
+			throw CliError {2, "--param : parametre '" + v.substr (0, eq) + "' donne deux fois"};
+	}
+	if (out.empty ())
+		throw CliError {2, "option requise : --glb"};
+	if (Extension (out) != "glb")
+		throw CliError {2, "--glb : chemin .glb attendu : " + out};
 }
 
-int CmdTempleParams (const std::vector<std::string> &args)
+int CmdGrammar (const std::vector<std::string> &args)
 {
-	auto opts = ParseOptions (args, 2, {});
-	CheckKnown (opts, {"--grammar"});
-	const cgarchi::classical::TempleGrammar grammar = LoadTempleGrammar (opts);
-	json params = json::array ();
-	for (const auto &p : grammar.Parameters ())
+	namespace sg = cgarchi::shape_grammar;
+	if (args.size () < 3 || args[2].rfind ("--", 0) == 0)
+		throw CliError {2, "grammaire attendue : identifiant ou fichier"};
+	const std::string &which = args[2];
+	sg::GrammarParameters params;
+	std::string out;
+	ParseGrammarOptions (args, params, out);
+
+	auto registry = std::make_shared<sg::LibraryRegistry> ();
+	registry->Add (sg::TempleLibrary ());
+	try
 	{
-		json j = {{"name", p.name}, {"default", p.defaultValue}, {"description", p.description}};
-		if (p.kind == cgarchi::classical::TempleGrammarParameter::Kind::Enum)
-		{
-			j["type"] = "enum";
-			j["choices"] = p.choices;
-		}
-		else
-		{
-			j["type"] = p.kind == cgarchi::classical::TempleGrammarParameter::Kind::Int ? "int" : "real";
-			j["min"] = p.min;
-			j["max"] = p.max;
-		}
-		params.push_back (j);
+		std::shared_ptr<const sg::GrammarTree> tree =
+		    sg::LoadGrammar (sg::DoricTempleGrammarV2Text (), "embedded:grammar_doric_temple.grammar", registry);
+		if (which != tree->id)
+			tree = sg::LoadGrammar (ReadText (which), which, registry);
+		const sg::Instance instance = sg::Instantiate (tree, params);
+		sg::MeshSink sink;
+		sg::Derive (instance, sink);
+
+		std::vector<unsigned> faces = sink.Faces ();
+		Mesh mesh;
+		mesh.SetVertices (static_cast<unsigned> (sink.VertexCount ()), sink.Vertices ().data ());
+		mesh.SetFaces (static_cast<unsigned> (sink.FaceCount ()), 3, faces.data ());
+		if (mesh.GetNFaces () == 0)
+			return Fail ("maillage vide");
+		mesh.scale (1000.0f);
+		WriteMesh (BuildCreaseSplitMesh (mesh, kDefaultCreaseAngleDeg), out);
+
+		json j = MeshSummary (mesh, out);
+		j["ok"] = true;
+		j["unit"] = "mm";
+		j["grammar"] = tree->id;
+		j["parameters"] = instance.parameters;
+		j["pieces"] = sink.Parts ().size ();
+		return Emit (j, 0);
 	}
-	return Emit ({{"ok", true}, {"grammar", grammar.Id ()}, {"monument", grammar.Monument ()}, {"parameters", params}}, 0);
+	catch (const sg::GrammarError &e)
+	{
+		return Emit ({{"ok", false},
+		              {"error", e.what ()},
+		              {"category", sg::CategoryId (e.Category ())},
+		              {"subject", e.Subject ()},
+		              {"line", e.Line ()}},
+		             1);
+	}
 }
 
-int CmdTemple (const std::vector<std::string> &args)
+#ifdef _WIN32
+// Arguments du processus en UTF-8, relus de sa ligne de commande UTF-16 ;
+// std::nullopt si elle ne peut pas etre decoupee.
+std::optional<std::vector<std::string>> Utf8Arguments ()
 {
-	using namespace cgarchi::classical;
-	auto opts = ParseOptions (args, 2, {});
-	CheckKnown (opts, {"--params", "--out", "--grammar", "--document"});
-	const std::string out = Require (opts, "--out");
-	const std::string ext = Extension (out);
-	if (ext != "obj" && ext != "glb" && ext != "stl")
-		throw CliError {2, "format de sortie non pris en charge (obj, glb, stl) : " + out};
-
-	TempleGrammarParameters params;
-	if (opts.count ("--params"))
+	int count = 0;
+	struct LocalDeleter
 	{
-		const json j = json::parse (ReadText (opts.at ("--params")), nullptr, false);
-		if (j.is_discarded () || !j.is_object ())
-			throw CliError {1, "parametres : objet JSON attendu (" + opts.at ("--params") + ")"};
-		for (const auto &[name, value] : j.items ())
-		{
-			if (value.is_string ())
-				params[name] = value.get<std::string> ();
-			else if (value.is_number ())
-				params[name] = value.dump ();
-			else
-				throw CliError {1, "parametre '" + name + "' : nombre ou chaine attendu"};
-		}
-	}
-
-	const TempleGrammar grammar = LoadTempleGrammar (opts);
-	const TempleDerivation derivation = grammar.Derive (params);
-	if (opts.count ("--document"))
+		void operator() (LPWSTR *p) const { LocalFree (p); }
+	};
+	const std::unique_ptr<LPWSTR, LocalDeleter> wide (CommandLineToArgvW (GetCommandLineW (), &count));
+	if (!wide)
+		return std::nullopt;
+	std::vector<std::string> args;
+	args.reserve (std::size_t (count));
+	for (int i = 0; i < count; ++i)
 	{
-		std::ofstream doc (opts.at ("--document"), std::ios::binary);
-		if (!(doc << derivation.documentJson << '\n'))
-			throw CliError {1, "ecriture impossible : " + opts.at ("--document")};
+		const wchar_t *w = wide.get ()[i];
+		const int size = WideCharToMultiByte (CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
+		if (size <= 0)
+			return std::nullopt;
+		std::string a (std::size_t (size), '\0');
+		WideCharToMultiByte (CP_UTF8, 0, w, -1, a.data (), size, nullptr, nullptr);
+		a.pop_back ();
+		args.push_back (std::move (a));
 	}
-	const MonumentData data = ParseMonument (derivation.documentJson);
-	MonumentBuild build = BuildMonumentMesh (data);
-
-	if (ext == "obj")
-		WriteMesh (*build.mesh, out);
-	else
-	{
-		build.mesh->scale (1000.0f);
-		if (ext == "glb")
-			WriteMesh (BuildCreaseSplitMesh (*build.mesh, kDefaultCreaseAngleDeg), out);
-		else
-			WriteMesh (*build.mesh, out);
-	}
-
-	static const char *kPartNames[kMonumentPartCount] = {
-		"krepis", "peristyle", "columns", "entablature", "pediment", "cella", "porches", "interior",
-		"epicranitis", "porchExtension", "eastCeiling", "flankCeilings", "ceilings", "roof"};
-	static const char *kStateNames[] = {"built", "completeNotBuilt", "incomplete", "absent", "blocked"};
-	json parts = json::object ();
-	for (const MonumentPartReport &r : build.report)
-		parts[kPartNames[static_cast<int> (r.part)]] = kStateNames[static_cast<int> (r.state)];
-
-	json j = MeshSummary (*build.mesh, out);
-	j["ok"] = true;
-	j["unit"] = ext == "obj" ? "m" : "mm";
-	j["grammar"] = grammar.Id ();
-	j["parameters"] = derivation.parameters;
-	j["derivation"] = derivation.symbols;
-	j["blocks"] = derivation.blocks;
-	j["parts"] = parts;
-	j["pieces"] = build.parts.size ();
-	if (opts.count ("--document"))
-		j["document"] = opts.at ("--document");
-	return Emit (j, 0);
+	return args;
 }
+#endif
 
 } // namespace
 
@@ -497,8 +563,15 @@ int main (int argc, char **argv)
 #ifdef _WIN32
 	// Sorties UTF-8 telles quelles : pas de traduction de fin de ligne.
 	_setmode (_fileno (stdout), _O_BINARY);
-#endif
+	(void) argc;
+	(void) argv;
+	const std::optional<std::vector<std::string>> utf8 = Utf8Arguments ();
+	if (!utf8)
+		return Fail ("ligne de commande illisible (CommandLineToArgvW)");
+	const std::vector<std::string> &args = *utf8;
+#else
 	const std::vector<std::string> args (argv, argv + argc);
+#endif
 	if (args.size () < 2)
 	{
 		std::cerr << kUsage;
@@ -512,8 +585,7 @@ int main (int argc, char **argv)
 		if (cmd == "levels")    return CmdLevels (args);
 		if (cmd == "defaults")  return CmdDefaults (args);
 		if (cmd == "data")      return CmdData (args);
-		if (cmd == "temple")    return CmdTemple (args);
-		if (cmd == "temple-params") return CmdTempleParams (args);
+		if (cmd == "grammar")   return CmdGrammar (args);
 		std::cerr << kUsage;
 		return 2;
 	}

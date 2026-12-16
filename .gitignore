@@ -69,3 +69,4 @@ CMakeUserPresets.json
 maker/web/data/templates/
 maker/web/data/fonts/
 maker/web/data/svg/
+__pycache__/
