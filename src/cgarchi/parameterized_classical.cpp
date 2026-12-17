@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <exception>
 #include <string>
 #include <string_view>
 #include <vector>
 #include <memory>
 #include <stdexcept>
+#include <system_error>
 #include <utility>
 
 #include <cgarchi/classical_acanthus.h>
@@ -28,9 +30,11 @@ namespace
 {
 
 // Ramene chaque reglage de valeur finie dans le domaine que son Parameter
-// expose : enumerations dans leurs choix, Module, Slenderness, Radial segments
-// et Curve segments dans leurs bornes. Un module ou un elancement NaN reste NaN
-// (std::clamp) ; l'elancement NaN fait echouer la construction (ShaftProfile).
+// expose : enumerations dans leurs choix, Module, Slenderness, Radial segments,
+// Curve segments et Leaf tip overhang dans leurs bornes. Un module, un
+// elancement ou un debord NaN reste NaN (std::clamp) ; l'elancement NaN fait
+// echouer la construction (ShaftProfile), le debord NaN aussi
+// (ColumnMeshParameters).
 void ClampClassicalColumnSettings (ClassicalColumnSettings &s)
 {
 	s.source = std::clamp (s.source, 0, classical::kOrderSourceCount - 1);
@@ -42,16 +46,20 @@ void ClampClassicalColumnSettings (ClassicalColumnSettings &s)
 	s.slenderness = std::clamp (s.slenderness, kClassicalSlendernessMin, kClassicalSlendernessMax);
 	s.radialSegments = std::clamp (s.radialSegments, kClassicalRadialSegmentsMin, kClassicalRadialSegmentsMax);
 	s.curveSegments = std::clamp (s.curveSegments, kClassicalCurveSegmentsMin, kClassicalCurveSegmentsMax);
+	s.beakOverhang = std::clamp (s.beakOverhang, kClassicalBeakOverhangMin, kClassicalBeakOverhangMax);
 }
 
 // Conseil de la banniere de la colonnade sur Capital ornaments : un niveau de
-// moins (Heavy : Light ; Light : None), si l'ornement du chapiteau est construit.
+// moins (Sculpted : Heavy ; Heavy : Light ; Light : None), si l'ornement du
+// chapiteau est construit.
 std::string CapitalOrnamentsAdvice (const classical::OrderData &order, const ClassicalColumnSettings &settings)
 {
 	if (order.order != classical::Order::Corinthian || !settings.volutes)
 		return {};
 	switch (static_cast<classical::OrnamentDetail> (settings.capitalOrnaments))
 	{
+	case classical::OrnamentDetail::Sculpted:
+		return ", ou regler Capital ornaments a Heavy";
 	case classical::OrnamentDetail::Heavy:
 		return ", ou regler Capital ornaments a Light";
 	case classical::OrnamentDetail::Light:
@@ -59,6 +67,85 @@ std::string CapitalOrnamentsAdvice (const classical::OrderData &order, const Cla
 	default:
 		return {};
 	}
+}
+
+// Chapiteau d'auteur construit sans ornement (ClassicalColumnWarnings).
+// Le chapiteau composite de Vignole, sans volute, est hors perimetre du module
+// (en-tete) : la regle vise les donnees d'auteur.
+std::string AuthorCapitalWarning (const classical::OrderData &order)
+{
+	if (order.source == classical::OrderSource::Vignole)
+		return {};
+	std::string missing;
+	switch (order.order)
+	{
+	case classical::Order::Ionic:
+	case classical::Order::Composite:
+		if (!classical::detail::OrderHasData (order, "volute"))
+			missing = "volutes non tracees, absentes des donnees de la source ; Volutes sans effet";
+		break;
+	case classical::Order::Corinthian:
+		if (!classical::detail::OrderHasData (order, "acanthus"))
+			missing = "acanthe non tracee, absente des donnees de la source ; Volutes et Capital ornaments sans effet";
+		break;
+	default:
+		break;
+	}
+	if (missing.empty ())
+		return {};
+	return classical::SourceOrderLabel (order.source, order.order) + " : chapiteau construit sans ornement : " + missing;
+}
+
+// Raison pour laquelle l'ornement corinthien n'est pas construit, la premiere
+// qui s'applique ; nul s'il l'est.
+const char *CorinthianOrnamentAbsence (const classical::OrderData &order, const ClassicalColumnSettings &settings)
+{
+	if (order.order != classical::Order::Corinthian)
+		return "ordre non corinthien";
+	if (!classical::detail::OrderHasData (order, "acanthus"))
+		return "acanthe absente des donnees de la source";
+	if (!settings.volutes)
+		return "Volutes decoche";
+	if (settings.capitalOrnaments == static_cast<int> (classical::OrnamentDetail::None))
+		return "Capital ornaments None";
+	return nullptr;
+}
+
+// Debord des becs (ClassicalColumnWarnings, registre AC-96). Le debord NaN ne
+// rend rien : la construction le refuse.
+std::string BeakOverhangWarning (const classical::OrderData &order, const ClassicalColumnSettings &settings)
+{
+	if (!(settings.beakOverhang > 0.f))
+		return {};
+	if (const char *reason = CorinthianOrnamentAbsence (order, settings))
+		return std::string ("Leaf tip overhang sans effet : ") + reason;
+	char text[32];
+	const std::to_chars_result written = std::to_chars (text, text + sizeof text, settings.beakOverhang);
+	const std::string value = written.ec == std::errc () ? std::string (text, written.ptr) : std::string ("?");
+	return "ecart a Vignole : debord des becs (Leaf tip overhang " + value +
+	       ") : becs des feuilles F avances vers les plans des cornes de l'abaque ; sans effet sur les feuilles E, deja "
+	       "au-dela de ces plans";
+}
+
+// Vrilles sous les cornes (ClassicalColumnWarnings, registre AC-110).
+std::string CornerTendrilsWarning (const classical::OrderData &order, const ClassicalColumnSettings &settings)
+{
+	if (!settings.cornerTendrils)
+		return {};
+	if (const char *reason = CorinthianOrnamentAbsence (order, settings))
+		return std::string ("Corner tendrils sans effet : ") + reason;
+	return "ecart a Vignole : vrille sous chaque corne de l'abaque (Corner tendrils), absente des planches";
+}
+
+// Helices jointives (ClassicalColumnWarnings, registre AC-111).
+std::string JointHelicesWarning (const classical::OrderData &order, const ClassicalColumnSettings &settings)
+{
+	if (!settings.jointHelices)
+		return {};
+	if (const char *reason = CorinthianOrnamentAbsence (order, settings))
+		return std::string ("Joint helices sans effet : ") + reason;
+	return "ecart a Vignole : helices jointives (Joint helices), jour de la paire c / 2 au lieu du releve de la pl. XXVI "
+	       "(2,2 +- 0,6 p)";
 }
 
 // Choix du Parameter « Source », dans l'ordre de classical::OrderSource : un
@@ -179,6 +266,7 @@ std::unique_ptr<Mesh> LatheColumn (const OrderData &order, const ClassicalColumn
 	LatheOptions lathe;
 	lathe.radialSegments = settings.radialSegments;
 	lathe.scale = LatheScale (order, settings);
+	lathe.refinement = AbacusMouldingRefinement (order, profile);
 	return LatheColumnProfile (profile, lathe);
 }
 
@@ -205,6 +293,9 @@ void AppendCorinthianOrnament (Mesh &mesh, const OrderData &order, const Classic
 	acanthus.detail = static_cast<OrnamentDetail> (settings.capitalOrnaments);
 	acanthus.scale = LatheScale (order, settings);
 	acanthus.radialSegments = settings.radialSegments;
+	acanthus.beakOverhang = settings.beakOverhang;
+	acanthus.cornerTendrils = settings.cornerTendrils;
+	acanthus.jointHelices = settings.jointHelices;
 	AppendOrnament (mesh, BuildCorinthianOrnamentGeometry (order, profile, acanthus));
 }
 
@@ -221,28 +312,12 @@ std::unique_ptr<Mesh> BuildClassicalColumnMesh (const ClassicalColumnSettings &s
 std::string ClassicalColumnWarnings (const ClassicalColumnSettings &settings)
 {
 	const classical::OrderData &order = classical::detail::CheckedOrder (settings, "ClassicalColumnWarnings");
-	// Le chapiteau composite de Vignole, sans volute, est hors perimetre du
-	// module (en-tete) : la regle vise les donnees d'auteur.
-	if (order.source == classical::OrderSource::Vignole)
-		return {};
-	std::string missing;
-	switch (order.order)
-	{
-	case classical::Order::Ionic:
-	case classical::Order::Composite:
-		if (!classical::detail::OrderHasData (order, "volute"))
-			missing = "volutes non tracees, absentes des donnees de la source ; Volutes sans effet";
-		break;
-	case classical::Order::Corinthian:
-		if (!classical::detail::OrderHasData (order, "acanthus"))
-			missing = "acanthe non tracee, absente des donnees de la source ; Volutes et Capital ornaments sans effet";
-		break;
-	default:
-		break;
-	}
-	if (missing.empty ())
-		return {};
-	return classical::SourceOrderLabel (order.source, order.order) + " : chapiteau construit sans ornement : " + missing;
+	std::string warnings;
+	for (const std::string &w : {AuthorCapitalWarning (order), BeakOverhangWarning (order, settings), CornerTendrilsWarning (order, settings),
+	                             JointHelicesWarning (order, settings)})
+		if (!w.empty ())
+			warnings += (warnings.empty () ? "" : "\n") + w;
+	return warnings;
 }
 
 ClassicalColumnLevels ComputeClassicalColumnLevels (const ClassicalColumnSettings &settings)
@@ -270,7 +345,10 @@ std::vector<Parameter> ParameterizedClassicalColumn::GetParameters ()
 		Parameter::MakeEnum ("Doric cornice", &s.doricCornice, {"Dentils", "Mutules"}),
 		Parameter::MakeBool ("Ornament envelope", &s.envelope),
 		Parameter::MakeBool ("Volutes", &s.volutes),
-		Parameter::MakeEnum ("Capital ornaments", &s.capitalOrnaments, {"None", "Light", "Heavy"}),
+		Parameter::MakeEnum ("Capital ornaments", &s.capitalOrnaments, {"None", "Light", "Heavy", "Sculpted"}),
+		Parameter::MakeFloat ("Leaf tip overhang", &s.beakOverhang, kClassicalBeakOverhangMin, kClassicalBeakOverhangMax),
+		Parameter::MakeBool ("Corner tendrils", &s.cornerTendrils),
+		Parameter::MakeBool ("Joint helices", &s.jointHelices),
 		Parameter::MakeBool ("Flutes", &s.flutes),
 		Parameter::MakeEnum ("Doric flutes", &s.doricFlutes, {"Segment (A)", "Semicircle (B)"}),
 		Parameter::MakeInt ("Radial segments", &s.radialSegments, kClassicalRadialSegmentsMin, kClassicalRadialSegmentsMax),
@@ -369,7 +447,10 @@ std::vector<Parameter> ParameterizedClassicalColonnade::GetParameters ()
 		Parameter::MakeBool ("Ornaments", &m_ornaments),
 		Parameter::MakeBool ("Ornament envelope", &s.envelope),
 		Parameter::MakeBool ("Volutes", &s.volutes),
-		Parameter::MakeEnum ("Capital ornaments", &s.capitalOrnaments, {"None", "Light", "Heavy"}),
+		Parameter::MakeEnum ("Capital ornaments", &s.capitalOrnaments, {"None", "Light", "Heavy", "Sculpted"}),
+		Parameter::MakeFloat ("Leaf tip overhang", &s.beakOverhang, kClassicalBeakOverhangMin, kClassicalBeakOverhangMax),
+		Parameter::MakeBool ("Corner tendrils", &s.cornerTendrils),
+		Parameter::MakeBool ("Joint helices", &s.jointHelices),
 		Parameter::MakeBool ("Flutes", &s.flutes),
 		Parameter::MakeEnum ("Doric flutes", &s.doricFlutes, {"Segment (A)", "Semicircle (B)"}),
 		Parameter::MakeInt ("Radial segments", &s.radialSegments, kClassicalRadialSegmentsMin, kClassicalRadialSegmentsMax),

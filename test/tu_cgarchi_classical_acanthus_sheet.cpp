@@ -60,17 +60,32 @@ struct Case
 	detail::LeafStyle style;
 	OrnamentDetail detail;
 	unsigned shellTriangles, shellVertices;   // J1, registre AC-42
-	double halfWidth;                         // J17 : hw du rang (p), registre AC-41
-	double bodyRatio;                         // J17 : rapport corps / hw du decalque Olive (2,54)
+	double halfWidth;                         // J17 : hw du rang (p), registre AC-41 et AC-89
+	// J17 : rapport corps / hw, rapporte a celui du decalque Olive (2,54). F : feuille plus large (registre AC-89), corps
+	// a peine raccourci (9,40 p). E : feuille plus large et corps raccourci par la retombee (11,69 p, AC-90).
+	double bodyRatio;
+	// J17 : longueur du bec / bec nominal ; celui de E s'allonge de la retombee au-dela de 180 degres (AC-90).
+	double curlRatio = 1.0;
+	// Pour E, ecart a la pl. XXV admis par l'utilisateur (2026-12-17, AC-90, dette Dt-80) : les bornes garantissent la
+	// forme retenue.
 };
 
 // F a pi/8, E a 0 ; comptes du gabarit compile (feuille seule pour F, avec la bande pour E).
 const Case kCases[] = {
-	{"F Olive Light", CapitalPieceKind::LowerLeaf, kPi / 8.0, detail::LeafStyle::Olive, OrnamentDetail::Light, 1800, 902, 4.85, 0.84},
-	{"F Olive Heavy", CapitalPieceKind::LowerLeaf, kPi / 8.0, detail::LeafStyle::Olive, OrnamentDetail::Heavy, 10296, 5150, 4.85, 0.84},
-	{"E Olive Light", CapitalPieceKind::MiddleLeaf, 0.0, detail::LeafStyle::Olive, OrnamentDetail::Light, 1912, 958, 5.25, 1.0},
-	{"E Olive Heavy", CapitalPieceKind::MiddleLeaf, 0.0, detail::LeafStyle::Olive, OrnamentDetail::Heavy, 11016, 5510, 5.25, 1.0},
+	{"F Olive Light", CapitalPieceKind::LowerLeaf, kPi / 8.0, detail::LeafStyle::Olive, OrnamentDetail::Light, 1796, 900, 6.46, 0.57, 1.0},
+	{"F Olive Heavy", CapitalPieceKind::LowerLeaf, kPi / 8.0, detail::LeafStyle::Olive, OrnamentDetail::Heavy, 10296, 5150, 6.46, 0.57, 1.0},
+	{"E Olive Light", CapitalPieceKind::MiddleLeaf, 0.0, detail::LeafStyle::Olive, OrnamentDetail::Light, 1876, 940, 5.63, 0.82, 1.39},
+	{"E Olive Heavy", CapitalPieceKind::MiddleLeaf, 0.0, detail::LeafStyle::Olive, OrnamentDetail::Heavy, 10920, 5462, 5.63, 0.82, 1.39},
 };
+
+// Smootherstep de a a b (0 avant a, 1 apres b ; marche en b si b <= a).
+double SmoothStep (double a, double b, double x)
+{
+	if (!(b > a))
+		return x >= b ? 1.0 : 0.0;
+	const double t = std::clamp ((x - a) / (b - a), 0.0, 1.0);
+	return t * t * t * (10.0 - 15.0 * t + 6.0 * t * t);
+}
 
 struct Built
 {
@@ -78,16 +93,29 @@ struct Built
 	detail::LeafPlacement placement;
 	const detail::LeafTemplate *tpl = nullptr;
 	detail::LeafSheet sheet;
+	// Par sommet d'une face, part de H portee par la surface moyenne (registre AC-85) : (1 - smootherstep (fade[0],
+	// fade[1], y)) smootherstep (cos 75, cos 45, -b_r), b normale du revers de la porteuse.
+	std::vector<double> beta;
 };
 
-Built Build (const Case &c, double reliefScale = 1.0)
+// Feuille du cas `c` aux reglages par defaut, modifies par `tweak` s'il est donne.
+Built Build (const Case &c, const std::function<void (detail::LeafSpec &)> &tweak = {})
 {
 	Built b;
 	b.spec = detail::DefaultLeafSpec (c.detail, c.style);
-	b.spec.reliefScale = reliefScale;
+	if (tweak)
+		tweak (b.spec);
 	b.placement = detail::DefaultLeafPlacement (c.kind, c.theta);
 	b.tpl = &detail::LeafTemplateOf (c.style, c.detail);
 	b.sheet = detail::BuildLeafSheet (Envelope (), b.spec, b.placement, *b.tpl);
+	const detail::LeafBend bend (Envelope (), b.spec, b.placement, *b.tpl);
+	constexpr double kCos45 = 0.70710678118654752, kCos75 = 0.25881904510252076;
+	for (unsigned f = 0; f < b.sheet.faceVertices; ++f)
+	{
+		const double y = b.sheet.planar[f][1];
+		const std::array<double, 2> back = bend.BackNormal (b.sheet.planar[f][0] / b.placement.halfWidth, y);
+		b.beta.push_back ((1.0 - SmoothStep (b.tpl->fade[0], b.tpl->fade[1], y)) * SmoothStep (kCos75, kCos45, -back[0]));
+	}
 	return b;
 }
 
@@ -98,15 +126,17 @@ Point Vertex (const Mesh &mesh, unsigned v)
 	return {p[0], p[1], p[2]};
 }
 
-// Point de S au sommet f d'une face : S = (o (t/2 + Hb) + i (t/2 + H)) / (t + H + Hb), repere en parties.
+// Point de S au sommet f d'une face, repere en parties. Face exterieure a S + (H + t/2) n (registre AC-85), n
+// dirige de la face interieure vers la face exterieure : S = o - (H + t/2) (o - i) / l, l la lame.
 Point Surface (const Built &b, unsigned f)
 {
 	const Point o = Vertex (*b.sheet.mesh, f), in = Vertex (*b.sheet.mesh, f + b.sheet.faceVertices);
-	const double t = b.spec.thickness, H = b.sheet.planar[f][2], Hb = b.sheet.planar[f][3];
-	const double wo = 0.5 * t + Hb, wi = 0.5 * t + H, s = Envelope ().scale;
+	const double H = b.sheet.planar[f][2], s = Envelope ().scale;
+	const double blade = std::hypot (o[0] - in[0], o[1] - in[1], o[2] - in[2]) / s;
+	const double k = (H + 0.5 * b.spec.thickness) / blade;
 	Point p {};
-	for (std::size_t k = 0; k < 3; ++k)
-		p[k] = (o[k] * wo + in[k] * wi) / (wo + wi) / s;
+	for (std::size_t c = 0; c < 3; ++c)
+		p[c] = (o[c] - k * (o[c] - in[c])) / s;
 	p[2] -= Envelope ().foot;
 	return p;
 }
@@ -311,8 +341,8 @@ TEST (TEST_cgarchi_classical_acanthus_sheet, the_sheet_follows_its_template_and_
 		EXPECT_LE (body, c.bodyRatio + 0.10);
 		const double lengthScale = c.kind == CapitalPieceKind::LowerLeaf ? kLengthScaleF : kLengthScaleE;
 		const double curl = bend.BendLength () / (lengthScale * tpl.nominalCurl);
-		EXPECT_GE (curl, 0.85);
-		EXPECT_LE (curl, 1.15);
+		EXPECT_GE (curl, c.curlRatio - 0.15);
+		EXPECT_LE (curl, c.curlRatio + 0.15);
 
 		// J19 : bande de tige presente si et seulement si hStem < hFoot, pied a hStem, jeu c.
 		EXPECT_EQ (b.sheet.stemVertices > 0, withStem);
@@ -348,7 +378,11 @@ TEST (TEST_cgarchi_classical_acanthus_sheet, the_relief_stays_under_the_bound_wh
 	// corps, y dans [0,3 ; 0,8] : pres du pied, de la jonction de la bande et du depart du bec, 4 H passe
 	// le rayon de courbure du meridien (garde de courbure), sans rapport avec la borne. Hb decuple : il
 	// s'annule sur le contour, et triple il ne depasse guere le Hb de reference qui cale le bec ; le
-	// plafond ne serait pas sollicite.
+	// plafond ne serait pas sollicite. Sur le bec en eventail acheve, Hb est quintuple : decuple, il replie la face
+	// interieure sur la calotte elargie et la garde de pli refuse la feuille avant la borne (relachement decide par
+	// l'utilisateur, registre AC-93). Le seuil y = 1,3 est la fin de la rampe de l'eventail du dessin
+	// (data/acanthus_drawing.json, AC-91), que le gabarit compile ne porte pas. E Light ne voit le plafond de Hb mordre
+	// que sur un sommet.
 	for (const Case &c : kCases)
 	{
 		SCOPED_TRACE (c.name);
@@ -357,7 +391,7 @@ TEST (TEST_cgarchi_classical_acanthus_sheet, the_relief_stays_under_the_bound_wh
 		{
 			if (v.y >= 0.3 && v.y <= 0.8)
 				v.H *= 4.0;
-			v.Hb *= 10.0;
+			v.Hb *= v.y <= 1.3 ? 10.0 : 5.0;
 		}
 		const detail::LeafSpec spec = detail::DefaultLeafSpec (c.detail, c.style);
 		const detail::LeafSheet sheet = detail::BuildLeafSheet (Envelope (), spec, detail::DefaultLeafPlacement (c.kind, c.theta),
@@ -546,6 +580,14 @@ TEST (TEST_cgarchi_classical_acanthus_sheet, the_sheet_guards_are_seen)
 	};
 	EXPECT_TRUE (ThrowsWith (with ([] (detail::LeafSpec &s) { s.reliefShare = 0.0; }), "reliefShare dans ]0, 1]"));
 	EXPECT_TRUE (ThrowsWith (with ([] (detail::LeafSpec &s) { s.reliefScale = -1.0; }), "reliefScale fini et >= 0"));
+	for (const double taper : {-0.1, std::nan (""), std::numeric_limits<double>::infinity ()})
+		EXPECT_TRUE (ThrowsWith (with ([taper] (detail::LeafSpec &s) { s.edgeTaper = taper; }), "edgeTaper fini et >= 0")) << taper;
+	for (const double edge : {0.0, -0.05, std::nan (""), 0.21})
+		EXPECT_TRUE (ThrowsWith (with ([edge] (detail::LeafSpec &s) { s.edgeThickness = edge; }), "edgeThickness dans ]0, thickness]"))
+		    << edge;
+	// Bornes admises : sans bande (edgeTaper 0, epaisseur t partout), et bord a pleine epaisseur.
+	EXPECT_NO_THROW (with ([] (detail::LeafSpec &s) { s.edgeTaper = 0.0; }) ());
+	EXPECT_NO_THROW (with ([] (detail::LeafSpec &s) { s.edgeThickness = s.thickness; }) ());
 	// Sur la face exterieure, la garde de courbure (2 t + H) precede la garde de pli (t/2 + H) : un relief
 	// qui plierait la face est refuse par elle.
 	EXPECT_TRUE (ThrowsWith (with ([] (detail::LeafSpec &s) { s.reliefScale = 3.0; }), "rayon de courbure"));
@@ -590,8 +632,11 @@ TEST (TEST_cgarchi_classical_acanthus_sheet, the_back_relief_stops_at_the_core)
 }
 
 // J12' (b) : demi-largeur en arc de S dans la bande de crete (|y - y_crete| <= 0,06), r (phi - theta) lu sur le
-// maillage, dans [0,45 ; 0,80] hw du rang (pl. XXVI : capuchon de E de 4 +- 1 p). L'arc lateral vaut |X| = |u| hw :
-// le test mesure la largeur du gabarit et le placement, non la forme pliee de la calotte.
+// maillage, dans [0,45 ; 1,05] hw du rang. La pl. XXVI donne au capuchon de E 4 +- 1 p ; le bec en eventail
+// (registre AC-91) le porte pres de 1 hw, 5,6 p pour E : ecart a la planche admis par l'utilisateur (2026-12-17,
+// dette Dt-81).
+// L'arc lateral vaut |X| = |u| hw : le test mesure la largeur du gabarit et le placement, non la forme pliee de la
+// calotte.
 TEST (TEST_cgarchi_classical_acanthus_sheet, the_cap_keeps_its_width_at_the_crest)
 {
 	for (const Case &c : kCases)
@@ -611,7 +656,7 @@ TEST (TEST_cgarchi_classical_acanthus_sheet, the_cap_keeps_its_width_at_the_cres
 		}
 		ASSERT_GT (samples, 2u);
 		EXPECT_GE (width / c.halfWidth, 0.45);
-		EXPECT_LE (width / c.halfWidth, 0.80);
+		EXPECT_LE (width / c.halfWidth, 1.05);
 		std::printf ("%-14s J12' (b) demi-largeur a la crete %.3f p = %.3f hw (%u sommets)\n", c.name, width, width / c.halfWidth, samples);
 	}
 }
@@ -683,6 +728,184 @@ TEST (TEST_cgarchi_classical_acanthus_sheet, the_back_keeps_its_relief_on_the_ca
 	}
 }
 
+// Bord aminci (registres AC-86 a AC-88) : sur le contour, la lame vaut t + Hb + (1 - beta) H - beta (t -
+// edgeThickness) : edgeThickness + Hb la ou le revers suit la surface moyenne (beta = 1), t + H + Hb sur le bec
+// (beta = 0) ; sur l'axe du corps, loin du bord, t + Hb.
+TEST (TEST_cgarchi_classical_acanthus_sheet, the_sheet_thins_to_its_edge)
+{
+	for (const Case &c : kCases)
+	{
+		SCOPED_TRACE (c.name);
+		const Built b = Build (c);
+		const detail::LeafTemplateRim &rim = c.kind == CapitalPieceKind::MiddleLeaf ? b.tpl->stemRim : b.tpl->leafRim;
+		std::set<unsigned> onRim;
+		for (const detail::LeafTemplateEdge &e : rim.edges)
+			onRim.insert ({e[0], e[1]});
+		const auto blade = [&] (unsigned f) {
+			const Point o = Vertex (*b.sheet.mesh, f), in = Vertex (*b.sheet.mesh, f + b.sheet.faceVertices);
+			return std::hypot (o[0] - in[0], o[1] - in[1], o[2] - in[2]) / Envelope ().scale;
+		};
+		const double t = b.spec.thickness, thin = t - b.spec.edgeThickness;
+		double rimWorst = 0.0, thinRimMean = 0.0;
+		unsigned thinRim = 0;
+		for (const unsigned v : onRim)
+		{
+			const double H = b.sheet.planar[v][2], Hb = b.sheet.planar[v][3], beta = b.beta[v];
+			rimWorst = std::max (rimWorst, std::fabs (blade (v) - t - Hb - (1.0 - beta) * H + beta * thin));
+			if (beta == 1.0)
+			{
+				thinRimMean += blade (v);
+				++thinRim;
+			}
+		}
+		ASSERT_GT (thinRim, onRim.size () / 2);
+		thinRimMean /= thinRim;
+		EXPECT_LE (rimWorst, kTolerance);
+		EXPECT_LE (thinRimMean, b.spec.edgeThickness + 0.01);
+		double axisWorst = 0.0;
+		unsigned samples = 0;
+		for (unsigned f = 0; f < b.sheet.faceVertices; ++f)
+			if (b.sheet.planar[f][0] == 0.0 && b.sheet.planar[f][1] >= 0.3 && b.sheet.planar[f][1] <= 0.8)
+			{
+				axisWorst = std::max (axisWorst, std::fabs (blade (f) - t - b.sheet.planar[f][3]));
+				++samples;
+			}
+		ASSERT_GT (samples, 2u);
+		EXPECT_LE (axisWorst, kTolerance);
+		std::printf ("%-14s bord : ecart de la lame a la loi %.1e p ; corps : lame moyenne %.4f p sur %u des %zu sommets du bord | axe du "
+		             "corps : lame - (t + Hb) %.1e p\n",
+		             c.name, rimWorst, thinRimMean, thinRim, onRim.size (), axisWorst);
+	}
+}
+
+// Voie (b) du plan (registre AC-85). Chaque face est sur la normale de la porteuse S (LeafBend::At) en son sommet,
+// a un decalage lu le long de n = (exterieur - interieur) / lame. Face exterieure a H + t/2 partout. Corps (beta =
+// 1) : face interieure relevee avec la surface moyenne, a H - t/2 - Hb plus l'amincissement (0 a t -
+// edgeThickness). Bec et revers tourne vers le haut (beta = 0) : face interieure (extrados) a -(t/2 + Hb).
+TEST (TEST_cgarchi_classical_acanthus_sheet, the_relief_moves_both_faces_with_the_mid_surface)
+{
+	for (const Case &c : kCases)
+	{
+		SCOPED_TRACE (c.name);
+		const Built b = Build (c);
+		const detail::LeafBend bend (Envelope (), b.spec, b.placement, *b.tpl);
+		const double s = Envelope ().scale, t = b.spec.thickness, thin = t - b.spec.edgeThickness;
+		constexpr double kOffset = 1e-3;   // p : normale lue sur deux sommets float a moins de 0,05 p l'un de l'autre
+		double offNormal = 0.0, outer = 0.0, body = 0.0, cap = 0.0, lifted = 0.0;
+		unsigned bodyCount = 0, capCount = 0;
+		for (unsigned f = 0; f < b.sheet.faceVertices; ++f)
+		{
+			const Point o = Vertex (*b.sheet.mesh, f), in = Vertex (*b.sheet.mesh, f + b.sheet.faceVertices);
+			const double blade = std::hypot (o[0] - in[0], o[1] - in[1], o[2] - in[2]);
+			const Point n {(o[0] - in[0]) / blade, (o[1] - in[1]) / blade, (o[2] - in[2]) / blade};
+			const std::array<double, 3> p = bend.At (b.sheet.planar[f][0] / c.halfWidth, b.sheet.planar[f][1]);
+			const Point d {o[0] / s - p[0], o[1] / s - p[1], o[2] / s - Envelope ().foot - p[2]};
+			const double eo = d[0] * n[0] + d[1] * n[1] + d[2] * n[2], ei = eo - blade / s;
+			offNormal = std::max (offNormal, std::hypot (d[0] - eo * n[0], d[1] - eo * n[1], d[2] - eo * n[2]));
+			const double H = b.sheet.planar[f][2], Hb = b.sheet.planar[f][3], beta = b.beta[f];
+			outer = std::max (outer, std::fabs (eo - H - 0.5 * t));
+			if (beta == 1.0)
+			{
+				// Ecart de la face interieure a l'intervalle [H - t/2 - Hb, H - t/2 - Hb + thin].
+				const double lo = H - 0.5 * t - Hb;
+				body = std::max ({body, lo - ei, ei - lo - thin});
+				lifted = std::max (lifted, H);
+				++bodyCount;
+			}
+			else if (beta == 0.0)
+			{
+				cap = std::max (cap, std::fabs (ei + 0.5 * t + Hb));
+				++capCount;
+			}
+		}
+		ASSERT_GT (bodyCount, 0u);
+		ASSERT_GT (capCount, 0u);
+		EXPECT_GT (lifted, 0.3);
+		EXPECT_LE (offNormal, kOffset);
+		EXPECT_LE (outer, kOffset);
+		EXPECT_LE (body, kOffset);
+		EXPECT_LE (cap, kOffset);
+		std::printf ("%-14s surface moyenne : hors normale %.1e p | face ext. %.1e p | corps (%u sommets, H max %.3f p) %.1e p | bec (%u) "
+		             "%.1e p\n",
+		             c.name, offNormal, outer, bodyCount, lifted, body, capCount, cap);
+	}
+}
+
+// Loi de la bande de bord (registres AC-86 et AC-87), sur les sommets ou beta = 1. d : distance du sommet au plus
+// proche segment du bord (aretes du bord du gabarit et leurs miroirs u -> -u), par force brute dans le developpe
+// (u hw, LeafBend::Developed (y)). Face interieure, lue le long de la normale comme dans
+// the_relief_moves_both_faces_with_the_mid_surface : H - t/2 - Hb + (t - edgeThickness)(1 - smootherstep (0,
+// edgeTaper, d)). Avec edgeTaper = 0, pas d'amincissement : lame t + Hb partout, contour compris.
+TEST (TEST_cgarchi_classical_acanthus_sheet, the_blade_follows_the_edge_band_law)
+{
+	constexpr double kOffset = 1e-3;   // p : normale lue sur deux sommets float, comme the_relief_moves_both_faces
+	for (const Case &c : kCases)
+	{
+		SCOPED_TRACE (c.name);
+		const Built b = Build (c);
+		const detail::LeafBend bend (Envelope (), b.spec, b.placement, *b.tpl);
+		const detail::LeafTemplateRim &rim = c.kind == CapitalPieceKind::MiddleLeaf ? b.tpl->stemRim : b.tpl->leafRim;
+		const double hw = b.placement.halfWidth, s = Envelope ().scale, t = b.spec.thickness;
+		std::vector<std::array<std::array<double, 2>, 2>> segments;
+		for (const detail::LeafTemplateEdge &e : rim.edges)
+		{
+			const detail::LeafTemplateVertex &p = b.tpl->vertices[e[0]], &q = b.tpl->vertices[e[1]];
+			for (const double side : {1.0, -1.0})
+				segments.push_back ({{{side * p.u * hw, bend.Developed (p.y)}, {side * q.u * hw, bend.Developed (q.y)}}});
+		}
+		ASSERT_FALSE (segments.empty ());
+		double worst = 0.0;
+		unsigned inBand = 0, checked = 0;
+		for (unsigned f = 0; f < b.sheet.faceVertices; ++f)
+		{
+			if (b.beta[f] != 1.0)
+				continue;
+			const double X = b.sheet.planar[f][0], y = b.sheet.planar[f][1], D = bend.Developed (y);
+			double d = std::numeric_limits<double>::infinity ();
+			for (const auto &g : segments)
+			{
+				const double dx = g[1][0] - g[0][0], dy = g[1][1] - g[0][1], l2 = dx * dx + dy * dy;
+				const double k = l2 > 0.0 ? std::clamp (((X - g[0][0]) * dx + (D - g[0][1]) * dy) / l2, 0.0, 1.0) : 0.0;
+				d = std::min (d, std::hypot (X - g[0][0] - k * dx, D - g[0][1] - k * dy));
+			}
+			const Point o = Vertex (*b.sheet.mesh, f), in = Vertex (*b.sheet.mesh, f + b.sheet.faceVertices);
+			const double blade = std::hypot (o[0] - in[0], o[1] - in[1], o[2] - in[2]);
+			const Point n {(o[0] - in[0]) / blade, (o[1] - in[1]) / blade, (o[2] - in[2]) / blade};
+			const std::array<double, 3> p = bend.At (X / hw, y);
+			const double eo = (o[0] / s - p[0]) * n[0] + (o[1] / s - p[1]) * n[1] + (o[2] / s - Envelope ().foot - p[2]) * n[2];
+			const double ei = eo - blade / s;
+			const double H = b.sheet.planar[f][2], Hb = b.sheet.planar[f][3];
+			const double expected = H - 0.5 * t - Hb + (t - b.spec.edgeThickness) * (1.0 - SmoothStep (0.0, b.spec.edgeTaper, d));
+			worst = std::max (worst, std::fabs (ei - expected));
+			++checked;
+			if (d > 0.0 && d < b.spec.edgeTaper)
+				++inBand;
+		}
+		// Echantillon de la loi : la bande a une largeur fixe en p, sa part en u baisse quand hw croit (registre AC-89) ;
+		// E Light en garde 10 sommets.
+		EXPECT_GE (inBand, 8u);
+		EXPECT_LE (worst, kOffset);
+
+		const Built flat = Build (c, [] (detail::LeafSpec &spec) { spec.edgeTaper = 0.0; });
+		double flatWorst = 0.0;
+		unsigned flatChecked = 0;
+		for (unsigned f = 0; f < flat.sheet.faceVertices; ++f)
+		{
+			if (flat.beta[f] != 1.0)
+				continue;
+			const Point o = Vertex (*flat.sheet.mesh, f), in = Vertex (*flat.sheet.mesh, f + flat.sheet.faceVertices);
+			const double blade = std::hypot (o[0] - in[0], o[1] - in[1], o[2] - in[2]) / s;
+			flatWorst = std::max (flatWorst, std::fabs (blade - t - flat.sheet.planar[f][3]));
+			++flatChecked;
+		}
+		EXPECT_GT (flatChecked, 0u);
+		EXPECT_LE (flatWorst, kTolerance);
+		std::printf ("%-14s bande : %u sommets beta = 1, dont %u dans la bande ; ecart de la face interieure a la loi %.1e p | "
+		             "edgeTaper 0 : lame - (t + Hb) %.1e p sur %u sommets\n",
+		             c.name, checked, inBand, worst, flatWorst, flatChecked);
+	}
+}
+
 // J21' : E (theta = 0) passe derriere F (theta = +-pi/8). Sur la grille (theta, h), aux noeuds couverts par la
 // face exterieure de E et par la face interieure d'une F, rayon de F - c - rayon de E >= 0,05 p.
 TEST (TEST_cgarchi_classical_acanthus_sheet, the_middle_leaf_passes_behind_the_lower_leaves)
@@ -690,13 +913,13 @@ TEST (TEST_cgarchi_classical_acanthus_sheet, the_middle_leaf_passes_behind_the_l
 	for (const OrnamentDetail level : {OrnamentDetail::Light, OrnamentDetail::Heavy})
 	{
 		SCOPED_TRACE (level == OrnamentDetail::Light ? "Light" : "Heavy");
-		const Case e {"E", CapitalPieceKind::MiddleLeaf, 0.0, detail::LeafStyle::Olive, level, 0, 0, 5.25, 1.0};
+		const Case e {"E", CapitalPieceKind::MiddleLeaf, 0.0, detail::LeafStyle::Olive, level, 0, 0, 5.63, 0.82, 1.39};
 		const Built be = Build (e);
 		RadiusGrid outerE, innerF;
 		Rasterize (outerE, *be.sheet.mesh, Envelope (), 0, be.sheet.faceTriangles, true);
 		for (const double theta : {kPi / 8.0, -kPi / 8.0})
 		{
-			const Case f {"F", CapitalPieceKind::LowerLeaf, theta, detail::LeafStyle::Olive, level, 0, 0, 4.85, 0.84};
+			const Case f {"F", CapitalPieceKind::LowerLeaf, theta, detail::LeafStyle::Olive, level, 0, 0, 6.46, 0.57, 1.0};
 			const Built bf = Build (f);
 			Rasterize (innerF, *bf.sheet.mesh, Envelope (), bf.sheet.faceTriangles, 2 * bf.sheet.faceTriangles, false);
 		}

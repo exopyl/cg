@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <numeric>
 #include <set>
@@ -192,14 +193,14 @@ const Fingerprint kColumnFingerprints[] = {
 	{ 2, 0, 1, 0, 1, 10898u, 21784u, 113.71726220929371, -1.9444444179534912, -1.9444444179534912, 0, 1.9444444179534912, 1.9444444179534912, 24, 22208442009.203705 },
 	{ 2, 0, 1, 1, 0, 13866u, 27720u, 145.82627936404808, -2.5555555820465088, -2.5555555820465088, 0, 2.5555555820465088, 2.5555555820465088, 28.5, 47952698878.377922 },
 	{ 2, 0, 1, 1, 1, 13866u, 27720u, 145.82627936404808, -2.5555555820465088, -2.5555555820465088, 0, 2.5555555820465088, 2.5555555820465088, 28.5, 47952698878.377922 },
-	{ 3, 0, 0, 0, 0, 6826u, 13648u, 65.726641230866946, -1.4166666269302368, -1.4166666269302368, 0, 1.4166666269302368, 1.4166666269302368, 20, 4366828820.8944664 },
-	{ 3, 0, 0, 0, 1, 5858u, 11712u, 73.982768757025966, -1.8565891981124878, -1.8565891981124878, 0, 1.8565891981124878, 1.8565891981124878, 20, 3226631245.1525583 },
-	{ 3, 0, 0, 1, 0, 11194u, 22384u, 114.15936942449437, -2.9444444179534912, -2.9444444179534912, 0, 2.9444444179534912, 2.9444444179534912, 25, 25643942454.692272 },
-	{ 3, 0, 0, 1, 1, 9602u, 19200u, 122.41549695065137, -2.9444444179534912, -2.9444444179534912, 0, 2.9444444179534912, 2.9444444179534912, 25, 18873328810.081703 },
-	{ 3, 0, 1, 0, 0, 10186u, 20368u, 124.01872843166292, -1.8333333730697632, -1.8333333730697632, 0, 1.8333333730697632, 1.8333333730697632, 27, 15320860688.618883 },
-	{ 3, 0, 1, 0, 1, 8738u, 17472u, 132.27485595818146, -1.8565891981124878, -1.8565891981124878, 0, 1.8565891981124878, 1.8565891981124878, 27, 11303496077.574646 },
-	{ 3, 0, 1, 1, 0, 14554u, 29104u, 172.45145432906205, -2.9444444179534912, -2.9444444179534912, 0, 2.9444444179534912, 2.9444444179534912, 32, 64460530703.456543 },
-	{ 3, 0, 1, 1, 1, 12482u, 24960u, 180.70758185558026, -2.9444444179534912, -2.9444444179534912, 0, 2.9444444179534912, 2.9444444179534912, 32, 47430600595.757309 },
+	{ 3, 0, 0, 0, 0, 8206u, 16408u, 65.718263764400689, -1.4166666269302368, -1.4166666269302368, 0, 1.4166666269302368, 1.4166666269302368, 20, 8509286463.6598978 },
+	{ 3, 0, 0, 0, 1, 7238u, 14472u, 73.974096274425847, -1.8565891981124878, -1.8565891981124878, 0, 1.8565891981124878, 1.8565891981124878, 20, 6835592828.1735582 },
+	{ 3, 0, 0, 1, 0, 12202u, 24400u, 114.15099195802819, -2.9444444179534912, -2.9444444179534912, 0, 2.9444444179534912, 2.9444444179534912, 25, 30926452915.72448 },
+	{ 3, 0, 0, 1, 1, 10610u, 21216u, 122.40682446805121, -2.9444444179534912, -2.9444444179534912, 0, 2.9444444179534912, 2.9444444179534912, 25, 23433110950.071754 },
+	{ 3, 0, 1, 0, 0, 11566u, 23128u, 124.01035096519664, -1.8333333730697632, -1.8333333730697632, 0, 1.8333333730697632, 1.8333333730697632, 27, 26240439081.839584 },
+	{ 3, 0, 1, 0, 1, 10118u, 20232u, 132.26618347558238, -1.8565891981124878, -1.8565891981124878, 0, 1.8565891981124878, 1.8565891981124878, 27, 20769257897.09811 },
+	{ 3, 0, 1, 1, 0, 15562u, 31120u, 172.44307686259563, -2.9444444179534912, -2.9444444179534912, 0, 2.9444444179534912, 2.9444444179534912, 32, 76253099437.08667 },
+	{ 3, 0, 1, 1, 1, 13490u, 26976u, 180.69890937298084, -2.9444444179534912, -2.9444444179534912, 0, 2.9444444179534912, 2.9444444179534912, 32, 57596558486.943672 },
 	{ 4, 0, 0, 0, 0, 7162u, 14320u, 65.916156135073592, -1.4142135381698608, -1.4142135381698608, 0, 1.4142135381698608, 1.4142135381698608, 20, 5846154185.107132 },
 	{ 4, 0, 0, 0, 1, 7162u, 14320u, 70.199100365376907, -1.5697674751281738, -1.5697674751281738, 0, 1.5697674751281738, 1.5697674751281738, 20, 5845182706.4663162 },
 	{ 4, 0, 0, 1, 0, 11922u, 23840u, 108.90524209271206, -2.8333332538604736, -2.8333332538604736, 0, 2.8333332538604736, 2.8333332538604736, 25, 30426671308.233345 },
@@ -283,7 +284,7 @@ TEST (TEST_cgarchi_classical_colonnade, the_classical_column_keeps_its_fingerpri
 		                                      << " : " << why;
 	}
 	// Corinthien a Light : le tour de l'empreinte, les 16 feuilles des rangs F et E, les 8 tiges des caulicoles et les
-	// 16 feuilles D, les 8 volutes, les 8 helices et les 4 fleurons et leurs tiges (79 232 triangles, 39 776 sommets) ; comptes seuls, la forme des pieces
+	// 16 feuilles D, les 8 volutes, les 8 helices et les 4 fleurons et leurs tiges (82 528 triangles, 41 424 sommets) ; comptes seuls, la forme des pieces
 	// etant couverte par les tests de l'acanthe.
 	unsigned corinthian = 0;
 	for (const Fingerprint &ref : kColumnFingerprints)
@@ -292,8 +293,8 @@ TEST (TEST_cgarchi_classical_colonnade, the_classical_column_keeps_its_fingerpri
 			continue;
 		++corinthian;
 		const Fingerprint light = Measure (ref.order, ref.cornice, ref.pedestal, ref.entablature, ref.envelope, 6, 1);
-		EXPECT_EQ (light.vertices, ref.vertices + 39776u) << ref.pedestal << ref.entablature << ref.envelope;
-		EXPECT_EQ (light.faces, ref.faces + 79232u) << ref.pedestal << ref.entablature << ref.envelope;
+		EXPECT_EQ (light.vertices, ref.vertices + 41424u) << ref.pedestal << ref.entablature << ref.envelope;
+		EXPECT_EQ (light.faces, ref.faces + 82528u) << ref.pedestal << ref.entablature << ref.envelope;
 	}
 	EXPECT_EQ (corinthian, 8u);
 	// Negatif : un segment de courbe de plus change l'empreinte.
@@ -725,20 +726,21 @@ TEST (TEST_cgarchi_classical_colonnade, the_cost_is_measured_and_large_meshes_ar
 }
 
 // K61 : colonnade corinthienne (registre AC-75). Faces = N x colonne + E (N), E (N) l'entablement balaye et ses
-// ornements, a N = 1, 3, 4 (Light) et 1 (Heavy) ; colonne seule 92 880 (Light) et 343 472 (Heavy) faces. Banniere
-// au-dela de 300 000 faces : absente a N = 3 Light, presente a N = 4 Light et a N = 1 Heavy ; son conseil sur Capital
-// ornaments descend d'un niveau.
+// ornements, a N = 1, 3, 4 (Light) et 1 (Heavy, Sculpted) ; colonne seule 98 936 (Light), 352 856 (Heavy) et 572 936
+// (Sculpted, registres AC-84, AC-102 et AC-120) faces. Banniere au-dela de 300 000 faces : absente a N = 3 Light, presente a N = 4 Light
+// et a N = 1 Heavy ou Sculpted ; son conseil sur Capital ornaments descend d'un niveau, et ne cite que celui-la.
 TEST (TEST_cgarchi_classical_colonnade, the_corinthian_colonnade_counts_and_banner_follow_the_level)
 {
-	constexpr unsigned kColumnFaces[] = {0u, 92880u, 343472u};
-	const char *const kAdvice[] = {"", "Capital ornaments a None", "Capital ornaments a Light"};
+	constexpr unsigned kColumnFaces[] = {0u, 98936u, 352856u, 572936u};
+	const char *const kAdvice[] = {"", "Capital ornaments a None", "Capital ornaments a Light", "Capital ornaments a Heavy"};
 	struct Case
 	{
 		int level, columns;
 		unsigned entablature;
 		bool banner;
 	};
-	const Case cases[] = {{1, 1, 1116u, false}, {1, 3, 2316u, false}, {1, 4, 2916u, true}, {2, 1, 1116u, true}};
+	const Case cases[] = {{1, 1, 1116u, false}, {1, 3, 2316u, false}, {1, 4, 2916u, true}, {2, 1, 1116u, true},
+	                      {3, 1, 1116u, true}};
 	EXPECT_EQ (cgarchi::ParameterizedClassicalColonnade::kColonnadeFaceWarning, 300000u);
 	for (const Case &c : cases)
 	{
@@ -766,7 +768,9 @@ TEST (TEST_cgarchi_classical_colonnade, the_corinthian_colonnade_counts_and_bann
 		{
 			EXPECT_EQ (banner.rfind (HeavyMeshBannerHead (faces), 0), 0u) << banner;
 			EXPECT_NE (banner.find (kAdvice[c.level]), std::string::npos) << banner;
-			EXPECT_EQ (banner.find (kAdvice[3 - c.level]), std::string::npos) << banner;
+			for (int other = 1; other < static_cast<int> (std::size (kAdvice)); ++other)
+				if (other != c.level)
+					EXPECT_EQ (banner.find (kAdvice[other]), std::string::npos) << banner << " / " << kAdvice[other];
 		}
 		std::cout << "[ mesure ] K61 colonnade corinthienne, niveau " << c.level << ", " << c.columns << " colonnes : " << faces
 		          << " faces, E (N) " << faces - static_cast<unsigned> (c.columns) * kColumnFaces[c.level]

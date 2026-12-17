@@ -19,7 +19,8 @@ Y = metric.length y). Sommets et triangles de la bande suivent ceux de la feuill
 seule (F) est le prefixe leafVertices / leafTriangles, la feuille et sa bande (E) le tout.
 
 Compilation d'un niveau (light : points du dessin, lignes step et lignes de niveau light ;
-heavy : toutes les lignes) :
+heavy : lignes de niveau light et heavy ; sculpted : toutes les lignes ; une ligne est retenue
+par les niveaux qui suivent le sien dans LEVELS) :
   1. graphe de contraintes : contour ferme par l'axe, lignes dont les extremites proches d'un
      sommet ou d'un segment y sont recollees ; segments coupes aux sommets qu'ils portent ;
      aucun croisement admis ;
@@ -30,7 +31,16 @@ heavy : toutes les lignes) :
   5. exterieur retire par remplissage arrete par le contour ; regions par remplissage depuis
      leur graine, arrete par les lignes step ;
   6. relief par distance aux lignes : H (face exterieure), Hb (revers, crosse seulement). Une region
-     sans nervure est la tige ; une region a nervure, un lobe.
+     sans nervure est la tige ; une region a nervure, un lobe. Une region qui nomme des lobes (lignes
+     vein de la region) est une grappe : la distance d'axe y est le minimum adouci (sum d_k^-2)^(-1/2)
+     sur sa nervure et ses lobes compiles au niveau, la cuvette cup rho^2 creuse chaque lobe en
+     cuillere, le sillon suit le profil _dish (deux paraboles, pente nulle au fond et au bord) de
+     relief.lobe.vein, les veinules celui de relief.lobe.veinlet. Le sillon de cote (lignes flute)
+     suit _bump ou _dish selon relief.flute.profile. Un oeil (eyes, aux niveaux qui suivent le
+     sien) retranche son creux au relief : rond (point, radius), depth _dish(r / radius) ; en goutte
+     (tete point, axis, length, width), le plus profond des creux ronds centres le long de l'axe,
+     de profondeur depth (1 - s) et de rayon width / 2 (1 - (1 - EYE_TIP_RATIO) s), s dans [0, 1]
+     (eye_hollow) ; distances en metrique nominale.
 Aucun point n'etant ajoute, le nombre de triangles est connu avant la triangulation
 (T = 2V - B - 2) : le pas h est cherche par bissection sur ce compte pour viser le budget du
 niveau, puis le maillage est construit une fois.
@@ -59,7 +69,13 @@ Controles internes (refus, sortie 1) : format, etiquettes et sorties du contour,
 simple et direct, lignes sans croisement, graine dans le domaine et une region par graine,
 chaque triangle dans une region, chaque ligne step entre deux regions differentes, chaque
 contrainte presente dans le maillage, aucun sommet inutilise, Euler, triangles directs apres
-arrondi, angle minimal au-dessus du plancher du style, compte dans la tolerance du budget ; pour
+arrondi, angle minimal au-dessus du plancher du style, compte dans la tolerance du budget, chaque
+segment compile d'une ligne de lobe au bord d'un triangle de sa region, rayon de tete de chaque
+oeil d'au moins EYE_MIN_STEPS pas h du niveau, nervure ou ligne de lobe compilee dans chaque
+grappe, relief fini et positif (H >= 0 et Hb >= 0, exige par le
+lecteur C++) ; a la lecture : oeil rond ou en goutte a cles completes et exclusives, axe non nul,
+longueur > 0, tete et pointe dans le corps ; relief.flute.profile parmi bump et dish ;
+relief.lobe.vein et relief.lobe.veinlet des qu'un style a des lobes ; pour
 la bande : une seule region de tige, colonnes contigues sur le bord de pied de u = 0 a u = stem.u
 exactement, aucun sommet de bande hors de [0, stem.u] x [-1, 0], angle minimal et sens direct.
 """
@@ -91,10 +107,19 @@ DERIVED_BY = "src/cgarchi/data/acanthus_leaves_from_drawing.py"
 DEFAULT_DRAWING = Path(__file__).resolve().with_name("acanthus_drawing.json")
 DEFAULT_OUT = Path(__file__).resolve().with_name("acanthus_leaves.json")
 
-LEVELS = ("light", "heavy")
+LEVELS = ("light", "heavy", "sculpted")
 TAGS = ("tip", "notch", "smooth", "rim", "base", "apex", "axis")
-REGION_KEYS = frozenset({"id", "seed", "layer", "cup", "vein"})
+REGION_KEYS = frozenset({"id", "seed", "layer", "cup", "vein", "lobes"})
+EYE_KEYS = frozenset({"id", "point", "depth", "radius", "level", "axis", "length", "width"})
+# Oeil en goutte : centres de la tete a la pointe echantillonnes en EYE_SAMPLES + 1 points ; rayon decroissant de
+# width / 2 a EYE_TIP_RATIO width / 2 ; profondeur ponderee par (1 - s), s abscisse relative de la tete a la pointe.
+EYE_SAMPLES = 64
+EYE_TIP_RATIO = 0.25
 LINE_KINDS = ("step", "vein", "veinlet", "flute", "ridge")
+# La tete d'un oeil doit couvrir au moins EYE_MIN_STEPS pas d'echantillonnage de son niveau, en rayon : un creux plus
+# etroit que le maillage se reduit a quelques facettes pliees. Seul le rayon de tete est controle, pas celui de la
+# pointe d'une goutte.
+EYE_MIN_STEPS = 2.0
 # Recollement des extremites de ligne, dans (u, y) : sur un sommet ou un segment ; une ligne
 # "attach" cherche son origine sur sa ligne porteuse jusqu'a ATTACH.
 SNAP = 0.006
@@ -195,6 +220,20 @@ class Region:
     layer: float
     cup: float
     vein: str | None
+    lobes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Eye:
+    """Oeil rond (axis None) : creux de rayon radius autour de point. Oeil en goutte : tete de rayon radius en point,
+    effilee le long de axis (direction dans (u, y)) sur length, en metrique nominale."""
+    ident: str
+    point: Point
+    depth: float
+    radius: float
+    level: str
+    axis: Point | None = None
+    length: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -221,6 +260,7 @@ class Style:
     min_angle: dict
     trace: dict | None
     stem: Stem
+    eyes: tuple[Eye, ...] = ()
 
     def to_metric(self, u: float, y: float) -> Point:
         return (u * self.hw, y * self.body if y <= 1.0 else self.body + (y - 1.0) * self.curl)
@@ -283,9 +323,16 @@ def parse_style(name: str, d: dict) -> Style:
         vein = r.get("vein")
         if vein is not None and not isinstance(vein, str):
             raise refuse(f"{w}.vein : identifiant de ligne ou null attendu")
+        lobes = r.get("lobes", [])
+        if "lobes" in r and not (isinstance(lobes, list) and lobes and all(isinstance(x, str) for x in lobes)):
+            raise refuse(f"{w}.lobes : liste non vide d'identifiants de ligne attendue")
+        if len(set(lobes)) != len(lobes):
+            raise refuse(f"{w}.lobes : identifiants en double")
+        if lobes and vein is None:
+            raise refuse(f"{w}.lobes : une region sans vein (la tige) n'a pas de lobes")
         regions.append(Region(str(_require(r, "id", w)), _point(_require(r, "seed", w), w + ".seed"),
                               _number(_require(r, "layer", w), w + ".layer"),
-                              _number(_require(r, "cup", w), w + ".cup"), vein))
+                              _number(_require(r, "cup", w), w + ".cup"), vein, tuple(lobes)))
     lines = []
     for k, ln in enumerate(_require(d, "lines", where)):
         w = f"{where}.lines[{k}]"
@@ -305,9 +352,32 @@ def parse_style(name: str, d: dict) -> Style:
     for r in regions:
         if r.vein is not None and r.vein not in ids:
             raise refuse(f"{where}.regions.{r.ident}.vein : ligne {r.vein!r} inconnue")
+    kinds = {ln.ident: ln.kind for ln in lines}
+    claimed = {r.vein: r.ident for r in regions if r.vein is not None}
+    for r in regions:
+        for lobe in r.lobes:
+            w = f"{where}.regions.{r.ident}.lobes"
+            if kinds.get(lobe) != "vein":
+                raise refuse(f"{w} : {lobe!r} n'est pas une ligne vein du style")
+            if lobe in claimed:
+                raise refuse(f"{w} : la ligne {lobe!r} est deja la nervure ou un lobe de la region {claimed[lobe]}")
+            claimed[lobe] = r.ident
+    if any(r.lobes for r in regions):
+        lobe_relief = _require(_require(d, "relief", where), "lobe", where + ".relief")
+        for key in ("vein", "veinlet"):
+            w = f"{where}.relief.lobe.{key}"
+            lv = _require(lobe_relief, key, where + ".relief.lobe")
+            depth = _number(_require(lv, "depth", w), w + ".depth")
+            radius = _number(_require(lv, "radius", w), w + ".radius")
+            if depth < 0.0 or radius <= 0.0:
+                raise refuse(f"{w} : depth >= 0 et radius > 0 attendus, lus {depth}, {radius}")
     for ln in lines:
         if ln.attach is not None and ln.attach not in ids:
             raise refuse(f"{where}.lines.{ln.ident}.attach : ligne {ln.attach!r} inconnue")
+    flute = _require(_require(d, "relief", where), "flute", where + ".relief")
+    if flute.get("profile", "bump") not in ("bump", "dish"):
+        raise refuse(f"{where}.relief.flute.profile : parmi ('bump', 'dish'), lu {flute.get('profile')!r}")
+    eyes = parse_eyes(d, where, contour, hw, body)
     budget = _require(d, "budget", where)
     min_angle = _require(d, "minAngle", where)
     for level in LEVELS:
@@ -315,7 +385,59 @@ def parse_style(name: str, d: dict) -> Style:
         _number(_require(min_angle, level, where + ".minAngle"), f"{where}.minAngle.{level}")
     _number(_require(budget, "tolerance", where + ".budget"), where + ".budget.tolerance")
     return Style(name, hw, body, curl, tuple(contour), tuple(tags), tuple(regions), tuple(lines),
-                 _require(d, "relief", where), budget, min_angle, d.get("trace"), parse_stem(d, where))
+                 _require(d, "relief", where), budget, min_angle, d.get("trace"), parse_stem(d, where), eyes)
+
+
+def parse_eyes(d: dict, where: str, contour: list[Point], hw: float, body: float) -> tuple[Eye, ...]:
+    """Yeux du style (cle facultative eyes) : creux rond (radius) ou en goutte (axis, length, width) dont la tete est
+    un point interieur au corps (u > 0, y <= 1) ; la pointe d'une goutte aussi. Tete, axe, longueur et pointe sont
+    dans la metrique du corps (X = hw u, Y = body y), celle de eye_hollow tant que y <= 1."""
+    raw = d.get("eyes", [])
+    if not isinstance(raw, list):
+        raise refuse(f"{where}.eyes : liste attendue")
+    eyes = []
+    poly = np.array(contour)
+    for k, e in enumerate(raw):
+        w = f"{where}.eyes[{k}]"
+        if not isinstance(e, dict):
+            raise refuse(f"{w} : objet attendu")
+        unknown = sorted(set(e) - EYE_KEYS)
+        if unknown:
+            raise refuse(f"{w} : cle(s) inconnue(s) {unknown}, parmi {sorted(EYE_KEYS)}")
+        point = _point(_require(e, "point", w), w + ".point")
+        depth = _number(_require(e, "depth", w), w + ".depth")
+        drop = {"axis", "length", "width"} & set(e)
+        if drop and "radius" in e:
+            raise refuse(f"{w} : radius (oeil rond) ou axis, length et width (goutte), pas les deux")
+        axis, length = None, 0.0
+        if drop:
+            if drop != {"axis", "length", "width"}:
+                raise refuse(f"{w} : une goutte demande axis, length et width")
+            axis = _point(e["axis"], w + ".axis")
+            length = _number(e["length"], w + ".length")
+            radius = 0.5 * _number(e["width"], w + ".width")
+            norm = math.hypot(axis[0] * hw, axis[1] * body)
+            if not (norm > 0.0 and length > 0.0):
+                raise refuse(f"{w} : axis non nul et length > 0 attendus, lus {axis}, {length}")
+            axis = (axis[0] * hw / norm, axis[1] * body / norm)
+        else:
+            radius = _number(_require(e, "radius", w), w + ".radius")
+        level = e.get("level", "heavy")
+        if not (depth > 0.0 and radius > 0.0):
+            raise refuse(f"{w} : depth > 0 et radius > 0 (ou width > 0) attendus, lus {depth}, {radius}")
+        if level not in LEVELS:
+            raise refuse(f"{w}.level : parmi {LEVELS}, lu {level!r}")
+        if not (point[0] > 0.0 and point[1] <= 1.0 and _inside(poly, np.array([point]))[0]):
+            raise refuse(f"{w}.point : point interieur au corps attendu (u > 0, y <= 1), lu {point}")
+        if axis is not None:
+            tip = ((point[0] * hw + length * axis[0]) / hw, (point[1] * body + length * axis[1]) / body)
+            if not (tip[0] > 0.0 and tip[1] <= 1.0 and _inside(poly, np.array([tip]))[0]):
+                raise refuse(f"{w} : pointe de la goutte interieure au corps attendue (u > 0, y <= 1), lue "
+                             f"({tip[0]:.4f}, {tip[1]:.4f})")
+        eyes.append(Eye(str(_require(e, "id", w)), point, depth, radius, level, axis, length))
+    if len({e.ident for e in eyes}) != len(eyes):
+        raise refuse(f"{where}.eyes : identifiants en double")
+    return tuple(eyes)
 
 
 def parse_stem(d: dict, where: str) -> Stem:
@@ -352,9 +474,11 @@ def parse_drawing(raw: bytes) -> list[Style]:
     return [parse_style(name, resolve_derived(name, styles)) for name in styles]
 
 
-# Cles qu'un style derive (derivedFrom) peut remplacer : le contour, les regions, les lignes, le relief et la
-# metrique nominale sont ceux du style parent.
-DERIVED_KEYS = {"derivedFrom", "source", "budget", "minAngle", "stem"}
+# Cles qu'un style derive (derivedFrom) peut remplacer, contour, regions, lignes et yeux compris ; le relief, la
+# metrique nominale et le calage sont ceux du style parent. Une cle non remplacee est celle du parent : un contour
+# remplace seul doit garder chaque graine de region, chaque ligne et chaque oeil du parent dans le domaine
+# (controles de la compilation).
+DERIVED_KEYS = {"derivedFrom", "source", "budget", "minAngle", "stem", "contour", "regions", "lines", "eyes"}
 
 
 def resolve_derived(name: str, styles: dict) -> dict:
@@ -420,7 +544,7 @@ def build_polylines(style: Style, level: str) -> list[Polyline]:
         raise refuse(f"{style.name} : {msg}")
     polys = [Polyline("contour", "contour", None, contour + [contour[0]])]
     for ln in style.lines:
-        if level == "light" and ln.level != "light":
+        if LEVELS.index(ln.level) > LEVELS.index(level):
             continue
         polys.append(Polyline(ln.ident, ln.kind, ln.attach, list(ln.points)))
     keys: list[Point] = list(contour)
@@ -857,6 +981,26 @@ def label_regions(style: Style, xy: list[Point], tris: list[tuple[int, int, int]
     return label
 
 
+def check_lobes_and_eyes(style: Style, level: str, h: float, tris: list[tuple[int, int, int]], label: list[int],
+                         constraints: dict[tuple[int, int], tuple[str, str]]) -> None:
+    """Chaque segment compile d'une ligne de lobe borde un triangle de sa region ; chaque oeil du niveau a un rayon
+    de tete (radius, width / 2 pour une goutte) d'au moins EYE_MIN_STEPS pas h. Le rayon de la pointe d'une goutte
+    (EYE_TIP_RATIO fois celui de la tete) n'est pas controle."""
+    owner = {lobe: r for r, reg in enumerate(style.regions) for lobe in reg.lobes}
+    sides: dict[tuple[int, int], set[int]] = {}
+    for k, (a, b, c) in enumerate(tris):
+        for x, y in ((a, b), (b, c), (c, a)):
+            sides.setdefault((min(x, y), max(x, y)), set()).add(label[k])
+    for key, (_kind, ident) in constraints.items():
+        if ident in owner and owner[ident] not in sides.get(key, set()):
+            raise refuse(f"{style.name}.{level} : la ligne de lobe {ident} sort de sa region "
+                         f"{style.regions[owner[ident]].ident}")
+    for eye in style.eyes:
+        if LEVELS.index(eye.level) <= LEVELS.index(level) and eye.radius < EYE_MIN_STEPS * h:
+            raise refuse(f"{style.name}.{level} : oeil {eye.ident} de rayon {eye.radius} < {EYE_MIN_STEPS} h "
+                         f"= {EYE_MIN_STEPS * h:.4f}")
+
+
 def _smootherstep(a: float, b: float, x: np.ndarray) -> np.ndarray:
     """Rampe C2 de a a b : 6 t^5 - 15 t^4 + 10 t^3."""
     t = np.clip((x - a) / (b - a), 0.0, 1.0)
@@ -868,10 +1012,59 @@ def _bump(x: np.ndarray) -> np.ndarray:
     return t * t
 
 
-def relief(style: Style, uy: list[Point], xy: list[Point], tris: list[tuple[int, int, int]], label: list[int],
-           constraints: dict[tuple[int, int], tuple[str, str]]) -> tuple[np.ndarray, np.ndarray, list[int], np.ndarray]:
+def _soft_min(ds: list[np.ndarray]) -> np.ndarray:
+    """Minimum adouci de distances >= 0 : (somme d_k^-2)^(-1/2), nul la ou une distance l'est. Derivable hors des
+    lignes : le pli que min laisserait sur la bissectrice de deux nervures devient une crete arrondie. Au moins une
+    distance."""
+    if not ds:
+        raise refuse("minimum adouci d'une liste de distances vide")
+    zero = np.zeros(len(ds[0]), bool)
+    total = np.zeros(len(ds[0]))
+    for d in ds:
+        zero |= d == 0.0
+        safe = np.where(d == 0.0, 1.0, d)
+        total = total + 1.0 / (safe * safe)
+    return np.where(zero, 0.0, 1.0 / np.sqrt(total))
+
+
+def _dish(r: np.ndarray) -> np.ndarray:
+    """Profil 1 - 2 r^2 sur r < 1/2, 2 (1 - r)^2 sur [1/2, 1), nul au-dela : pente nulle au centre et au bord, derivee
+    seconde bornee par 4 (contre 8 au bord pour (1 - r^2)^2), soit le creux le plus profond pour un pli donne."""
+    r = np.abs(r)
+    t = np.maximum(0.0, 1.0 - r)
+    return np.where(r < 0.5, 1.0 - 2.0 * r * r, 2.0 * t * t)
+
+
+def eye_hollow(style: Style, eye: Eye, X: np.ndarray) -> np.ndarray:
+    """Creux de l'oeil aux points X (metrique nominale). Rond : depth _dish (r / radius). Goutte : maximum, sur les
+    centres c(s) = tete + s length axis (s de 0 a 1), de depth (1 - s) _dish (|X - c(s)| / r(s)), r(s) decroissant
+    lineairement de radius a EYE_TIP_RATIO radius."""
+    ex, ey = style.to_metric(*eye.point)
+    if eye.axis is None:
+        dx, dy = X[:, 0] - ex, X[:, 1] - ey
+        return eye.depth * _dish(np.sqrt(dx * dx + dy * dy) / eye.radius)
+    out = np.zeros(len(X))
+    for k in range(EYE_SAMPLES + 1):
+        s = k / EYE_SAMPLES
+        cx, cy = ex + s * eye.length * eye.axis[0], ey + s * eye.length * eye.axis[1]
+        r = eye.radius * (1.0 - (1.0 - EYE_TIP_RATIO) * s)
+        dx, dy = X[:, 0] - cx, X[:, 1] - cy
+        out = np.maximum(out, eye.depth * (1.0 - s) * _dish(np.sqrt(dx * dx + dy * dy) / r))
+    return out
+
+
+def relief(style: Style, level: str, uy: list[Point], xy: list[Point], tris: list[tuple[int, int, int]],
+           label: list[int], constraints: dict[tuple[int, int], tuple[str, str]]
+           ) -> tuple[np.ndarray, np.ndarray, list[int], np.ndarray]:
     """H sur la face exterieure, Hb sur le revers ; region du sommet = region incidente de H maximal ; relief
-    de la tige evalue en chaque sommet (pour la bande)."""
+    de la tige evalue en chaque sommet (pour la bande).
+
+    Region a nervure sans lobes : cuvette centree sur sa nervure, rho = d_nervure / (d_nervure + d_bord), sillon
+    (1 - d / r)^2. Region a lobes : d est le minimum adouci (_soft_min) des distances a sa nervure et a ses lignes de
+    lobe compilees au niveau ; chaque lobe a sa cuillere, creuse sur sa ligne et relevee vers le contour et vers la
+    crete qui le separe du lobe voisin ; sillon de profil _dish (relief.lobe.vein), veinules de profil _dish
+    (relief.lobe.veinlet). Tige : sillon de cote de profil relief.flute.profile. Oeil du niveau : creux eye_hollow
+    (rond ou en goutte) retire du relief des regions."""
     rp = style.relief
     n = len(xy)
     X = np.array(xy)
@@ -903,8 +1096,9 @@ def relief(style: Style, uy: list[Point], xy: list[Point], tris: list[tuple[int,
         d_tip = np.full(n, 1e9)
     fade = 1.0 - _smootherstep(rp["fade"][0], rp["fade"][1], y)
     stem = rp["stem"]
+    flute_profile = _dish if rp["flute"].get("profile", "bump") == "dish" else _bump
     h_stem = (stem["height"] + stem["round"] * np.sqrt(np.minimum(1.0, d_step / stem["radius"]))
-              - rp["flute"]["depth"] * _bump(d_flute / rp["flute"]["radius"]))
+              - rp["flute"]["depth"] * flute_profile(d_flute / rp["flute"]["radius"]))
     best = np.full(n, -np.inf)
     best_region = np.full(n, -1)
     for r, reg in enumerate(style.regions):
@@ -913,16 +1107,32 @@ def relief(style: Style, uy: list[Point], xy: list[Point], tris: list[tuple[int,
             continue
         if reg.vein is None:
             h = h_stem
-        else:
+        elif not reg.lobes:
             dv = dist(lambda k, i, a, b, v=reg.vein: i == v)
             rho = dv / np.maximum(dv + d_edge, 1e-9)
             h = (rp["layer"] * reg.layer + rp["cup"] * reg.cup * rho * rho
                  - rp["vein"]["depth"] * _bump(dv / rp["vein"]["radius"])
                  - rp["veinlet"]["depth"] * _bump(d_veinlet / rp["veinlet"]["radius"])
                  + rp["tip"]["height"] * _bump(d_tip / rp["tip"]["radius"]))
+        else:
+            compiled = {ident for _kind, ident in constraints.values()}
+            axes = [v for v in (reg.vein, *reg.lobes) if v in compiled]
+            if not axes:
+                raise refuse(f"{style.name}.{level} : la grappe {reg.ident} n'a ni nervure ni ligne de lobe compilee "
+                             f"a ce niveau")
+            dv = _soft_min([dist(lambda k, i, a, b, v=v: i == v) for v in axes])
+            rho = dv / np.maximum(dv + d_edge, 1e-9)
+            lv, ll = rp["lobe"]["vein"], rp["lobe"]["veinlet"]
+            h = (rp["layer"] * reg.layer + rp["cup"] * reg.cup * rho * rho
+                 - lv["depth"] * _dish(dv / lv["radius"])
+                 - ll["depth"] * _dish(d_veinlet / ll["radius"])
+                 + rp["tip"]["height"] * _bump(d_tip / rp["tip"]["radius"]))
         upd = mask & (h > best)
         best = np.where(upd, h, best)
         best_region = np.where(upd, r, best_region)
+    for eye in style.eyes:
+        if LEVELS.index(eye.level) <= LEVELS.index(level):
+            best = best - eye_hollow(style, eye, X)
     H = fade * best + (1.0 - fade) * rp["capOut"]
     edge = np.minimum(1.0, d_edge / rp["capBack"]["radius"])
     Hb = (1.0 - fade) * (rp["capBack"]["height"] * np.sqrt(edge)
@@ -1112,9 +1322,14 @@ def compile_level(style: Style, level: str) -> Level:
     if len(tris) != predicted["triangles"]:
         raise refuse(f"{style.name}.{level} : {len(tris)} triangles, Euler en attend {predicted['triangles']}")
     label = label_regions(style, xy, tris, pslg.constraints)
-    H, Hb, vreg, H_stem = relief(style, uy, xy, tris, label, pslg.constraints)
+    check_lobes_and_eyes(style, level, h, tris, label, pslg.constraints)
+    H, Hb, vreg, H_stem = relief(style, level, uy, xy, tris, label, pslg.constraints)
     if not (np.all(np.isfinite(H)) and np.all(np.isfinite(Hb))):
         raise refuse(f"{style.name}.{level} : relief non fini")
+    if min(H.min(), Hb.min()) < 0.0:
+        k = int(np.argmin(np.minimum(H, Hb)))
+        raise refuse(f"{style.name}.{level} : relief negatif (H {H[k]:.5f}, Hb {Hb[k]:.5f}) pres de (u, y) = "
+                     f"({uy[k][0]:.3f}, {uy[k][1]:.3f}) ; le lecteur C++ demande H >= 0 et Hb >= 0")
     angles = min_angles(xy, tris)
     worst = min(angles)
     floor = float(style.min_angle[level])
@@ -1356,6 +1571,22 @@ def overlay(style: Style, image: Path, out: Path, view: str | None = None) -> No
         if t == "tip":
             x, yy = px(u, y)
             d.ellipse([x - 4, yy - 4, x + 4, yy + 4], outline=(255, 255, 255), width=2)
+    for eye in style.eyes:
+        ex, ey = style.to_metric(*eye.point)
+        ax, ay = eye.axis if eye.axis is not None else (0.0, 0.0)
+        rings = []
+        for s in ((0.0,) if eye.axis is None else (0.0, 0.5, 1.0)):
+            cx, cy = ex + s * eye.length * ax, ey + s * eye.length * ay
+            r = eye.radius * (1.0 - (1.0 - EYE_TIP_RATIO) * s)
+            rings.append([style.to_uy(cx + r * math.cos(2.0 * math.pi * k / 48),
+                                      cy + r * math.sin(2.0 * math.pi * k / 48)) for k in range(48)])
+        tip = style.to_uy(ex + eye.length * ax, ey + eye.length * ay)
+        for s in (1.0, -1.0):
+            for ring in rings:
+                d.polygon([px(s * u, y) for u, y in ring], outline=(255, 0, 255), width=2)
+            d.line([px(s * eye.point[0], eye.point[1]), px(s * tip[0], tip[1])], fill=(255, 0, 255), width=2)
+            x, yy = px(s * eye.point[0], eye.point[1])
+            d.ellipse([x - 3, yy - 3, x + 3, yy + 3], fill=(255, 0, 255))
     for u, y, _, _ in trace["anchors"]:
         x, yy = px(u, y)
         d.line([x - 12, yy, x + 12, yy], fill=(0, 255, 255), width=3)
@@ -1365,7 +1596,7 @@ def overlay(style: Style, image: Path, out: Path, view: str | None = None) -> No
     sheet.paste(over, (base.size[0] + 20, 60))
     sd = ImageDraw.Draw(sheet)
     legend = ("contour jaune, step rouge, nervure bleue, nervilles cyan, cannelures violettes, cotes vertes "
-              "(revers) ; regions teintees (light) ; pointes blanches ; ancrages cyan")
+              "(revers) ; regions teintees (light) ; pointes blanches ; yeux magenta (rayon) ; ancrages cyan")
     sd.text((10, 8), f"{style.name} : gabarit sur {image.name}, calage {view} par 3 points {trace['anchors']}",
             fill=(0, 0, 0))
     sd.text((10, 30), legend, fill=(0, 0, 0))

@@ -25,9 +25,9 @@ using namespace cgarchi::classical;
 //  Feuilles D dans l'ornement : K16 a K21 pour les 16 D
 // ===========================================================================
 //
-// Pieces 24 a 39 : tige k croissante, D interieur puis D exterieur (registre AC-46). Axes ecrits d'apres les planches
-// XXV et XXVI, non lus dans le produit : tige a pi/8 + k pi/4 ; pointe du D i. a 17,0 degres de la tige vers l'axe de
-// face, pointe du D e. a 19,0 degres vers la corne.
+// Pieces 24 a 39 : tige k croissante, D interieur puis D exterieur (registre AC-46). Tige a pi/8 + k pi/4 (planches
+// XXV et XXVI) ; pointes des D rapportees aux tiges de l'helice et de la volute qu'elles enveloppent (AC-106), lues
+// dans DefaultHelixSpec et DefaultVoluteSpec.
 
 namespace
 {
@@ -207,8 +207,10 @@ double PieceDistance (const Mesh &mesh, const detail::CapitalEnvelope &env, cons
 
 } // namespace
 
-// K16 : phase. La pointe (apex du gabarit) de chaque D est sur son azimut releve.
-TEST (TEST_cgarchi_classical_acanthus_minor_ornament, the_minor_leaves_stand_on_their_plate_azimuths)
+// K16 : phase. La pointe (apex du gabarit) de chaque D est sur l'azimut de la tige qu'elle enveloppe (AC-106) : D
+// interieur a 0,5 degre en deca de la tige de l'helice, D exterieur a 5 degres en deca de la tige de la
+// volute (cote tige de caulicole).
+TEST (TEST_cgarchi_classical_acanthus_minor_ornament, the_minor_leaves_stand_on_the_azimuths_of_the_stems_they_wrap)
 {
 	for (const Case &c : Cases ())
 	{
@@ -222,12 +224,14 @@ TEST (TEST_cgarchi_classical_acanthus_minor_ornament, the_minor_leaves_stand_on_
 			const CapitalPiece &p = c.ornament.pieces[i];
 			ASSERT_EQ (p.kind, CapitalPieceKind::MinorLeaf) << i;
 			const int k = StemOf (i);
-			const double expected = StemAxis (k) + (SideOf (i) == Side::Inner ? TowardFace (k) * 17.0 : -TowardFace (k) * 19.0) * kDeg;
+			const double toHelix = 22.5 - detail::DefaultHelixSpec (OrnamentDetail::Light).stemTheta / kDeg - 0.5;
+			const double toVolute = detail::DefaultVoluteSpec (OrnamentDetail::Light).stemTheta / kDeg - 22.5 - 5.0;
+			const double expected = StemAxis (k) + (SideOf (i) == Side::Inner ? TowardFace (k) * toHelix : -TowardFace (k) * toVolute) * kDeg;
 			const Point q = Parts (*c.ornament.mesh, c.env, p.vertexBegin + apex);
 			worst = std::max (worst, std::fabs (std::remainder (std::atan2 (q[1], q[0]) - expected, 2.0 * kPi)));
 		}
 		EXPECT_LE (worst, 1e-4);
-		std::printf ("%s, echelle %g : K16 pointes des D, ecart maximal a l'azimut releve %.2e rad\n", LevelName (c.detail), c.scale, worst);
+		std::printf ("%s, echelle %g : K16 pointes des D, ecart maximal a l'azimut de pose %.2e rad\n", LevelName (c.detail), c.scale, worst);
 	}
 }
 
@@ -357,7 +361,8 @@ TEST (TEST_cgarchi_classical_acanthus_minor_ornament, the_minor_leaves_keep_off_
 // K21 : ordre radial des D (registre AC-51). Grille (theta, h) des faces : D i. et D e. derriere les E
 // voisines (face interieure de E - c - face exterieure de D >= 0) ; D i. a 0,5 degre au moins de son axe de face ;
 // D e. a 0,5 degre au moins de sa corne ; D au-dessus de la tige : distance entre les sommets d'une piece et les triangles
-// de l'autre, dans les deux sens, >= c.
+// de l'autre, dans les deux sens, >= c ; meme jour >= c entre deux D quelconques (le contour du D e. franchit le plan
+// axial de sa tige, footGap < 0 : la pose ne le garantit plus par construction, AC-106).
 TEST (TEST_cgarchi_classical_acanthus_minor_ornament, the_minor_leaves_stand_behind_E_and_clear_of_the_stems)
 {
 	using acanthus_test::RadiusGrid;
@@ -408,9 +413,14 @@ TEST (TEST_cgarchi_classical_acanthus_minor_ornament, the_minor_leaves_stand_beh
 		EXPECT_GE (toFace, 0.5);
 		EXPECT_GE (toHorn, 0.5);
 		EXPECT_GE (toStem, 0.05 - kTau);
+		double betweenD = std::numeric_limits<double>::infinity ();
+		for (std::size_t i = kFirstMinor; i < kEndMinor; ++i)
+			for (std::size_t j = i + 1; j < kEndMinor; ++j)
+				betweenD = std::min ({betweenD, PieceDistance (mesh, c.env, P[i], P[j], 1.0), PieceDistance (mesh, c.env, P[j], P[i], 1.0)});
+		EXPECT_GE (betweenD, 0.05 - kTau);
 		std::printf ("%s, echelle %g : K21 D derriere E : %u noeuds, marge %+.4f p ; D i. a %.3f deg de l'axe de face ; D e. a %.3f deg de la "
-		             "corne ; D / tige %.4f p\n",
-		             LevelName (c.detail), c.scale, common, behind, toFace, toHorn, toStem);
+		             "corne ; D / tige %.4f p ; D / D %.4f p\n",
+		             LevelName (c.detail), c.scale, common, behind, toFace, toHorn, toStem, betweenD);
 	}
 }
 
@@ -427,4 +437,109 @@ TEST (TEST_cgarchi_classical_acanthus_minor_ornament, the_ornament_covers_the_be
 		std::printf ("%s, echelle %g : K24 couverture angulaire %.4f ; K24' corbeille visible en elevation %.4f (V-1 0,0557, ecart %+.4f)\n",
 		             LevelName (c.detail), c.scale, coverage, visible, visible - 0.0557);
 	}
+}
+
+namespace
+{
+
+// Elevation de face (theta = 0 vers l'observateur, projection le long de -x) : x le plus en avant par cellule (y, h).
+struct FaceView
+{
+	static constexpr double kY0 = -2.0, kH0 = 22.0, kCellSize = 0.05;
+	static constexpr int kNY = 360, kNH = 200;
+	std::vector<double> front = std::vector<double> (static_cast<std::size_t> (kNY) * kNH, -std::numeric_limits<double>::infinity ());
+	double &At (int i, int j) { return front[static_cast<std::size_t> (j) * kNY + static_cast<std::size_t> (i)]; }
+};
+
+void RasterizeFace (FaceView &g, const Mesh &mesh, const detail::CapitalEnvelope &env, unsigned f0, unsigned f1)
+{
+	for (unsigned f = f0; f < f1; ++f)
+	{
+		std::array<double, 3> u {}, v {}, x {};
+		for (int e = 0; e < 3; ++e)
+		{
+			const Point p = Parts (mesh, env, static_cast<unsigned> (mesh.GetFaceVertex (static_cast<int> (f), e)));
+			u[e] = (p[1] - FaceView::kY0) / FaceView::kCellSize;
+			v[e] = (p[2] - FaceView::kH0) / FaceView::kCellSize;
+			x[e] = p[0];
+		}
+		const double det = (u[1] - u[0]) * (v[2] - v[0]) - (u[2] - u[0]) * (v[1] - v[0]);
+		if (std::fabs (det) < 1e-12)
+			continue;
+		const int i0 = std::max (0, static_cast<int> (std::ceil (std::min ({u[0], u[1], u[2]}))));
+		const int i1 = std::min (FaceView::kNY - 1, static_cast<int> (std::floor (std::max ({u[0], u[1], u[2]}))));
+		const int j0 = std::max (0, static_cast<int> (std::ceil (std::min ({v[0], v[1], v[2]}))));
+		const int j1 = std::min (FaceView::kNH - 1, static_cast<int> (std::floor (std::max ({v[0], v[1], v[2]}))));
+		for (int j = j0; j <= j1; ++j)
+			for (int i = i0; i <= i1; ++i)
+			{
+				const double w1 = ((i - u[0]) * (v[2] - v[0]) - (u[2] - u[0]) * (j - v[0])) / det;
+				const double w2 = ((u[1] - u[0]) * (j - v[0]) - (i - u[0]) * (v[1] - v[0])) / det;
+				const double w0 = 1.0 - w1 - w2;
+				if (w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0)
+					g.At (i, j) = std::max (g.At (i, j), w0 * x[0] + w1 * x[1] + w2 * x[2]);
+			}
+	}
+}
+
+// Part des cellules de la tige (triangles des stations de la tige de `target`, h dans [hLo, hHi[) devant lesquelles une
+// autre piece est vue.
+double HiddenStemShare (const Case &c, std::size_t target, unsigned stemTriangles, double hLo, double hHi)
+{
+	const Mesh &mesh = *c.ornament.mesh;
+	const std::vector<CapitalPiece> &P = c.ornament.pieces;
+	FaceView stem, others;
+	RasterizeFace (stem, mesh, c.env, P[target].faceBegin, P[target].faceBegin + stemTriangles);
+	for (std::size_t i = 0; i < P.size (); ++i)
+		if (i != target)
+			RasterizeFace (others, mesh, c.env, P[i].faceBegin, P[i].faceEnd);
+	unsigned seen = 0, hidden = 0;
+	for (int j = 0; j < FaceView::kNH; ++j)
+	{
+		const double h = FaceView::kH0 + j * FaceView::kCellSize;
+		if (h < hLo || h >= hHi)
+			continue;
+		for (int i = 0; i < FaceView::kNY; ++i)
+			if (std::isfinite (stem.At (i, j)))
+			{
+				++seen;
+				hidden += others.At (i, j) > stem.At (i, j) ? 1u : 0u;
+			}
+	}
+	return seen ? static_cast<double> (hidden) / seen : 0.0;
+}
+
+} // namespace
+
+// K70 (registres AC-106, AC-107, AC-111 ; helices au releve et jointives) : en elevation de face, la naissance des
+// tiges de la volute et de l'helice de la tige 0, de stemFoot a stemBend, est cachee par le D qui l'enveloppe (et les
+// autres pieces) : part cachee >= 0,99 pour la volute, >= 0,94 pour l'helice.
+TEST (TEST_cgarchi_classical_acanthus_minor_ornament, the_stem_births_hide_behind_the_minor_leaves_in_the_face_view)
+{
+	const OrderData &order = ClassicalOrders ().Get (Order::Corinthian);
+	ColumnOptions options;
+	options.order = Order::Corinthian;
+	const ColumnProfile profile = BuildColumnProfile (order, options);
+	for (const Case &base : Cases ())
+		for (const bool joint : {false, true})
+		{
+			if (base.scale != 1.0)
+				continue;
+			AcanthusOptions o;
+			o.detail = base.detail;
+			o.jointHelices = joint;
+			const Case jointCase {base.detail, base.scale, base.env, joint ? BuildCorinthianOrnament (order, profile, o) : CapitalOrnament {}};
+			const Case &c = joint ? jointCase : base;
+			CASE_TRACE (c);
+			SCOPED_TRACE (joint ? "jointives" : "releve");
+			ASSERT_TRUE (HasMinorLeaves (c));
+			const detail::VoluteSpec vs = detail::DefaultVoluteSpec (c.detail), hs = detail::DefaultHelixSpec (c.detail, joint);
+			const detail::VolutePiece v = detail::BuildVoluteRibbon (c.env, vs, 0), h = detail::BuildVoluteRibbon (c.env, hs, 0);
+			const double volute = HiddenStemShare (c, kEndMinor, 2u * v.stemStations * v.sectionPoints, vs.stemFoot, vs.stemBend);
+			const double helix = HiddenStemShare (c, kEndMinor + 8, 2u * h.stemStations * h.sectionPoints, hs.stemFoot, hs.stemBend);
+			EXPECT_GE (volute, 0.99);
+			EXPECT_GE (helix, 0.94);
+			std::printf ("%s %s : K70 naissance cachee en elevation de face : tige de V %.3f (h %.1f a %.1f), tige de H %.3f (h %.1f a %.1f)\n",
+			             LevelName (c.detail), joint ? "jointives" : "releve", volute, vs.stemFoot, vs.stemBend, helix, hs.stemFoot, hs.stemBend);
+		}
 }

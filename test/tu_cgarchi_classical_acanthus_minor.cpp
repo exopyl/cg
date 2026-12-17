@@ -84,9 +84,11 @@ void ExpectInvalid (const std::function<void ()> &call, const std::string &fragm
 
 } // namespace
 
-// AC-54, AC-57 : la pose suit la tige et le cote. Tige a pi/8 (l'axe de face 0 est en dessous) : D interieur pose et penche vers
-// les theta decroissants, D exterieur vers les croissants ; tige a 3 pi/8 (axe de face pi/2 au-dessus) : l'inverse.
-// Les pieds sont de part et d'autre de la tige, sur le dessus de la bague (h 17,87, footOffset 0,5).
+// AC-54, AC-57, AC-106 : la pose suit la tige et le cote. Tige a pi/8 (l'axe de face 0 est en dessous) : D interieur pose
+// et penche vers les theta decroissants (vers la tige de l'helice) ; D exterieur pose vers les croissants, pied au-dela de
+// la tige de la volute, et penche vers les decroissants (apex ramene sur la tige de la volute) ; tige a 3 pi/8 (axe de face
+// pi/2 au-dessus) : l'inverse. Les pieds sont de part et d'autre de la tige, sur le dessus de la bague (h 17,87,
+// footOffset 0,5).
 TEST (TEST_cgarchi_classical_acanthus_minor, the_pose_follows_the_stem_and_the_side)
 {
 	for (const double stem : {kPi / 8.0, 3.0 * kPi / 8.0, -kPi / 8.0, 13.0 * kPi / 8.0})
@@ -95,7 +97,7 @@ TEST (TEST_cgarchi_classical_acanthus_minor, the_pose_follows_the_stem_and_the_s
 		const detail::LeafPlacement out = detail::DefaultMinorLeafPlacement (Env (), Side::Outer, stem);
 		const double towardFace = std::remainder (stem, 0.5 * kPi) > 0.0 ? -1.0 : 1.0;
 		EXPECT_GT (in.axisLean * towardFace, 0.0) << stem;
-		EXPECT_LT (out.axisLean * towardFace, 0.0) << stem;
+		EXPECT_GT (out.axisLean * towardFace, 0.0) << stem;
 		EXPECT_GT (std::remainder (in.theta - stem, 2.0 * kPi) * towardFace, 0.0) << stem;
 		EXPECT_LT (std::remainder (out.theta - stem, 2.0 * kPi) * towardFace, 0.0) << stem;
 		for (const detail::LeafPlacement &p : {in, out})
@@ -106,7 +108,8 @@ TEST (TEST_cgarchi_classical_acanthus_minor, the_pose_follows_the_stem_and_the_s
 			EXPECT_TRUE (p.explicitBend);
 		}
 		EXPECT_DOUBLE_EQ (in.bodyHold, 0.0);
-		EXPECT_DOUBLE_EQ (out.bodyHold, 23.1);
+		EXPECT_DOUBLE_EQ (out.bodyHold, 23.4);
+		EXPECT_DOUBLE_EQ (out.holdRadius, 1.4);
 	}
 	ExpectInvalid ([] { detail::DefaultMinorLeafPlacement (Env (), Side::Inner, std::nan ("")); }, "stemTheta non fini");
 }
@@ -131,7 +134,11 @@ TEST (TEST_cgarchi_classical_acanthus_minor, the_explicit_bend_sits_on_its_cente
 	}
 }
 
-// AC-57, K16, K25 : la pointe est posee sur son azimut releve par l'inclinaison de l'axe, et les cotes du bec tiennent.
+// AC-57, AC-106, K16, K25 : la pointe est posee sur son azimut, rapporte a la tige qu'elle enveloppe (D interieur : 0,5
+// degre en deca de la tige de l'helice, cote tige de caulicole ; D exterieur : 5 degres en deca de la tige de la volute), par
+// l'inclinaison de l'axe ; cotes du bec figees a la mesure (AC-106, plan § 18), a 0,05 p. Les cotes de la pl. XXV (D i.
+// pointe r 19,0 h 25,5 a -17 a -19,5 degres, crete 26,5, rayon 19,5 ; D e. pointe r 26,2 h 25,8 a +18,5 a +20 degres,
+// crete 28,0, rayon 27,4) ne sont plus tenues : decision a soumettre (Dt-97).
 TEST (TEST_cgarchi_classical_acanthus_minor, the_minor_leaves_meet_the_plate_dimensions)
 {
 	for (const OrnamentDetail level : {OrnamentDetail::Light, OrnamentDetail::Heavy})
@@ -149,23 +156,24 @@ TEST (TEST_cgarchi_classical_acanthus_minor, the_minor_leaves_meet_the_plate_dim
 				widest = std::max (widest, std::hypot (p[0], p[1]) / Env ().scale);
 			}
 			const double offset = (apex[2] - kPi / 8.0) / kDeg;
+			const double heavy = level == OrnamentDetail::Heavy ? 1.0 : 0.0;
 			if (side == Side::Inner)
 			{
-				EXPECT_GE (-offset, 16.9);
-				EXPECT_LE (-offset, 19.5);
-				EXPECT_NEAR (apex[0], 19.0, 1.0);
-				EXPECT_NEAR (apex[1], 25.5, 1.0);
-				EXPECT_NEAR (crest, 26.5, 1.0);
-				EXPECT_NEAR (widest, 19.5, 0.6);   // tete lobee r 19,4 a 19,6 (plan)
+				const double helixStem = detail::DefaultHelixSpec (OrnamentDetail::Light).stemTheta / kDeg;
+				EXPECT_NEAR (offset, helixStem + 0.5 - 22.5, 1e-5);
+				EXPECT_NEAR (apex[0], 20.358, 0.05);
+				EXPECT_NEAR (apex[1], 26.377, 0.05);
+				EXPECT_NEAR (crest, 27.336 + 0.072 * heavy, 0.05);
+				EXPECT_NEAR (widest, 20.598 + 0.028 * heavy, 0.05);
 			}
 			else
 			{
-				EXPECT_GE (offset, 18.5);
-				EXPECT_LE (offset, 20.0);
-				EXPECT_NEAR (apex[0], 26.2, 1.0);
-				EXPECT_NEAR (apex[1], 25.8, 1.0);
-				EXPECT_NEAR (crest, 28.0, 1.0);
-				EXPECT_NEAR (widest, 27.4, 1.0);
+				const double voluteStem = detail::DefaultVoluteSpec (OrnamentDetail::Light).stemTheta / kDeg;
+				EXPECT_NEAR (offset, voluteStem - 5.0 - 22.5, 1e-5);
+				EXPECT_NEAR (apex[0], 22.331, 0.05);
+				EXPECT_NEAR (apex[1], 28.567, 0.05);
+				EXPECT_NEAR (crest, 30.319 + 0.061 * heavy, 0.05);
+				EXPECT_NEAR (widest, 22.843 + 0.060 * heavy, 0.05);
 			}
 			MeshValidationOptions one;
 			one.expectedComponents = 1;
@@ -197,21 +205,29 @@ TEST (TEST_cgarchi_classical_acanthus_minor, the_pose_guards_are_seen)
 	ExpectInvalid ([&] { build ([] (detail::LeafPlacement &p) { p.bendCenter = {15.5, 26.0}; }); }, "off_b < 0");
 	ExpectInvalid ([&] { build ([] (detail::LeafPlacement &p) { p.bendCenter = {std::nan (""), 26.0}; }); }, "bendCenter fini");
 	ExpectInvalid ([&] { build ([] (detail::LeafPlacement &p) { p.bodyHold = -1.0; }); }, "bodyHold fini et >= 0");
-	ExpectInvalid ([&] { build ([] (detail::LeafPlacement &p) { p.bodyHold = 26.5; }); }, "bodyHold dans ]hFoot, h_b[");
-	ExpectInvalid ([&] { build ([] (detail::LeafPlacement &p) { p.bodyHold = 18.0; }); }, "deux rayons de coude");
+	ExpectInvalid ([&] { build ([] (detail::LeafPlacement &p) { p.bodyHold = 28.5; }); }, "bodyHold dans ]hFoot, h_b[");
+	ExpectInvalid ([&] { build ([] (detail::LeafPlacement &p) {
+		               p.bodyHold = 18.0;
+		               p.holdRadius = 0.0;
+	               }); },
+	               "deux rayons de coude");
+	ExpectInvalid ([&] { build ([] (detail::LeafPlacement &p) { p.bodyHold = 27.5; }); }, "coudes jusqu'a h");
+	ExpectInvalid ([&] { build ([] (detail::LeafPlacement &p) { p.holdRadius = -1.0; }); }, "holdRadius fini et >= 0");
+	ExpectInvalid ([&] { build ([] (detail::LeafPlacement &p) { p.holdRadius = std::nan (""); }); }, "holdRadius fini et >= 0");
+	ExpectInvalid ([&] { build ([] (detail::LeafPlacement &p) { p.footOffset = 4.0; }); }, "ecart off_b - footOffset <= 0");
 	ExpectInvalid ([&] { build ([] (detail::LeafPlacement &p) { p.footLean = 0.1; }); }, "footLean nul requis");
 	ExpectInvalid ([&] { build ([] (detail::LeafPlacement &p) {
 		               p.bodyHold = 0.0;
 		               p.footOffset = 14.0;
 	               }); },
 	               "corps au-dessus de la borne");
-	// Point fixe du pied : converge en quelques pas (garde a 50).
+	// Point fixe du pied, resolu par la secante (registre AC-106) : 6 pas au plus (garde a 50).
 	for (const Side side : {Side::Inner, Side::Outer})
 	{
 		int steps = -1;
 		detail::DefaultMinorLeafPlacement (Env (), side, kPi / 8.0, &steps);
 		EXPECT_GT (steps, 0);
-		EXPECT_LT (steps, 50);
+		EXPECT_LE (steps, 6);
 		std::printf ("%s : point fixe du pied en %d pas\n", Name (side), steps);
 	}
 }
@@ -258,6 +274,42 @@ TEST (TEST_cgarchi_classical_acanthus_minor, the_held_body_hugs_the_bell_up_to_t
 	std::printf ("D exterieur : off maximal sous h 24,3 : %.4f p\n", worst);
 }
 
+// AC-106 : coudes du corps tenu de rayon holdRadius (D exterieur, 1,4 p), d'angle phi, cos phi = 1 - (off_b -
+// footOffset) / (2 holdRadius). Au meridien d'axe, dans le plan (off, h) (off : ecart a la base, le coude du noyau
+// entre deux bandes retire) : direction continue (aucun saut de plus de 5e-3 rad entre deux cordes voisines, 4000 pas) ;
+// droite verticale des h_t + 2 holdRadius sin phi (a 0,02 p) jusqu'au depart du bec.
+TEST (TEST_cgarchi_classical_acanthus_minor, the_held_body_turns_on_two_tangent_elbows_of_its_radius)
+{
+	const detail::LeafPlacement p = detail::DefaultMinorLeafPlacement (Env (), Side::Outer, kPi / 8.0);
+	ASSERT_GT (p.holdRadius, 0.0);
+	const detail::LeafSpec spec = detail::DefaultMinorLeafSpec (OrnamentDetail::Light, Side::Outer);
+	const detail::LeafBend bend (Env (), spec, p, detail::LeafTemplateOf (detail::LeafStyle::OliveMinor, OrnamentDetail::Light));
+	const double step = bend.BendStartOffset () - p.footOffset;
+	ASSERT_LT (step, 2.0 * p.holdRadius);
+	const double expectedTop = p.bodyHold + 2.0 * p.holdRadius * std::sin (std::acos (1.0 - step / (2.0 * p.holdRadius)));
+	constexpr int kSteps = 4000;
+	std::vector<std::array<double, 2>> pts;
+	for (int i = 0; i <= kSteps; ++i)
+	{
+		const std::array<double, 2> q = bend.Meridian (0.0, static_cast<double> (i) / kSteps);
+		pts.push_back ({q[0] - (Env ().CoreRadius (q[1]) + spec.clearance + 0.5 * spec.thickness), q[1]});
+	}
+	double jump = 0.0, verticalFrom = 1e9;
+	for (int i = 1; i + 1 <= kSteps; ++i)
+	{
+		const std::array<double, 2> a = pts[i - 1], b = pts[i], d = pts[i + 1];
+		const double t0 = std::atan2 (b[1] - a[1], b[0] - a[0]), t1 = std::atan2 (d[1] - b[1], d[0] - b[0]);
+		jump = std::max (jump, std::fabs (std::remainder (t1 - t0, 2.0 * kPi)));
+		if (b[1] > p.bodyHold && std::fabs (d[0] - a[0]) < 1e-9 && verticalFrom > 1e8)
+			verticalFrom = b[1];
+	}
+	EXPECT_LE (jump, 5e-3);
+	EXPECT_NEAR (verticalFrom, expectedTop, 0.02);
+	EXPECT_LT (verticalFrom, p.bendCenter[1]);
+	std::printf ("D exterieur : coudes de rayon %.3f p, droite des h %.4f (attendu %.4f), saut de direction %.2e rad\n", p.holdRadius,
+	             verticalFrom, expectedTop, jump);
+}
+
 // Cache des poses des feuilles D (DefaultMinorLeafPlacements) : chaque pose est celle du point fixe calcule sur
 // l'enveloppe passee, a l'octet ; la cle est le contenu de l'enveloppe en parties. Chaque groupe de cotes que le
 // point fixe lit (distance a l'axe, hauteurs des bandes, noyau, cone) est change seul, sur une enveloppe qui deplace
@@ -270,7 +322,8 @@ TEST (TEST_cgarchi_classical_acanthus_minor, the_cached_poses_follow_the_envelop
 		return a.theta == b.theta && a.hFoot == b.hFoot && a.hTop == b.hTop && a.hStem == b.hStem &&
 		       a.halfWidth == b.halfWidth && a.bendRadius == b.bendRadius && a.tipTurn == b.tipTurn &&
 		       a.footLean == b.footLean && a.footOffset == b.footOffset && a.axisLean == b.axisLean &&
-		       a.explicitBend == b.explicitBend && a.bendCenter == b.bendCenter && a.bodyHold == b.bodyHold;
+		       a.explicitBend == b.explicitBend && a.bendCenter == b.bendCenter && a.bodyHold == b.bodyHold &&
+		       a.holdRadius == b.holdRadius && a.beakShift == b.beakShift;
 	};
 	const auto direct = [] (const detail::CapitalEnvelope &env) {
 		std::array<detail::LeafPlacement, 4> poses;

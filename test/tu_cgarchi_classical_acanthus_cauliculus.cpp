@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -27,11 +28,23 @@ using namespace cgarchi::classical;
 //
 // Cotes de la pl. XXVI (ecrites ici en litteraux, non lues dans le produit) : axe de la tige a
 // pi/8 + k pi/4, r_C 16,9 p, diametre 2,0 p, bague de 15,3 a 17,8 p (gorge 16,6), cordons de rayon 1,2 et 1,55 p,
-// pied a 12,40 p (crete extrados de F 12,35 + c), tete a 17,8 p.
+// pied a 12,40 p (crete extrados de F 12,35 + c), tete a 17,8 p. Cornet par defaut (registre AC-104, litteraux) :
+// rayon 0,85 au pied, 1,2 a la gorge, evasement t^1,5, sans cordon bas, levre (cordon haut) de 16,6 a 17,8.
 
 namespace
 {
 constexpr double kPi = 3.14159265358979323846;
+
+// Fleche relative (0 a 1) d'une cannelure de la pl. XXVI (corde 0,55 p, fleche 0,15 p, au rayon 1,0) a l'angle alpha
+// de son centre : fond en arc de cercle.
+double FluteDepthShare (double alpha)
+{
+	const double x = std::fabs (alpha), c = 0.275, s = 0.15;
+	if (x >= c)
+		return 0.0;
+	const double rho = (c * c + s * s) / (2.0 * s);
+	return (std::sqrt (rho * rho - x * x) - (rho - s)) / s;
+}
 constexpr double kTau = 1e-4;   // p : sommets stockes en float
 constexpr int kPerRank = 8;
 constexpr std::size_t kFirstStem = 16;   // 8 F et 8 E avant les tiges (registre AC-46)
@@ -124,7 +137,7 @@ void ExpectInvalid (const std::function<void ()> &call, const std::string &fragm
 
 } // namespace
 
-// K15 : grille de la tige, n_phi = N s (24 / 48) et n_z = 2 + rampe + 2 cordons (15 / 32) ; triangles 2 n_phi n_z,
+// K15 : grille de la tige, n_phi = N s (24 / 48) et n_z = 2 + fut + rampe + 2 cordons (18 / 38) ; triangles 2 n_phi n_z,
 // sommets n_phi n_z + 2 ; une coque fermee par tige.
 TEST (TEST_cgarchi_classical_acanthus_cauliculus, the_stem_grid_has_its_counts)
 {
@@ -134,7 +147,7 @@ TEST (TEST_cgarchi_classical_acanthus_cauliculus, the_stem_grid_has_its_counts)
 		OrnamentDetail detail;
 		unsigned nPhi, nZ, faces, vertices;
 	};
-	for (const Expected &e : {Expected {OrnamentDetail::Light, 24, 15, 720, 362}, Expected {OrnamentDetail::Heavy, 48, 32, 3072, 1538}})
+	for (const Expected &e : {Expected {OrnamentDetail::Light, 24, 18, 864, 434}, Expected {OrnamentDetail::Heavy, 48, 38, 3648, 1826}})
 	{
 		SCOPED_TRACE (LevelName (e.detail));
 		const detail::CauliculusSpec spec = detail::DefaultCauliculusSpec (e.detail);
@@ -156,7 +169,8 @@ TEST (TEST_cgarchi_classical_acanthus_cauliculus, the_stem_grid_has_its_counts)
 }
 
 // K16, K25 : sur chaque tige de l'ornement, azimut de l'axe (centres des disques et barycentre), rayon de l'axe,
-// diametre du fut, bague (hauteurs et rayons des cordons), pied et tete, contre les cotes de la planche.
+// pied et tete, diametre du cornet sous 15,0 et rayon de la levre contre les cotes de la planche ; cornet (AC-104) :
+// rayon au pied, rayon du dernier anneau sous la gorge, gorge, rayon croissant d'anneau en anneau.
 TEST (TEST_cgarchi_classical_acanthus_cauliculus, the_stems_meet_the_plate_dimensions)
 {
 	for (const Case &c : Cases ())
@@ -178,8 +192,10 @@ TEST (TEST_cgarchi_classical_acanthus_cauliculus, the_stems_meet_the_plate_dimen
 			rcLo = std::min (rcLo, rc);
 			rcHi = std::max (rcHi, rc);
 			double sx = 0.0, sy = 0.0, hLo = 1e9, hHi = -1e9;
-			// Rayon local autour de l'axe de la tige, par tranche de h : fut (12,4 a 15,0), cordon bas, gorge, cordon haut.
-			double shaft = 0.0, lower = 0.0, upper = 0.0, gorgeR = 1e9, hLowerFirst = 1e9;
+			// Rayon local autour de l'axe de la tige, par tranche de h : cornet sous 15,0, haut du cornet (15,3 a 16,6,
+			// cannelures effacees), gorge, levre.
+			double shaft = 0.0, top = 0.0, upper = 0.0, gorgeR = 1e9, footR = 0.0;
+			std::map<double, double> ringR;   // cornet : rayon des listels par anneau, du pied a la gorge
 			for (unsigned v = piece.vertexBegin; v + 2 < piece.vertexEnd; ++v)
 			{
 				const Point p = Parts (mesh, c.env, v);
@@ -191,26 +207,40 @@ TEST (TEST_cgarchi_classical_acanthus_cauliculus, the_stems_meet_the_plate_dimen
 				if (p[2] < 15.0 - 1e-4)
 					shaft = std::max (shaft, local);
 				else if (p[2] > 15.3 + 1e-4 && p[2] < 16.6 - 1e-4)
-					lower = std::max (lower, local);
+					top = std::max (top, local);
 				else if (p[2] > 16.6 + 1e-4 && p[2] < 17.8 - 1e-4)
 					upper = std::max (upper, local);
 				if (std::fabs (p[2] - 16.6) < 1e-4)
 					gorgeR = std::min (gorgeR, local);
-				if (local > 1.0 + 0.05)
-					hLowerFirst = std::min (hLowerFirst, p[2]);
+				if (std::fabs (p[2] - 12.4) < 1e-4)
+					footR = std::max (footR, local);
+				if (p[2] < 16.6 + 1e-4)
+					ringR[std::round (p[2] * 1e4) / 1e4] = std::max (ringR[std::round (p[2] * 1e4) / 1e4], local);
 			}
 			worstBary = std::max (worstBary, std::fabs (std::remainder (std::atan2 (sy, sx) - axis, 2.0 * kPi)));
 			EXPECT_NEAR (hLo, 12.40, kTau) << k;            // pied (AC-52)
 			EXPECT_NEAR (hHi, 17.8, 0.3) << k;              // tete, h_C1 (C-7)
-			EXPECT_NEAR (2.0 * shaft, 2.0, 0.3) << k;       // diametre du fut (C-5)
-			EXPECT_NEAR (lower, 1.2, 0.15) << k;            // cordon bas (C-4, largeur 2,4 p ; C-5 : +-0,3 p sur le diametre)
-			EXPECT_NEAR (upper, 1.55, 0.15) << k;           // cordon haut (C-4, 2,75 a 3,4 p)
-			EXPECT_NEAR (gorgeR, 1.0, 0.05) << k;           // gorge a h 16,6
-			EXPECT_NEAR (hLowerFirst, 15.3, 0.5) << k;      // bas de la bague
+			EXPECT_NEAR (2.0 * shaft, 2.0, 0.3) << k;       // diametre du cornet sous 15,0 (C-5 : 2,0 +- 0,3)
+			EXPECT_NEAR (upper, 1.55, 0.15) << k;           // levre, cordon haut (C-4, 2,75 a 3,4 p)
+			EXPECT_NEAR (gorgeR, 1.2, 1e-4) << k;           // gorge a h 16,6 : embouchure du cornet (AC-104)
+			// Haut du cornet : maximum au dernier anneau du cordon bas de la grille sous la gorge, h = 15,3 + 1,3 (n - 1) / n,
+			// n = 5 (Light) ou 12 anneaux, cannelures effacees.
+			const double nCord = c.detail == OrnamentDetail::Light ? 5.0 : 12.0, hTop = 15.3 + 1.3 * (nCord - 1.0) / nCord;
+			EXPECT_NEAR (top, 0.85 + 0.35 * std::pow ((hTop - 12.4) / 4.2, 1.5), 1e-4) << k;
+			// Pied : 0,85 moins la fleche des cannelures au plus proche echantillon d'un listel ; Light (pas pi/12) : aucun
+			// echantillon sur un listel, le plus haut est a pi/12 du centre d'une cannelure ; Heavy (pas pi/24) : sur un listel.
+			const double footExpected = c.detail == OrnamentDetail::Light ? 0.85 - 0.15 * FluteDepthShare (kPi / 12.0) : 0.85;
+			EXPECT_NEAR (footR, footExpected, 1e-4) << k;
+			double previous = 0.0;
+			for (const auto &[h, r] : ringR)   // rayon croissant du pied a la gorge
+			{
+				EXPECT_GT (r, previous + 1e-6) << k << " h " << h;
+				previous = r;
+			}
 			if (k == 0)
-				std::printf ("%s, echelle %g : K25 tige 0 : pied %.4f, tete %.4f, diametre du fut %.4f, cordons %.4f / %.4f, gorge %.4f, "
-				             "bas de bague %.4f p\n",
-				             LevelName (c.detail), c.scale, hLo, hHi, 2.0 * shaft, lower, upper, gorgeR, hLowerFirst);
+				std::printf ("%s, echelle %g : K25 tige 0 : pied %.4f, tete %.4f, diametre du cornet sous 15,0 %.4f, haut du cornet %.4f, "
+				             "levre %.4f, gorge %.4f, rayon au pied %.4f p, %zu anneaux croissants\n",
+				             LevelName (c.detail), c.scale, hLo, hHi, 2.0 * shaft, top, upper, gorgeR, footR, ringR.size ());
 		}
 		EXPECT_LE (worstAxis, 1e-6);
 		EXPECT_LE (worstBary, 1e-4);
@@ -453,13 +483,24 @@ TEST (TEST_cgarchi_classical_acanthus_cauliculus, the_stem_guards_are_seen)
 	ExpectInvalid ([&] { detail::BuildCauliculusSheet (env, with ([] (auto &s) { s.upperCordRadius = 0.9; }), StemAxis (0)); },
 	               "cordons");
 	ExpectInvalid ([&] { detail::BuildCauliculusSheet (env, with ([] (auto &s) { s.detail = OrnamentDetail::None; }), StemAxis (0)); },
-	               "detail Light ou Heavy");
+	               "detail Light, Heavy ou Sculpted");
 	ExpectInvalid ([&] { detail::BuildCauliculusSheet (env, base, std::nan ("")); }, "theta fini");
-	ExpectInvalid ([&] { detail::DefaultCauliculusSpec (OrnamentDetail::None); }, "Light ou Heavy attendu");
-	// Le profil de rayon : fut a R, cordons a leur rayon au milieu, R aux bornes.
-	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (base, 14.0), 1.0);
-	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (base, 15.95), 1.2);
+	ExpectInvalid ([&] { detail::DefaultCauliculusSpec (OrnamentDetail::None); }, "Light, Heavy ou Sculpted attendu");
+	ExpectInvalid ([&] { detail::BuildCauliculusSheet (env, with ([] (auto &s) { s.footRadius = 1.3; }), StemAxis (0)); }, "cornet");
+	ExpectInvalid ([&] { detail::BuildCauliculusSheet (env, with ([] (auto &s) { s.flare = 0.0; }), StemAxis (0)); }, "cornet");
+	ExpectInvalid ([&] { detail::BuildCauliculusSheet (env, with ([] (auto &s) { s.shaftRings = -1; }), StemAxis (0)); }, "shaftRings");
+	// Cornet : footRadius au pied, evasement t^flare jusqu'a mouthRadius a la gorge, levre a son sommet au milieu.
+	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (base, 12.4), 0.85);
+	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (base, 14.0), 0.85 + 0.35 * std::pow (1.6 / 4.2, 1.5));
+	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (base, 16.6), 1.2);
 	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (base, 17.2), 1.55);
-	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (base, 16.6), 1.0);
-	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (base, 17.8), 1.0);
+	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (base, 17.8), 1.2);
+	// Cylindre (mouthRadius = 0) : fut a R, cordons a leur rayon au milieu, R aux bornes.
+	const detail::CauliculusSpec cylinder = with ([] (auto &s) { s.mouthRadius = 0.0; });
+	EXPECT_NO_THROW (detail::BuildCauliculusSheet (env, cylinder, StemAxis (0)));
+	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (cylinder, 14.0), 1.0);
+	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (cylinder, 15.95), 1.2);
+	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (cylinder, 17.2), 1.55);
+	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (cylinder, 16.6), 1.0);
+	EXPECT_DOUBLE_EQ (detail::CauliculusRadius (cylinder, 17.8), 1.0);
 }

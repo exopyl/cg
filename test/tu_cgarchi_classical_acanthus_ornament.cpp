@@ -310,7 +310,10 @@ TEST (TEST_cgarchi_classical_acanthus_ornament, each_middle_leaf_passes_behind_i
 	}
 }
 
-// K8 : couverture de la corbeille par F et E seuls (registre AC-7, seuil des seuls rangs F et E).
+// K8 : couverture de la corbeille par F et E seuls (registre AC-7, seuil des seuls rangs F et E) dans [0,79 ; 0,85].
+// Plancher : largeurs des feuilles elargies (registre AC-89), une E a la largeur precedente le franchit. Plafond : des
+// feuilles F et E au contact de leurs voisines (F 6,95, E 6,3 p) le franchissent. Mesures au § 9 de
+// acanthus_improvements.md.
 TEST (TEST_cgarchi_classical_acanthus_ornament, the_two_ranks_cover_most_of_the_bell)
 {
 	for (const Case &c : Cases ())
@@ -319,8 +322,8 @@ TEST (TEST_cgarchi_classical_acanthus_ornament, the_two_ranks_cover_most_of_the_
 		ASSERT_EQ (c.ornament.pieces.size (), kPieces);
 		const std::vector<CapitalPiece> leaves (c.ornament.pieces.begin (), c.ornament.pieces.begin () + 2 * kPerRank);
 		const double coverage = detail::BellCoverage (*c.ornament.mesh, leaves, c.env, 1.0, 23.0);
-		EXPECT_GE (coverage, 0.60);
-		EXPECT_LE (coverage, 0.80);
+		EXPECT_GE (coverage, 0.79);
+		EXPECT_LE (coverage, 0.85);
 		std::printf ("%s, echelle %g : K8 BellCoverage [1, 23] %.4f\n", LevelName (c.detail), c.scale, coverage);
 	}
 }
@@ -350,7 +353,8 @@ TEST (TEST_cgarchi_classical_acanthus_ornament, the_ornament_is_a_sound_mesh)
 }
 
 // K12 : pointes en plan, controle de coherence avec le plan de la pl. XXV (la saillie est cotee par le profil, J18) :
-// max r de chaque F dans 22,3 +- 0,6 p, de chaque E dans [26,4 ; 28,9] p.
+// max r de chaque F dans 22,3 +- 0,6 p, de chaque E dans [26,3 ; 28,9] p. La borne basse de E porte la retombee du bec
+// au-dela de 180 degres : ecart a la planche admis par l'utilisateur (2026-12-17, registre AC-90, dette Dt-80).
 TEST (TEST_cgarchi_classical_acanthus_ornament, the_tips_lie_on_the_circles_of_the_plan)
 {
 	for (const Case &c : Cases ())
@@ -377,7 +381,7 @@ TEST (TEST_cgarchi_classical_acanthus_ornament, the_tips_lie_on_the_circles_of_t
 			}
 			else
 			{
-				EXPECT_GE (r, 26.4) << i;
+				EXPECT_GE (r, 26.3) << i;
 				EXPECT_LE (r, 28.9) << i;
 			}
 		}

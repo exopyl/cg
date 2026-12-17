@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <functional>
 #include <limits>
 #include <map>
@@ -89,10 +91,12 @@ TEST (TEST_cgarchi_classical_acanthus_template, the_counts_are_the_compiled_ones
 		Counts leaf, withStem;
 	};
 	const Expected cases[] = {
-		{detail::LeafStyle::Olive, OrnamentDetail::Light, {1800, 902}, {1912, 958}},
-		{detail::LeafStyle::Olive, OrnamentDetail::Heavy, {10296, 5150}, {11016, 5510}},
-		{detail::LeafStyle::OliveMinor, OrnamentDetail::Light, {1300, 652}, {1380, 692}},
-		{detail::LeafStyle::OliveMinor, OrnamentDetail::Heavy, {2996, 1500}, {3428, 1716}},
+		{detail::LeafStyle::Olive, OrnamentDetail::Light, {1796, 900}, {1876, 940}},
+		{detail::LeafStyle::Olive, OrnamentDetail::Heavy, {10296, 5150}, {10920, 5462}},
+		{detail::LeafStyle::Olive, OrnamentDetail::Sculpted, {20596, 10300}, {21508, 10756}},
+		{detail::LeafStyle::OliveMinor, OrnamentDetail::Light, {1296, 650}, {1376, 690}},
+		{detail::LeafStyle::OliveMinor, OrnamentDetail::Heavy, {3000, 1502}, {3432, 1718}},
+		{detail::LeafStyle::OliveMinor, OrnamentDetail::Sculpted, {3000, 1502}, {3432, 1718}},
 	};
 	for (const Expected &c : cases)
 	{
@@ -108,7 +112,7 @@ TEST (TEST_cgarchi_classical_acanthus_template, the_counts_are_the_compiled_ones
 TEST (TEST_cgarchi_classical_acanthus_template, the_prefix_and_the_rims_are_consistent)
 {
 	for (detail::LeafStyle style : {detail::LeafStyle::Olive, detail::LeafStyle::OliveMinor})
-		for (OrnamentDetail level : {OrnamentDetail::Light, OrnamentDetail::Heavy})
+		for (OrnamentDetail level : {OrnamentDetail::Light, OrnamentDetail::Heavy, OrnamentDetail::Sculpted})
 		{
 			const detail::LeafTemplate &t = detail::LeafTemplateOf (style, level);
 			ASSERT_LT (t.leafVertices, t.vertices.size ());
@@ -135,7 +139,71 @@ TEST (TEST_cgarchi_classical_acanthus_template, the_prefix_and_the_rims_are_cons
 			EXPECT_EQ (t.fade[0], 1.0);
 			EXPECT_EQ (t.fade[1], 1.2);
 		}
-	EXPECT_NEAR (detail::LeafTemplateOf (detail::LeafStyle::Olive, OrnamentDetail::Heavy).capHalfWidth, 0.625, 1e-9);
+	// Bec en eventail d'olive (registre AC-91) : demi-largeur 1 ; oliveMinor garde le contour du dessin de Vignole, 0,625.
+	for (OrnamentDetail level : {OrnamentDetail::Light, OrnamentDetail::Heavy, OrnamentDetail::Sculpted})
+	{
+		EXPECT_NEAR (detail::LeafTemplateOf (detail::LeafStyle::Olive, level).capHalfWidth, 1.0, 1e-9);
+		EXPECT_NEAR (detail::LeafTemplateOf (detail::LeafStyle::OliveMinor, level).capHalfWidth, 0.625, 1e-9);
+	}
+}
+
+// Registre AC-84 : le document compile porte un niveau sculpted par style, lu
+// comme un gabarit propre (detail Sculpted, autre objet que Heavy). Olive : le
+// dessin complet (veinules, registre AC-120) sur un budget double, maillage plan
+// plus fin que celui de Heavy, meme bec. oliveMinor : sans les lignes de niveau
+// sculpted et au budget de Heavy (AC-121), son maillage plan est celui de Heavy.
+// Un document sans la cle est refuse en la nommant.
+TEST (TEST_cgarchi_classical_acanthus_template, the_compiled_document_has_a_sculpted_level_per_style)
+{
+	{
+		const detail::LeafTemplate &sculpted = detail::LeafTemplateOf (detail::LeafStyle::Olive, OrnamentDetail::Sculpted);
+		const detail::LeafTemplate &heavy = detail::LeafTemplateOf (detail::LeafStyle::Olive, OrnamentDetail::Heavy);
+		EXPECT_TRUE (Document ()["styles"]["olive"].contains ("sculpted"));
+		EXPECT_EQ (sculpted.detail, OrnamentDetail::Sculpted);
+		EXPECT_EQ (sculpted.style, detail::LeafStyle::Olive);
+		EXPECT_GT (sculpted.leafTriangles, heavy.leafTriangles);
+		EXPECT_GT (sculpted.triangles.size (), heavy.triangles.size ());
+		EXPECT_EQ (sculpted.regions.size (), heavy.regions.size ());
+		EXPECT_EQ (sculpted.capHalfWidth, heavy.capHalfWidth);
+		EXPECT_EQ (sculpted.backHeight, heavy.backHeight);
+		// Veinules (lignes veinlet de niveau sculpted, extremites recopiees de acanthus_drawing.json) : chaque extremite
+		// est un sommet contraint du gabarit sculpted, et d'aucun gabarit heavy.
+		const auto hasVertex = [] (const detail::LeafTemplate &t, double u, double y) {
+			return std::any_of (t.vertices.begin (), t.vertices.end (),
+			                    [&] (const detail::LeafTemplateVertex &v) { return std::fabs (v.u - u) < 1e-6 && std::fabs (v.y - y) < 1e-6; });
+		};
+		for (const auto &[u, y] : {std::make_pair (0.5043, 0.0719), std::make_pair (0.4962, 0.0455), std::make_pair (0.5549, 0.8454),
+		                           std::make_pair (0.5356, 0.868)})
+		{
+			EXPECT_TRUE (hasVertex (sculpted, u, y)) << u << " " << y;
+			EXPECT_FALSE (hasVertex (heavy, u, y)) << u << " " << y;
+		}
+	}
+	for (const auto &[style, key] : {std::make_pair (detail::LeafStyle::OliveMinor, "oliveMinor")})
+	{
+		SCOPED_TRACE (key);
+		EXPECT_TRUE (Document ()["styles"][key].contains ("sculpted"));
+		const detail::LeafTemplate &sculpted = detail::LeafTemplateOf (style, OrnamentDetail::Sculpted);
+		const detail::LeafTemplate &heavy = detail::LeafTemplateOf (style, OrnamentDetail::Heavy);
+		EXPECT_EQ (sculpted.detail, OrnamentDetail::Sculpted);
+		EXPECT_EQ (sculpted.style, style);
+		EXPECT_NE (&sculpted, &heavy);
+		EXPECT_EQ (sculpted.leafVertices, heavy.leafVertices);
+		EXPECT_EQ (sculpted.leafTriangles, heavy.leafTriangles);
+		ASSERT_EQ (sculpted.vertices.size (), heavy.vertices.size ());
+		for (std::size_t i = 0; i < heavy.vertices.size (); ++i)
+		{
+			const detail::LeafTemplateVertex &a = sculpted.vertices[i], &b = heavy.vertices[i];
+			ASSERT_TRUE (a.u == b.u && a.y == b.y && a.H == b.H && a.Hb == b.Hb && a.region == b.region) << i;
+		}
+		EXPECT_EQ (sculpted.triangles, heavy.triangles);
+		EXPECT_EQ (sculpted.triangleRegion, heavy.triangleRegion);
+		EXPECT_EQ (sculpted.backHeight, heavy.backHeight);
+		EXPECT_EQ (sculpted.capHalfWidth, heavy.capHalfWidth);
+		EXPECT_NE (sculpted.vertices.size (), detail::LeafTemplateOf (style, OrnamentDetail::Light).vertices.size ());
+	}
+	EXPECT_TRUE (ThrowsWith (Mutated ([] (nlohmann::json &d) { d["styles"]["oliveMinor"].erase ("sculpted"); }),
+	                         "styles.oliveMinor : cle sculpted absente"));
 }
 
 TEST (TEST_cgarchi_classical_acanthus_template, every_guard_is_seen)
@@ -186,9 +254,18 @@ TEST (TEST_cgarchi_classical_acanthus_template, every_guard_is_seen)
 		                         l["leafTriangles"] = l["leafTriangles"].get<unsigned> () + 1;
 	                         }),
 	                         "prefixe : triangle"));
+	// Doublon d'un triangle dont la premiere arete est interieure (deja portee par deux triangles) : troisieme usage.
 	EXPECT_TRUE (ThrowsWith (Mutated ([] (nlohmann::json &d) {
 		                         nlohmann::json &l = OliveLight (d);
-		                         l["triangles"].push_back (l["triangles"][0]);
+		                         const nlohmann::json triangles = l["triangles"];
+		                         for (const nlohmann::json &t : triangles)
+			                         for (const nlohmann::json &o : triangles)
+				                         if ((o[0] == t[1] && o[1] == t[0]) || (o[1] == t[1] && o[2] == t[0]) ||
+				                             (o[2] == t[1] && o[0] == t[0]))
+				                         {
+					                         l["triangles"].push_back (t);
+					                         return;
+				                         }
 	                         }),
 	                         "plus de deux triangles"));
 	EXPECT_TRUE (ThrowsWith (Mutated ([] (nlohmann::json &d) {

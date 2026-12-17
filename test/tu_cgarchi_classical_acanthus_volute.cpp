@@ -33,10 +33,11 @@ using namespace cgarchi::classical;
 // ===========================================================================
 //
 // Pieces 40 a 47 : tige k croissante (registre AC-46) ; les 8 helices suivent (48 a 55). Cotes ecrites d'apres le
-// relevé des pl. XXV et XXVI (registre AC-59 a AC-63 ; pose de l'oeil AC-81), non lues dans le produit : spirale de Vignole a 12 centres x 0,470 ; oeil a R 27,2, a 5 degres de la
-// corne du cote de sa tige, h 31,5 ; plan vertical a 22,5 degres du plan de la face ; largeur du ruban au sommet des
+// relevé des pl. XXV et XXVI (registre AC-59 a AC-63), non lues dans le produit : spirale de Vignole a 12 centres x 0,470 ;
+// oeil a R 27,5, a 4,5 degres de la corne du cote de sa tige (balayage de l'executant, AC-100 et Dt-93, pas le
+// releve), h 31,5 ; plan vertical a 22,5 degres du plan de la face ; largeur du ruban au sommet des
 // tours 1,43 / 0,70 / 0,60 p (+-0,3), bornee par l'oeil ; profondeur 1,0 ; tige nee a h 24,5, cachee derriere le D
-// exterieur.
+// exterieur ; section en U (AC-98) : listel relevé de chaque cote, canal creux au milieu ; oeil en saillie (AC-99).
 
 namespace
 {
@@ -118,7 +119,9 @@ double Side (std::size_t k)
 }
 
 // Centre et axe de l'oeil d'une piece : les 2 n_e derniers sommets (anneau avant, puis arriere).
-void Eye (const Case &c, std::size_t i, unsigned ne, Point &centre, Point &axis)
+// Centre de l'oeil : sur l'axe, entre l'anneau de face (+depth/2 + eyeProjection) et l'anneau du dos
+// (-(depth + eyeExtraDepth)/2), a la cote 0 du plan de la spirale.
+void Eye (const Case &c, std::size_t i, unsigned ne, Point &centre, Point &axis, const detail::VoluteSpec &spec)
 {
 	const CapitalPiece &p = c.ornament.pieces[i];
 	ASSERT_GE (p.vertexEnd - p.vertexBegin, 2 * ne);
@@ -133,8 +136,10 @@ void Eye (const Case &c, std::size_t i, unsigned ne, Point &centre, Point &axis)
 			back[q] += b[q] / ne;
 		}
 	}
+	const double toFront = 0.5 * spec.depth + spec.eyeProjection, toBack = 0.5 * (spec.depth + spec.eyeExtraDepth);
+	const double t = toFront / (toFront + toBack);
 	for (int q = 0; q < 3; ++q)
-		centre[q] = 0.5 * (front[q] + back[q]);
+		centre[q] = front[q] + t * (back[q] - front[q]);
 	const double len = std::hypot (front[0] - back[0], front[1] - back[1], front[2] - back[2]);
 	axis = {(front[0] - back[0]) / len, (front[1] - back[1]) / len, (front[2] - back[2]) / len};
 }
@@ -163,14 +168,14 @@ struct SpiralPlane
 SpiralPlane PlaneZero ()
 {
 	const double a = 67.5 * kDeg;
-	return {{27.2 * std::cos (40.0 * kDeg), 27.2 * std::sin (40.0 * kDeg), 31.5}, {std::cos (a), std::sin (a), 0.0}, {std::sin (a), -std::cos (a), 0.0}};
+	return {{27.5 * std::cos (40.5 * kDeg), 27.5 * std::sin (40.5 * kDeg), 31.5}, {std::cos (a), std::sin (a), 0.0}, {std::sin (a), -std::cos (a), 0.0}};
 }
 
 } // namespace
 
 // K29 : comptes. Ruban : stations n_s (tige puis spirale), n_q points par section : 2 (n_s - 1) n_q + 2 (n_q - 2)
 // triangles, n_s n_q sommets ; oeil : 4 n_e - 4 triangles, 2 n_e sommets. Comptes attendus : Light 14 + 34 stations,
-// n_q 9, n_e 12 ; Heavy 28 + 88, 15, 32. Ornement : 8 F, 8 E, 8 C, 16 D, puis 8 V.
+// n_q 11, n_e 12 ; Heavy 28 + 88, 17, 32 (bande de bord de la tige, AC-105). Ornement : 8 F, 8 E, 8 C, 16 D, puis 8 V.
 TEST (TEST_cgarchi_classical_acanthus_volute, the_volutes_have_their_counts_and_their_place_in_the_ornament)
 {
 	struct Expected
@@ -178,7 +183,7 @@ TEST (TEST_cgarchi_classical_acanthus_volute, the_volutes_have_their_counts_and_
 		OrnamentDetail detail;
 		unsigned stem, spiral, nq, ne, faces, vertices;
 	};
-	for (const Expected &e : {Expected {OrnamentDetail::Light, 14, 34, 9, 12, 904, 456}, Expected {OrnamentDetail::Heavy, 28, 88, 15, 32, 3600, 1804}})
+	for (const Expected &e : {Expected {OrnamentDetail::Light, 14, 34, 11, 12, 1096, 552}, Expected {OrnamentDetail::Heavy, 28, 88, 17, 32, 4064, 2036}})
 	{
 		SCOPED_TRACE (LevelName (e.detail));
 		const Case &c = Cases ()[e.detail == OrnamentDetail::Light ? 0 : 2];
@@ -211,7 +216,7 @@ TEST (TEST_cgarchi_classical_acanthus_volute, the_volutes_have_their_counts_and_
 	}
 }
 
-// K30, K39 : oeil de chaque V a R 27,2, a 5 degres de sa corne du cote de sa tige, h 31,5 (pose C1, registre AC-81) ; axe de l'oeil (normale du
+// K30, K39 : oeil de chaque V a R 27,5, a 4,5 degres de sa corne du cote de sa tige, h 31,5 (registre AC-100) ; axe de l'oeil (normale du
 // plan de la spirale) a 22,5 degres de la normale de la face de sa tige. Sommets float : 1e-5 p, 1e-4 rad.
 TEST (TEST_cgarchi_classical_acanthus_volute, each_volute_eye_and_plane_stand_on_the_plate_values)
 {
@@ -224,10 +229,10 @@ TEST (TEST_cgarchi_classical_acanthus_volute, each_volute_eye_and_plane_stand_on
 		for (std::size_t k = 0; k < kVolutes; ++k)
 		{
 			Point centre {}, axis {};
-			Eye (c, kFirstVolute + k, ne, centre, axis);
+			Eye (c, kFirstVolute + k, ne, centre, axis, detail::DefaultVoluteSpec (c.detail));
 			const double theta = std::atan2 (centre[1], centre[0]);
-			worstR = std::max (worstR, std::fabs (std::hypot (centre[0], centre[1]) - 27.2));
-			worstT = std::max (worstT, std::fabs (std::remainder (theta - (Corner (k) + Side (k) * 5.0 * kDeg), 2.0 * kPi)));
+			worstR = std::max (worstR, std::fabs (std::hypot (centre[0], centre[1]) - 27.5));
+			worstT = std::max (worstT, std::fabs (std::remainder (theta - (Corner (k) + Side (k) * 4.5 * kDeg), 2.0 * kPi)));
 			worstH = std::max (worstH, std::fabs (centre[2] - 31.5));
 			const double faceNormal = Corner (k) + Side (k) * kPi / 4.0;
 			const double cosA = std::fabs (axis[0] * std::cos (faceNormal) + axis[1] * std::sin (faceNormal));
@@ -307,7 +312,7 @@ TEST (TEST_cgarchi_classical_acanthus_volute, the_volutes_have_the_symmetry_of_t
 		for (std::size_t k = 0; k < kVolutes; ++k)
 		{
 			Point centre {}, axis {};
-			Eye (c, kFirstVolute + k, ne, centre, axis);
+			Eye (c, kFirstVolute + k, ne, centre, axis, detail::DefaultVoluteSpec (c.detail));
 			eighth = std::max (eighth, nearest ({cr * centre[0] - sr * centre[1], sr * centre[0] + cr * centre[1], centre[2]}));
 		}
 		EXPECT_LE (m0, 1e-5);
@@ -354,10 +359,15 @@ TEST (TEST_cgarchi_classical_acanthus_volute, the_spiral_and_its_stem_are_smooth
 	const unsigned j = v.stemStations;
 	const double atJunction = turning (j), before = turning (j - 1), after = turning (j + 1);
 	EXPECT_LE (atJunction, std::max (before, after) + 0.5 * kDeg);
-	// Spirale du ruban G1, raccords entre arcs compris : le bord exterieur tourne a chaque station de l'angle d'un pas
+	// Spirale du ruban G1, raccords entre arcs compris : le bord exterieur, projete dans le plan de la spirale (le listel
+	// suit la largeur hors du plan), tourne a chaque station de l'angle d'un pas
 	// d'arc ; au raccord de deux arcs, de la demi-somme des pas voisins, donc entre les angles des deux stations
 	// voisines. Une cassure (G0) s'y ajoute : depassement de l'angle d'une station hors de l'intervalle de ses voisines.
-	const auto outerAt = [&] (unsigned station) { return PartsOf (v.positions[station * nq], c.env); };
+	const SpiralPlane plane = PlaneZero ();
+	const auto outerAt = [&] (unsigned station) {
+		const Point p = PartsOf (v.positions[station * nq], c.env);
+		return Point {plane.U (p), plane.V (p), 0.0};
+	};
 	std::vector<double> turn;
 	for (unsigned s = v.stemStations + 1; s + 1 < v.stemStations + v.spiralStations; ++s)
 	{
@@ -545,7 +555,7 @@ TEST (TEST_cgarchi_classical_acanthus_volute, the_volute_meets_the_plate_dimensi
 	}
 }
 
-// K40 : le prefixe F + E + C + D de l'ornement (56 256 / 243 008 premieres faces, 28 208 / 121 584 premiers sommets)
+// K40 : le prefixe F + E + C + D de l'ornement (57 024 / 246 912 premieres faces, 28 592 / 123 536 premiers sommets)
 // a ces empreintes. Topologie (comptes, arite et indices de chaque face) a l'egalite ; sommets : somme ponderee de
 // i |v_i|^2 a 1e-8 pres (relatif) et boite a 4 ulp float ; avec MSVC, sommets float a l'octet (FNV-1a ; un autre
 // compilateur ou une autre bibliotheque mathematique peut en changer un dernier bit).
@@ -560,10 +570,10 @@ TEST (TEST_cgarchi_classical_acanthus_volute, the_leaves_and_stems_are_unchanged
 		double weighted;
 		std::array<double, 3> lo, hi;
 	};
-	const Expected expected[] = {{OrnamentDetail::Light, 1.0, 28208, 56256, 0x6b4b3be47707818eULL, 0x981e4622b83382c4ULL, 45593370587240.438, {-26.9386864, -26.9386864, 318.049988}, {26.9386864, 26.9386864, 345.824646}},
-	                             {OrnamentDetail::Light, 2.0, 28208, 56256, 0x6b4b3be47707818eULL, 0x84b33c4dec0a4b0dULL, 182373482348961.75, {-53.8773727, -53.8773727, 636.099976}, {53.8773727, 53.8773727, 691.649292}},
-	                             {OrnamentDetail::Heavy, 1.0, 121584, 243008, 0x45297b670fea13b5ULL, 0x054c71da57a9602cULL, 836756141614218.5, {-26.99617, -26.99617, 318.049988}, {26.99617, 26.99617, 345.887268}},
-	                             {OrnamentDetail::Heavy, 2.0, 121584, 243008, 0x45297b670fea13b5ULL, 0x7d666a0d4e11dc49ULL, 3347024566456874.0, {-53.9923401, -53.9923401, 636.099976}, {53.9923401, 53.9923401, 691.774536}}};
+	const Expected expected[] = {{OrnamentDetail::Light, 1.0, 28592, 57024, 0x0f43818ca025bf51ULL, 0x01dbb7258b7144dcULL, 46908793807523.602, {-26.382225, -26.382225, 318.049988}, {26.382225, 26.382225, 348.325012}},
+	                             {OrnamentDetail::Light, 2.0, 28592, 57024, 0x0f43818ca025bf51ULL, 0x578a0dc6b2cf77dcULL, 187635175230094.41, {-52.7644501, -52.7644501, 636.099976}, {52.7644501, 52.7644501, 696.650024}},
+	                             {OrnamentDetail::Heavy, 1.0, 123536, 246912, 0x5245f35a491675ceULL, 0x825d879b48de7d25ULL, 866205435616201.25, {-26.5006428, -26.5006428, 318.049988}, {26.5006428, 26.5006428, 348.380188}},
+	                             {OrnamentDetail::Heavy, 2.0, 123536, 246912, 0x5245f35a491675ceULL, 0x1ef05e6cd7f44265ULL, 3464821742464805, {-53.0012856, -53.0012856, 636.099976}, {53.0012856, 53.0012856, 696.760376}}};
 	for (const Expected &e : expected)
 	{
 		const Case *c = nullptr;
@@ -609,11 +619,23 @@ TEST (TEST_cgarchi_classical_acanthus_volute, the_volute_guards_are_seen)
 	};
 	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, base, 2); }, "tige 2");
 	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.scale = 0.0; }), 0); }, "forme hors domaine");
-	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.grooveSegments = 3; }), 0); }, "grooveSegments pair");
-	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.beadShare = 0.30; }), 0); },
-	               "2 beadShare + grooveShare = 1");
-	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.beadHeight = std::numeric_limits<double>::infinity (); }), 0); },
-	               "reliefs finis");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.channelSegments = 3; }), 0); }, "channelSegments pair");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.channelSegments = 0; }), 0); }, "echantillonnage");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.rimSegments = 0; }), 0); }, "echantillonnage");
+	for (const double rim : {0.0, 0.5, -0.1, std::numeric_limits<double>::quiet_NaN ()})
+		ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([rim] (detail::VoluteSpec &s) { s.rimWidth = rim; }), 0); }, "rimWidth dans ]0, 1/2[");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.rimHeight = std::numeric_limits<double>::infinity (); }), 0); },
+	               "listel et canal finis");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.rimHeight = -0.01; }), 0); }, "listel et canal finis");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.channelDepth = -0.01; }), 0); }, "listel et canal finis");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.rimHeight = 0.0; }), 0); }, "rimHeight > 0");
+	// canal au plan moyen de la section sur la largeur la plus grande (1,43 p) : refuse
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.channelDepth = 0.5 / 1.43; }), 0); },
+	               "channelDepth max (turnWidths) < depth / 2");
+	EXPECT_NO_THROW (detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.channelDepth = 0.999 * 0.5 / 1.43; }), 0));
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.eyeProjection = -0.01; }), 0); }, "eyeProjection fini et >= 0");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.eyeProjection = std::numeric_limits<double>::quiet_NaN (); }), 0); },
+	               "eyeProjection fini et >= 0");
 	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.stemThinLength = 50.0; }), 0); },
 	               "rampe d'epaisseur plus longue que la tige");
 	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.minWidth = 1.0; }), 0); }, "derniere spire");
@@ -630,13 +652,19 @@ TEST (TEST_cgarchi_classical_acanthus_volute, the_volute_guards_are_seen)
 	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.stemThin = 0.0; }), 0); }, "stemThin dans ]0, 1]");
 	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.stemThin = 1.2; }), 0); }, "stemThin dans ]0, 1]");
 	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.stemThinLength = 0.0; }), 0); }, "stemThinLength fini");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.stemRelief = 0.0; }), 0); }, "stemRelief dans ]0, 1]");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.stemRelief = 1.5; }), 0); }, "stemRelief dans ]0, 1]");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.faceGap = -0.01; }), 0); }, "faceGap fini et >= 0");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.faceGap = std::nan (""); }), 0); }, "faceGap fini et >= 0");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.stemEdgeBand = -0.1; }), 0); }, "bande de bord : stemEdgeBand fini");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.stemEdgeThickness = 0.0; }), 0); }, "bande de bord : stemEdgeBand fini");
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.stemEdgeBand = 0.8; }), 0); }, "demi-largeur de la tige");
 	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.eyeHeight = 33.0; }), 0); }, "au-dessus de l'abaque");
 	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.eyeRadius = 27.8; s.planBound = false; }), 0); },
 	               "hors du cone");
-	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.eyeRadius = 27.6; s.eyeTheta = 39.0 * kDeg; }), 0); },
+	ExpectInvalid ([&] { detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) { s.eyeTheta = 39.0 * kDeg; }), 0); },
 	               "hors de l'abaque en plan");
 	EXPECT_NO_THROW (detail::BuildVoluteRibbon (env, with ([] (detail::VoluteSpec &s) {
-		s.eyeRadius = 27.6;
 		s.eyeTheta = 39.0 * kDeg;
 		s.planBound = false;
 	}), 0));
@@ -660,7 +688,8 @@ TEST (TEST_cgarchi_classical_acanthus_volute, the_ribbon_follows_the_contour_wit
 		CASE_TRACE (c);
 		const detail::VolutePiece v = detail::BuildVoluteRibbon (c.env, detail::DefaultVoluteSpec (c.detail), 0);
 		const SpiralPlane plane = PlaneZero ();
-		const unsigned nq = v.sectionPoints, nf = nq - 2, first = v.stemStations;
+		// nf points de face vue (bande de bord : quatre points de dos, sinon deux) ; bord interieur au dernier.
+		const unsigned nq = v.sectionPoints, nf = nq - (detail::DefaultVoluteSpec (c.detail).stemEdgeBand > 0.0 ? 4u : 2u), first = v.stemStations;
 		ASSERT_GE (nq, 3u);
 		ASSERT_GE (v.positions.size (), static_cast<std::size_t> (first + v.spiralStations) * nq);
 		std::vector<std::array<double, 2>> outer, inner;
@@ -1019,5 +1048,316 @@ TEST (TEST_cgarchi_classical_acanthus_volute, DISABLED_volute_pose_sweep)
 	{
 		std::ofstream out (dir + "/volute_pose_sweep.csv");
 		out << csv.str ();
+	}
+}
+
+namespace
+{
+
+Point Minus (const Point &a, const Point &b)
+{
+	return {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+}
+
+double DotOf (const Point &a, const Point &b)
+{
+	return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+// Anneaux de l'oeil d'un ruban construit (les 2 n_e derniers sommets : face, puis dos) : centres, en parties.
+void EyeRings (const detail::VolutePiece &v, const detail::CapitalEnvelope &env, Point &front, Point &back, unsigned &ne)
+{
+	ne = static_cast<unsigned> ((v.positions.size () - v.ribbonVertices) / 2);
+	front = back = Point {};
+	for (unsigned j = 0; j < ne; ++j)
+	{
+		const Point a = PartsOf (v.positions[v.ribbonVertices + j], env), b = PartsOf (v.positions[v.ribbonVertices + ne + j], env);
+		for (int q = 0; q < 3; ++q)
+		{
+			front[q] += a[q] / ne;
+			back[q] += b[q] / ne;
+		}
+	}
+}
+
+struct RibbonKind
+{
+	const char *name;
+	bool helix;
+	OrnamentDetail detail;
+	bool joint = false;   // helices jointives (AcanthusOptions::jointHelices)
+};
+
+const RibbonKind kRibbonKinds[] = {{"V Light", false, OrnamentDetail::Light},          {"V Heavy", false, OrnamentDetail::Heavy},
+                                   {"V Sculpted", false, OrnamentDetail::Sculpted},       {"H Light", true, OrnamentDetail::Light},
+                                   {"H Heavy", true, OrnamentDetail::Heavy},             {"H Sculpted", true, OrnamentDetail::Sculpted},
+                                   {"H jointive Light", true, OrnamentDetail::Light, true}, {"H jointive Heavy", true, OrnamentDetail::Heavy, true},
+                                   {"H jointive Sculpted", true, OrnamentDetail::Sculpted, true}};
+
+detail::VoluteSpec SpecOf (const RibbonKind &k)
+{
+	return k.helix ? detail::DefaultHelixSpec (k.detail, k.joint) : detail::DefaultVoluteSpec (k.detail);
+}
+
+} // namespace
+
+// K64 (registre AC-98) : section en U du ruban, a chaque station de la spirale, dans le repere du plan de la spirale
+// (normale : axe de l'oeil, du dos vers la face). Points de la section : listel plat (rimSegments + 1 points), mur,
+// canal (channelSegments + 1 points), mur, listel plat, puis le dos. Cotes depuis le dos (b = depth, w = largeur de la
+// station) : listel a b + rimHeight w, bords du canal a b, milieu du canal a b - channelDepth w ; chaque listel est
+// large de rimWidth w et chaque mur est vertical (ses deux points ont la meme projection dans le plan). A 1e-9 p.
+TEST (TEST_cgarchi_classical_acanthus_volute, the_ribbon_section_is_a_u_with_raised_rims_and_a_hollow_channel)
+{
+	const detail::CapitalEnvelope &env = Cases ()[0].env;
+	for (const RibbonKind &k : kRibbonKinds)
+	{
+		SCOPED_TRACE (k.name);
+		const detail::VoluteSpec spec = SpecOf (k);
+		const detail::VolutePiece v = detail::BuildVoluteRibbon (env, spec, 0);
+		const unsigned r = static_cast<unsigned> (spec.rimSegments), ch = static_cast<unsigned> (spec.channelSegments);
+		const unsigned nq = v.sectionPoints;
+		ASSERT_EQ (nq, 2 * r + ch + 7);   // bande de bord de la tige : deux points de dos de plus (AC-105)
+		ASSERT_GE (v.spiralStations, 3u);
+		Point front {}, back {};
+		unsigned ne = 0;
+		EyeRings (v, env, front, back, ne);
+		Point n = Minus (front, back);
+		const double len = std::sqrt (DotOf (n, n));
+		for (double &q : n)
+			q /= len;
+		const auto inPlane = [&] (const Point &a, const Point &b) {
+			const Point d = Minus (a, b);
+			return std::hypot (d[1] * n[2] - d[2] * n[1], d[2] * n[0] - d[0] * n[2], d[0] * n[1] - d[1] * n[0]);
+		};
+		const double b = spec.depth;
+		double worst = 0.0, relief = std::numeric_limits<double>::infinity ();
+		for (unsigned j = v.stemStations; j < v.stemStations + v.spiralStations; ++j)
+		{
+			const auto P = [&] (unsigned i) { return PartsOf (v.positions[j * nq + i], env); };
+			const double w = inPlane (P (0), P (2 * r + ch + 2));
+			const double zb = DotOf (P (nq - 2), n);
+			const auto rise = [&] (unsigned i) { return DotOf (P (i), n) - zb; };
+			const auto miss = [&] (double got, double want) { worst = std::max (worst, std::fabs (got - want)); };
+			for (const unsigned i : {nq - 4, nq - 3, nq - 1})   // dos plat sur la spirale (poids de bord nul)
+				miss (rise (i), 0.0);
+			for (unsigned i = 0; i <= r; ++i)
+			{
+				miss (rise (i), b + spec.rimHeight * w);
+				miss (rise (r + ch + 2 + i), b + spec.rimHeight * w);
+			}
+			miss (rise (r + 1), b);
+			miss (rise (r + 1 + ch), b);
+			miss (rise (r + 1 + ch / 2), b - spec.channelDepth * w);
+			miss (inPlane (P (r), P (r + 1)), 0.0);
+			miss (inPlane (P (r + 1 + ch), P (r + 2 + ch)), 0.0);
+			miss (inPlane (P (0), P (r)), spec.rimWidth * w);
+			miss (inPlane (P (r + 2 + ch), P (2 * r + ch + 2)), spec.rimWidth * w);
+			relief = std::min (relief, rise (0) - rise (r + 1 + ch / 2));
+		}
+		EXPECT_LE (worst, 1e-9);
+		EXPECT_GT (relief, 0.0);
+		std::printf ("%s : K64 section en U %.1e p ; relief listel / fond du canal au plus petit %.4f p\n", k.name, worst, relief);
+	}
+}
+
+// K69 (registre AC-105) : bande de bord de la tige. Sur la partie a plat (stations 0 a bellSegments, poids de bord 1),
+// la face laterale va du listel (1, listel) au coin (1, z_e), mur d'au plus stemEdgeThickness (et 0,3 p), puis au dos
+// (1 - e, -b/2) par un chanfrein dont la course le long du dos vaut stemEdgeBand (a 1e-9 p) et la pente au plus 77
+// degres ; sur la spirale (poids nul), le mur garde la pleine epaisseur du ruban. Imprime aussi la hauteur totale de
+// la face laterale (mur et chanfrein).
+TEST (TEST_cgarchi_classical_acanthus_volute, the_stem_edges_are_low_walls)
+{
+	const detail::CapitalEnvelope &env = Cases ()[0].env;
+	for (const RibbonKind &k : kRibbonKinds)
+	{
+		SCOPED_TRACE (k.name);
+		const detail::VoluteSpec spec = SpecOf (k);
+		const detail::VolutePiece v = detail::BuildVoluteRibbon (env, spec, 0);
+		// (1, listel) a nq - 5 ; dos (1, z_e), (1 - e, -b/2), (e, -b/2), (0, z_e) de nq - 4 a nq - 1 ; (0, listel) a 0.
+		const unsigned nq = v.sectionPoints, last = nq - 5;
+		const auto at = [&] (unsigned j, unsigned i) { return PartsOf (v.positions[j * nq + i], env); };
+		const auto length = [] (const Point &d) { return std::sqrt (DotOf (d, d)); };
+		double wall = 0.0, run = std::numeric_limits<double>::infinity (), runMax = 0.0, slope = 0.0, height = 0.0;
+		double spiral = std::numeric_limits<double>::infinity ();
+		for (unsigned j = 0; j <= static_cast<unsigned> (spec.bellSegments); ++j)
+		{
+			Point across = Minus (at (j, nq - 2), at (j, nq - 3));   // le long du dos, de 1 - e vers e
+			const double width = length (across);
+			for (double &q : across)
+				q /= width;
+			// cote s = 1 : listel, coin, dos ; cote s = 0 : listel, coin, dos (sens du dos retourne)
+			const std::array<std::array<unsigned, 3>, 2> sides {{{last, nq - 4, nq - 3}, {0u, nq - 1, nq - 2}}};
+			for (std::size_t side = 0; side < 2; ++side)
+			{
+				const Point top = at (j, sides[side][0]), corner = at (j, sides[side][1]), back = at (j, sides[side][2]);
+				const Point chamfer = Minus (corner, back);
+				const double along = std::fabs (DotOf (chamfer, across)), rise = std::sqrt (std::max (0.0, DotOf (chamfer, chamfer) - along * along));
+				wall = std::max (wall, length (Minus (top, corner)));
+				run = std::min (run, along);
+				runMax = std::max (runMax, along);
+				slope = std::max (slope, std::atan2 (rise, along) / kDeg);
+				height = std::max (height, length (Minus (top, corner)) + rise);
+			}
+		}
+		for (unsigned j = v.stemStations; j < v.stemStations + v.spiralStations; ++j)
+			spiral = std::min ({spiral, length (Minus (at (j, last), at (j, nq - 4))), length (Minus (at (j, 0), at (j, nq - 1)))});
+		EXPECT_LE (wall, 0.3);
+		EXPECT_LE (wall, spec.stemEdgeThickness + 1e-9);
+		EXPECT_NEAR (run, spec.stemEdgeBand, 1e-9);
+		EXPECT_NEAR (runMax, spec.stemEdgeBand, 1e-9);
+		EXPECT_LE (slope, 77.0);   // mesure 72,4 (V) et 76,1 (H) degres ; 81 a 86 avec la bande bornee a rimWidth / 2
+		EXPECT_GE (spiral, spec.depth);
+		std::printf ("%s : K69 tige a plat : mur %.4f p, chanfrein de %.4f p le long du dos, pente %.1f deg au plus, face laterale "
+		             "%.4f p de haut au plus ; mur sur la spirale %.4f p (au moins)\n",
+		             k.name, wall, run, slope, height, spiral);
+	}
+}
+
+// K65 (registre AC-99) : l'oeil est un cylindre de rayon k (echelle de la spirale), en saillie sur la face vue :
+// sa face a b + eyeProjection du dos du ruban, son dos a eyeExtraDepth / 2 sous le dos du ruban. A 1e-9 p.
+TEST (TEST_cgarchi_classical_acanthus_volute, the_eye_stands_proud_of_the_ribbon_face)
+{
+	const detail::CapitalEnvelope &env = Cases ()[0].env;
+	for (const RibbonKind &k : kRibbonKinds)
+	{
+		SCOPED_TRACE (k.name);
+		const detail::VoluteSpec spec = SpecOf (k);
+		const detail::VolutePiece v = detail::BuildVoluteRibbon (env, spec, 0);
+		Point front {}, back {};
+		unsigned ne = 0;
+		EyeRings (v, env, front, back, ne);
+		ASSERT_GE (ne, 3u);
+		Point n = Minus (front, back);
+		const double len = std::sqrt (DotOf (n, n));
+		for (double &q : n)
+			q /= len;
+		const double zb = DotOf (PartsOf (v.positions[v.stemStations * v.sectionPoints + v.sectionPoints - 1], env), n);
+		double radius = 0.0;
+		for (unsigned j = 0; j < 2 * ne; ++j)
+		{
+			const Point p = PartsOf (v.positions[v.ribbonVertices + j], env);
+			const Point d = Minus (p, j < ne ? front : back);
+			radius = std::max (radius, std::fabs (std::sqrt (DotOf (d, d)) - spec.scale));
+		}
+		const double proud = DotOf (front, n) - zb - spec.depth, under = zb - DotOf (back, n);
+		EXPECT_NEAR (proud, spec.eyeProjection, 1e-9);
+		EXPECT_NEAR (under, 0.5 * spec.eyeExtraDepth, 1e-9);
+		EXPECT_LE (radius, 1e-9);
+		EXPECT_GT (spec.eyeProjection, 0.0);
+		std::printf ("%s : K65 oeil en saillie de %.4f p sur la face, %.4f p sous le dos ; rayon %.1e p\n", k.name, proud, under, radius);
+	}
+}
+
+// K66 (registres AC-101, AC-111) : jour de la paire d'helices sur l'axe de face, deux fois le plus petit y de l'helice
+// de la tige 0, a chaque niveau. Jointives (jointHelices) : egal a faceGap (a 1e-9 p), dans ]0, c]. Releve (defaut) :
+// faceGap nul (l'oeil ne glisse pas), jour dans le releve de la pl. XXVI, 2,2 +- 0,6 p.
+TEST (TEST_cgarchi_classical_acanthus_volute, the_helix_pair_meets_on_the_face_axis_at_every_level)
+{
+	const detail::CapitalEnvelope &env = Cases ()[0].env;
+	for (const bool joint : {false, true})
+		for (const OrnamentDetail d : {OrnamentDetail::Light, OrnamentDetail::Heavy, OrnamentDetail::Sculpted})
+		{
+			SCOPED_TRACE (std::to_string (static_cast<int> (d)) + (joint ? " jointives" : " releve"));
+			const detail::VoluteSpec spec = detail::DefaultHelixSpec (d, joint);
+			const detail::VolutePiece v = detail::BuildVoluteRibbon (env, spec, 0);
+			double low = std::numeric_limits<double>::infinity ();
+			for (const std::array<double, 3> &p : v.positions)
+				low = std::min (low, PartsOf (p, env)[1]);
+			if (joint)
+			{
+				EXPECT_NEAR (2.0 * low, spec.faceGap, 1e-9);
+				EXPECT_GT (spec.faceGap, 0.0);
+				EXPECT_LE (spec.faceGap, kC);
+			}
+			else
+			{
+				EXPECT_EQ (spec.faceGap, 0.0);
+				EXPECT_NEAR (2.0 * low, 2.2, 0.6);
+			}
+			std::printf ("K66 niveau %d, %s : jour de la paire %.6f p\n", static_cast<int> (d), joint ? "jointives" : "releve", 2.0 * low);
+		}
+}
+
+// K67 (registre AC-100) : portee de la volute vers la corne, (x + y) / racine 2 au plus grand sur la representante de
+// la tige 0, figee a 31,16 +- 0,01 p a chaque niveau (corne de l'abaque a 36 p, non atteinte : dette).
+TEST (TEST_cgarchi_classical_acanthus_volute, the_volute_reach_towards_the_horn_is_frozen)
+{
+	const detail::CapitalEnvelope &env = Cases ()[0].env;
+	for (const OrnamentDetail d : {OrnamentDetail::Light, OrnamentDetail::Heavy, OrnamentDetail::Sculpted})
+	{
+		const detail::VolutePiece v = detail::BuildVoluteRibbon (env, detail::DefaultVoluteSpec (d), 0);
+		double reach = -std::numeric_limits<double>::infinity ();
+		for (const std::array<double, 3> &p : v.positions)
+		{
+			const Point q = PartsOf (p, env);
+			reach = std::max (reach, (q[0] + q[1]) / std::sqrt (2.0));
+		}
+		EXPECT_NEAR (reach, 31.16, 0.01);
+		std::printf ("K67 niveau %d : portee vers la corne %.4f p\n", static_cast<int> (d), reach);
+	}
+}
+
+// K68 (registre AC-102) : gardes des V et H a Sculpted, comme K29, K34 a K36 a Light et Heavy : coques fermees et
+// orientees (ruban et oeil) ; jeu au noyau >= c, dans le cone, sous l'abaque (h <= 36 - c) ; jour >= c entre la V de la
+// tige 0 et les autres pieces, entre l'H de la tige 0 et les pieces autres que les H ; paire d'H : releve (defaut),
+// jour >= c ; jointives (jointHelices), jour dans ]0, c].
+TEST (TEST_cgarchi_classical_acanthus_volute, the_sculpted_volutes_and_helices_keep_their_guards)
+{
+	const OrderData &order = ClassicalOrders ().Get (Order::Corinthian);
+	ColumnOptions options;
+	options.order = Order::Corinthian;
+	const ColumnProfile profile = BuildColumnProfile (order, options);
+	for (const bool joint : {false, true})
+	{
+	SCOPED_TRACE (joint ? "jointives" : "releve");
+	AcanthusOptions o;
+	o.detail = OrnamentDetail::Sculpted;
+	o.jointHelices = joint;
+	const detail::CapitalEnvelope env = detail::ReadCapitalEnvelope (order, profile, 1.0);
+	const CapitalOrnament ornament = BuildCorinthianOrnament (order, profile, o);
+	const Mesh &mesh = *ornament.mesh;
+	const std::vector<CapitalPiece> &P = ornament.pieces;
+	ASSERT_EQ (P.size (), kFirstVolute + 2 * kVolutes + detail::kFleurons);
+	for (const bool helix : {false, true})
+		for (const int stem : {0, 1})
+		{
+			const detail::VolutePiece v = detail::BuildVoluteRibbon (
+			    env, helix ? detail::DefaultHelixSpec (OrnamentDetail::Sculpted, joint) : detail::DefaultVoluteSpec (OrnamentDetail::Sculpted), stem);
+			MeshValidationOptions vo;
+			vo.expectedComponents = 2u;
+			EXPECT_TRUE (ValidateMesh (*MakeTriangleMesh (v.positions, v.triangles), vo).IsValid ()) << helix << stem;
+		}
+	double clearance = std::numeric_limits<double>::infinity (), cone = -clearance, top = -clearance;
+	for (std::size_t i = kFirstVolute; i < kFirstVolute + 2 * kVolutes; ++i)
+	{
+		clearance = std::min (clearance, detail::CoreClearance (mesh, env, P[i]));
+		cone = std::max (cone, detail::EnvelopeExcess (mesh, env, P[i]));
+		for (unsigned v = P[i].vertexBegin; v < P[i].vertexEnd; ++v)
+			top = std::max (top, Parts (mesh, env, v)[2]);
+	}
+	EXPECT_GE (clearance, kC - kTau);
+	EXPECT_LT (cone, 0.0);
+	EXPECT_LE (top, 36.0 - kC + kTau);
+	const std::size_t firstHelix = kFirstVolute + kVolutes;
+	double volute = std::numeric_limits<double>::infinity (), helixOthers = volute;
+	for (std::size_t i = 0; i < P.size (); ++i)
+	{
+		if (i != kFirstVolute)
+			volute = std::min (volute, acanthus_test::PieceGap (mesh, env, P[kFirstVolute], P[i], 1.0));
+		if (i < firstHelix || i >= firstHelix + kVolutes)
+			helixOthers = std::min (helixOthers, acanthus_test::PieceGap (mesh, env, P[firstHelix], P[i], 1.0));
+	}
+	const double pair = acanthus_test::PieceGap (mesh, env, P[firstHelix], P[firstHelix + 7], 1.0);
+	EXPECT_GE (volute, kC);
+	EXPECT_GE (helixOthers, kC);
+	if (joint)
+	{
+		EXPECT_GT (pair, 0.0);
+		EXPECT_LE (pair, kC);
+	}
+	else
+		EXPECT_GE (pair, kC);
+	std::printf ("Sculpted %s : K68 jeu au noyau %.4f p, cone %.4f p, h max %.4f ; V / autres %.4f p ; H / autres %.4f p ; paire d'H %.4f p (boite de 1 p)\n",
+	             joint ? "jointives" : "releve", clearance, cone, top, volute, helixOthers, pair);
 	}
 }

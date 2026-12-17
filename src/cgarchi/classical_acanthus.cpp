@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -339,7 +340,7 @@ double EnvelopeExcess (const Mesh &mesh, const CapitalEnvelope &env)
 double EnvelopeExcess (const Mesh &mesh, const CapitalEnvelope &env, const CapitalPiece &piece)
 {
 	CheckVertexRange (mesh, piece.vertexBegin, piece.vertexEnd, "EnvelopeExcess");
-	if (piece.kind == CapitalPieceKind::Fleuron)
+	if (piece.kind == CapitalPieceKind::Fleuron || piece.kind == CapitalPieceKind::Tendril)
 		return -std::numeric_limits<double>::infinity ();
 	if (piece.kind != CapitalPieceKind::LowerLeaf && piece.kind != CapitalPieceKind::MiddleLeaf &&
 	    piece.kind != CapitalPieceKind::MinorLeaf && piece.kind != CapitalPieceKind::Volute &&
@@ -350,6 +351,28 @@ double EnvelopeExcess (const Mesh &mesh, const CapitalEnvelope &env, const Capit
 	{
 		const Cylindrical p = VertexAt (mesh, env, i, "EnvelopeExcess");
 		excess = std::max (excess, p.r - env.LeafBoundRadius (p.h));
+	}
+	return excess;
+}
+
+double HornPlaneHalfSide (const CapitalEnvelope &env)
+{
+	constexpr double kQuarter = 0.25 * kPi;
+	return env.abacusOutline.RadiusAt (kQuarter) * std::cos (kQuarter);
+}
+
+double HornPlaneExcess (const Mesh &mesh, const CapitalEnvelope &env, unsigned vertexBegin, unsigned vertexEnd)
+{
+	CheckVertexRange (mesh, vertexBegin, vertexEnd, "HornPlaneExcess");
+	const double a = HornPlaneHalfSide (env);
+	double excess = -std::numeric_limits<double>::infinity ();
+	for (unsigned i = vertexBegin; i < vertexEnd; ++i)
+	{
+		float v[3] {};
+		if (mesh.GetVertex (i, v) != 0)
+			throw std::invalid_argument ("HornPlaneExcess : sommet " + std::to_string (i) + " hors du maillage");
+		const double x = v[0] / env.scale, y = v[1] / env.scale;
+		excess = std::max (excess, std::max (std::fabs (x), std::fabs (y)) - a);
 	}
 	return excess;
 }
@@ -619,17 +642,17 @@ LeafPlacement DefaultLeafPlacement (CapitalPieceKind kind, double theta)
 		p.hStem = 0.70;
 		p.hFoot = 0.70;
 		p.hTop = 12.0;
-		p.halfWidth = 4.85;
-		p.bendRadius = 2.44;
-		p.tipTurn = 169.6 * kDeg;
+		p.halfWidth = 6.46;
+		p.bendRadius = 2.56;
+		p.tipTurn = 191.5 * kDeg;
 		return p;
 	case CapitalPieceKind::MiddleLeaf:
 		p.hStem = 0.05;
 		p.hFoot = 9.40;
 		p.hTop = 24.0;
-		p.halfWidth = 5.25;
-		p.bendRadius = 3.23;
-		p.tipTurn = 172.3 * kDeg;
+		p.halfWidth = 5.63;
+		p.bendRadius = 3.99;
+		p.tipTurn = 189.0 * kDeg;
 		p.footLean = 0.0;
 		return p;
 	default:
@@ -637,46 +660,75 @@ LeafPlacement DefaultLeafPlacement (CapitalPieceKind kind, double theta)
 	}
 }
 
+MinorLeafDesign DefaultMinorLeafDesign (const CapitalEnvelope &env, MinorLeafSide side)
+{
+	// Cotes rapportees au pied des tiges de la volute (D exterieur) et de l'helice (D interieur) de la tige 0,
+	// qu'elles enveloppent : apex pres de l'azimut de la tige, depart du bec a son coude.
+	constexpr double kDeg = kPi / 180.0;
+	const double thetaC = RankTheta (CapitalPieceKind::Cauliculus, 0);
+	MinorLeafDesign d;
+	if (side == MinorLeafSide::Inner)
+	{
+		const VoluteSpec helix = DefaultHelixSpec (OrnamentDetail::Light);
+		d.halfWidth = 2.6;
+		d.bendRadius = 1.5;
+		// Centre du bec a 2,74 p au-dela de noyau + c + stemLift + stemThin b, cotes lues sur la spec au releve (joint
+		// faux) : la pose ne depend pas de jointHelices. Le jour a la tige jointive, plus epaisse dans sa rampe, est
+		// mesure par les jours entre pieces (registre AC-111).
+		const double hBend = helix.stemFoot + 0.5;
+		d.bendCenter = {env.CoreRadius (hBend) + (helix.clearance + helix.stemLift + helix.stemThin * helix.depth + 2.74), hBend};
+		d.tipTurn = 160.0 * kDeg;
+		d.tipOffset = (thetaC - helix.stemTheta) - 0.5 * kDeg;
+	}
+	else
+	{
+		const VoluteSpec volute = DefaultVoluteSpec (OrnamentDetail::Light);
+		d.halfWidth = 2.3;
+		d.bendRadius = 2.0;
+		d.bendCenter = {20.8, volute.stemBend + 1.0};
+		d.tipTurn = 180.0 * kDeg;
+		d.tipOffset = (volute.stemTheta - thetaC) - 5.0 * kDeg;
+		d.bodyHold = 23.4;
+		d.holdRadius = 1.4;
+		d.footGap = -1.0;
+	}
+	d.hTop = d.bendCenter[1] + d.bendRadius;
+	return d;
+}
+
 LeafPlacement DefaultMinorLeafPlacement (const CapitalEnvelope &env, MinorLeafSide side, double stemTheta, int *iterations)
 {
+	return MinorLeafPlacement (env, side, stemTheta, DefaultMinorLeafDesign (env, side), DefaultMinorLeafSpec (OrnamentDetail::Light, side),
+	                           iterations);
+}
+
+LeafPlacement MinorLeafPlacement (const CapitalEnvelope &env, MinorLeafSide side, double stemTheta, const MinorLeafDesign &design,
+                                  const LeafSpec &spec, int *iterations)
+{
 	if (!std::isfinite (stemTheta))
-		throw std::invalid_argument ("DefaultMinorLeafPlacement : stemTheta non fini");
-	constexpr double kDeg = kPi / 180.0;
+		throw std::invalid_argument ("MinorLeafPlacement : stemTheta non fini");
 	// Sens des theta croissants vers l'axe de face le plus proche de la tige ; signe de la pose du cote.
 	const double towardFace = std::remainder (stemTheta, 0.5 * kPi) > 0.0 ? -1.0 : 1.0;
 	const double sign = side == MinorLeafSide::Inner ? towardFace : -towardFace;
 	LeafPlacement p;
-	p.hStem = 17.87;
-	p.hFoot = 17.87;
-	p.footOffset = 0.5;
+	p.hStem = design.hFoot;
+	p.hFoot = design.hFoot;
+	p.footOffset = design.footOffset;
 	p.explicitBend = true;
-	double tipOffset = 0.0;
-	if (side == MinorLeafSide::Inner)
-	{
-		p.halfWidth = 2.4;
-		p.bendRadius = 1.5;
-		p.bendCenter = {18.1, 25.0};
-		p.hTop = 26.5;
-		p.tipTurn = 160.5 * kDeg;
-		tipOffset = 17.0 * kDeg;
-	}
-	else
-	{
-		p.halfWidth = 2.3;
-		p.bendRadius = 2.0;
-		p.bendCenter = {24.7, 26.0};
-		p.hTop = 28.0;
-		p.tipTurn = 187.6 * kDeg;
-		p.bodyHold = 23.1;
-		tipOffset = 19.0 * kDeg;
-	}
-	// Pied : le contour du corps (y <= 1) reste, du cote de l'autre feuille D, a c / r au moins du plan axial de la
-	// tige. Axe : cisaillement ancre au pied, alpha tel que l'apex tombe a stemTheta + sign tipOffset. Le meridien ne
+	p.halfWidth = design.halfWidth;
+	p.bendRadius = design.bendRadius;
+	p.bendCenter = design.bendCenter;
+	p.hTop = design.hTop;
+	p.tipTurn = design.tipTurn;
+	p.bodyHold = design.bodyHold;
+	p.holdRadius = design.holdRadius;
+	const double tipOffset = design.tipOffset;
+	// Pied : le contour du corps (y <= 1) reste, du cote de l'autre feuille D, a (c + footGap) / r au moins du plan axial de
+	// la tige. Axe : cisaillement ancre au pied, alpha tel que l'apex tombe a stemTheta + sign tipOffset. Le meridien ne
 	// depend ni de theta ni de alpha (LeafBend::At) : une porteuse sans cisaillement donne, pour chaque point du
 	// contour, son rayon r, le rayon r_0 et la longueur developpee S de l'axe a son y ; le point fixe sur (theta,
 	// alpha) se resout ensuite sans reconstruire la porteuse.
-	const LeafSpec spec = DefaultMinorLeafSpec (OrnamentDetail::Light, side);
-	const LeafTemplate &tpl = LeafTemplateOf (LeafStyle::OliveMinor, OrnamentDetail::Light);
+	const LeafTemplate &tpl = LeafTemplateOf (LeafStyle::OliveMinor, spec.detail);
 	p.theta = stemTheta;
 	const LeafBend flat (env, spec, p, tpl);
 	const double reach = flat.BodyLength () + flat.BendLength (), apexRadius = flat.Meridian (0.0, 2.0)[0];
@@ -691,22 +743,33 @@ LeafPlacement DefaultMinorLeafPlacement (const CapitalEnvelope &env, MinorLeafSi
 			const double r = flat.Meridian (q[0], q[1])[0];
 			edges.push_back ({q[1] * flat.BodyLength () / flat.Meridian (0.0, q[1])[0], q[0] * p.halfWidth / r, r});
 		}
-	double deficit = std::numeric_limits<double>::infinity ();
-	int iter = 0;
-	for (; iter < 50 && !(deficit < 1e-13); ++iter)
-	{
-		p.axisLean = std::atan ((stemTheta + sign * tipOffset - p.theta) * apexRadius / reach);
-		const double tanLean = std::tan (p.axisLean), cosLean = std::cos (p.axisLean);
-		deficit = 0.0;
+	// Ecart du contour au plan axial de la tige pour un pied a theta (> 0 : trop pres) ; racine par la secante.
+	const auto deficitAt = [&] (double theta0) {
+		const double lean = std::atan ((stemTheta + sign * tipOffset - theta0) * apexRadius / reach);
+		const double tanLean = std::tan (lean), cosLean = std::cos (lean);
+		double d = -std::numeric_limits<double>::infinity ();
 		for (const Edge &e : edges)
 		{
-			const double theta = p.theta + tanLean * e.lean - sign * e.width / cosLean;
-			deficit = std::max (deficit, spec.clearance / e.radius - sign * (theta - stemTheta));
+			const double theta = theta0 + tanLean * e.lean - sign * e.width / cosLean;
+			d = std::max (d, (spec.clearance + design.footGap) / e.radius - sign * (theta - stemTheta));
 		}
-		p.theta += sign * deficit;
+		return d;
+	};
+	double thetaPrev = p.theta, deficitPrev = deficitAt (thetaPrev);
+	p.theta = thetaPrev + sign * deficitPrev;
+	double deficit = deficitAt (p.theta);
+	int iter = 1;
+	for (; iter < 50 && !(std::fabs (deficit) < 1e-13); ++iter)
+	{
+		const double slope = (deficit - deficitPrev) / (p.theta - thetaPrev);
+		thetaPrev = p.theta;
+		deficitPrev = deficit;
+		p.theta -= std::isfinite (slope) && slope != 0.0 ? deficit / slope : -sign * deficit;
+		deficit = deficitAt (p.theta);
 	}
+	deficit = std::fabs (deficit);
 	if (!(deficit < 1e-9))
-		throw std::invalid_argument ("DefaultMinorLeafPlacement : point fixe du pied non converge (ecart " + std::to_string (deficit) + " rad)");
+		throw std::invalid_argument ("MinorLeafPlacement : point fixe du pied non converge (ecart " + std::to_string (deficit) + " rad)");
 	if (iterations)
 		*iterations = iter;
 	p.axisLean = std::atan ((stemTheta + sign * tipOffset - p.theta) * apexRadius / reach);
@@ -793,10 +856,13 @@ LeafBend::LeafBend (const CapitalEnvelope &env, const LeafSpec &spec, const Leaf
 	pose (p.footOffset == 0.0 || !(p.hStem < p.hFoot), "footOffset nul avec une bande de tige");
 	pose (std::fabs (p.axisLean) < kPi / 3.0, "axisLean dans ]-60, 60[ degres");
 	pose (!p.explicitBend || (std::isfinite (p.bendCenter[0]) && std::isfinite (p.bendCenter[1])), "bendCenter fini");
+	pose (std::isfinite (p.beakShift) && p.beakShift >= 0.0, "beakShift fini et >= 0");
+	pose (!p.explicitBend || p.beakShift == 0.0, "beakShift nul en pose explicite");
 	const auto shape = [] (bool ok, const char *name) { Require (ok, [name] { return std::string ("forme hors domaine : ") + name; }); };
 	shape (std::isfinite (spec.thickness) && spec.thickness > 0.0, "thickness fini et > 0");
 	shape (std::isfinite (spec.clearance) && spec.clearance >= 0.0, "clearance fini et >= 0");
 	shape (std::isfinite (spec.margin) && spec.margin >= 0.0, "margin fini et >= 0");
+	shape (std::isfinite (spec.domeHalfWidth) && spec.domeHalfWidth >= 0.0, "domeHalfWidth fini et >= 0");
 	Require (tpl.leafVertices > 0 && tpl.leafVertices <= tpl.vertices.size () && std::isfinite (tpl.backHeight) &&
 	             tpl.backHeight >= 0.0,
 	         "gabarit hors domaine : prefixe de la feuille vide ou trop long, ou backHeight negatif");
@@ -864,6 +930,8 @@ LeafBend::LeafBend (const CapitalEnvelope &env, const LeafSpec &spec, const Leaf
 		Require (iter < 400, "aucune place pour le bec sous la borne");
 		radius_ *= 0.98;
 	}
+	if (p.beakShift > 0.0)
+		offB_ += p.beakShift;
 	Require (radius_ >= 2.0 * t + ReliefAt (1.0), [&] {
 		return "rayon de courbure du bec " + std::to_string (radius_) + " < 2 t + H = " + std::to_string (2.0 * t + ReliefAt (1.0));
 	});
@@ -894,20 +962,41 @@ LeafBend::LeafBend (const CapitalEnvelope &env, const LeafSpec &spec, const Leaf
 	{
 		Require (p.explicitBend && p.footLean == 0.0, "corps tenu : pose explicite et footLean nul requis");
 		Require (p.bodyHold > p.hFoot && p.bodyHold < hB_, "corps tenu : bodyHold dans ]hFoot, h_b[");
-		holdRadius_ = 0.5 * (hB_ - p.bodyHold);
-		holdRun_ = offB_ - p.footOffset - 2.0 * holdRadius_;
+		Require (std::isfinite (p.holdRadius) && p.holdRadius >= 0.0, "corps tenu : holdRadius fini et >= 0");
+		const double step = offB_ - p.footOffset;
+		Require (step > 0.0, [&] {
+			return "corps tenu : depart du bec a " + std::to_string (step) + " p du pied, ecart off_b - footOffset <= 0";
+		});
+		if (p.holdRadius > 0.0)
+		{
+			// Coudes d'angle phi tel que les deux arcs de rayon holdRadius couvrent l'ecart, palier si l'ecart depasse
+			// deux rayons ; droite verticale du haut du second coude au depart du bec.
+			holdRadius_ = p.holdRadius;
+			holdAngle_ = step < 2.0 * holdRadius_ ? std::acos (1.0 - step / (2.0 * holdRadius_)) : 0.5 * kPi;
+			holdTop_ = p.bodyHold + 2.0 * holdRadius_ * std::sin (holdAngle_);
+			Require (holdTop_ <= hB_, [&] {
+				return "corps tenu : coudes jusqu'a h " + std::to_string (holdTop_) + ", au-dela du depart du bec h_b " + std::to_string (hB_);
+			});
+		}
+		else
+		{
+			holdRadius_ = 0.5 * (hB_ - p.bodyHold);
+			holdAngle_ = 0.5 * kPi;
+			holdTop_ = hB_;
+		}
+		holdRun_ = holdAngle_ < 0.5 * kPi ? 0.0 : step - 2.0 * holdRadius_;
 		Require (holdRun_ >= 0.0, [&] {
-			return "corps tenu : depart du bec a " + std::to_string (offB_ - p.footOffset) + " p du pied, moins que deux rayons de coude " +
+			return "corps tenu : depart du bec a " + std::to_string (step) + " p du pied, moins que deux rayons de coude " +
 			       std::to_string (2.0 * holdRadius_);
 		});
-		bodyLength_ = (p.bodyHold - p.hFoot) + kPi * holdRadius_ + holdRun_;
+		bodyLength_ = (p.bodyHold - p.hFoot) + 2.0 * holdAngle_ * holdRadius_ + holdRun_ + (hB_ - holdTop_);
 	}
 	// Corps sous la borne : l'extrados du meridien d'axe (S a t/2 + Hb_ref vers l'exterieur) reste sous
-	// LeafBoundRadius - margin, comme celui du bec.
+	// BoundRadius - margin, comme celui du bec.
 	for (int i = 0; i <= kBody; ++i)
 	{
 		const std::array<double, 2> q = PlaneJet (static_cast<double> (i) / kBody)[0];
-		const double over = Base (q[1]) + q[0] + back - (env.LeafBoundRadius (q[1]) - spec.margin);
+		const double over = Base (q[1]) + q[0] + back - (BoundRadius (q[1]) - spec.margin);
 		Require (over <= 1e-9, [&] {
 			return "corps au-dessus de la borne de " + std::to_string (over) + " p a h " + std::to_string (q[1]);
 		});
@@ -1021,6 +1110,11 @@ double LeafBend::MeridianCurvature (double u, double y) const
 	return speed > 0.0 ? std::fabs (m[1][0] * m[2][1] - m[1][1] * m[2][0]) / (speed * speed * speed) : 0.0;
 }
 
+double LeafBend::DomeHalfWidth () const
+{
+	return spec_.domeHalfWidth > 0.0 ? std::min (capHalfWidth_, spec_.domeHalfWidth) : capHalfWidth_;
+}
+
 double LeafBend::Base (double h) const
 {
 	return env_.CoreRadius (h) + spec_.clearance + 0.5 * spec_.thickness;
@@ -1048,10 +1142,12 @@ LeafBend::Jet LeafBend::PlaneJet (double y) const
 		return {{{0.0, placement_.hFoot + std::max (-1.0, y) * StemLength ()}, {0.0, y >= -1.0 ? StemLength () : 0.0}, {0.0, 0.0}}};
 	if (y <= 1.0 && placement_.bodyHold > 0.0)
 	{
-		// Corps tenu : droite verticale jusqu'a bodyHold, coude d'un quart de tour vers l'exterieur, palier
-		// horizontal, coude d'un quart de tour vers le haut jusqu'au depart du bec ; abscisse curviligne s = y L.
+		// Corps tenu : droite verticale jusqu'a bodyHold, coude d'angle holdAngle_ vers l'exterieur, palier
+		// horizontal (coudes d'un quart de tour seulement), coude vers le haut, droite verticale jusqu'au depart du
+		// bec (vide si holdRadius = 0) ; abscisse curviligne s = y L.
 		const double L = bodyLength_, rho = holdRadius_, off0 = placement_.footOffset, hold = placement_.bodyHold;
-		const double rise = hold - placement_.hFoot, turn = 0.5 * kPiValue * rho;
+		const double rise = hold - placement_.hFoot, turn = holdAngle_ * rho;
+		const bool square = placement_.holdRadius == 0.0;
 		double s = y * L;
 		const auto jet = [L] (std::array<double, 2> point, double tx, double ty, double kappa) {
 			return Jet {{point, {L * tx, L * ty}, {-L * L * kappa * ty, L * L * kappa * tx}}};
@@ -1065,10 +1161,20 @@ LeafBend::Jet LeafBend::PlaneJet (double y) const
 			return jet ({off0 + rho * (1.0 - std::cos (phi)), hold + rho * std::sin (phi)}, std::sin (phi), std::cos (phi), -1.0 / rho);
 		}
 		s -= turn;
-		if (s <= holdRun_)
+		if (s <= holdRun_ && holdRun_ > 0.0)
 			return jet ({off0 + rho + s, hold + rho}, 1.0, 0.0, 0.0);
-		const double psi = std::min (s - holdRun_, turn) / rho;
-		return jet ({offB_ - rho + rho * std::sin (psi), hB_ - rho * std::cos (psi)}, std::cos (psi), std::sin (psi), 1.0 / rho);
+		s -= holdRun_;
+		if (square)
+		{
+			const double psi = std::min (s, turn) / rho;
+			return jet ({offB_ - rho + rho * std::sin (psi), holdTop_ - rho * std::cos (psi)}, std::cos (psi), std::sin (psi), 1.0 / rho);
+		}
+		if (s <= turn)
+		{
+			const double a = holdAngle_ - s / rho;
+			return jet ({offB_ - rho + rho * std::cos (a), holdTop_ - rho * std::sin (a)}, std::sin (a), std::cos (a), 1.0 / rho);
+		}
+		return jet ({offB_, std::min (holdTop_ + (s - turn), hB_)}, 0.0, 1.0, 0.0);
 	}
 	if (y <= 1.0)
 	{
@@ -1105,7 +1211,7 @@ std::array<double, 3> LeafBend::Dome (double u, double y) const
 	if (y <= 1.0)
 		return {0.0, 0.0, 0.0};
 	const double xi = u / capHalfWidth_;
-	const double amplitude = kDome * capHalfWidth_ * placement_.halfWidth * xi * xi;
+	const double amplitude = kDome * DomeHalfWidth () * placement_.halfWidth * xi * xi;
 	const Ramp r = Smootherstep (domeStart_, CrestY (), y);
 	return {amplitude * r.value, amplitude * r.slope, amplitude * r.bend};
 }
@@ -1185,11 +1291,17 @@ std::array<double, 3> LeafBend::At (double u, double y) const
 	return {q[0] * std::cos (phi), q[0] * std::sin (phi), q[1]};
 }
 
+double LeafBend::BoundRadius (double h) const
+{
+	const double cone = env_.LeafBoundRadius (h);
+	return placement_.beakShift > 0.0 ? cone + placement_.beakShift : cone;
+}
+
 double LeafBend::Free (const std::array<double, 3> &s, const std::array<double, 3> &dir, double reach) const
 {
 	return LargestStep ([&] (double d) {
 		const double x = s[0] + d * dir[0], y = s[1] + d * dir[1], h = s[2] + d * dir[2];
-		return env_.LeafBoundRadius (h) - spec_.margin - 0.5 * spec_.thickness - std::hypot (x, y);
+		return BoundRadius (h) - spec_.margin - 0.5 * spec_.thickness - std::hypot (x, y);
 	}, reach);
 }
 
@@ -1238,6 +1350,57 @@ struct LeafShell
 	unsigned stemVertices = 0;
 };
 
+using Point2 = std::array<double, 2>;
+using Segment2 = std::array<Point2, 2>;
+
+double SegmentDistance (const Point2 &p, const Segment2 &s)
+{
+	const double dx = s[1][0] - s[0][0], dy = s[1][1] - s[0][1], l2 = dx * dx + dy * dy;
+	const double k = l2 > 0.0 ? std::clamp (((p[0] - s[0][0]) * dx + (p[1] - s[0][1]) * dy) / l2, 0.0, 1.0) : 0.0;
+	return std::hypot (p[0] - s[0][0] - k * dx, p[1] - s[0][1] - k * dy);
+}
+
+// Distance de chaque point au plus proche segment, plafonnee a `band` ; toutes a `band` si band <= 0 ou sans
+// segment. Grille reguliere : un segment est range dans les cellules de sa boite elargie de `band`, si bien qu'un
+// segment a moins de `band` d'un point est dans la cellule du point.
+std::vector<double> BandDistances (const std::vector<Point2> &points, const std::vector<Segment2> &segments, double band)
+{
+	std::vector<double> distance (points.size (), band);
+	if (!(band > 0.0) || segments.empty () || points.empty ())
+		return distance;
+	Point2 lo = points[0], hi = points[0];
+	for (const Point2 &p : points)
+		for (std::size_t k = 0; k < 2; ++k)
+		{
+			lo[k] = std::min (lo[k], p[k]);
+			hi[k] = std::max (hi[k], p[k]);
+		}
+	constexpr double kMaxCells = 512.0;   // par direction
+	const double cell = std::max ({band, (hi[0] - lo[0]) / kMaxCells, (hi[1] - lo[1]) / kMaxCells});
+	const int nx = static_cast<int> ((hi[0] - lo[0]) / cell) + 1, ny = static_cast<int> ((hi[1] - lo[1]) / cell) + 1;
+	const auto index = [&] (double v, std::size_t k, int n) {
+		return std::clamp (static_cast<int> (std::floor ((v - lo[k]) / cell)), 0, n - 1);
+	};
+	std::vector<std::vector<unsigned>> cells (static_cast<std::size_t> (nx) * static_cast<std::size_t> (ny));
+	for (unsigned s = 0; s < segments.size (); ++s)
+	{
+		const Segment2 &g = segments[s];
+		const int x0 = index (std::min (g[0][0], g[1][0]) - band, 0, nx), x1 = index (std::max (g[0][0], g[1][0]) + band, 0, nx);
+		const int y0 = index (std::min (g[0][1], g[1][1]) - band, 1, ny), y1 = index (std::max (g[0][1], g[1][1]) + band, 1, ny);
+		for (int y = y0; y <= y1; ++y)
+			for (int x = x0; x <= x1; ++x)
+				cells[static_cast<std::size_t> (y) * static_cast<std::size_t> (nx) + static_cast<std::size_t> (x)].push_back (s);
+	}
+	for (std::size_t i = 0; i < points.size (); ++i)
+	{
+		const std::size_t c = static_cast<std::size_t> (index (points[i][1], 1, ny)) * static_cast<std::size_t> (nx) +
+		                      static_cast<std::size_t> (index (points[i][0], 0, nx));
+		for (const unsigned s : cells[c])
+			distance[i] = std::min (distance[i], SegmentDistance (points[i], segments[s]));
+	}
+	return distance;
+}
+
 // Construction de BuildLeafSheet, memes gardes, sans le maillage float.
 LeafShell BuildLeafShell (const CapitalEnvelope &env, const LeafSpec &spec, const LeafPlacement &placement,
                           const LeafTemplate &tpl)
@@ -1246,7 +1409,9 @@ LeafShell BuildLeafShell (const CapitalEnvelope &env, const LeafSpec &spec, cons
 	Require (tpl.style == spec.style && tpl.detail == spec.detail, "gabarit d'un autre style ou d'un autre niveau que la forme");
 	Require (std::isfinite (spec.reliefScale) && spec.reliefScale >= 0.0, "forme hors domaine : reliefScale fini et >= 0");
 	Require (spec.reliefShare > 0.0 && spec.reliefShare <= 1.0, "forme hors domaine : reliefShare dans ]0, 1]");
+	Require (std::isfinite (spec.edgeTaper) && spec.edgeTaper >= 0.0, "forme hors domaine : edgeTaper fini et >= 0");
 	const LeafBend bend (env, spec, placement, tpl);
+	Require (spec.edgeThickness > 0.0 && spec.edgeThickness <= spec.thickness, "forme hors domaine : edgeThickness dans ]0, thickness]");
 	const bool withStem = placement.hStem < placement.hFoot;
 	const unsigned nv = withStem ? static_cast<unsigned> (tpl.vertices.size ()) : tpl.leafVertices;
 	const unsigned nt = withStem ? static_cast<unsigned> (tpl.triangles.size ()) : tpl.leafTriangles;
@@ -1258,8 +1423,28 @@ LeafShell BuildLeafShell (const CapitalEnvelope &env, const LeafSpec &spec, cons
 	for (unsigned i = 0; i < nv; ++i)
 		mirror[i] = tpl.vertices[i].u == 0.0 ? i : faceVertices++;
 
-	const double half = 0.5 * spec.thickness, s = env.scale, psi = spec.reliefShare;
+	const double s = env.scale, psi = spec.reliefShare;
 	const double yMin = withStem ? -1.0 : 0.0;
+
+	// Bande de bord : distance de chaque sommet d'une face au bord de la coque (aretes du bord et leurs miroirs),
+	// dans le plan (u hw, Developed (y)) : developpe de S si axisLean = 0, approche sinon (feuilles D).
+	std::vector<Point2> developed (faceVertices);
+	for (unsigned i = 0; i < nv; ++i)
+	{
+		const LeafTemplateVertex &v = tpl.vertices[i];
+		const double X = v.u * placement.halfWidth, D = bend.Developed (v.y);
+		developed[i] = {X, D};
+		developed[mirror[i]] = {-X, D};
+	}
+	std::vector<Segment2> rimSegments;
+	rimSegments.reserve (2 * rim.edges.size ());
+	for (const LeafTemplateEdge &e : rim.edges)
+	{
+		rimSegments.push_back ({developed[e[0]], developed[e[1]]});
+		rimSegments.push_back ({developed[mirror[e[0]]], developed[mirror[e[1]]]});
+	}
+	const std::vector<double> rimDistance = BandDistances (developed, rimSegments, spec.edgeTaper);
+
 	std::vector<std::array<double, 4>> planar (faceVertices);
 	std::vector<Point3> outer (faceVertices), inner (faceVertices), normals (faceVertices), carrier (faceVertices);
 	unsigned stemVertices = 0;
@@ -1292,17 +1477,27 @@ LeafShell BuildLeafShell (const CapitalEnvelope &env, const LeafSpec &spec, cons
 			const double reachHb = Hbwanted / psi, freeHb = bend.Free (p, back3, reachHb);
 			const double Hb = std::min (freeHb >= reachHb ? Hbwanted : std::min (Hbwanted, psi * freeHb),
 			                            bend.CoreRoom (p, back3, Hbwanted));
+			// beta : part de H portee par la surface moyenne. 1 la ou le revers fait face au noyau (a moins de 45 degres
+			// de -r) en deca de l'effacement du relief (fade) ; 0 sur le bec et la ou le revers se tourne vers le haut
+			// ou l'exterieur (au-dela de 75 degres), ou le revers est la silhouette posee par LeafBend et ne bouge pas.
+			// Bande de bord (w de 0 sur le contour a 1 a edgeTaper) : la lame perd delta, retire au revers dans la
+			// mesure beta. La face exterieure reste a H + t/2 partout ; lame t + Hb + (1 - beta) H - beta delta.
+			constexpr double kCoreFacing = 0.70710678118654752, kCoreTurned = 0.25881904510252076;   // cos 45, cos 75 degres
+			const double beta = (1.0 - Smootherstep (tpl.fade[0], tpl.fade[1], y).value) * Smootherstep (kCoreTurned, kCoreFacing, -back[0]).value;
+			const double w = Smootherstep (0.0, spec.edgeTaper, rimDistance[f]).value;
+			const double delta = (spec.thickness - spec.edgeThickness) * (1.0 - w);
 			planar[f] = {X, y, H, Hb};
 			normals[f] = n;
 			carrier[f] = p;
-			const double eo = half + H, ei = half + Hb;
-			const double lowest = std::min (p[2] + eo * n[2], p[2] - ei * n[2]);
+			const double half = 0.5 * spec.thickness;
+			const double eo = half + H, ei = beta * (H + delta) - half - Hb;
+			const double lowest = std::min (p[2] + eo * n[2], p[2] + ei * n[2]);
 			Require (lowest >= spec.clearance - 1e-9, [&] {
 				return "pied sous le plancher du chapiteau : h " + std::to_string (lowest) + " < clearance " +
 				       std::to_string (spec.clearance) + " pres de (X " + std::to_string (X) + ", y " + std::to_string (y) + ")";
 			});
 			outer[f] = {(p[0] + eo * n[0]) * s, (p[1] + eo * n[1]) * s, (env.foot + p[2] + eo * n[2]) * s};
-			inner[f] = {(p[0] - ei * n[0]) * s, (p[1] - ei * n[1]) * s, (env.foot + p[2] - ei * n[2]) * s};
+			inner[f] = {(p[0] + ei * n[0]) * s, (p[1] + ei * n[1]) * s, (env.foot + p[2] + ei * n[2]) * s};
 			if (y < 0.0)
 				++stemVertices;
 		}
@@ -1369,11 +1564,91 @@ LeafSheet BuildLeafSheet (const CapitalEnvelope &env, const LeafSpec &spec, cons
 	return sheet;
 }
 
+namespace
+{
+
+// Saillie d'un rang (BeakShift) et coque de sa representante a cette saillie,
+// quand la recherche l'a deja construite : a delta_1 = 0 (coque au repos) et
+// a overhang = 1 (derniere coque de la secante) ; vide sinon.
+struct RankBeak
+{
+	double shift = 0.0;
+	std::optional<PieceGeometry> shell;
+};
+
+RankBeak SolveBeakShift (const CapitalEnvelope &env, const LeafSpec &spec, CapitalPieceKind kind, const LeafTemplate &tpl,
+                         double overhang)
+{
+	if (!(overhang >= 0.0 && overhang <= 1.0))
+		throw std::invalid_argument ("BeakShift : overhang dans [0, 1] requis");
+	if (kind != CapitalPieceKind::LowerLeaf && kind != CapitalPieceKind::MiddleLeaf)
+		throw std::invalid_argument ("BeakShift : rang F ou E attendu");
+	if (overhang == 0.0)
+		return {};
+	const double theta0 = RankTheta (kind, 0);
+	std::array<std::array<double, 2>, kLeavesPerRank> turns {};
+	for (int k = 0; k < kLeavesPerRank; ++k)
+	{
+		const double a = RankTheta (kind, k) - theta0;
+		turns[static_cast<std::size_t> (k)] = {std::cos (a), std::sin (a)};
+	}
+	const double target = HornPlaneHalfSide (env) - spec.margin;
+	LeafPlacement placement = DefaultLeafPlacement (kind, theta0);
+	PieceGeometry last;
+	// Ecart au plan des cornes, moins le jeu, des huit pieces du rang pour la
+	// saillie `shift` ; la coque construite reste dans `last`.
+	const auto excess = [&] (double shift) {
+		placement.beakShift = shift;
+		last = BuildLeafShell (env, spec, placement, tpl).geometry;
+		double extent = -std::numeric_limits<double>::infinity ();
+		for (const Point3 &q : last.positions)
+		{
+			const double x = q[0] / env.scale, y = q[1] / env.scale;
+			for (const std::array<double, 2> &t : turns)
+				extent = std::max (extent, std::max (std::fabs (x * t[0] - y * t[1]), std::fabs (x * t[1] + y * t[0])));
+		}
+		return extent - target;
+	};
+	constexpr double kTolerance = 1e-7;
+	const double rest = excess (0.0);
+	if (rest >= 0.0)
+		return {0.0, std::move (last)};
+	// Secante non encadree, amorcee a la pente 1 : l'ecart croit avec la
+	// saillie, qui deplace le bec presque radialement.
+	double a = 0.0, ga = rest, b = -rest, gb = excess (b);
+	for (int i = 0; std::fabs (gb) > kTolerance; ++i)
+	{
+		if (i >= 50 || gb == ga)
+			throw std::invalid_argument ("BeakShift : la secante ne converge pas");
+		const double c = b - gb * (b - a) / (gb - ga);
+		if (!(std::isfinite (c) && c > 0.0))
+			throw std::invalid_argument ("BeakShift : la secante sort de ]0, +inf[");
+		a = b;
+		ga = gb;
+		b = c;
+		gb = excess (b);
+	}
+	if (overhang == 1.0)
+		return {b, std::move (last)};
+	return {overhang * b, std::nullopt};
+}
+
+} // namespace
+
+double BeakShift (const CapitalEnvelope &env, const LeafSpec &spec, CapitalPieceKind kind, const LeafTemplate &tpl,
+                  double overhang)
+{
+	return SolveBeakShift (env, spec, kind, tpl, overhang).shift;
+}
+
 LeafSpec DefaultLeafSpec (OrnamentDetail detail, LeafStyle style)
 {
 	LeafSpec spec;
 	spec.detail = detail;
 	spec.style = style;
+	// Plafond du dome du bec (registre AC-92) : demi-largeur du bec du contour trace sur la pl. XXVI, celle du
+	// gabarit oliveMinor ; plafonner le dome a cette valeur est une convention sans source (dette Dt-81).
+	spec.domeHalfWidth = 0.625;
 	return spec;
 }
 
@@ -1381,37 +1656,53 @@ CauliculusSpec DefaultCauliculusSpec (OrnamentDetail detail)
 {
 	CauliculusSpec spec;
 	spec.detail = detail;
+	spec.footRadius = 0.85;
+	spec.mouthRadius = 1.2;
+	spec.flare = 1.5;
 	switch (detail)
 	{
 	case OrnamentDetail::Light:
+		spec.shaftRings = 3;
 		return spec;
 	case OrnamentDetail::Heavy:
+	case OrnamentDetail::Sculpted:
 		spec.samplesPerFlute = 6;
 		spec.fadeRings = 6;
 		spec.cordRings = 12;
+		spec.shaftRings = 6;
 		return spec;
 	default:
-		throw std::invalid_argument ("DefaultCauliculusSpec : niveau Light ou Heavy attendu");
+		throw std::invalid_argument ("DefaultCauliculusSpec : niveau Light, Heavy ou Sculpted attendu");
 	}
 }
 
 double CauliculusRadius (const CauliculusSpec &spec, double h)
 {
-	const auto cord = [&] (double h0, double h1, double peak) {
+	const auto cord = [&] (double h0, double h1, double base, double peak) {
 		const double t = std::clamp ((h - h0) / (h1 - h0), 0.0, 1.0), e = std::fabs (2.0 * t - 1.0);
-		return spec.radius + (peak - spec.radius) * std::cbrt (std::max (0.0, 1.0 - e * e * e));
+		return base + (peak - base) * std::cbrt (std::max (0.0, 1.0 - e * e * e));
 	};
+	if (spec.mouthRadius > 0.0)
+	{
+		if (h > spec.gorge && h < spec.hHead)
+			return cord (spec.gorge, spec.hHead, spec.mouthRadius, spec.upperCordRadius);
+		const double t = std::clamp ((h - spec.hFoot) / (spec.gorge - spec.hFoot), 0.0, 1.0);
+		return spec.footRadius + (spec.mouthRadius - spec.footRadius) * std::pow (t, spec.flare);
+	}
 	if (h > spec.lowerCordBottom && h < spec.gorge)
-		return cord (spec.lowerCordBottom, spec.gorge, spec.lowerCordRadius);
+		return cord (spec.lowerCordBottom, spec.gorge, spec.radius, spec.lowerCordRadius);
 	if (h > spec.gorge && h < spec.hHead)
-		return cord (spec.gorge, spec.hHead, spec.upperCordRadius);
+		return cord (spec.gorge, spec.hHead, spec.radius, spec.upperCordRadius);
 	return spec.radius;
 }
 
 std::vector<double> CauliculusRings (const CauliculusSpec &spec)
 {
 	const double fade0 = spec.lowerCordBottom - spec.fluteFade;
-	std::vector<double> rings {spec.hFoot, fade0};
+	std::vector<double> rings {spec.hFoot};
+	for (int i = 1; i <= spec.shaftRings; ++i)
+		rings.push_back (spec.hFoot + (fade0 - spec.hFoot) * i / (spec.shaftRings + 1));
+	rings.push_back (fade0);
 	for (int i = 1; i <= spec.fadeRings; ++i)
 		rings.push_back (fade0 + spec.fluteFade * i / spec.fadeRings);
 	for (int i = 1; i <= spec.cordRings; ++i)
@@ -1450,7 +1741,9 @@ PieceGeometry BuildCauliculusShell (const CapitalEnvelope &env, const Cauliculus
 			FailCauliculus (std::string ("forme hors domaine : ") + what);
 	};
 	CheckEnvelope (env);
-	require (spec.detail == OrnamentDetail::Light || spec.detail == OrnamentDetail::Heavy, "detail Light ou Heavy");
+	require (spec.detail == OrnamentDetail::Light || spec.detail == OrnamentDetail::Heavy ||
+	             spec.detail == OrnamentDetail::Sculpted,
+	         "detail Light, Heavy ou Sculpted");
 	require (std::isfinite (theta), "theta fini");
 	require (std::isfinite (spec.axisRadius) && spec.axisRadius > 0.0, "axisRadius fini et > 0");
 	require (std::isfinite (spec.radius) && spec.radius > 0.0, "radius fini et > 0");
@@ -1468,6 +1761,12 @@ PieceGeometry BuildCauliculusShell (const CapitalEnvelope &env, const Cauliculus
 	             spec.upperCordRadius >= spec.radius,
 	         "cordons de rayon >= radius");
 	require (std::isfinite (spec.clearance) && spec.clearance >= 0.0, "clearance fini et >= 0");
+	require (spec.shaftRings >= 0, "shaftRings >= 0");
+	require (std::isfinite (spec.mouthRadius) && spec.mouthRadius >= 0.0, "mouthRadius fini et >= 0");
+	if (spec.mouthRadius > 0.0)
+		require (std::isfinite (spec.footRadius) && spec.footRadius > spec.fluteDepth && spec.footRadius <= spec.mouthRadius &&
+		             spec.mouthRadius <= spec.upperCordRadius && std::isfinite (spec.flare) && spec.flare > 0.0,
+		         "cornet : fluteDepth < footRadius <= mouthRadius <= upperCordRadius, flare fini et > 0");
 
 	// Pied au-dessus de l'extrados de la crete de F (crete de la surface moyenne
 	// plus t/2 + Hb de reference du revers), plus c.
@@ -1479,7 +1778,8 @@ PieceGeometry BuildCauliculusShell (const CapitalEnvelope &env, const Cauliculus
 		                std::to_string (crestF + spec.clearance));
 
 	const std::vector<double> rings = CauliculusRings (spec);
-	const double widest = std::max ({spec.radius, spec.lowerCordRadius, spec.upperCordRadius});
+	const double widest = spec.mouthRadius > 0.0 ? std::max (spec.mouthRadius, spec.upperCordRadius)
+	                                             : std::max ({spec.radius, spec.lowerCordRadius, spec.upperCordRadius});
 	for (const double h : rings)
 		if (spec.axisRadius - widest < env.CoreRadius (h) + spec.clearance - 1e-9)
 			FailCauliculus ("tige dans la corbeille a h " + std::to_string (h) + " : r_C - " + std::to_string (widest) +
@@ -1558,6 +1858,39 @@ bool HasAcanthusData (const OrderData &order)
 	return cored && count (kAbacusMember) == 1 && count (kAbacusTalonMember) == 1;
 }
 
+std::optional<LatheRefinement> AbacusMouldingRefinement (const OrderData &order, const ColumnProfile &profile)
+{
+	if (!HasAcanthusData (order))
+		return std::nullopt;
+	// Dernier sommet du membre unique `name` du chapiteau ; rien si le membre est absent, en double ou sans sommet.
+	auto lastVertexOf = [&] (const char *name) -> std::optional<std::size_t> {
+		std::optional<std::size_t> member;
+		for (std::size_t i = 0; i < profile.members.size (); ++i)
+			if (profile.members[i].block == kCapitalBlock && profile.members[i].name == name)
+			{
+				if (member)
+					return std::nullopt;
+				member = i;
+			}
+		if (!member)
+			return std::nullopt;
+		std::optional<std::size_t> last;
+		for (std::size_t i = 0; i < profile.vertices.size (); ++i)
+			if (profile.vertices[i].member == static_cast<int> (*member))
+				last = i;
+		return last;
+	};
+	const std::optional<std::size_t> abacus = lastVertexOf (kAbacusMember), talon = lastVertexOf (kAbacusTalonMember);
+	if (!abacus || !talon || *abacus < 1 || *talon < *abacus)
+		return std::nullopt;
+	LatheRefinement refinement;
+	refinement.first = *abacus;
+	refinement.last = *talon;
+	refinement.maxChord = kAbacusMouldingMaxChord;
+	refinement.topStep = kAbacusMouldingTopStep;
+	return refinement;
+}
+
 namespace detail
 {
 
@@ -1569,21 +1902,29 @@ OrnamentGeometry BuildCorinthianOrnamentGeometry (const OrderData &order, const 
 	if (!(options.scale > 0.0) || !std::isfinite (options.scale))
 		throw std::invalid_argument ("BuildCorinthianOrnament : options invalides (scale non fini ou <= 0)");
 	if (options.detail != OrnamentDetail::None && options.detail != OrnamentDetail::Light &&
-	    options.detail != OrnamentDetail::Heavy)
+	    options.detail != OrnamentDetail::Heavy && options.detail != OrnamentDetail::Sculpted)
 		throw std::invalid_argument ("BuildCorinthianOrnament : detail hors de l'enumeration");
+	if (!(options.beakOverhang >= 0.0 && options.beakOverhang <= 1.0))
+		throw std::invalid_argument ("BuildCorinthianOrnament : options invalides (beakOverhang hors de [0, 1])");
 	const CapitalEnvelope env = ReadCapitalEnvelope (order, profile, options.scale);
 	if (options.detail == OrnamentDetail::None)
 		return {};
 
 	// La borne des feuilles F et E est de revolution (LeafBoundRadius) : la
 	// feuille posee a theta_k est la representante tournee de theta_k - theta_0.
+	// Le debord (BeakShift) est une saillie par rang, mesuree sur ses huit
+	// pieces : les copies tournees la partagent. La coque deja construite par
+	// la recherche de la saillie (SolveBeakShift) est reprise telle quelle.
 	const LeafSpec spec = DefaultLeafSpec (options.detail, LeafStyle::Olive);
 	const LeafTemplate &tpl = LeafTemplateOf (LeafStyle::Olive, options.detail);
 	std::array<PieceGeometry, 2> ranks;
 	for (std::size_t r = 0; r < 2; ++r)
 	{
 		const CapitalPieceKind kind = r == 0 ? CapitalPieceKind::LowerLeaf : CapitalPieceKind::MiddleLeaf;
-		ranks[r] = BuildLeafShell (env, spec, DefaultLeafPlacement (kind, RankTheta (kind, 0)), tpl).geometry;
+		LeafPlacement placement = DefaultLeafPlacement (kind, RankTheta (kind, 0));
+		RankBeak beak = SolveBeakShift (env, spec, kind, tpl, options.beakOverhang);
+		placement.beakShift = beak.shift;
+		ranks[r] = beak.shell ? std::move (*beak.shell) : BuildLeafShell (env, spec, placement, tpl).geometry;
 	}
 	// Tige de revolution autour de son axe, cannelures symetriques par le plan
 	// radial : la tige a theta_k est la representante tournee de theta_k - theta_0.
@@ -1612,7 +1953,7 @@ OrnamentGeometry BuildCorinthianOrnamentGeometry (const OrderData &order, const 
 	}
 	// Helices : meme construction ; les representantes des tiges 0 et 1 vont vers les axes de face 0 et pi/2 (images
 	// miroir par theta = pi/4), copiees par rotation de pi/2 ; ordre par tige k croissante.
-	const VoluteSpec helixSpec = DefaultHelixSpec (options.detail);
+	const VoluteSpec helixSpec = DefaultHelixSpec (options.detail, options.jointHelices);
 	std::array<PieceGeometry, 2> helices;
 	for (std::size_t i = 0; i < 2; ++i)
 	{
@@ -1625,10 +1966,19 @@ OrnamentGeometry BuildCorinthianOrnamentGeometry (const OrderData &order, const 
 	// par rotation de k pi/2.
 	LatheOptions lathe;
 	lathe.radialSegments = options.radialSegments;
-	FleuronPiece fleuronPiece = BuildFleuron (env, ReadCapitalTour (profile, LatheAngles (profile, lathe), env), DefaultFleuronSpec (options.detail));
+	const CapitalTour tour = ReadCapitalTour (profile, LatheAngles (profile, lathe), env);
+	FleuronPiece fleuronPiece = BuildFleuron (env, tour, DefaultFleuronSpec (options.detail));
 	PieceGeometry fleuron;
 	fleuron.positions = std::move (fleuronPiece.positions);
 	fleuron.triangles = std::move (fleuronPiece.triangles);
+	// Vrilles : la representante de la corne pi/4, symetrique par ce plan, copiee par rotation de k pi/2.
+	PieceGeometry tendril;
+	if (options.cornerTendrils)
+	{
+		TendrilPiece t = BuildTendril (env, tour, DefaultTendrilSpec (options.detail));
+		tendril.positions = std::move (t.positions);
+		tendril.triangles = std::move (t.triangles);
+	}
 
 	std::size_t vertices = kLeavesPerRank * (ranks[0].positions.size () + ranks[1].positions.size () + stem.positions.size ());
 	std::size_t triangles = kLeavesPerRank * (ranks[0].triangles.size () + ranks[1].triangles.size () + stem.triangles.size ());
@@ -1643,8 +1993,8 @@ OrnamentGeometry BuildCorinthianOrnamentGeometry (const OrderData &order, const 
 			vertices += 4 * piece.positions.size ();
 			triangles += 4 * piece.triangles.size ();
 		}
-	vertices += kFleurons * fleuron.positions.size ();
-	triangles += kFleurons * fleuron.triangles.size ();
+	vertices += kFleurons * fleuron.positions.size () + kTendrils * tendril.positions.size ();
+	triangles += kFleurons * fleuron.triangles.size () + kTendrils * tendril.triangles.size ();
 	OrnamentAssembly assembly;
 	assembly.Reserve (vertices, triangles);
 	for (std::size_t r = 0; r < 2; ++r)
@@ -1686,6 +2036,12 @@ OrnamentGeometry BuildCorinthianOrnamentGeometry (const OrderData &order, const 
 	assembly.Add (CapitalPieceKind::Fleuron, fleuron);
 	for (int k = 1; k < kFleurons; ++k)
 		assembly.AddRotated (CapitalPieceKind::Fleuron, fleuron, 2.0 * kPi * k / kFleurons);
+	if (options.cornerTendrils)
+	{
+		assembly.Add (CapitalPieceKind::Tendril, tendril);
+		for (int k = 1; k < kTendrils; ++k)
+			assembly.AddRotated (CapitalPieceKind::Tendril, tendril, 2.0 * kPi * k / kTendrils);
+	}
 	return assembly.Release ();
 }
 

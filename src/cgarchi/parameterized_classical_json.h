@@ -4,7 +4,8 @@
 // schema "classical-column/v1" : src/cgarchi/schemas/classical-column-v1.schema.
 //
 // Un objet plat, un champ par reglage, tous requis sauf source,
-// capitalOrnaments, slenderness et entasis :
+// capitalOrnaments, slenderness, entasis, beakOverhang, cornerTendrils et
+// jointHelices :
 //
 //   schema          "classical-column/v1"
 //   source          cle de la source des donnees (classical::OrderSourceKey) :
@@ -20,7 +21,8 @@
 //   pedestal, entablature, envelope, volutes, flutes   booleens
 //   doricCornice    "dentils" | "mutules"            (classical::DoricCornice)
 //   doricFlutes     "segment60" | "semicircle"       (classical::FluteSection)
-//   capitalOrnaments "none" | "light" | "heavy"      (classical::OrnamentDetail),
+//   capitalOrnaments "none" | "light" | "heavy" | "sculpted"
+//                                                    (classical::OrnamentDetail),
 //                   facultatif : absent vaut "none" ; ecrit seulement s'il n'est
 //                   pas "none", si bien qu'un document sans ornement reste
 //                   lisible par un lecteur qui ignore le champ
@@ -33,6 +35,17 @@
 //                   s'il est false
 //                   Un document aux deux defauts reste identique a l'octet et
 //                   lisible par un lecteur qui ignore ces champs.
+//   beakOverhang    nombre, [kClassicalBeakOverhangMin, kClassicalBeakOverhangMax],
+//                   borne controlee sur la valeur arrondie en float ;
+//                   facultatif : absent vaut 0 ; ecrit seulement s'il n'est
+//                   pas 0, si bien qu'un document au defaut reste identique a
+//                   l'octet et lisible par un lecteur qui ignore le champ
+//   cornerTendrils  booleen ; facultatif : absent vaut false ; ecrit seulement
+//                   s'il est true, si bien qu'un document au defaut reste
+//                   identique a l'octet et lisible par un lecteur qui ignore
+//                   le champ
+//   jointHelices    booleen ; facultatif : absent vaut false ; ecrit seulement
+//                   s'il est true, meme raison
 //
 // Les domaines sont ceux des Parameter de ParameterizedClassicalColumn.
 
@@ -73,7 +86,7 @@ std::optional<ClassicalColumnSettings> LoadClassicalColumnFromJson (const std::s
 // l'identique.
 // Leve std::invalid_argument si un reglage est hors du domaine de son
 // Parameter (module NaN compris) : un document ecrit est toujours relisible.
-// Leve std::logic_error si l'ecriture de `module` ou de `slenderness` ne se relit pas en le meme
+// Leve std::logic_error si l'ecriture de `module`, de `slenderness` ou de `beakOverhang` ne se relit pas en le meme
 // float, ce que le contrat de std::to_chars exclut.
 std::string ExportClassicalColumnJson (const ClassicalColumnSettings &settings);
 

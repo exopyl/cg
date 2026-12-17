@@ -37,13 +37,78 @@ DLL qu'importe cgmesh (OpenNURBS, lib3mf, OCCT) sont copiées à côté.
 (`src/cgarchi/data/grammar_column_orders.grammar`, langage décrit dans
 `src/cgarchi/docs/temple_grammar_language.md`). Une grammaire externe
 (`--grammar`) est chargée contre la seule bibliothèque `colonne` et instanciée
-avec les paramètres que fixent les réglages : elle doit tous les déclarer, et
+avec les paramètres que fixent les réglages : elle doit tous les déclarer (sauf
+`debord_becs`, `vrilles` et `helices_jointives` aux réglages par défaut, voir
+plus bas), et
 n'a pas d'autre garantie que celles du chargeur. Son refus, au chargement ou à
 la dérivation, rend la catégorie, le sujet et la ligne. Un fichier JSON (format
 `grammar/v2`, retiré) est refusé (« grammaire JSON grammar/v2 non
 acceptée : fichier .grammar attendu », code 1) ; l'option `--trace` de `column`
 est retirée et refusée (code 2). Exemple :
 `cgarchi-cli column --settings colonne.json --out colonne.obj --grammar colonne.grammar`.
+
+Le réglage `capitalOrnaments` (`none`, `light`, `heavy`, `sculpted`) devient le
+paramètre `ornements` de la grammaire (`aucun`, `leger`, `lourd`, `sculpte`).
+`sculpted` : F, E, C, D, G et vrilles de `heavy` ; V et H plus fines (registres AC-84
+et AC-102 de `classical_orders_implementation.md`). Une grammaire externe déclare elle-même
+l'énumération de `ornements` : elle n'accepte `sculpted` que si elle y ajoute le
+mot `sculpte` ; sinon le réglage est refusé à l'instanciation du paramètre
+(catégorie `parametre-domaine`, « 'sculpte' hors de {aucun, leger, lourd} »,
+code 1).
+
+Le réglage facultatif `beakOverhang` (réel de [0, 1], absent : 0) avance les becs
+des feuilles F du chapiteau corinthien, de la saillie de Vignole (0) jusqu'aux
+plans verticaux qui passent par les cornes de l'abaque (1) ; les feuilles E, déjà
+au-delà de ces plans, ne bougent pas (registre AC-94 à AC-97 de
+`classical_orders_implementation.md`). La réponse de `column` porte alors
+l'avertissement « ecart a Vignole : debord des becs … », ou « Leaf tip overhang
+sans effet : … » si l'ornement n'est pas construit. Il devient le paramètre
+`debord_becs` de la grammaire, **transmis seulement s'il n'est pas 0** : une
+grammaire externe qui ne déclare pas `debord_becs` reste acceptée au réglage par
+défaut, et n'est refusée que si un débord est demandé (« Leaf tip overhang
+(beakOverhang <v>) demande, mais la grammaire ne declare pas le parametre
+'debord_becs' : le declarer (param debord_becs real 0..1 = 0) et le passer a
+colonne.acanthe, ou laisser beakOverhang a 0 », code 1). Une grammaire qui le
+déclare sans le passer à `colonne.acanthe` (argument nommé
+`debord_becs = debord_becs ratio`), ou qui lui passe une autre valeur, est
+refusée après la dérivation quand l'ornement est construit (« … demande, mais
+colonne.acanthe recoit debord_becs <w> : lui passer debord_becs = debord_becs
+ratio, ou laisser beakOverhang a 0 », code 1). Une grammaire qui n'appelle pas
+`colonne.acanthe` pour construire l'ornement n'est pas refusée.
+
+Le réglage facultatif `cornerTendrils` (booléen, absent : false) ajoute une
+vrille sous chaque corne de l'abaque du chapiteau corinthien, absente des
+planches de Vignole (registre AC-109). La réponse de `column` porte alors
+l'avertissement « ecart a Vignole : vrille sous chaque corne de l'abaque … », ou
+« Corner tendrils sans effet : … » si l'ornement n'est pas construit. Il devient
+le paramètre `vrilles` de la grammaire (entier 0 ou 1), **transmis seulement
+s'il est true**, sur le modèle de `debord_becs` : une grammaire externe qui ne le
+déclare pas reste acceptée au réglage par défaut, et n'est refusée que si les
+vrilles sont demandées (« Corner tendrils (cornerTendrils) demande, mais la
+grammaire ne declare pas le parametre 'vrilles' : le declarer (param vrilles int
+0..1 = 0) et le passer a colonne.acanthe, ou laisser cornerTendrils a false »,
+code 1) ; une grammaire qui ne le passe pas à `colonne.acanthe` (argument nommé
+`vrilles = vrilles 1`) est refusée après la dérivation quand l'ornement est
+construit (« … demande, mais colonne.acanthe recoit vrilles 0 : lui passer
+vrilles = vrilles 1, ou laisser cornerTendrils a false », code 1).
+
+Le réglage facultatif `jointHelices` (booléen, absent : false) rend jointives les
+deux hélices de chaque face du chapiteau corinthien : hélices plus grosses, jour
+de la paire c / 2 sur l'axe de face, au lieu du relevé de la pl. XXVI de Vignole
+(2,2 ± 0,6 p ; registres AC-101 et AC-111). La réponse de `column` porte alors
+l'avertissement « ecart a Vignole : helices jointives … », ou « Joint helices
+sans effet : … » si l'ornement n'est pas construit. Il devient le paramètre
+`helices_jointives` de la grammaire (entier 0 ou 1), **transmis seulement s'il
+est true**, sur le modèle de `vrilles` : une grammaire externe qui ne le déclare
+pas reste acceptée au réglage par défaut, et n'est refusée que si les hélices
+jointives sont demandées (« Joint helices (jointHelices) demande, mais la
+grammaire ne declare pas le parametre 'helices_jointives' : le declarer (param
+helices_jointives int 0..1 = 0) et le passer a colonne.acanthe, ou laisser
+jointHelices a false », code 1) ; une grammaire qui ne le passe pas à
+`colonne.acanthe` (argument nommé `helices_jointives = helices_jointives 1`) est
+refusée après la dérivation quand l'ornement est construit (« … demande, mais
+colonne.acanthe recoit helices_jointives 0 : lui passer helices_jointives =
+helices_jointives 1, ou laisser jointHelices a false », code 1).
 
 Les réglages suivent `src/cgarchi/schemas/classical-column-v1.schema`. Toute
 sortie (sauf `defaults` et `data`) est un JSON `{"ok": true, ...}` ou

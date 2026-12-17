@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <functional>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <locale>
 #include <memory>
@@ -92,6 +93,10 @@ namespace
         EXPECT_EQ(std::memcmp(&a.slenderness, &e.slenderness, sizeof a.slenderness), 0)
             << a.slenderness << " contre " << e.slenderness;
         EXPECT_EQ(a.entasis, e.entasis);
+        EXPECT_EQ(std::memcmp(&a.beakOverhang, &e.beakOverhang, sizeof a.beakOverhang), 0)
+            << a.beakOverhang << " contre " << e.beakOverhang;
+        EXPECT_EQ(a.cornerTendrils, e.cornerTendrils);
+        EXPECT_EQ(a.jointHelices, e.jointHelices);
     }
 
     // Les memes sommets au bit pres et les memes faces.
@@ -139,6 +144,7 @@ namespace
         with(&ClassicalColumnSettings::volutes, false);
         with(&ClassicalColumnSettings::capitalOrnaments, 1);
         with(&ClassicalColumnSettings::capitalOrnaments, 2);
+        with(&ClassicalColumnSettings::capitalOrnaments, 3);
         with(&ClassicalColumnSettings::flutes, true);
         with(&ClassicalColumnSettings::doricFlutes, 1);
         with(&ClassicalColumnSettings::radialSegments, kClassicalRadialSegmentsMin);
@@ -149,6 +155,10 @@ namespace
         with(&ClassicalColumnSettings::slenderness, 1.07f);
         with(&ClassicalColumnSettings::slenderness, kClassicalSlendernessMax);
         with(&ClassicalColumnSettings::entasis, false);
+        with(&ClassicalColumnSettings::beakOverhang, 0.25f);
+        with(&ClassicalColumnSettings::beakOverhang, kClassicalBeakOverhangMax);
+        with(&ClassicalColumnSettings::cornerTendrils, true);
+        with(&ClassicalColumnSettings::jointHelices, true);
 
         ClassicalColumnSettings all = d;
         all.module = 1.75f;
@@ -374,7 +384,8 @@ TEST(TEST_cgarchi_classical_column_json, capital_ornaments_is_optional_and_round
     EXPECT_EQ(canonical().count("capitalOrnaments"), 0u);
     EXPECT_EQ(old->capitalOrnaments, 0);
 
-    const char *const names[] = {"none", "light", "heavy"};
+    const char *const names[] = {"none", "light", "heavy", "sculpted"};
+    static_assert(std::size(names) == kCapitalOrnamentsCount, "un nom attendu par choix de capitalOrnaments");
     for (int value = 0; value < kCapitalOrnamentsCount; ++value)
     {
         SCOPED_TRACE(names[value]);
@@ -456,6 +467,135 @@ TEST(TEST_cgarchi_classical_column_json, slenderness_and_entasis_are_optional_an
     expectRefused(outside.dump(), {GothicBuildError::JsonValue, "slenderness", "1.5 outside [0.85, 1.2]"});
 }
 
+// beakOverhang (lot P, registre AC-94 a AC-97) : absent vaut 0 ; ecrit
+// seulement hors de 0, par sa plus courte decimale ; relu a l'identique ; un
+// document qui l'ecrit a 0 se lit comme celui qui l'omet. Bornes [0, 1]
+// incluses ; hors bornes, non fini en float ou de type faux : refus.
+TEST(TEST_cgarchi_classical_column_json, beak_overhang_is_optional_and_round_trips)
+{
+    const std::optional<ClassicalColumnSettings> old = LoadClassicalColumnFromJson(fixtureText(kInstancePath));
+    ASSERT_TRUE(old.has_value());
+    EXPECT_EQ(canonical().count("beakOverhang"), 0u);
+    EXPECT_EQ(old->beakOverhang, 0.f);
+
+    ClassicalColumnSettings base;
+    base.order = static_cast<int>(classical::Order::Corinthian);
+    base.capitalOrnaments = 2;
+    EXPECT_EQ(json::parse(ExportClassicalColumnJson(base)).count("beakOverhang"), 0u);
+    for (const float overhang : {kClassicalBeakOverhangMin, 0.1f, 0.5f, 0.3333333f, kClassicalBeakOverhangMax})
+    {
+        SCOPED_TRACE(overhang);
+        ClassicalColumnSettings s = base;
+        s.beakOverhang = overhang;
+        const std::string text = ExportClassicalColumnJson(s);
+        const json doc = json::parse(text);
+        EXPECT_EQ(doc.count("beakOverhang"), overhang == 0.f ? 0u : 1u);
+        const std::optional<ClassicalColumnSettings> back = LoadClassicalColumnFromJson(text);
+        ASSERT_TRUE(back.has_value());
+        expectSameSettings(*back, s);
+        EXPECT_EQ(ExportClassicalColumnJson(*back), text);
+    }
+
+    json spelled = canonical();
+    spelled["beakOverhang"] = 0.0;
+    const std::optional<ClassicalColumnSettings> read = LoadClassicalColumnFromJson(spelled.dump());
+    ASSERT_TRUE(read.has_value());
+    expectSameSettings(*read, *old);
+    EXPECT_EQ(ExportClassicalColumnJson(*read), ExportClassicalColumnJson(*old));
+
+    auto with = [&](const json &value) {
+        json doc = canonical();
+        doc["beakOverhang"] = value;
+        return doc.dump();
+    };
+    expectRefused(with(-0.5), {GothicBuildError::JsonValue, "beakOverhang", "-0.5 outside [0, 1]"});
+    expectRefused(with(1.5), {GothicBuildError::JsonValue, "beakOverhang", "1.5 outside [0, 1]"});
+    expectRefused(with(1e39), {GothicBuildError::JsonValue, "beakOverhang", "1e+39 is not finite as a float"});
+    expectRefused(with("0.5"), {GothicBuildError::JsonType, "beakOverhang", "expected a number, not string"});
+}
+
+// cornerTendrils (lots 7 et P, registre AC-110) : absent vaut false ; ecrit
+// seulement s'il est true ; relu a l'identique ; un document qui l'ecrit a
+// false se lit comme celui qui l'omet ; type faux : refus.
+TEST(TEST_cgarchi_classical_column_json, corner_tendrils_is_optional_and_round_trips)
+{
+    const std::optional<ClassicalColumnSettings> old = LoadClassicalColumnFromJson(fixtureText(kInstancePath));
+    ASSERT_TRUE(old.has_value());
+    EXPECT_EQ(canonical().count("cornerTendrils"), 0u);
+    EXPECT_FALSE(old->cornerTendrils);
+
+    ClassicalColumnSettings base;
+    base.order = static_cast<int>(classical::Order::Corinthian);
+    base.capitalOrnaments = 2;
+    for (const bool tendrils : {false, true})
+    {
+        SCOPED_TRACE(tendrils);
+        ClassicalColumnSettings s = base;
+        s.cornerTendrils = tendrils;
+        const std::string text = ExportClassicalColumnJson(s);
+        const json doc = json::parse(text);
+        EXPECT_EQ(doc.count("cornerTendrils"), tendrils ? 1u : 0u);
+        if (tendrils)
+            EXPECT_EQ(doc["cornerTendrils"], true);
+        const std::optional<ClassicalColumnSettings> back = LoadClassicalColumnFromJson(text);
+        ASSERT_TRUE(back.has_value());
+        expectSameSettings(*back, s);
+        EXPECT_EQ(ExportClassicalColumnJson(*back), text);
+    }
+
+    json spelled = canonical();
+    spelled["cornerTendrils"] = false;
+    const std::optional<ClassicalColumnSettings> read = LoadClassicalColumnFromJson(spelled.dump());
+    ASSERT_TRUE(read.has_value());
+    expectSameSettings(*read, *old);
+    EXPECT_EQ(ExportClassicalColumnJson(*read), ExportClassicalColumnJson(*old));
+
+    json wrong = canonical();
+    wrong["cornerTendrils"] = 1;
+    expectRefused(wrong.dump(), {GothicBuildError::JsonType, "cornerTendrils", "expected a boolean, not number"});
+}
+
+// jointHelices (registre AC-111) : absent vaut false (helices au releve de la
+// pl. XXVI) ; ecrit seulement s'il est true ; relu a l'identique ; un document
+// qui l'ecrit a false se lit comme celui qui l'omet ; type faux : refus.
+TEST(TEST_cgarchi_classical_column_json, joint_helices_is_optional_and_round_trips)
+{
+    const std::optional<ClassicalColumnSettings> old = LoadClassicalColumnFromJson(fixtureText(kInstancePath));
+    ASSERT_TRUE(old.has_value());
+    EXPECT_EQ(canonical().count("jointHelices"), 0u);
+    EXPECT_FALSE(old->jointHelices);
+
+    ClassicalColumnSettings base;
+    base.order = static_cast<int>(classical::Order::Corinthian);
+    base.capitalOrnaments = 2;
+    for (const bool joint : {false, true})
+    {
+        SCOPED_TRACE(joint);
+        ClassicalColumnSettings s = base;
+        s.jointHelices = joint;
+        const std::string text = ExportClassicalColumnJson(s);
+        const json doc = json::parse(text);
+        EXPECT_EQ(doc.count("jointHelices"), joint ? 1u : 0u);
+        if (joint)
+            EXPECT_EQ(doc["jointHelices"], true);
+        const std::optional<ClassicalColumnSettings> back = LoadClassicalColumnFromJson(text);
+        ASSERT_TRUE(back.has_value());
+        expectSameSettings(*back, s);
+        EXPECT_EQ(ExportClassicalColumnJson(*back), text);
+    }
+
+    json spelled = canonical();
+    spelled["jointHelices"] = false;
+    const std::optional<ClassicalColumnSettings> read = LoadClassicalColumnFromJson(spelled.dump());
+    ASSERT_TRUE(read.has_value());
+    expectSameSettings(*read, *old);
+    EXPECT_EQ(ExportClassicalColumnJson(*read), ExportClassicalColumnJson(*old));
+
+    json wrong = canonical();
+    wrong["jointHelices"] = 1;
+    expectRefused(wrong.dump(), {GothicBuildError::JsonType, "jointHelices", "expected a boolean, not number"});
+}
+
 // Un refus par motif : code, chemin JSON et message exacts.
 TEST(TEST_cgarchi_classical_column_json, each_refusal_names_its_code_path_and_message)
 {
@@ -499,7 +639,7 @@ TEST(TEST_cgarchi_classical_column_json, each_refusal_names_its_code_path_and_me
         {"cannelure inconnue", with("doricFlutes", "A"),
          {GothicBuildError::JsonValue, "doricFlutes", "unknown value \"A\" (expected one of: segment60, semicircle)"}},
         {"ornements inconnus", with("capitalOrnaments", "medium"),
-         {GothicBuildError::JsonValue, "capitalOrnaments", "unknown value \"medium\" (expected one of: none, light, heavy)"}},
+         {GothicBuildError::JsonValue, "capitalOrnaments", "unknown value \"medium\" (expected one of: none, light, heavy, sculpted)"}},
         {"ornements en booleen", with("capitalOrnaments", true),
          {GothicBuildError::JsonType, "capitalOrnaments", "expected a string, not boolean"}},
         {"reglage absent", without("volutes"), {GothicBuildError::JsonMissing, "volutes", "required field is missing"}},
@@ -598,6 +738,9 @@ TEST(TEST_cgarchi_classical_column_json, the_writer_refuses_settings_outside_the
     add(&ClassicalColumnSettings::slenderness, std::numeric_limits<float>::quiet_NaN());
     add(&ClassicalColumnSettings::slenderness, std::nextafter(kClassicalSlendernessMin, 0.f));
     add(&ClassicalColumnSettings::slenderness, std::nextafter(kClassicalSlendernessMax, 100.f));
+    add(&ClassicalColumnSettings::beakOverhang, std::numeric_limits<float>::quiet_NaN());
+    add(&ClassicalColumnSettings::beakOverhang, std::nextafter(kClassicalBeakOverhangMin, -1.f));
+    add(&ClassicalColumnSettings::beakOverhang, std::nextafter(kClassicalBeakOverhangMax, 2.f));
     for (std::size_t i = 0; i < invalid.size(); ++i)
         EXPECT_THROW(ExportClassicalColumnJson(invalid[i]), std::invalid_argument) << "cas " << i;
 }
@@ -701,11 +844,17 @@ TEST(TEST_cgarchi_classical_column_json, the_schema_file_has_the_fields_and_doma
     EXPECT_EQ(written.count("source"), 0u);
     EXPECT_EQ(written.count("slenderness"), 0u);
     EXPECT_EQ(written.count("entasis"), 0u);
+    EXPECT_EQ(written.count("beakOverhang"), 0u);
+    EXPECT_EQ(written.count("cornerTendrils"), 0u);
+    EXPECT_EQ(written.count("jointHelices"), 0u);
     EXPECT_EQ(required, written);
     written.insert("capitalOrnaments");
     written.insert("source");
     written.insert("slenderness");
     written.insert("entasis");
+    written.insert("beakOverhang");
+    written.insert("cornerTendrils");
+    written.insert("jointHelices");
     EXPECT_EQ(properties, written);
     EXPECT_EQ(schema["additionalProperties"], false);
     EXPECT_EQ(schema["properties"]["schema"]["const"], kClassicalColumnSchema);
@@ -714,6 +863,8 @@ TEST(TEST_cgarchi_classical_column_json, the_schema_file_has_the_fields_and_doma
     for (int o = 0; o < classical::kOrderCount; ++o)
         orderKeys.push_back(classical::OrderKey(static_cast<classical::Order>(o)));
     EXPECT_EQ(schema["properties"]["order"]["enum"].get<std::vector<std::string>>(), orderKeys);
+    EXPECT_EQ(schema["properties"]["capitalOrnaments"]["enum"].get<std::vector<std::string>>(),
+              (std::vector<std::string>{"none", "light", "heavy", "sculpted"}));
 
     // Bornes et nombre de choix : ceux des Parameter de la colonne.
     ParameterizedClassicalColumn column;
@@ -728,6 +879,7 @@ TEST(TEST_cgarchi_classical_column_json, the_schema_file_has_the_fields_and_doma
                                 : p.GetName() == "Doric cornice"     ? "doricCornice"
                                 : p.GetName() == "Doric flutes"      ? "doricFlutes"
                                 : p.GetName() == "Capital ornaments" ? "capitalOrnaments"
+                                : p.GetName() == "Leaf tip overhang" ? "beakOverhang"
                                 : p.GetName() == "Radial segments"   ? "radialSegments"
                                 : p.GetName() == "Curve segments"    ? "curveSegments"
                                 : std::string();
@@ -757,7 +909,7 @@ TEST(TEST_cgarchi_classical_column_json, the_schema_file_has_the_fields_and_doma
         }
         ++checked;
     }
-    EXPECT_EQ(checked, 9u);
+    EXPECT_EQ(checked, 10u);
 
     // La fixture et les documents ecrits respectent le schema ; un document
     // hors domaine ne le respecte pas.
@@ -775,6 +927,13 @@ TEST(TEST_cgarchi_classical_column_json, the_schema_file_has_the_fields_and_doma
         return schemaViolation(d, schema);
     };
     EXPECT_NE(violates([](json &d) { d["module"] = 11.0; }), "");                    // maximum
+    EXPECT_NE(violates([](json &d) { d["beakOverhang"] = 1.5; }), "");               // maximum
+    EXPECT_NE(violates([](json &d) { d["beakOverhang"] = -0.5; }), "");              // minimum
+    EXPECT_EQ(violates([](json &d) { d["beakOverhang"] = 0.5; }), "");
+    EXPECT_NE(violates([](json &d) { d["cornerTendrils"] = 1; }), "");             // type
+    EXPECT_EQ(violates([](json &d) { d["cornerTendrils"] = true; }), "");
+    EXPECT_NE(violates([](json &d) { d["jointHelices"] = 1; }), "");               // type
+    EXPECT_EQ(violates([](json &d) { d["jointHelices"] = true; }), "");
     EXPECT_NE(violates([](json &d) { d["curveSegments"] = 1; }), "");                // minimum
     EXPECT_NE(violates([](json &d) { d["order"] = "ionic"; }), "");                  // enum
     EXPECT_NE(violates([](json &d) { d["schema"] = "classical-column/v2"; }), "");   // const

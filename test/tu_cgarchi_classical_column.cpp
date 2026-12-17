@@ -147,7 +147,7 @@ TEST (TEST_cgarchi_classical_column, reference_columns_keep_their_counts_and_vol
 		{3358,  6712, 44.244948832821507},   // toscan
 		{4034,  8064, 51.295813704420709},   // dorique
 		{6434, 12864, 60.919843383000597},   // ionique
-		{6826, 13648, 65.726641230866946},   // corinthien
+		{8206, 16408, 65.718263764400689},   // corinthien
 		{7162, 14320, 65.916156135073592},   // composite
 	};
 
@@ -237,7 +237,7 @@ namespace
 	const std::vector<std::string> kSourceChoices {"Vignole", "Vitruvius", "Serlio", "Palladio", "Scamozzi"};
 	const std::vector<std::string> kCorniceChoices {"Dentils", "Mutules"};
 	const std::vector<std::string> kDoricFluteChoices {"Segment (A)", "Semicircle (B)"};
-	const std::vector<std::string> kCapitalOrnamentChoices {"None", "Light", "Heavy"};
+	const std::vector<std::string> kCapitalOrnamentChoices {"None", "Light", "Heavy", "Sculpted"};
 
 	// Regle la colonne par ses Parameter, sous leur nom d'affichage, comme le
 	// font cggraph et maker ; rend le nombre de parametres reconnus.
@@ -258,6 +258,9 @@ namespace
 			else if (n == "Ornament envelope") p.SetBool (s.envelope);
 			else if (n == "Volutes") p.SetBool (s.volutes);
 			else if (n == "Capital ornaments") p.SetInt (s.capitalOrnaments);
+			else if (n == "Leaf tip overhang") p.SetFloat (s.beakOverhang);
+			else if (n == "Corner tendrils") p.SetBool (s.cornerTendrils);
+			else if (n == "Joint helices") p.SetBool (s.jointHelices);
 			else if (n == "Flutes") p.SetBool (s.flutes);
 			else if (n == "Doric flutes") p.SetInt (s.doricFlutes);
 			else if (n == "Radial segments") p.SetInt (s.radialSegments);
@@ -291,6 +294,9 @@ namespace
 		EXPECT_EQ (a.curveSegments, e.curveSegments);
 		EXPECT_EQ (a.slenderness, e.slenderness);
 		EXPECT_EQ (a.entasis, e.entasis);
+		EXPECT_EQ (a.beakOverhang, e.beakOverhang);
+		EXPECT_EQ (a.cornerTendrils, e.cornerTendrils);
+		EXPECT_EQ (a.jointHelices, e.jointHelices);
 	}
 
 	// Valeur d'un Parameter lue sous son nom d'affichage, convertie en double.
@@ -333,6 +339,9 @@ TEST (TEST_cgarchi_classical_column, the_parameter_surface_of_the_classical_shap
 		{"Ornament envelope", Parameter::BOOL,  {},                 0.0,   0.0,    0.0},
 		{"Volutes",           Parameter::BOOL,  {},                 0.0,   0.0,    1.0},
 		{"Capital ornaments", Parameter::ENUM,  kCapitalOrnamentChoices, 0.0, 0.0,  1.0},
+		{"Leaf tip overhang", Parameter::FLOAT, {},                 0.f,   1.f,    0.0},
+		{"Corner tendrils",   Parameter::BOOL,  {},                 0.0,   0.0,    0.0},
+		{"Joint helices",     Parameter::BOOL,  {},                 0.0,   0.0,    0.0},
 		{"Flutes",            Parameter::BOOL,  {},                 0.0,   0.0,    0.0},
 		{"Doric flutes",      Parameter::ENUM,  kDoricFluteChoices, 0.0,   0.0,    0.0},
 		{"Radial segments",   Parameter::INT,   {},                 8.0,   256.0,  48.0},
@@ -353,6 +362,9 @@ TEST (TEST_cgarchi_classical_column, the_parameter_surface_of_the_classical_shap
 		{"Ornament envelope", Parameter::BOOL,  {},                 0.0,   0.0,    0.0},
 		{"Volutes",           Parameter::BOOL,  {},                 0.0,   0.0,    1.0},
 		{"Capital ornaments", Parameter::ENUM,  kCapitalOrnamentChoices, 0.0, 0.0,  1.0},
+		{"Leaf tip overhang", Parameter::FLOAT, {},                 0.f,   1.f,    0.0},
+		{"Corner tendrils",   Parameter::BOOL,  {},                 0.0,   0.0,    0.0},
+		{"Joint helices",     Parameter::BOOL,  {},                 0.0,   0.0,    0.0},
 		{"Flutes",            Parameter::BOOL,  {},                 0.0,   0.0,    0.0},
 		{"Doric flutes",      Parameter::ENUM,  kDoricFluteChoices, 0.0,   0.0,    0.0},
 		{"Radial segments",   Parameter::INT,   {},                 8.0,   256.0,  48.0},
@@ -378,6 +390,8 @@ TEST (TEST_cgarchi_classical_column, the_parameterized_column_builds_what_the_pu
 	compositePedestal.pedestal = true;
 	ClassicalColumnSettings doricFluted = WithOrder (1);
 	doricFluted.flutes = true;
+	ClassicalColumnSettings corinthianLight = WithOrder (3);
+	corinthianLight.capitalOrnaments = 1;
 
 	const Case cases[] = {
 		{"(defaut)",          {},                nullptr},
@@ -391,6 +405,9 @@ TEST (TEST_cgarchi_classical_column, the_parameterized_column_builds_what_the_pu
 		{"Ornament envelope", compositePedestal, [] (ClassicalColumnSettings &s) { s.envelope = true; }},
 		{"Volutes",           WithOrder (2),     [] (ClassicalColumnSettings &s) { s.volutes = false; }},
 		{"Capital ornaments", WithOrder (3),     [] (ClassicalColumnSettings &s) { s.capitalOrnaments = 1; }},
+		{"Leaf tip overhang", corinthianLight,   [] (ClassicalColumnSettings &s) { s.beakOverhang = 1.f; }},
+		{"Corner tendrils",   corinthianLight,   [] (ClassicalColumnSettings &s) { s.cornerTendrils = true; }},
+		{"Joint helices",     corinthianLight,   [] (ClassicalColumnSettings &s) { s.jointHelices = true; }},
 		{"Flutes",            WithOrder (2),     [] (ClassicalColumnSettings &s) { s.flutes = true; }},
 		{"Doric flutes",      doricFluted,       [] (ClassicalColumnSettings &s) { s.doricFlutes = 1; }},
 		{"Radial segments",   {},                [] (ClassicalColumnSettings &s) { s.radialSegments = 64; }},
@@ -414,7 +431,7 @@ TEST (TEST_cgarchi_classical_column, the_parameterized_column_builds_what_the_pu
 		const std::unique_ptr<Mesh> pure = BuildClassicalColumnMesh (s, &profile, &conflicts);
 
 		cgarchi::ParameterizedClassicalColumn column;
-		ASSERT_EQ (SetByParameters (column, s), 14);
+		ASSERT_EQ (SetByParameters (column, s), 17);
 		column.Regenerate ();
 		ASSERT_TRUE (column.LastError ().empty ()) << column.LastError ();
 		ASSERT_NE (column.GetMesh (), nullptr);
@@ -478,11 +495,12 @@ TEST (TEST_cgarchi_classical_column, the_settings_are_clamped_to_the_bounds_of_t
 	highEnums.order = 9;          highEnumsClamped.order = classical::kOrderCount - 1;
 	highEnums.doricCornice = 5;   highEnumsClamped.doricCornice = 1;
 	highEnums.doricFlutes = 5;    highEnumsClamped.doricFlutes = 1;
-	highEnums.capitalOrnaments = 5; highEnumsClamped.capitalOrnaments = 2;
+	highEnums.capitalOrnaments = 5; highEnumsClamped.capitalOrnaments = kCapitalOrnamentsCount - 1;
 	highEnums.module = 50.f;      highEnumsClamped.module = 10.f;
 	highEnums.radialSegments = 2; highEnumsClamped.radialSegments = 8;
 	highEnums.curveSegments = 0;  highEnumsClamped.curveSegments = 2;
 	highEnums.slenderness = 3.f;  highEnumsClamped.slenderness = kClassicalSlendernessMax;
+	highEnums.beakOverhang = 3.f; highEnumsClamped.beakOverhang = kClassicalBeakOverhangMax;
 	highEnums.pedestal = highEnumsClamped.pedestal = true;
 	highEnums.flutes = highEnumsClamped.flutes = true;
 
@@ -494,6 +512,7 @@ TEST (TEST_cgarchi_classical_column, the_settings_are_clamped_to_the_bounds_of_t
 	highSegments.radialSegments = 1000;  highSegmentsClamped.radialSegments = 256;
 	highSegments.curveSegments = 99;     highSegmentsClamped.curveSegments = 32;
 	highSegments.slenderness = 0.1f;     highSegmentsClamped.slenderness = kClassicalSlendernessMin;
+	highSegments.beakOverhang = -1.f;    highSegmentsClamped.beakOverhang = kClassicalBeakOverhangMin;
 	highSegments.entasis = highSegmentsClamped.entasis = false;
 	highSegments.volutes = highSegmentsClamped.volutes = false;
 	highSegments.envelope = highSegmentsClamped.envelope = true;
@@ -521,6 +540,7 @@ TEST (TEST_cgarchi_classical_column, the_settings_are_clamped_to_the_bounds_of_t
 		SetParameterValue (ps, "Doric cornice", c.in.doricCornice);
 		SetParameterValue (ps, "Doric flutes", c.in.doricFlutes);
 		SetParameterValue (ps, "Capital ornaments", c.in.capitalOrnaments);
+		SetParameterValue (ps, "Leaf tip overhang", c.in.beakOverhang);
 		SetParameterValue (ps, "Radial segments", c.in.radialSegments);
 		SetParameterValue (ps, "Curve segments", c.in.curveSegments);
 		colonnade.Regenerate ();
@@ -533,6 +553,7 @@ TEST (TEST_cgarchi_classical_column, the_settings_are_clamped_to_the_bounds_of_t
 		EXPECT_EQ (ParameterValue (ps, "Doric cornice"), c.out.doricCornice);
 		EXPECT_EQ (ParameterValue (ps, "Doric flutes"), c.out.doricFlutes);
 		EXPECT_EQ (ParameterValue (ps, "Capital ornaments"), c.out.capitalOrnaments);
+		EXPECT_EQ (ParameterValue (ps, "Leaf tip overhang"), static_cast<double> (c.out.beakOverhang));
 		EXPECT_EQ (ParameterValue (ps, "Radial segments"), c.out.radialSegments);
 		EXPECT_EQ (ParameterValue (ps, "Curve segments"), c.out.curveSegments);
 	}

@@ -16,8 +16,9 @@ namespace cgarchi
 // de la scene. Les classes parametrees bornent les reglages a chaque Regenerate
 // (Module dans [0,1 ; 10], Slenderness dans [0,85 ; 1,2], Radial segments dans
 // [8 ; 256], Curve segments dans [2 ; 32], enumerations ramenees dans leur
-// domaine) ; BuildClassicalColumnMesh ne les borne pas et rejette un `source`,
-// un `order` ou un `capitalOrnaments` hors domaine, un `module` non fini, et
+// domaine, Leaf tip overhang dans [0 ; 1]) ; BuildClassicalColumnMesh ne les
+// borne pas et rejette un `source`, un `order`, un `capitalOrnaments` ou un
+// `beakOverhang` hors domaine (NaN compris), un `module` non fini, et
 // une `slenderness` non finie ou non positive.
 //
 // `slenderness` multiplie la hauteur du fut de la source (fut_M, du sommet de
@@ -36,13 +37,27 @@ struct ClassicalColumnSettings
 	int   doricCornice = 0;       // classical::DoricCornice
 	bool  envelope = false;
 	bool  volutes = true;
-	int   capitalOrnaments = 0;   // classical::OrnamentDetail : 0 None, 1 Light, 2 Heavy
+	int   capitalOrnaments = 0;   // classical::OrnamentDetail : 0 None, 1 Light, 2 Heavy, 3 Sculpted
 	bool  flutes = false;
 	int   doricFlutes = 0;        // 0 : A (Segment60), 1 : B (Semicircle)
 	int   radialSegments = 48;
 	int   curveSegments = 6;
 	float slenderness = 1.f;      // facteur de hauteur du fut
 	bool  entasis = true;         // false : fut tronconique
+	// Debord des becs des feuilles F et E du chapiteau corinthien, dans [0, 1]
+	// (classical::AcanthusOptions::beakOverhang) : 0, saillie de Vignole ; 1,
+	// becs aux plans verticaux des cornes de l'abaque. Ecart a la source
+	// signale par ClassicalColumnWarnings.
+	float beakOverhang = 0.f;
+	// Vrille sous chaque corne de l'abaque du chapiteau corinthien
+	// (classical::AcanthusOptions::cornerTendrils) : false, aucune (Vignole).
+	// Ecart a la source signale par ClassicalColumnWarnings.
+	bool  cornerTendrils = false;
+	// Helices jointives du chapiteau corinthien
+	// (classical::AcanthusOptions::jointHelices) : false, jour de la paire
+	// d'helices au releve de la pl. XXVI (Vignole). Ecart a la source signale
+	// par ClassicalColumnWarnings.
+	bool  jointHelices = false;
 };
 
 // Domaine des reglages numeriques : bornes de leurs Parameter, du bornage de
@@ -51,8 +66,9 @@ constexpr float kClassicalModuleMin = 0.1f, kClassicalModuleMax = 10.f;
 constexpr float kClassicalSlendernessMin = 0.85f, kClassicalSlendernessMax = 1.2f;
 constexpr int   kClassicalRadialSegmentsMin = 8, kClassicalRadialSegmentsMax = 256;
 constexpr int   kClassicalCurveSegmentsMin = 2, kClassicalCurveSegmentsMax = 32;
+constexpr float kClassicalBeakOverhangMin = 0.f, kClassicalBeakOverhangMax = 1.f;
 // Choix de capitalOrnaments (classical::OrnamentDetail).
-constexpr int   kCapitalOrnamentsCount = 3;
+constexpr int   kCapitalOrnamentsCount = 4;
 
 // Maillage d'une colonne (tour sur plan, coussinets ioniques), axe Z, pied a
 // z = 0 ; une partie de module vaut settings.module / parties par module unites.
@@ -63,8 +79,9 @@ constexpr int   kCapitalOrnamentsCount = 3;
 // BuildColumnGrammarMesh).
 // Leve std::invalid_argument si settings.source est hors de
 // [0, classical::kOrderSourceCount), settings.order hors de
-// [0, classical::kOrderCount) ou settings.capitalOrnaments hors de
-// [0, kCapitalOrnamentsCount), avant d'ecrire `*profile` ou `*conflicts`.
+// [0, classical::kOrderCount), settings.capitalOrnaments hors de
+// [0, kCapitalOrnamentsCount) ou settings.beakOverhang hors de [0, 1] (NaN
+// compris), avant d'ecrire `*profile` ou `*conflicts`.
 // Leve std::invalid_argument si settings.module n'est pas fini (NaN, infini) :
 // la grammaire refuse le parametre a l'instanciation (« <document>, l. <n> :
 // parametre 'module' : nombre attendu, lu '<texte>' »). Un module fini n'est
@@ -93,7 +110,28 @@ std::unique_ptr<Mesh> BuildClassicalColumnMesh (const ClassicalColumnSettings &s
 //   « <source> <ordre> : chapiteau construit sans ornement : acanthe non
 //   tracee, absente des donnees de la source ; Volutes et Capital ornaments
 //   sans effet »
-// Ne depend que de la source et de l'ordre ; ne construit rien et ne dit pas si
+// Debord des becs (beakOverhang > 0, registre AC-96) : si l'ornement
+// corinthien est construit (ordre corinthien, donnees de l'acanthe, Volutes
+// coche, Capital ornaments autre que None), ecart a la source :
+//   « ecart a Vignole : debord des becs (Leaf tip overhang <v>) : becs des
+//   feuilles F avances vers les plans des cornes de l'abaque ; sans effet sur
+//   les feuilles E, deja au-dela de ces plans »
+// sinon le reglage est sans effet :
+//   « Leaf tip overhang sans effet : <raison> »
+// raison : « ordre non corinthien », « acanthe absente des donnees de la
+// source », « Volutes decoche » ou « Capital ornaments None », la premiere qui
+// s'applique. Vrilles (cornerTendrils, registre AC-110), memes conditions :
+//   « ecart a Vignole : vrille sous chaque corne de l'abaque (Corner
+//   tendrils), absente des planches »
+// sinon « Corner tendrils sans effet : <raison> », memes raisons. Helices
+// jointives (jointHelices, registre AC-111), memes conditions :
+//   « ecart a Vignole : helices jointives (Joint helices), jour de la paire
+//   c / 2 au lieu du releve de la pl. XXVI (2,2 +- 0,6 p) »
+// sinon « Joint helices sans effet : <raison> », memes raisons.
+// Les avertissements sont separes par un saut de ligne : celui de l'auteur,
+// puis celui du debord, puis celui des vrilles, puis celui des helices. Lit la
+// source, l'ordre, Volutes, Capital ornaments, beakOverhang, cornerTendrils et
+// jointHelices ; ne construit rien et ne dit pas si
 // la configuration est disponible. Leve std::invalid_argument si
 // settings.source ou settings.order est hors de son enumeration, ou si l'ordre
 // est absent de la source.
@@ -164,7 +202,8 @@ ClassicalColumnLevels ComputeClassicalColumnLevels (const ClassicalColumnSetting
 // source, decoche il rend le fut tronconique (ClassicalColumnSettings). Conges
 // et cannelures suivent le contour ; la colonnade partage les deux reglages.
 //
-// Corinthien : « Capital ornaments » (None, Light, Heavy) ajoute les feuilles
+// Corinthien : « Capital ornaments » (None, Light, Heavy, Sculpted ; Sculpted :
+// F, E, C, D et G de Heavy, V et H plus fines, registre AC-102) ajoute les feuilles
 // d'acanthe des rangs F et E (classical_acanthus.h), concatenees au tour en un
 // seul maillage, si « Volutes » est coche : decoche, il coupe tout l'ornement
 // sculpte. Defaut : Light pour une colonne ou une colonnade neuve ; None pour
@@ -248,8 +287,8 @@ public:
 	// Avertissements de la derniere generation (maillage au-dela de
 	// kColonnadeFaceWarning faces) : « maillage lourd : <n> faces (au-dela de
 	// <seuil>) : <conseil> » ; vide sinon. Corinthien a ornements du
-	// chapiteau : le conseil sur Capital ornaments descend d'un niveau (Heavy :
-	// Light ; Light : None).
+	// chapiteau : le conseil sur Capital ornaments descend d'un niveau
+	// (Sculpted : Heavy ; Heavy : Light ; Light : None).
 	const std::string &Warnings () const { return m_warnings; }
 
 	static constexpr unsigned kColonnadeFaceWarning = 300000;

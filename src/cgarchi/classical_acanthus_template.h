@@ -39,7 +39,7 @@ enum class LeafStyle { Olive, OliveMinor };
 struct LeafTemplateVertex
 {
 	double u = 0.0, y = 0.0;   // repere du gabarit
-	double H = 0.0;            // relief de la face exterieure (p)
+	double H = 0.0;            // relief (p) : surface moyenne sur le corps, face exterieure sur le bec (BuildLeafSheet)
 	double Hb = 0.0;           // relief du revers (p)
 	int    region = 0;
 };
@@ -85,7 +85,8 @@ struct LeafTemplate
 };
 
 // Lit un document « cgarchi-acanthus-leaves/2 » : un gabarit par style et par
-// niveau (Light, Heavy). Leve std::invalid_argument, message prefixe de
+// niveau (Light, Heavy, Sculpted ; cles light, heavy, sculpted, toutes requises).
+// Leve std::invalid_argument, message prefixe de
 // « ParseLeafTemplates : » et nomme par le chemin JSON, si le document est
 // illisible ou d'un autre format, si un style est inconnu, si un nombre n'est
 // pas fini, si un indice de sommet ou de region sort de sa plage, si un relief

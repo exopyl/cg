@@ -78,25 +78,33 @@ void Require (bool condition, const char *what)
 
 void CheckSpec (const FleuronSpec &s)
 {
-	Require (s.petals >= 4 && s.petals % 2 == 0, "petals pair et >= 4");
+	Require (s.petals >= 4, "petals >= 4");
 	Require (s.samplesPerPetal >= 2 && s.samplesPerPetal % 2 == 0, "samplesPerPetal pair et >= 2");
 	Require (s.rings >= 3, "rings >= 3");
 	for (const double v : {s.tipRadius, s.notchRadius, s.buttonRadius, s.coreRadius, s.front, s.petalThickness, s.minThickness})
 		Require (std::isfinite (v) && v > 0.0, "rayons, face avant et epaisseurs finis et > 0");
-	for (const double v : {s.petalGap, s.buttonRise, s.petalHollow, s.tipFall, s.clearance})
-		Require (std::isfinite (v) && v >= 0.0, "jour entre petales, reliefs et jeu finis et >= 0");
+	for (const double v : {s.petalGap, s.buttonRise, s.petalBulge, s.petalHollow, s.tipFall, s.clearance, s.scallopDepth, s.edgeWave})
+		Require (std::isfinite (v) && v >= 0.0, "jour entre petales, reliefs, festons et jeu finis et >= 0");
+	Require (std::isfinite (s.grooveWidth) && s.grooveWidth > 0.0 && s.grooveWidth <= 1.0, "grooveWidth dans ]0, 1]");
+	Require (std::isfinite (s.tipFlatten) && s.tipFlatten >= 0.0 && s.tipFlatten < 1.0, "tipFlatten dans [0, 1[");
+	Require (std::isfinite (s.waveStart) && s.waveStart >= 0.0 && s.waveStart < 1.0, "waveStart dans [0, 1[");
+	Require (s.waves >= 1, "waves >= 1");
+	Require (std::isfinite (s.crownLift) && s.crownLift >= 0.0, "crownLift fini et >= 0");
 	if (s.coreRadius >= s.buttonRadius)
 		Fail ("noyau hors du bouton");
 	if (s.notchRadius <= s.buttonRadius)
 		Fail ("encoche sous le bouton");
 }
 
-// Contour d'un petale en cuiller, angle delta depuis son axe (|delta| <= pi / petals) : bout circulaire de rayon a
-// centre a tip - a, flancs tangents issus du centre de la rosace ; entre les flancs de deux petales voisins, le
-// contour descend a l'encoche. a laisse `gap` entre les bouts voisins. `lobe` : 1 sur l'axe, 0 aux flancs.
+// Contour d'un petale, angle delta depuis son axe (|delta| <= pi / petals) : cercle de rayon a centre a tip - a,
+// tangent aux flancs issus du centre de la rosace (a laisse `gap` entre les bouts voisins), elargi : le rayon ne
+// s'ecarte de tip que de (1 - tipFlatten) fois l'ecart du cercle, ce qui laisse au flanc un cote radial ; festons :
+// moins scallopDepth r^2 (1 - cos (waves pi r)) / 2, r = delta / flanc (0 sur l'axe, sur les epaules surtout) ; entre
+// les flancs de deux petales voisins, le contour descend a l'encoche. `lobe` : 1 sur l'axe, 0 aux flancs ; `across` :
+// r, +-1 a l'encoche.
 struct Petal
 {
-	double radius = 0.0, lobe = 0.0;
+	double radius = 0.0, lobe = 0.0, across = 0.0;
 };
 
 // Bout du petale : rayon a, centre a la distance d du centre de la rosace, demi-angle des flancs (0 si a <= 0).
@@ -113,14 +121,22 @@ PetalShape PetalGeometry (const FleuronSpec &s)
 	return {a, d, a > 0.0 ? std::asin (a / d) : 0.0};
 }
 
+// Rayon du contour d'un petale a la part r = delta / flanc de sa demi-largeur (|r| < 1), cercle du bout `circle`.
+double PetalRadius (const FleuronSpec &s, double circle, double r)
+{
+	const double broad = s.tipRadius - (1.0 - s.tipFlatten) * (s.tipRadius - circle);
+	return broad - 0.5 * s.scallopDepth * r * r * (1.0 - std::cos (s.waves * kPi * r));
+}
+
 Petal PetalAt (const FleuronSpec &s, double delta)
 {
 	const PetalShape g = PetalGeometry (s);
 	if (std::fabs (delta) >= g.flank)
-		return {s.notchRadius, 0.0};
+		return {s.notchRadius, 0.0, delta < 0.0 ? -1.0 : 1.0};
 	const double sd = g.d * std::sin (delta);
 	const double ratio = delta / g.flank;
-	return {g.d * std::cos (delta) + std::sqrt (std::max (0.0, g.a * g.a - sd * sd)), 1.0 - ratio * ratio};
+	const double circle = g.d * std::cos (delta) + std::sqrt (std::max (0.0, g.a * g.a - sd * sd));
+	return {PetalRadius (s, circle, ratio), 1.0 - ratio * ratio, ratio};
 }
 
 void CheckPetals (const FleuronSpec &s)
@@ -130,6 +146,16 @@ void CheckPetals (const FleuronSpec &s)
 		Fail ("jour entre petales plus large que leur pas");
 	if (g.d * std::cos (g.flank) <= s.notchRadius)
 		Fail ("encoche au-dela du flanc des petales");
+	// Le petale reste au-dela de l'encoche sur toute sa largeur : festons et cote radial du flanc compris.
+	constexpr int kProbe = 64;
+	for (int k = 0; k <= kProbe; ++k)
+	{
+		const double ratio = static_cast<double> (k) / kProbe, delta = ratio * g.flank;
+		const double sd = g.d * std::sin (delta);
+		const double circle = g.d * std::cos (delta) + std::sqrt (std::max (0.0, g.a * g.a - sd * sd));
+		if (PetalRadius (s, circle, ratio) <= s.notchRadius)
+			Fail ("festons sous l'encoche");
+	}
 }
 
 double Smootherstep (double s)
@@ -247,6 +273,36 @@ double Button (double rho, double radius, double rise)
 	return std::sqrt (std::max (0.0, sphere * sphere - rho * rho)) - (sphere - rise);
 }
 
+// Relief d'un petale a la part u de sa longueur (0 au bord du bouton, 1 au contour) : bombement faible de section
+// en demi-ellipse (racine de lobe), nervure en vallee douce au milieu sur la part grooveWidth de la demi-largeur,
+// de profil g^2, g = max (0, 1 - r^2 / grooveWidth^2) (pente nulle a son bord : pas d'arete entre la vallee et le
+// petale), bout rabattu ; bord ondule : edgeWave r^2 cos (waves pi r) min (1, (1 - |r|) / kWaveFade), en phase
+// avec les festons, nul sur l'axe et aux flancs (l'encoche reste au niveau du bord du bouton), monte de 0 a
+// waveStart au plein au contour (smootherstep).
+constexpr double kWaveFade = 0.15;
+
+double PetalRelief (const FleuronSpec &s, const Petal &petal, double u)
+{
+	const double w2 = s.grooveWidth * s.grooveWidth;
+	const double g = petal.lobe > 1.0 - w2 ? (petal.lobe - (1.0 - w2)) / w2 : 0.0;
+	const double groove = g * g;
+	const double ramp = u > s.waveStart ? Smootherstep ((u - s.waveStart) / (1.0 - s.waveStart)) : 0.0;
+	const double fade = std::min (1.0, (1.0 - std::fabs (petal.across)) / kWaveFade);
+	return std::sin (kPi * u) * (s.petalBulge * std::sqrt (petal.lobe) - s.petalHollow * groove) - petal.lobe * s.tipFall * u * u +
+	       ramp * fade * s.edgeWave * petal.across * petal.across * std::cos (s.waves * kPi * petal.across);
+}
+
+// Petale de l'echantillon i du contour (angle 2 pi i / n depuis le haut) : axes des petales a pi + 2 pi k / petals,
+// un petale pointe vers le bas ; un nombre impair de petales met une encoche en haut.
+Petal ContourSample (const FleuronSpec &s, int i)
+{
+	const int n = s.petals * s.samplesPerPetal;
+	int m = (i + n / 2) % s.samplesPerPetal;
+	if (2 * m > s.samplesPerPetal)
+		m -= s.samplesPerPetal;
+	return PetalAt (s, 2.0 * kPi * m / n);
+}
+
 } // namespace
 
 CapitalTour ReadCapitalTour (const ColumnProfile &profile, const std::vector<double> &angles, const CapitalEnvelope &env)
@@ -316,10 +372,10 @@ double TourDepthMax (const CapitalTour &tour, double hLo, double hHi, double yLo
 FleuronSpec DefaultFleuronSpec (OrnamentDetail detail)
 {
 	FleuronSpec s;
-	if (detail == OrnamentDetail::Heavy)
+	if (detail == OrnamentDetail::Heavy || detail == OrnamentDetail::Sculpted)
 	{
-		s.samplesPerPetal = 12;
-		s.rings = 9;
+		s.samplesPerPetal = 24;
+		s.rings = 12;
 		s.stemSection = 12;
 		s.stemRings = 24;
 	}
@@ -335,7 +391,13 @@ FleuronPiece BuildFleuron (const CapitalEnvelope &env, const CapitalTour &tour, 
 	const int buttonRings = std::max (1, (rings - 1) / 4);
 	const int petalRings = rings - 1 - buttonRings;
 	const double c = spec.clearance;
-	const double hc = tour.top - c - spec.tipRadius;
+	// Le plus haut point du contour echantillonne est a haut du chapiteau - c + crownLift ; le petale du bas finit a
+	// hc - tipRadius.
+	double reach = -std::numeric_limits<double>::infinity ();
+	for (int i = 0; i <= n / 2; ++i)
+		reach = std::max (reach, ContourSample (spec, i).radius * std::cos (2.0 * kPi * i / n));
+	const double crown = tour.top - c + spec.crownLift;
+	const double hc = crown - reach;
 	CheckStem (spec, hc - spec.tipRadius);
 	const auto at = [n] (int j, int i) { return static_cast<std::size_t> (j == 0 ? 0 : 1 + (j - 1) * n + i); };
 	const std::size_t grid = static_cast<std::size_t> (1 + n * rings);
@@ -346,10 +408,7 @@ FleuronPiece BuildFleuron (const CapitalEnvelope &env, const CapitalTour &tour, 
 	for (int i = 0; i <= n / 2; ++i)
 	{
 		const double alpha = 2.0 * kPi * i / n;
-		int m = i % spec.samplesPerPetal;
-		if (2 * m > spec.samplesPerPetal)
-			m -= spec.samplesPerPetal;
-		const Petal petal = PetalAt (spec, 2.0 * kPi * m / n);
+		const Petal petal = ContourSample (spec, i);
 		const double s = (i == 0 || 2 * i == n) ? 0.0 : std::sin (alpha), co = std::cos (alpha);
 		for (int j = 1; j <= rings; ++j)
 		{
@@ -363,7 +422,7 @@ FleuronPiece BuildFleuron (const CapitalEnvelope &env, const CapitalTour &tour, 
 			{
 				const double u = static_cast<double> (j - 1 - buttonRings) / petalRings;
 				rho = spec.buttonRadius + (petal.radius - spec.buttonRadius) * u;
-				relief = -petal.lobe * (spec.petalHollow * std::sin (kPi * u) + spec.tipFall * u * u);
+				relief = PetalRelief (spec, petal, u);
 			}
 			for (const int k : {i, (n - i) % n})
 			{
@@ -410,10 +469,11 @@ FleuronPiece BuildFleuron (const CapitalEnvelope &env, const CapitalTour &tour, 
 				box[v][3] = std::max (box[v][3], h[w]);
 			}
 	// Dos : noyau (centre et anneau 1) conforme au tour ; au-dela, tambour plan a front - petalThickness, releve au
-	// tour + c la ou le tour passe devant (cone de la corbeille).
+	// tour + c la ou le tour passe devant (cone de la corbeille). Au-dessus du haut du chapiteau, la boite descend au
+	// haut du tour : le dos y reste au moins aussi loin du tour que sur la derniere rangee.
 	std::vector<double> back (grid, 0.0);
 	const auto depth = [&] (std::size_t v) {
-		const double x = TourDepthMax (tour, box[v][2] - c, box[v][3] + c, box[v][0] - c, box[v][1] + c);
+		const double x = TourDepthMax (tour, std::min (box[v][2] - c, tour.top), box[v][3] + c, box[v][0] - c, box[v][1] + c);
 		if (!std::isfinite (x))
 			Fail ("tour absent derriere la rosace");
 		return x + c;
@@ -434,7 +494,7 @@ FleuronPiece BuildFleuron (const CapitalEnvelope &env, const CapitalTour &tour, 
 	{
 		if (front[v] - back[v] < spec.minThickness)
 			Fail ("epaisseur " + std::to_string (front[v] - back[v]) + " sous minThickness a h " + std::to_string (h[v]));
-		assert (h[v] <= tour.top - c + 1e-9);
+		assert (h[v] <= crown + 1e-9);
 		if (front[v] > square)
 			Fail ("sommet hors du carre des cornes de l'abaque");
 	}

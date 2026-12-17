@@ -49,7 +49,7 @@ const std::vector<std::size_t> kRepresentatives[kRanks] = {{0}, {8}, {16}, {24, 
 
 const char *LevelName (OrnamentDetail d)
 {
-	return d == OrnamentDetail::Light ? "Light" : "Heavy";
+	return d == OrnamentDetail::Light ? "Light" : d == OrnamentDetail::Heavy ? "Heavy" : "Sculpted";
 }
 
 const OrderData &Corinthian ()
@@ -216,8 +216,8 @@ TEST (TEST_cgarchi_classical_acanthus_measures, the_abacus_excess_is_measured_ra
 		double excessB[kRanks], excessA[kRanks];
 	};
 	//                                           F     E     C      D     V     H     G
-	const Expected cases[] = {{OrnamentDetail::Light, {2.99, 9.34, -0.91, 1.68, 2.44, 6.29, 1.98}, {1.87, 8.30, -2.10, 0.63, -0.11, 5.25, 3.47}},
-	                          {OrnamentDetail::Heavy, {3.03, 9.40, -0.91, 1.69, 2.44, 6.31, 1.99}, {1.88, 8.36, -2.10, 0.64, -0.11, 5.27, 3.47}}};
+	const Expected cases[] = {{OrnamentDetail::Light, {3.28, 8.78, -0.91, 3.28, 2.36, 6.39, 1.88}, {2.22, 7.74, -2.10, 2.08, -0.17, 5.34, 3.41}},
+	                          {OrnamentDetail::Heavy, {3.39, 8.90, -0.91, 3.28, 2.36, 6.39, 1.88}, {2.33, 7.86, -2.10, 2.08, -0.17, 5.34, 3.41}}};
 	for (const Expected &e : cases)
 	{
 		SCOPED_TRACE (LevelName (e.detail));
@@ -241,15 +241,49 @@ TEST (TEST_cgarchi_classical_acanthus_measures, the_abacus_excess_is_measured_ra
 	}
 }
 
-// Instrument, hors suite (--gtest_also_run_disabled_tests) : tableau rang x niveau. Par rang : pieces, faces et
-// sommets ; duree de la construction des representantes (mediane de 21 apres chauffe ; F, E, C et D par
-// BuildLeafSheet et BuildCauliculusSheet, conversion en Mesh comprise : majorant) ; jeu au noyau (CoreClearance,
-// minimum) ; debord de la borne du rang (EnvelopeExcess par piece) et de l'abaque des donnees (par plage) ; couverture
-// angulaire et part visible en elevation de la corbeille, cumulees de F a G (h 1 a 23, |y| <= 10) ; jour minimal des
-// representantes aux autres pieces (PieceGap, sommets contre triangles, plafonne a 3 p). Puis les durees globales :
-// poses des D (cache chaud), geometrie de l'ornement, ornement en Mesh, colonne (K42), normales de la colonne.
-// Controles positifs : comptes du registre AC-29, couvertures K8 et K24, debords de l'abaque de C, D, V et H du
-// registre AC-2 (a 0,05 p).
+// K62 (lot 3, registres AC-89 a AC-93) : part visible de la corbeille en elevation de face (VisibleBellFraction,
+// |y| <= 10 p, h 1 a 23) de l'ornement complet <= 0,068, critere du lot 3 (registre AC-89, dette Dt-79 ; mesures au
+// § 9 de acanthus_improvements.md). Jours entre voisines (PieceGap, sommets contre triangles) >= c = 0,05 p : F0-F1,
+// F0 contre ses deux E (E0 a 0, E1 a pi/4), et la tige C0 contre F0, E0 et E1.
+TEST (TEST_cgarchi_classical_acanthus_measures, the_widened_leaves_hide_the_bell_with_open_gaps)
+{
+	constexpr unsigned kF = 0, kE = 8, kC = 16;
+	constexpr double kGap = 0.05;
+	const std::array<std::array<unsigned, 2>, 6> pairs {{{kF, kF + 1}, {kF, kE}, {kF, kE + 1}, {kC, kF}, {kC, kE}, {kC, kE + 1}}};
+	for (const OrnamentDetail level : {OrnamentDetail::Light, OrnamentDetail::Heavy})
+	{
+		SCOPED_TRACE (LevelName (level));
+		const Ornament c = MakeOrnament (level);
+		const std::vector<CapitalPiece> &P = c.ornament.pieces;
+		ASSERT_EQ (P[kF].kind, CapitalPieceKind::LowerLeaf);
+		ASSERT_EQ (P[kE].kind, CapitalPieceKind::MiddleLeaf);
+		ASSERT_EQ (P[kC].kind, CapitalPieceKind::Cauliculus);
+		const double visible = detail::VisibleBellFraction (*c.ornament.mesh, P, c.env, 10.0, 1.0, 23.0);
+		EXPECT_LE (visible, 0.068);
+		std::printf ("%s : K62 corbeille visible %.4f ; jours", LevelName (level), visible);
+		for (const std::array<unsigned, 2> &pair : pairs)
+		{
+			const double gap = acanthus_test::PieceGap (*c.ornament.mesh, c.env, P[pair[0]], P[pair[1]], 3.0);
+			EXPECT_GE (gap, kGap) << pair[0] << "-" << pair[1];
+			std::printf (" %u-%u %.4f", pair[0], pair[1], gap);
+		}
+		std::printf (" p\n");
+	}
+}
+
+// Instrument, hors suite (--gtest_also_run_disabled_tests) : tableau rang x niveau (Light, Heavy, Sculpted ; les
+// Sculpted : C, D et G de Heavy ; F et E du gabarit olive complet, V et H plus fines, registres AC-102 et AC-120). Par
+// rang : pieces, faces et sommets ; duree de la construction des representantes (mediane de 21 apres chauffe ; F, E, C
+// et D par BuildLeafSheet et BuildCauliculusSheet, conversion en Mesh comprise : majorant) ; jeu au noyau
+// (CoreClearance, minimum) ; debord de la borne du rang (EnvelopeExcess par piece) et de l'abaque des donnees (par
+// plage) ; couverture angulaire et part visible en elevation de la corbeille, cumulees de F a G (h 1 a 23, |y| <= 10) ;
+// jour minimal des representantes aux autres pieces (PieceGap, sommets contre triangles, plafonne a 3 p). Puis les
+// durees globales : poses des D (cache chaud), geometrie de l'ornement, ornement en Mesh, colonne (K42), normales de la
+// colonne. Controles positifs : comptes des gabarits compiles et des pieces V, H et G en vigueur (§ 21 de
+// acanthus_improvements.md), couvertures K8 et K24, debords de l'abaque de C, D, V et H du registre AC-2 (H : AC-111,
+// helices au releve), a 0,05 p. Couvertures de reference : celles de la loi de placage en vigueur, revers des feuilles
+// releve avec la surface moyenne (registre AC-85), feuilles F et E elargies (AC-89 a AC-92), gabarit du lot 4 ; valeurs
+// des lots 0 a 3 au § 9 de acanthus_improvements.md.
 TEST (TEST_cgarchi_classical_acanthus_measures, DISABLED_ornament_measures_by_rank)
 {
 	struct Reference
@@ -259,9 +293,10 @@ TEST (TEST_cgarchi_classical_acanthus_measures, DISABLED_ornament_measures_by_ra
 		double coverageFE, coverageAll, visibleAll;
 	};
 	const Reference references[] = {
-	    {OrnamentDetail::Light, {1800, 1912, 720, 1300, 904, 886, 2164}, 0.7097, 0.8755, 0.1192},
-	    {OrnamentDetail::Heavy, {10296, 11016, 3072, 2996, 3600, 3510, 7484}, 0.7116, 0.8801, 0.1165}};
-	const double registeredAbacus[kRanks] = {std::nan (""), std::nan (""), -0.91, 1.68, 2.44, 6.3, std::nan ("")};
+	    {OrnamentDetail::Light, {1796, 1876, 864, 1296, 1096, 1074, 2036}, 0.8032, 0.9477, 0.0671},
+	    {OrnamentDetail::Heavy, {10296, 10920, 3648, 3000, 4064, 3962, 6332}, 0.8023, 0.9468, 0.0657},
+	    {OrnamentDetail::Sculpted, {20596, 21508, 3648, 3000, 7408, 7240, 6332}, 0.8032, 0.9477, 0.0657}};
+	const double registeredAbacus[kRanks] = {std::nan (""), std::nan (""), -0.91, 3.28, 2.36, 6.39, std::nan ("")};
 
 	const std::string dir = MeasuresDir ();
 	std::ostringstream ranks, totals;
@@ -277,7 +312,8 @@ TEST (TEST_cgarchi_classical_acanthus_measures, DISABLED_ornament_measures_by_ra
 		const std::vector<CapitalPiece> &P = c.ornament.pieces;
 		ASSERT_EQ (P.size (), 60u);
 		if (!dir.empty ())
-			DumpOrnament (c, dir + "/ornament_" + (level == OrnamentDetail::Light ? "light" : "heavy"));
+			DumpOrnament (c, dir + "/ornament_" +
+			                     (level == OrnamentDetail::Light ? "light" : level == OrnamentDetail::Heavy ? "heavy" : "sculpted"));
 
 		const detail::CapitalEnvelope &env = c.env;
 		const detail::LeafTemplate &olive = detail::LeafTemplateOf (detail::LeafStyle::Olive, level);

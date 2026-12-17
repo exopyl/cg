@@ -289,8 +289,11 @@ TEST (TEST_cgarchi_classical_acanthus, the_capital_envelope_rejects_what_it_cann
 	none.detail = OrnamentDetail::None;
 	ExpectInvalid ([&] { BuildCorinthianOrnament (Corinthian (), missing, none); }, "membre absent du profil");
 	AcanthusOptions bad;
-	bad.detail = static_cast<OrnamentDetail> (7);
-	ExpectInvalid ([&] { BuildCorinthianOrnament (Corinthian (), profile, bad); }, "detail hors de l'enumeration");
+	for (const int outside : {4, 7})
+	{
+		bad.detail = static_cast<OrnamentDetail> (outside);
+		ExpectInvalid ([&] { BuildCorinthianOrnament (Corinthian (), profile, bad); }, "detail hors de l'enumeration");
+	}
 	bad = AcanthusOptions {};
 	bad.scale = 0.0;
 	ExpectInvalid ([&] { BuildCorinthianOrnament (Corinthian (), profile, bad); }, "options invalides");
@@ -324,8 +327,8 @@ TEST (TEST_cgarchi_classical_acanthus, the_ornament_is_one_mesh_tiled_by_its_pie
 		unsigned hFaces, hVertices;     // helice (ruban et oeil)
 		unsigned gFaces, gVertices;     // fleuron (rosace et tige)
 	};
-	const Counts cases[] = {{OrnamentDetail::Light, 79232, 39776, 1800, 902, 1912, 958, 720, 362, 1300, 652, 904, 456, 886, 447, 2164, 1086},
-	                        {OrnamentDetail::Heavy, 329824, 165072, 10296, 5150, 11016, 5510, 3072, 1538, 2996, 1500, 3600, 1804, 3510, 1759, 7484, 3746}};
+	const Counts cases[] = {{OrnamentDetail::Light, 82528, 41424, 1796, 900, 1876, 940, 864, 434, 1296, 650, 1096, 552, 1074, 541, 2036, 1022},
+	                        {OrnamentDetail::Heavy, 336448, 168384, 10296, 5150, 10920, 5462, 3648, 1826, 3000, 1502, 4064, 2036, 3962, 1985, 6332, 3170}};
 	for (const Counts &c : cases)
 	{
 		SCOPED_TRACE (c.detail == OrnamentDetail::Light ? "Light" : "Heavy");
@@ -381,23 +384,24 @@ TEST (TEST_cgarchi_classical_acanthus, capital_ornaments_and_volutes_carry_the_c
 	s.order = static_cast<int> (Order::Corinthian);
 	EXPECT_EQ (s.capitalOrnaments, static_cast<int> (OrnamentDetail::None));
 	const std::unique_ptr<Mesh> byDefault = BuildClassicalColumnMesh (s);
-	EXPECT_EQ (byDefault->GetNFaces (), 13648);
-	EXPECT_EQ (byDefault->GetNVertices (), 6826);
+	EXPECT_EQ (byDefault->GetNFaces (), 16408);
+	EXPECT_EQ (byDefault->GetNVertices (), 8206);
 
 	struct Expected
 	{
 		OrnamentDetail detail;
 		int faces, vertices;   // ornement (K1)
 	};
-	for (const Expected &e : {Expected {OrnamentDetail::Light, 79232, 39776}, Expected {OrnamentDetail::Heavy, 329824, 165072}})
+	for (const Expected &e : {Expected {OrnamentDetail::Light, 82528, 41424}, Expected {OrnamentDetail::Heavy, 336448, 168384},
+	                          Expected {OrnamentDetail::Sculpted, 556528, 278424}})
 	{
 		s.capitalOrnaments = static_cast<int> (e.detail);
 		s.volutes = true;
 		const std::unique_ptr<Mesh> with = BuildClassicalColumnMesh (s);
-		EXPECT_EQ (with->GetNFaces (), 13648 + e.faces);
-		EXPECT_EQ (with->GetNVertices (), 6826 + e.vertices);
+		EXPECT_EQ (with->GetNFaces (), 16408 + e.faces);
+		EXPECT_EQ (with->GetNVertices (), 8206 + e.vertices);
 		s.volutes = false;
-		EXPECT_EQ (BuildClassicalColumnMesh (s)->GetNFaces (), 13648);
+		EXPECT_EQ (BuildClassicalColumnMesh (s)->GetNFaces (), 16408);
 	}
 	// K14 : le defaut Light est porte par les formes neuves ; la structure reste a None.
 	EXPECT_EQ (ClassicalColumnSettings ().capitalOrnaments, static_cast<int> (OrnamentDetail::None));
@@ -411,7 +415,7 @@ TEST (TEST_cgarchi_classical_acanthus, capital_ornaments_and_volutes_carry_the_c
 	EXPECT_EQ (colonnadeOrnaments, static_cast<int> (OrnamentDetail::Light));
 
 	s.capitalOrnaments = kCapitalOrnamentsCount;
-	ExpectInvalid ([&] { BuildClassicalColumnMesh (s); }, "capitalOrnaments 3");
+	ExpectInvalid ([&] { BuildClassicalColumnMesh (s); }, "capitalOrnaments 4");
 	s.capitalOrnaments = -1;
 	ExpectInvalid ([&] { BuildClassicalColumnMesh (s); }, "capitalOrnaments -1");
 }
@@ -456,9 +460,17 @@ TEST (TEST_cgarchi_classical_acanthus, the_instruments_read_known_surfaces)
 	doubled.scale = 2.0;
 	const CapitalOrnament big = BuildCorinthianOrnament (Corinthian (), CorinthianProfile (), doubled);
 	const Env bigEnv = detail::ReadCapitalEnvelope (Corinthian (), CorinthianProfile (), 2.0);
-	// jeu c des feuilles (registre AC-12) ; les fleurons, poses sur l'abaque, sont bornes par le tour (K49')
+	// Meme jeu en parties a l'echelle 1 et 2, au moins le jeu c des feuilles (registre AC-12) : le revers d'une feuille
+	// suit sa surface moyenne (AC-85) et s'ecarte du noyau, le minimum est celui des volutes (0,0506 p). Les fleurons,
+	// poses sur l'abaque, sont bornes par le tour (K49').
 	ASSERT_EQ (big.pieces.back ().kind, CapitalPieceKind::Fleuron);
-	EXPECT_NEAR (detail::CoreClearance (*big.mesh, bigEnv, 0u, big.pieces[big.pieces.size () - static_cast<std::size_t> (detail::kFleurons)].vertexBegin), 0.05, 1e-4);
+	const CapitalOrnament unit = BuildCorinthianOrnament (Corinthian (), CorinthianProfile (), AcanthusOptions {});
+	const auto beforeFleurons = [] (const CapitalOrnament &o) {
+		return o.pieces[o.pieces.size () - static_cast<std::size_t> (detail::kFleurons)].vertexBegin;
+	};
+	const double unitClearance = detail::CoreClearance (*unit.mesh, env, 0u, beforeFleurons (unit));
+	EXPECT_NEAR (detail::CoreClearance (*big.mesh, bigEnv, 0u, beforeFleurons (big)), unitClearance, 1e-4);
+	EXPECT_GE (unitClearance, 0.05 - 1e-4);
 
 	const auto full = SyntheticBand (env, {1.0, 23.0}, 90, -kPi, kPi,
 	                                 [] (const Env &e, double h, double) { return e.CoreRadius (h) + 1.0; });

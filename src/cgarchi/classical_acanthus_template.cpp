@@ -312,7 +312,8 @@ std::vector<LeafTemplate> ParseLeafTemplates (std::string_view text)
 			Fail (sp, "style inconnu");
 		const LeafStyle style = it.key () == "olive" ? LeafStyle::Olive : LeafStyle::OliveMinor;
 		for (const auto &[name, detail] : {std::make_pair ("light", OrnamentDetail::Light),
-		                                   std::make_pair ("heavy", OrnamentDetail::Heavy)})
+		                                   std::make_pair ("heavy", OrnamentDetail::Heavy),
+		                                   std::make_pair ("sculpted", OrnamentDetail::Sculpted)})
 			out.push_back (ParseLevel (it.value (), At (it.value (), name, sp), style, detail, sp, sp + "." + name));
 	}
 	return out;

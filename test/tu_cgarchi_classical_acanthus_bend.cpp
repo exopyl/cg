@@ -46,14 +46,17 @@ struct Pose
 	double theta;
 	// Cotes de la pl. XXV corrigees (r_donnee = 0,9375 r_image + 2,06, registre AC-44) : crete et pointe de l'extrados.
 	std::array<double, 2> crest, tip;
-	double radiusLo, radiusHi;   // J13' : R_S
-	double halfWidth;            // hw du rang (p), registre AC-41
+	// Ecart a ces cotes (p) du bec en retombee au-dela de 180 degres : ecart a la planche admis par l'utilisateur
+	// (2026-12-17, registre AC-90, dette Dt-80) ; les bornes garantissent la forme retenue.
+	std::array<double, 2> crestShift, tipShift;
+	double radiusLo, radiusHi;   // J13' : R_S ; borne haute de E hors pl. XXV, ecart admis (2026-12-17, AC-90, Dt-80)
+	double halfWidth;            // hw du rang (p), registre AC-41 et AC-89
 };
 
 const Pose kPoses[] = {
-	{"F pi/8", CapitalPieceKind::LowerLeaf, kPi / 8.0, {19.87, 12.4}, {22.12, 10.4}, 1.8, 2.4, 4.85},
-	{"E 0", CapitalPieceKind::MiddleLeaf, 0.0, {24.19, 24.3}, {27.19, 21.5}, 2.5, 3.1, 5.25},
-	{"E pi/4", CapitalPieceKind::MiddleLeaf, kPi / 4.0, {24.19, 24.3}, {27.19, 21.5}, 2.5, 3.1, 5.25},
+	{"F pi/8", CapitalPieceKind::LowerLeaf, kPi / 8.0, {19.87, 12.4}, {22.12, 10.4}, {0.0, 0.0}, {0.0, -1.1}, 1.8, 2.4, 6.46},
+	{"E 0", CapitalPieceKind::MiddleLeaf, 0.0, {24.19, 24.3}, {27.19, 21.5}, {-1.8, 0.0}, {-0.8, -1.8}, 2.5, 3.7, 5.63},
+	{"E pi/4", CapitalPieceKind::MiddleLeaf, kPi / 4.0, {24.19, 24.3}, {27.19, 21.5}, {-1.8, 0.0}, {-0.8, -1.8}, 2.5, 3.7, 5.63},
 };
 
 struct Extrados
@@ -61,7 +64,7 @@ struct Extrados
 	double contact = -std::numeric_limits<double>::infinity ();   // max (r - borne) sur l'axe
 	std::array<double, 2> crest {0.0, -std::numeric_limits<double>::infinity ()}, tip {};
 	double crestS = -std::numeric_limits<double>::infinity ();    // crete de S
-	double tangent = 0.0;                                          // tangente finale, depuis la verticale montante (deg)
+	double tangent = 0.0;   // tangente finale, depuis la verticale montante (deg), dans [-90 ; 270[ (bec au-dela de 180)
 };
 
 Extrados Measure (const detail::LeafBend &bend, const detail::LeafTemplate &tpl, const detail::LeafSpec &spec)
@@ -83,6 +86,8 @@ Extrados Measure (const detail::LeafBend &bend, const detail::LeafTemplate &tpl,
 	}
 	const std::array<double, 2> a = bend.Meridian (0.0, 2.0 - 1e-4), b = bend.Meridian (0.0, 2.0);
 	m.tangent = std::atan2 (b[0] - a[0], b[1] - a[1]) / kDeg;
+	if (m.tangent < -90.0)
+		m.tangent += 360.0;
 	return m;
 }
 
@@ -141,11 +146,12 @@ TEST (TEST_cgarchi_classical_acanthus_bend, the_axis_meridian_meets_plate_XXV)
 			// J16' : contact de l'extrados avec la borne.
 			EXPECT_LE (m.contact, 0.0);
 			EXPECT_GE (m.contact, -0.35);
-			// J18 : cotes corrigees de la pl. XXV.
-			EXPECT_NEAR (m.crest[0], pose.crest[0], 0.6);
-			EXPECT_NEAR (m.crest[1], pose.crest[1], 0.5);
-			EXPECT_NEAR (m.tip[0], pose.tip[0], 0.6);
-			EXPECT_NEAR (m.tip[1], pose.tip[1], 0.5);
+			// J18 : cotes corrigees de la pl. XXV, decalees de l'ecart de la retombee admis par l'utilisateur (2026-12-17,
+			// AC-90, Dt-80).
+			EXPECT_NEAR (m.crest[0], pose.crest[0] + pose.crestShift[0], 0.6);
+			EXPECT_NEAR (m.crest[1], pose.crest[1] + pose.crestShift[1], 0.5);
+			EXPECT_NEAR (m.tip[0], pose.tip[0] + pose.tipShift[0], 0.6);
+			EXPECT_NEAR (m.tip[1], pose.tip[1] + pose.tipShift[1], 0.5);
 			std::printf ("%-7s %s %s : R_S %.3f phi_t %.1f tangente %.1f | crete S %.3f | contact %+.3f | crete extrados "
 			             "(%.2f, %.2f) [%+.2f, %+.2f] | pointe (%.2f, %.2f) [%+.2f, %+.2f] | corps %.2f p (%.3f x nominal), "
 			             "bec %.2f p (%.3f x nominal)\n",
@@ -160,7 +166,8 @@ TEST (TEST_cgarchi_classical_acanthus_bend, the_axis_meridian_meets_plate_XXV)
 TEST (TEST_cgarchi_classical_acanthus_bend, the_dome_lowers_the_cap_edges_and_stays_inside)
 {
 	// J12' (a) : a la crete, le meridien du bord de la calotte (|u| = u_cap) est plus bas que l'axe d'au
-	// moins 0,5 d_max, d_max = kappa u_cap hw avec kappa = 0,2 du registre AC-43 et hw du rang (AC-41).
+	// moins 0,5 d_max, d_max = kappa u_d hw avec kappa = 0,2 du registre AC-43, u_d la demi-largeur qui regle le dome
+	// (AC-92) et hw du rang (AC-41).
 	constexpr double kDomeRegister = 0.2;
 	for (OrnamentDetail level : {OrnamentDetail::Light, OrnamentDetail::Heavy})
 		for (const Pose &pose : kPoses)
@@ -171,7 +178,7 @@ TEST (TEST_cgarchi_classical_acanthus_bend, the_dome_lowers_the_cap_edges_and_st
 			const detail::LeafBend bend (Envelope (), spec, detail::DefaultLeafPlacement (pose.kind, pose.theta), tpl);
 			const double yc = bend.CrestY ();
 			const std::array<double, 2> axis = bend.Meridian (0.0, yc), edge = bend.Meridian (tpl.capHalfWidth, yc);
-			const double dMax = kDomeRegister * tpl.capHalfWidth * pose.halfWidth;
+			const double dMax = kDomeRegister * bend.DomeHalfWidth () * pose.halfWidth;
 			EXPECT_LE (edge[1], axis[1] - 0.5 * dMax);
 			for (int i = 0; i <= 200; ++i)
 			{
@@ -186,6 +193,54 @@ TEST (TEST_cgarchi_classical_acanthus_bend, the_dome_lowers_the_cap_edges_and_st
 			EXPECT_GT (free, 0.0);
 			EXPECT_LT (free, 1.0);
 		}
+}
+
+// Registre AC-92 : le dome du bec est regle par u_d = min (u_cap, domeHalfWidth), 0,625 par defaut (demi-largeur du
+// bec du contour trace, celle du gabarit oliveMinor) quand le bec en eventail porte u_cap a 1. A la crete, l'abaissement du bord de la calotte (|u| = u_cap)
+// sous l'axe est proportionnel a u_d (amplitude kappa u_d hw) : u_d divise par deux, il l'est aussi (a 2 % pres). Sans
+// plafond (0) ou avec un plafond au-dela de u_cap, le dome suit u_cap et la garde de courbure refuse le bec de F ; un
+// plafond negatif ou non fini est refuse.
+TEST (TEST_cgarchi_classical_acanthus_bend, the_dome_is_capped_by_the_drawn_beak)
+{
+	const detail::LeafTemplate &tpl = detail::LeafTemplateOf (detail::LeafStyle::Olive, OrnamentDetail::Heavy);
+	const detail::LeafSpec spec = detail::DefaultLeafSpec (OrnamentDetail::Heavy, detail::LeafStyle::Olive);
+	EXPECT_EQ (spec.domeHalfWidth, 0.625);
+	// Le plafond est la demi-largeur du bec du contour trace (gabarit oliveMinor, registre AC-92) a tous les niveaux.
+	for (const OrnamentDetail level : {OrnamentDetail::Light, OrnamentDetail::Heavy, OrnamentDetail::Sculpted})
+		EXPECT_EQ (detail::DefaultLeafSpec (level, detail::LeafStyle::Olive).domeHalfWidth,
+		           detail::LeafTemplateOf (detail::LeafStyle::OliveMinor, level).capHalfWidth);
+	for (const Pose &pose : {kPoses[0], kPoses[1]})
+	{
+		SCOPED_TRACE (pose.name);
+		const detail::LeafPlacement placement = detail::DefaultLeafPlacement (pose.kind, pose.theta);
+		const detail::LeafBend capped (Envelope (), spec, placement, tpl);
+		EXPECT_EQ (capped.CapHalfWidth (), tpl.capHalfWidth);
+		EXPECT_EQ (capped.DomeHalfWidth (), 0.625);
+		detail::LeafSpec halved = spec;
+		halved.domeHalfWidth = 0.3125;
+		const detail::LeafBend half (Envelope (), halved, placement, tpl);
+		EXPECT_EQ (half.DomeHalfWidth (), 0.3125);
+		const double yc = capped.CrestY ();
+		const double drop = capped.Meridian (0.0, yc)[1] - capped.Meridian (tpl.capHalfWidth, yc)[1];
+		const double dropHalf = half.Meridian (0.0, yc)[1] - half.Meridian (tpl.capHalfWidth, yc)[1];
+		EXPECT_GT (drop, 0.0);
+		EXPECT_NEAR (dropHalf / drop, 0.5, 0.01);
+		std::printf ("%-7s dome : u_cap %.3f, u_d %.4f ; abaissement du bord a la crete %.4f p, %.4f p a u_d / 2 (rapport %.4f)\n",
+		             pose.name, capped.CapHalfWidth (), capped.DomeHalfWidth (), drop, dropHalf, dropHalf / drop);
+	}
+	const detail::LeafPlacement f = detail::DefaultLeafPlacement (CapitalPieceKind::LowerLeaf, kPi / 8.0);
+	for (const double open : {0.0, 2.0})
+	{
+		detail::LeafSpec s = spec;
+		s.domeHalfWidth = open;
+		EXPECT_TRUE (ThrowsWith ([&] { detail::LeafBend (Envelope (), s, f, tpl); }, "rayon de courbure")) << open;
+	}
+	for (const double bad : {-0.1, std::numeric_limits<double>::quiet_NaN (), std::numeric_limits<double>::infinity ()})
+	{
+		detail::LeafSpec s = spec;
+		s.domeHalfWidth = bad;
+		EXPECT_TRUE (ThrowsWith ([&] { detail::LeafBend (Envelope (), s, f, tpl); }, "domeHalfWidth")) << bad;
+	}
 }
 
 TEST (TEST_cgarchi_classical_acanthus_bend, the_guards_are_seen)

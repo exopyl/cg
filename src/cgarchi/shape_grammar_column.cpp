@@ -2,10 +2,12 @@
 
 #include <cgarchi/shape_grammar_column.h>
 
+#include <algorithm>
 #include <any>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -25,6 +27,16 @@ namespace
 {
 
 using namespace classical;
+
+// Parametre de grammaire et argument nomme de colonne.acanthe qui portent
+// ClassicalColumnSettings::beakOverhang (registre AC-97).
+constexpr const char *kBeakOverhangParameter = "debord_becs";
+// Parametre de grammaire et argument nomme de colonne.acanthe qui portent
+// ClassicalColumnSettings::cornerTendrils (registre AC-110).
+constexpr const char *kCornerTendrilsParameter = "vrilles";
+// Parametre de grammaire et argument nomme de colonne.acanthe qui portent
+// ClassicalColumnSettings::jointHelices (registre AC-111).
+constexpr const char *kJointHelicesParameter = "helices_jointives";
 
 // Filtre `filtre` de colonne.bloc : tous les membres du bloc, ceux du module
 // (InModule) ou ceux hors module (OutsideModule, Block::IsOutsideModule).
@@ -341,10 +353,39 @@ void DoAcanthus (const TerminalCall &call, PieceOutput &out)
 		level = OrnamentDetail::Light;
 	else if (word == "lourd")
 		level = OrnamentDetail::Heavy;
+	else if (word == "sculpte")
+		level = OrnamentDetail::Sculpted;
 	else if (word != "aucun")
-		Refuse (call, "ornements \"" + word + "\" : aucun, leger ou lourd attendu");
+		Refuse (call, "ornements \"" + word + "\" : aucun, leger, lourd ou sculpte attendu");
 	ClassicalColumnSettings s = CloseSettings (call, start);
 	s.capitalOrnaments = static_cast<int> (level);
+	if (call.named.count (kBeakOverhangParameter))
+	{
+		const double x = call.named.at (kBeakOverhangParameter).values.at (0);
+		if (!(x >= kClassicalBeakOverhangMin && x <= kClassicalBeakOverhangMax))
+			Refuse (call, std::string ("'") + kBeakOverhangParameter + "' : reel de [0, 1] attendu");
+		s.beakOverhang = static_cast<float> (x);
+	}
+	if (call.named.count (kCornerTendrilsParameter))
+	{
+		const double x = call.named.at (kCornerTendrilsParameter).values.at (0);
+		if (x != 0.0 && x != 1.0)
+			Refuse (call, std::string ("'") + kCornerTendrilsParameter + "' : 0 ou 1 attendu");
+		s.cornerTendrils = x == 1.0;
+	}
+	if (call.named.count (kJointHelicesParameter))
+	{
+		const double x = call.named.at (kJointHelicesParameter).values.at (0);
+		if (x != 0.0 && x != 1.0)
+			Refuse (call, std::string ("'") + kJointHelicesParameter + "' : 0 ou 1 attendu");
+		s.jointHelices = x == 1.0;
+	}
+	if (ColumnDerivationContext *context = ContextOf (call); context && level != OrnamentDetail::None)
+	{
+		context->beakOverhangs.push_back (s.beakOverhang);
+		context->cornerTendrils.push_back (s.cornerTendrils);
+		context->jointHelices.push_back (s.jointHelices);
+	}
 	Mesh mesh;
 	detail::AppendCorinthianOrnament (mesh, *start.order->order, s, FinalProfile (*from));
 	out.Piece (mesh, {});
@@ -419,7 +460,9 @@ LibraryDeclaration ColumnLibrary ()
 	volutes.named = {module};
 	l.terminals.push_back (std::move (volutes));
 	TerminalDeclaration acanthus = Terminal ("acanthe", {profile, str}, DoAcanthus);
-	acanthus.named = {module, radial};
+	acanthus.named = {module, radial, {kBeakOverhangParameter, "ratio", false, {ArgumentForm::Expr}},
+	                  {kCornerTendrilsParameter, "1", false, {ArgumentForm::Expr}},
+	                  {kJointHelicesParameter, "1", false, {ArgumentForm::Expr}}};
 	l.terminals.push_back (std::move (acanthus));
 	return l;
 }
@@ -487,16 +530,25 @@ ColumnGrammarProfile DeriveColumnGrammarProfile (const OrderData &order, const C
 
 GrammarParameters ColumnMeshParameters (const OrderData &order, const ClassicalColumnSettings &settings)
 {
-	static const char *const kOrnaments[kCapitalOrnamentsCount] = {"aucun", "leger", "lourd"};
+	static const char *const kOrnaments[] = {"aucun", "leger", "lourd", "sculpte"};
+	static_assert (std::size (kOrnaments) == kCapitalOrnamentsCount, "un mot de la grammaire par choix de capitalOrnaments");
 	if (settings.capitalOrnaments < 0 || settings.capitalOrnaments >= kCapitalOrnamentsCount)
 		throw std::invalid_argument ("ColumnMeshParameters : capitalOrnaments " + std::to_string (settings.capitalOrnaments) +
 		                             " hors de [0, " + std::to_string (kCapitalOrnamentsCount) + ")");
+	if (!(settings.beakOverhang >= kClassicalBeakOverhangMin && settings.beakOverhang <= kClassicalBeakOverhangMax))
+		throw std::invalid_argument ("ColumnMeshParameters : beakOverhang " + Real (settings.beakOverhang) + " hors de [0, 1]");
 	GrammarParameters p = ColumnProfileParameters (order, detail::ColumnOptionsOf (order, settings));
 	p["sortie"] = "maillage";
 	p["module"] = Real (settings.module);
 	p["segments_radiaux"] = std::to_string (settings.radialSegments);
 	p["volutes"] = settings.volutes ? "1" : "0";
 	p["ornements"] = kOrnaments[settings.capitalOrnaments];
+	if (settings.beakOverhang != 0.f)
+		p[kBeakOverhangParameter] = Real (settings.beakOverhang);
+	if (settings.cornerTendrils)
+		p[kCornerTendrilsParameter] = "1";
+	if (settings.jointHelices)
+		p[kJointHelicesParameter] = "1";
 	return p;
 }
 
@@ -507,6 +559,37 @@ std::unique_ptr<Mesh> BuildColumnGrammarMesh (const std::shared_ptr<const Gramma
 	const char *const caller = "BuildClassicalColumnMesh";
 	const OrderData &order = detail::CheckedOrder (settings, caller);
 	const GrammarParameters parameters = ColumnMeshParameters (order, settings);
+	if (grammar && parameters.count (kBeakOverhangParameter))
+	{
+		const std::vector<ParameterDeclaration> &declared = grammar->parameters;
+		if (std::none_of (declared.begin (), declared.end (),
+		                  [] (const ParameterDeclaration &p) { return p.domain.name == kBeakOverhangParameter; }))
+			throw std::invalid_argument (std::string (caller) + " : " + grammar->source + " : Leaf tip overhang (beakOverhang " +
+			                             parameters.at (kBeakOverhangParameter) + ") demande, mais la grammaire ne declare pas le "
+			                             "parametre '" + kBeakOverhangParameter + "' : le declarer (param " +
+			                             kBeakOverhangParameter + " real 0..1 = 0) et le passer a colonne.acanthe, ou laisser "
+			                             "beakOverhang a 0");
+	}
+	if (grammar && parameters.count (kCornerTendrilsParameter))
+	{
+		const std::vector<ParameterDeclaration> &declared = grammar->parameters;
+		if (std::none_of (declared.begin (), declared.end (),
+		                  [] (const ParameterDeclaration &p) { return p.domain.name == kCornerTendrilsParameter; }))
+			throw std::invalid_argument (std::string (caller) + " : " + grammar->source + " : Corner tendrils (cornerTendrils) "
+			                             "demande, mais la grammaire ne declare pas le parametre '" + kCornerTendrilsParameter +
+			                             "' : le declarer (param " + kCornerTendrilsParameter + " int 0..1 = 0) et le passer a "
+			                             "colonne.acanthe, ou laisser cornerTendrils a false");
+	}
+	if (grammar && parameters.count (kJointHelicesParameter))
+	{
+		const std::vector<ParameterDeclaration> &declared = grammar->parameters;
+		if (std::none_of (declared.begin (), declared.end (),
+		                  [] (const ParameterDeclaration &p) { return p.domain.name == kJointHelicesParameter; }))
+			throw std::invalid_argument (std::string (caller) + " : " + grammar->source + " : Joint helices (jointHelices) "
+			                             "demande, mais la grammaire ne declare pas le parametre '" + kJointHelicesParameter +
+			                             "' : le declarer (param " + kJointHelicesParameter + " int 0..1 = 0) et le passer a "
+			                             "colonne.acanthe, ou laisser jointHelices a false");
+	}
 	ColumnDerivationContext context;
 	context.order = &order;
 	std::any any (&context);
@@ -515,6 +598,29 @@ std::unique_ptr<Mesh> BuildColumnGrammarMesh (const std::shared_ptr<const Gramma
 	detail::CheckSourceOrnaments (order, settings, caller);
 	if (!context.profile)
 		throw std::logic_error (std::string (caller) + " : derivation sans profil");
+	if (grammar && settings.beakOverhang != 0.f)
+	{
+		const auto other = std::find_if (context.beakOverhangs.begin (), context.beakOverhangs.end (),
+		                                 [&] (float x) { return x != settings.beakOverhang; });
+		if (other != context.beakOverhangs.end ())
+			throw std::invalid_argument (std::string (caller) + " : " + grammar->source + " : Leaf tip overhang (beakOverhang " +
+			                             parameters.at (kBeakOverhangParameter) + ") demande, mais colonne.acanthe recoit " +
+			                             kBeakOverhangParameter + " " + Real (*other) + " : lui passer " +
+			                             kBeakOverhangParameter + " = " + kBeakOverhangParameter +
+			                             " ratio, ou laisser beakOverhang a 0");
+	}
+	if (grammar && settings.cornerTendrils &&
+	    std::find (context.cornerTendrils.begin (), context.cornerTendrils.end (), false) != context.cornerTendrils.end ())
+		throw std::invalid_argument (std::string (caller) + " : " + grammar->source + " : Corner tendrils (cornerTendrils) "
+		                             "demande, mais colonne.acanthe recoit " + kCornerTendrilsParameter + " 0 : lui passer " +
+		                             kCornerTendrilsParameter + " = " + kCornerTendrilsParameter +
+		                             " 1, ou laisser cornerTendrils a false");
+	if (grammar && settings.jointHelices &&
+	    std::find (context.jointHelices.begin (), context.jointHelices.end (), false) != context.jointHelices.end ())
+		throw std::invalid_argument (std::string (caller) + " : " + grammar->source + " : Joint helices (jointHelices) "
+		                             "demande, mais colonne.acanthe recoit " + kJointHelicesParameter + " 0 : lui passer " +
+		                             kJointHelicesParameter + " = " + kJointHelicesParameter +
+		                             " 1, ou laisser jointHelices a false");
 	auto mesh = std::make_unique<Mesh> ();
 	sink.MoveInto (*mesh);
 	if (conflictsOut)

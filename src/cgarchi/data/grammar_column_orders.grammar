@@ -40,7 +40,10 @@ param sortie enum { profil, maillage } = profil "produit de la derivation : le p
 param module real -1e300..1e300 m = 1 "module de la colonne, en metres (cloture)"
 param segments_radiaux int -2147483648..2147483647 = 48 "segments radiaux du tour et de l'ornement (cloture)"
 param volutes int 0..1 = 1 "volutes ioniques, et condition de l'ornement corinthien (cloture)"
-param ornements enum { aucun, leger, lourd } = aucun "ornement du chapiteau corinthien (cloture)"
+param ornements enum { aucun, leger, lourd, sculpte } = aucun "ornement du chapiteau corinthien (cloture)"
+param debord_becs real 0..1 = 0 "debord des becs des feuilles F et E : 0, saillie de Vignole ; 1, plans des cornes de l'abaque (cloture)"
+param vrilles int 0..1 = 0 "vrille sous chaque corne de l'abaque du corinthien : 0, aucune (Vignole) ; 1, une par corne (cloture)"
+param helices_jointives int 0..1 = 0 "helices du corinthien : 0, jour de la paire de la pl. XXVI (Vignole) ; 1, jointives, jour c / 2 (cloture)"
 
 axiom Colonne
 
@@ -121,4 +124,7 @@ Volutes : volutes == 1 and od.volute == 1 --> colonne.volutes(p9) {
 Acanthe : ordre == "corinthien" and od.acanthe == 1 and volutes == 1 and ornements != "aucun" --> colonne.acanthe(p9, ornements) {
     module = module m
     segments_radiaux = segments_radiaux 1
+    debord_becs = debord_becs ratio
+    vrilles = vrilles 1
+    helices_jointives = helices_jointives 1
 }

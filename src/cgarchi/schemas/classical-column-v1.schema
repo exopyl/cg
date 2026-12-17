@@ -3,7 +3,7 @@
   "$id": "classical-column-v1",
   "title": "Classical Column (v1)",
   "description": "Réglages d'une colonne d'un des cinq ordres, d'après Vignole ou un autre auteur (ClassicalColumnSettings, src/cgarchi/parameterized_classical.h). Lecteur : LoadClassicalColumnFromJson ; écriture canonique : ExportClassicalColumnJson (parameterized_classical_json.h). Chaque domaine est celui du Parameter de même rôle de ParameterizedClassicalColumn.",
-  "$comment": "Tous les champs sont requis sauf source (absent : vignole ; écrit seulement s'il n'est pas vignole), capitalOrnaments (absent : none ; écrit seulement s'il n'est pas none), slenderness (absent : 1 ; écrit seulement s'il n'est pas 1) et entasis (absent : true ; écrit seulement s'il est false). Les clés en double sont refusées par le lecteur. `module` et `slenderness` sont des float : le lecteur compare la valeur arrondie en float aux bornes arrondies en float. Un document valide peut décrire une configuration absente des données de sa source : la construction la refuse en la nommant.",
+  "$comment": "Tous les champs sont requis sauf source (absent : vignole ; écrit seulement s'il n'est pas vignole), capitalOrnaments (absent : none ; écrit seulement s'il n'est pas none), slenderness (absent : 1 ; écrit seulement s'il n'est pas 1), entasis (absent : true ; écrit seulement s'il est false), beakOverhang (absent : 0 ; écrit seulement s'il n'est pas 0), cornerTendrils et jointHelices (absents : false ; écrits seulement s'ils sont true). Les clés en double sont refusées par le lecteur. `module`, `slenderness` et `beakOverhang` sont des float : le lecteur compare la valeur arrondie en float aux bornes arrondies en float. Un document valide peut décrire une configuration absente des données de sa source : la construction la refuse en la nommant.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "order", "module", "pedestal", "entablature", "doricCornice", "envelope", "volutes",
@@ -23,8 +23,8 @@
     "envelope":       { "type": "boolean",
                         "description": "Ornements rendus par leur enveloppe plutôt que par leur noyau." },
     "volutes":        { "type": "boolean", "description": "Coussinets à volutes de l'ionique ; décoché, aucun ornement sculpté du chapiteau corinthien." },
-    "capitalOrnaments": { "type": "string", "enum": ["none", "light", "heavy"],
-                        "description": "Ornements sculptés du chapiteau corinthien (classical::OrnamentDetail) ; absent : none." },
+    "capitalOrnaments": { "type": "string", "enum": ["none", "light", "heavy", "sculpted"],
+                        "description": "Ornements sculptés du chapiteau corinthien (classical::OrnamentDetail) ; absent : none. sculpted : F, E, C, D, G et vrilles de heavy ; V et H plus fines (registre AC-102)." },
     "flutes":         { "type": "boolean", "description": "Cannelures du fût." },
     "doricFlutes":    { "type": "string", "enum": ["segment60", "semicircle"],
                         "description": "Section des cannelures du dorique : A, arc de 60 degrés ; B, demi-cercle (classical::FluteSection)." },
@@ -33,6 +33,12 @@
     "slenderness":    { "type": "number", "minimum": 0.85, "maximum": 1.2,
                         "description": "Facteur de hauteur du fût seul, du sommet de la base au pied du chapiteau (base et chapiteau inchangés) ; absent : 1, la colonne de la source." },
     "entasis":        { "type": "boolean",
-                        "description": "Diminution et renflement de la source ; false : fût tronconique de mêmes diamètres inférieur et supérieur ; absent : true." }
+                        "description": "Diminution et renflement de la source ; false : fût tronconique de mêmes diamètres inférieur et supérieur ; absent : true." },
+    "beakOverhang":   { "type": "number", "minimum": 0, "maximum": 1,
+                        "description": "Débord des becs des feuilles F et E du chapiteau corinthien : 0, saillie de Vignole (pl. XXV) ; 1, becs aux plans verticaux des cornes de l'abaque, au jeu c ; interpolation linéaire du départ du bec (registre AC-94 à AC-96). Écart à la source ; sans effet hors du corinthien orné. Absent : 0." },
+    "cornerTendrils": { "type": "boolean",
+                        "description": "Vrille sous chaque corne de l'abaque du chapiteau corinthien (registre AC-109), absente des planches de Vignole. Écart à la source ; sans effet hors du corinthien orné. Absent : false." },
+    "jointHelices":   { "type": "boolean",
+                        "description": "Hélices du chapiteau corinthien jointives sur l'axe de face, jour de la paire c / 2 (registre AC-101, AC-111), au lieu du relevé de la pl. XXVI de Vignole (2,2 ± 0,6 p). Écart à la source ; sans effet hors du corinthien orné. Absent : false." }
   }
 }

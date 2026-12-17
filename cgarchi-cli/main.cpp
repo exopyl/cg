@@ -361,6 +361,9 @@ void ApplyColonnadeSettings (cgarchi::ParameterizedClassicalColonnade &c, const 
 		else if (id == "Ornament envelope") p.SetBool (s.envelope);
 		else if (id == "Volutes") p.SetBool (s.volutes);
 		else if (id == "Capital ornaments") p.SetInt (s.capitalOrnaments);
+		else if (id == "Leaf tip overhang") p.SetFloat (s.beakOverhang);
+		else if (id == "Corner tendrils") p.SetBool (s.cornerTendrils);
+		else if (id == "Joint helices") p.SetBool (s.jointHelices);
 		else if (id == "Flutes") p.SetBool (s.flutes);
 		else if (id == "Doric flutes") p.SetInt (s.doricFlutes);
 		else if (id == "Radial segments") p.SetInt (s.radialSegments);

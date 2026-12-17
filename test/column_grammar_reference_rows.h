@@ -57,11 +57,11 @@ inline const std::vector<Configuration> &VignoleRows ()
 		{S::Vignole, 1, false, true, false, 0, 5858},   {S::Vignole, 1, true, true, false, 0, 7778},
 		{S::Vignole, 2, false, false, false, 0, 8546},  {S::Vignole, 2, true, false, false, 0, 10898},
 		{S::Vignole, 2, false, true, false, 0, 11514},  {S::Vignole, 2, true, true, false, 0, 13866},
-		{S::Vignole, 3, false, false, false, 0, 6826},  {S::Vignole, 3, true, false, false, 0, 10186},
-		{S::Vignole, 3, false, true, false, 0, 11194},  {S::Vignole, 3, true, true, false, 0, 14554},
+		{S::Vignole, 3, false, false, false, 0, 8206},  {S::Vignole, 3, true, false, false, 0, 11566},
+		{S::Vignole, 3, false, true, false, 0, 12202},  {S::Vignole, 3, true, true, false, 0, 15562},
 		{S::Vignole, 4, false, false, false, 0, 7162},  {S::Vignole, 4, true, false, false, 0, 10634},
 		{S::Vignole, 4, false, true, false, 0, 11922},  {S::Vignole, 4, true, true, false, 0, 15394},
-		{S::Vignole, 3, false, false, false, 1, 46602}, {S::Vignole, 3, false, false, false, 2, 171898},
+		{S::Vignole, 3, false, false, false, 1, 49630}, {S::Vignole, 3, false, false, false, 2, 176590},
 	};
 	return rows;
 }

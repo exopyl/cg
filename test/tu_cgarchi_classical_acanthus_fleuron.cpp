@@ -25,6 +25,7 @@
 #include <cgarchi/classical_profile.h>
 #include <cgarchi/parameterized_classical.h>
 #include "../src/cgmesh/mesh.h"
+#include "../src/cgmesh/mesh_crease_normals.h"
 #include "../src/cgmesh/mesh_validation.h"
 #include "acanthus_test_support.h"
 
@@ -251,7 +252,7 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_tour_is_the_chord_not_the_rin
 TEST (TEST_cgarchi_classical_acanthus_fleuron, the_rosette_counts_follow_the_formula)
 {
 	for (const auto &[level, faces, vertices, stemFaces, stemVertices] :
-	     {std::make_tuple (OrnamentDetail::Light, 2164u, 1086u, 116u, 60u), std::make_tuple (OrnamentDetail::Heavy, 7484u, 3746u, 572u, 288u)})
+	     {std::make_tuple (OrnamentDetail::Light, 2036u, 1022u, 116u, 60u), std::make_tuple (OrnamentDetail::Heavy, 6332u, 3170u, 572u, 288u)})
 	{
 		const Rosette r = MakeRosette (level);
 		const unsigned n = static_cast<unsigned> (r.spec.petals * r.spec.samplesPerPetal), R = static_cast<unsigned> (r.spec.rings);
@@ -346,19 +347,45 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_rosette_is_its_own_mirror)
 	}
 }
 
-// K46 : centre de la couronne sur l'axe de face, a haut du chapiteau - c - tipRadius ; pointe haute sur l'axe, a
-// haut - c.
+// K46 : centre de la couronne sur l'axe de face ; plus haut sommet a haut du chapiteau - c, en un sommet de l'axe ou
+// en une paire miroir ; bas du petale inferieur sur l'axe, a centre - tipRadius. La rosace est a cheval sur l'abaque :
+// du haut du chapiteau (a moins de 0,1 p) a plus de 1 p sous le haut de la corbeille (bas de B).
 TEST (TEST_cgarchi_classical_acanthus_fleuron, the_rosette_sits_on_the_face_axis)
 {
 	const Column &c = DefaultColumn ();
 	for (const OrnamentDetail level : {OrnamentDetail::Light, OrnamentDetail::Heavy})
 	{
+		SCOPED_TRACE (LevelName (level));
 		const Rosette r = MakeRosette (level);
+		const std::size_t grid = Grid (r.spec);
+		ASSERT_GE (r.parts.size (), 2 * grid);
 		EXPECT_NEAR (r.parts[0][1], 0.0, 1e-9);
-		EXPECT_NEAR (r.parts[0][2], c.tour.top - kC - r.spec.tipRadius, kTau);
-		const auto top = std::max_element (r.parts.begin (), r.parts.end (), [] (const Point &a, const Point &b) { return a[2] < b[2]; });
-		EXPECT_NEAR ((*top)[1], 0.0, 1e-9);
-		EXPECT_NEAR ((*top)[2], c.tour.top - kC, kTau);
+		double hHi = -1e9, hLo = 1e9;
+		for (std::size_t v = 0; v < 2 * grid; ++v)
+		{
+			hHi = std::max (hHi, r.parts[v][2]);
+			hLo = std::min (hLo, r.parts[v][2]);
+		}
+		double ySum = 0.0;
+		int highest = 0;
+		for (std::size_t v = 0; v < grid; ++v)
+			if (r.parts[v][2] >= hHi - 1e-9)
+			{
+				ySum += r.parts[v][1];
+				++highest;
+			}
+		EXPECT_TRUE (highest == 1 || highest == 2) << highest;
+		EXPECT_NEAR (ySum, 0.0, 1e-9);
+		EXPECT_NEAR (hHi, c.tour.top - kC, kTau);
+		const auto bottom = std::min_element (r.parts.begin (), r.parts.begin () + static_cast<std::ptrdiff_t> (grid),
+		                                      [] (const Point &a, const Point &b) { return a[2] < b[2]; });
+		EXPECT_NEAR ((*bottom)[1], 0.0, 1e-9);
+		EXPECT_NEAR ((*bottom)[2], r.parts[0][2] - r.spec.tipRadius, kTau);
+		EXPECT_NEAR ((*bottom)[2], hLo, kTau);
+		EXPECT_GT (hHi, c.tour.top - 0.1);
+		EXPECT_LT (hLo, c.env.BandTop () - 1.0);
+		std::printf ("%s : K46 haut %.4f (chapiteau %.4f) ; bas %.4f (corbeille %.4f) ; %d sommet(s) au plus haut\n",
+		             LevelName (level), hHi, c.tour.top, hLo, c.env.BandTop (), highest);
 	}
 }
 
@@ -383,13 +410,20 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_rosette_meets_the_plate_dimen
 			yLo = std::min (yLo, p[1]);
 			yHi = std::max (yHi, p[1]);
 		}
-		// bord du bouton : dernier anneau de relief positif ou nul au-dessus de la face avant
+		// bord du bouton : l'unique anneau dont tous les sommets sont sur la face avant (le bouton est au-dessus, les
+		// petales bombes au-dessus sur leur axe, rabattus au contour)
 		const int n = r.spec.petals * r.spec.samplesPerPetal;
-		int buttonRings = 0;
-		while (r.parts[static_cast<std::size_t> (1 + buttonRings * n)][0] >= r.spec.front - kTau && buttonRings < r.spec.rings)
-			++buttonRings;
-		ASSERT_GE (buttonRings, 1);
-		const Point &edge = r.parts[static_cast<std::size_t> (1 + (buttonRings - 1) * n)];
+		std::vector<int> flat;
+		for (int j = 1; j <= r.spec.rings; ++j)
+		{
+			bool all = true;
+			for (int i = 0; i < n; ++i)
+				all = all && std::fabs (r.parts[static_cast<std::size_t> (1 + (j - 1) * n + i)][0] - r.spec.front) <= kTau;
+			if (all)
+				flat.push_back (j);
+		}
+		ASSERT_EQ (flat.size (), 1u);
+		const Point &edge = r.parts[static_cast<std::size_t> (1 + (flat[0] - 1) * n)];
 		const double button = 2.0 * std::hypot (edge[1], edge[2] - r.parts[0][2]);
 		EXPECT_NEAR (c.tour.top - r.parts[0][2], 3.9, 0.4);
 		EXPECT_NEAR (c.env.BandTop () - hLo, 1.65, 0.4);
@@ -403,10 +437,42 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_rosette_meets_the_plate_dimen
 	}
 }
 
-// K53 : un maximum du contour par petale ; encoches profondes de plus de 1 p ; un echantillon a l'encoche entre
-// chaque paire de petales voisins (jour descendu jusqu'a notchRadius) ; controle negatif : un disque n'a ni maximum
-// ni encoche.
-TEST (TEST_cgarchi_classical_acanthus_fleuron, the_contour_has_one_maximum_per_petal)
+// crownLift > c (reglage hors defaut, atteint par les seuls tests) : la rosace monte au-dessus du haut du chapiteau,
+// tout son contour translate de crownLift ; le dos des sommets au-dessus du tour est borne par sa derniere rangee, l'epaisseur reste >= minThickness.
+// A 1,05 (haut a 1,0 au-dessus du chapiteau), des boites de sommets du dos sont entierement au-dessus du tour.
+TEST (TEST_cgarchi_classical_acanthus_fleuron, a_crown_overhang_lifts_the_rosette_above_the_capital)
+{
+	const Column &c = DefaultColumn ();
+	const Rosette base = MakeRosette (OrnamentDetail::Light);
+	for (const double lift : {0.35, 1.05})
+	{
+		SCOPED_TRACE (lift);
+		detail::FleuronSpec spec = base.spec;
+		spec.crownLift = lift;
+		detail::FleuronPiece lifted;
+		ASSERT_NO_THROW (lifted = detail::BuildFleuron (c.env, c.tour, spec));
+		ASSERT_EQ (lifted.positions.size (), base.piece.positions.size ());
+		const std::size_t grid = Grid (spec);
+		double hHi = -1e9, shift = 0.0, thin = 1e9;
+		for (std::size_t v = 0; v < grid; ++v)
+		{
+			const Point p = Parts (lifted.positions[v], c.env), b = Parts (lifted.positions[v + grid], c.env);
+			hHi = std::max (hHi, p[2]);
+			shift = std::max (shift, std::fabs (p[2] - base.parts[v][2] - lift));
+			thin = std::min (thin, p[0] - b[0]);
+		}
+		EXPECT_NEAR (hHi, c.tour.top - kC + lift, kTau);
+		EXPECT_LE (shift, kTau);
+		EXPECT_GE (thin, spec.minThickness - kTau);
+		std::printf ("crownLift %.2f : haut %.4f, epaisseur minimale %.4f p\n", lift, hHi, thin);
+	}
+}
+
+// K53 (registre AC-112) : trois maxima du contour par petale (le bout, et un lobe a chaque epaule au-dela de son
+// feston), cinq petales, 15 ; encoches profondes de plus de 1 p ; un echantillon
+// a l'encoche entre chaque paire de petales voisins (jour descendu jusqu'a notchRadius) ; controle negatif : un disque
+// n'a ni maximum ni encoche.
+TEST (TEST_cgarchi_classical_acanthus_fleuron, the_contour_has_three_lobes_per_petal)
 {
 	EXPECT_EQ (CircularMaxima (std::vector<double> (64, 3.95)), 0);
 	for (const OrnamentDetail level : {OrnamentDetail::Light, OrnamentDetail::Heavy})
@@ -419,13 +485,250 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_contour_has_one_maximum_per_p
 			const Point &p = r.parts[static_cast<std::size_t> (1 + (r.spec.rings - 1) * n + i)];
 			contour.push_back (std::hypot (p[1], p[2] - r.parts[0][2]));
 		}
-		EXPECT_EQ (CircularMaxima (contour), 16) << LevelName (level);
+		EXPECT_EQ (CircularMaxima (contour), 15) << LevelName (level);
 		EXPECT_GE (*std::max_element (contour.begin (), contour.end ()) - *std::min_element (contour.begin (), contour.end ()), 1.0);
 		const auto notches = [&] (const std::vector<double> &v) {
 			return std::count_if (v.begin (), v.end (), [&] (double rho) { return std::fabs (rho - r.spec.notchRadius) <= kTau; });
 		};
-		EXPECT_EQ (notches (contour), 16) << LevelName (level);
+		EXPECT_EQ (notches (contour), 5) << LevelName (level);
 		EXPECT_EQ (notches (std::vector<double> (64, 3.95)), 0);
+	}
+}
+
+// Forme des petales (registre AC-112, 02.png) : larges, plats et ondules, mesures sur le maillage. Les petales sont
+// les suites d'echantillons du contour entre deux encoches (rayon a notchRadius), l'axe au milieu ; la face avant
+// est lue en x, relative au bord du bouton :
+//   - largeur : sur chaque petale, la part des echantillons du contour au-dela de 0,8 tipRadius est de 0,85 au moins
+//     (un petale au bout circulaire, sans elargissement, en a 0,69 en Light et 0,63 en Heavy) ;
+//   - bombement : aucun sommet des petales a plus de 0,35 p devant le bord du bouton (plats) ;
+//   - encoches : sur les colonnes des encoches, aucun sommet a plus de 0,02 p devant le bord du bouton (pas de levre
+//     entre deux petales) ;
+//   - festons : le contour d'un petale, dans le plan (y, h), passe sous son enveloppe convexe (centre de la rosace
+//     compris) ; creux = distance d'un point du contour au bord de l'enveloppe ; 2 creux de plus de 0,05 p par petale
+//     (un par epaule), le plus profond de chaque petale a 0,1 p au moins ; controle negatif : un arc de cercle n'en a
+//     aucun ;
+//   - ondulation du bord : maxima stricts de x sur le contour, hors des deux echantillons du bout des flancs, de
+//     proeminence (descente vers un point plus haut ou vers le bout du petale) d'au moins 0,05 p : 2 par petale (un par
+//     epaule) ; au plancher de 0,02 p, toujours 2 (pas de maximum parasite de 0,02 a 0,05 p) ;
+//   - nervure : a l'anneau le plus proche de mi-longueur, l'axe a 0,15 p au moins sous le plus saillant du petale ;
+//   - bouton : 0,5 p au moins devant le bord du bouton (volume lisible de face).
+TEST (TEST_cgarchi_classical_acanthus_fleuron, the_petals_are_broad_flat_and_wavy)
+{
+	using Planar = std::array<double, 2>;
+	// Distance de chaque point de `points` au bord de l'enveloppe convexe de `points` et de `centre` (0 sur le bord).
+	const auto belowHull = [] (const std::vector<Planar> &points, const Planar &centre) {
+		std::vector<Planar> all = points;
+		all.push_back (centre);
+		std::sort (all.begin (), all.end ());
+		const auto cross = [] (const Planar &o, const Planar &a, const Planar &b) {
+			return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+		};
+		std::vector<Planar> hull (2 * all.size ());
+		std::size_t k = 0;
+		for (std::size_t i = 0; i < all.size (); ++i)
+		{
+			while (k >= 2 && cross (hull[k - 2], hull[k - 1], all[i]) <= 0.0)
+				--k;
+			hull[k++] = all[i];
+		}
+		for (std::size_t i = all.size () - 1, t = k + 1; i-- > 0;)
+		{
+			while (k >= t && cross (hull[k - 2], hull[k - 1], all[i]) <= 0.0)
+				--k;
+			hull[k++] = all[i];
+		}
+		hull.resize (k - 1);
+		std::vector<double> depth;
+		for (const Planar &p : points)
+		{
+			double d = std::numeric_limits<double>::infinity ();
+			for (std::size_t e = 0; e < hull.size (); ++e)
+			{
+				const Planar &a = hull[e], &b = hull[(e + 1) % hull.size ()];
+				const double lx = b[0] - a[0], ly = b[1] - a[1], len2 = lx * lx + ly * ly;
+				const double t = len2 > 0.0 ? std::clamp (((p[0] - a[0]) * lx + (p[1] - a[1]) * ly) / len2, 0.0, 1.0) : 0.0;
+				d = std::min (d, std::hypot (p[0] - a[0] - t * lx, p[1] - a[1] - t * ly));
+			}
+			depth.push_back (d);
+		}
+		return depth;
+	};
+	// Creux de plus de `floor` : nombre de suites contigues et plus grand creux.
+	const auto dents = [] (const std::vector<double> &depth, double floor, double &deepest) {
+		int runs = 0;
+		for (std::size_t i = 0; i < depth.size (); ++i)
+			runs += depth[i] > floor && (i == 0 || depth[i - 1] <= floor) ? 1 : 0;
+		deepest = depth.empty () ? 0.0 : *std::max_element (depth.begin (), depth.end ());
+		return runs;
+	};
+	// Maxima stricts de v (hors des deux bouts) de proeminence >= floor ; `least` recoit la plus petite d'entre elles.
+	const auto prominent = [] (const std::vector<double> &v, double floor, double &least) {
+		int count = 0;
+		for (std::size_t i = 1; i + 1 < v.size (); ++i)
+		{
+			if (!(v[i] > v[i - 1] && v[i] > v[i + 1]))
+				continue;
+			double left = v[i], right = v[i];
+			for (std::size_t j = i; j > 0 && v[j - 1] <= v[i]; --j)
+				left = std::min (left, v[j - 1]);
+			for (std::size_t j = i; j + 1 < v.size () && v[j + 1] <= v[i]; ++j)
+				right = std::min (right, v[j + 1]);
+			const double p = v[i] - std::max (left, right);
+			if (p >= floor)
+			{
+				++count;
+				least = std::min (least, p);
+			}
+		}
+		return count;
+	};
+	{
+		std::vector<Planar> arc;
+		for (int k = -8; k <= 8; ++k)
+			arc.push_back ({4.0 * std::sin (0.07 * k), 4.0 * std::cos (0.07 * k)});
+		double deepest = 0.0;
+		EXPECT_EQ (dents (belowHull (arc, {0.0, 0.0}), 0.05, deepest), 0);
+		EXPECT_LE (deepest, 1e-12);
+	}
+	for (const OrnamentDetail level : {OrnamentDetail::Light, OrnamentDetail::Heavy})
+	{
+		SCOPED_TRACE (LevelName (level));
+		const Rosette r = MakeRosette (level);
+		const int n = r.spec.petals * r.spec.samplesPerPetal, rings = r.spec.rings;
+		const int buttonRings = std::max (1, (rings - 1) / 4), petalRings = rings - 1 - buttonRings;
+		const auto at = [&] (int j, int i) -> const Point & { return r.parts[static_cast<std::size_t> (1 + (j - 1) * n + (i + n) % n)]; };
+		const double edge = at (1 + buttonRings, 0)[0];
+		const double button = r.parts[0][0] - edge;
+		std::vector<int> notches;
+		for (int i = 0; i < n; ++i)
+			if (std::fabs (std::hypot (at (rings, i)[1], at (rings, i)[2] - r.parts[0][2]) - r.spec.notchRadius) <= kTau)
+				notches.push_back (i);
+		ASSERT_EQ (notches.size (), 5u);
+		const int mid = 1 + buttonRings + static_cast<int> (std::lround (0.5 * petalRings));
+		double bulge = -std::numeric_limits<double>::infinity (), scallop = std::numeric_limits<double>::infinity (), wave = scallop, vein = scallop;
+		double broad = scallop, lip = bulge, faint = scallop;
+		int dentsMin = 99, dentsMax = 0, wavesMin = 99, wavesMax = 0, faintMin = 99, faintMax = 0;
+		for (const int i : notches)
+			for (int j = 1 + buttonRings; j <= rings; ++j)
+				lip = std::max (lip, at (j, i)[0] - edge);
+		for (std::size_t p = 0; p < notches.size (); ++p)
+		{
+			const int first = notches[p] + 1;
+			const int last = notches[(p + 1) % notches.size ()] + (p + 1 == notches.size () ? n : 0) - 1;
+			std::vector<Planar> rim;
+			std::vector<double> x;
+			double ridge = -std::numeric_limits<double>::infinity ();
+			int wide = 0;
+			for (int i = first; i <= last; ++i)
+			{
+				wide += std::hypot (at (rings, i)[1], at (rings, i)[2] - r.parts[0][2]) >= 0.8 * r.spec.tipRadius ? 1 : 0;
+				rim.push_back ({at (rings, i)[1], at (rings, i)[2]});
+				x.push_back (at (rings, i)[0]);
+				ridge = std::max (ridge, at (mid, i)[0]);
+				for (int j = 1 + buttonRings; j <= rings; ++j)
+					bulge = std::max (bulge, at (j, i)[0] - edge);
+			}
+			double deepest = 0.0;
+			const int d = dents (belowHull (rim, {r.parts[0][1], r.parts[0][2]}), 0.05, deepest);
+			dentsMin = std::min (dentsMin, d);
+			dentsMax = std::max (dentsMax, d);
+			scallop = std::min (scallop, deepest);
+			const int w = prominent (x, 0.05, wave);
+			wavesMin = std::min (wavesMin, w);
+			wavesMax = std::max (wavesMax, w);
+			const int f = prominent (x, 0.02, faint);
+			faintMin = std::min (faintMin, f);
+			faintMax = std::max (faintMax, f);
+			broad = std::min (broad, static_cast<double> (wide) / r.spec.samplesPerPetal);
+			vein = std::min (vein, ridge - at (mid, (first + last) / 2)[0]);
+		}
+		EXPECT_GE (broad, 0.85);
+		EXPECT_LE (bulge, 0.35);
+		EXPECT_LE (lip, 0.02);
+		EXPECT_EQ (dentsMin, 2);
+		EXPECT_EQ (dentsMax, 2);
+		EXPECT_GE (scallop, 0.1);
+		EXPECT_EQ (wavesMin, 2);
+		EXPECT_EQ (wavesMax, 2);
+		EXPECT_EQ (faintMin, 2);
+		EXPECT_EQ (faintMax, 2);
+		EXPECT_GE (vein, 0.15);
+		EXPECT_GE (button, 0.5);
+		std::printf ("%s : petales : largeur %.3f ; encoches %.4f p\n", LevelName (level), broad, lip);
+		std::printf ("%s : petales : bombement %.3f p ; festons %d par petale, creux %.3f p ; bord %d ondes, proeminence %.3f p ; nervure %.3f p "
+		             "(anneau %d) ; bouton %.3f p\n",
+		             LevelName (level), bulge, dentsMin, scallop, wavesMin, wave, vein, mid, button);
+	}
+}
+
+// Ombrage du corps des petales : deux faces avant voisines y font entre leurs normales un angle inferieur au seuil de
+// lissage du rendu (kDefaultCreaseAngleDeg), sans quoi chaque facette est rendue comme un plan qui s'allume d'un bloc.
+// Corps : quads de la face avant du bord du bouton a l'anneau u = waveStart (u de l'anneau exterieur du quad), hors des
+// deux derniers intervalles d'echantillons de chaque flanc ; toute arete partagee par deux faces de la face avant des
+// petales dont l'une est dans le corps est mesuree (bord ondule et flancs exclus de l'instrument : plis restants,
+// Dt-111). Le bord du bouton (u = 0) est hors de l'instrument : les faces du bouton ne sont pas mesurees.
+TEST (TEST_cgarchi_classical_acanthus_fleuron, the_petal_bodies_shade_smoothly)
+{
+	for (const OrnamentDetail level : {OrnamentDetail::Light, OrnamentDetail::Heavy})
+	{
+		SCOPED_TRACE (LevelName (level));
+		const Rosette r = MakeRosette (level);
+		const int spp = r.spec.samplesPerPetal, n = r.spec.petals * spp, rings = r.spec.rings;
+		const int buttonRings = std::max (1, (rings - 1) / 4), petalRings = rings - 1 - buttonRings;
+		// Distance en echantillons a l'axe du petale (0 sur l'axe, spp / 2 a l'encoche), comme ContourSample.
+		const auto rank = [&] (int i) {
+			const int m = (i + n / 2) % spp;
+			return std::abs (2 * m > spp ? m - spp : m);
+		};
+		// Face avant : par colonne i, un triangle du centre puis deux par quad (j, j + 1), j de 1 a rings - 1.
+		std::vector<std::size_t> faces;
+		std::vector<char> body;
+		for (int i = 0; i < n; ++i)
+			for (int j = 1 + buttonRings; j < rings; ++j)
+				for (int t = 0; t < 2; ++t)
+				{
+					faces.push_back (static_cast<std::size_t> (i * (2 * rings - 1) + 1 + 2 * (j - 1) + t));
+					const double uOuter = static_cast<double> (j - buttonRings) / petalRings;
+					body.push_back (uOuter <= r.spec.waveStart + kTau && std::min (rank (i), rank ((i + 1) % n)) <= spp / 2 - 3 ? 1 : 0);
+				}
+		const auto normal = [&] (std::size_t f) {
+			const auto &tri = r.piece.triangles[f];
+			const Point &a = r.parts[tri[0]], &b = r.parts[tri[1]], &c = r.parts[tri[2]];
+			const Point u {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, v {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+			const Point nrm {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+			const double len = std::sqrt (nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2]);
+			EXPECT_GT (len, 0.0) << "face " << f;
+			return Point {nrm[0] / len, nrm[1] / len, nrm[2] / len};
+		};
+		std::unordered_map<std::uint64_t, std::vector<std::size_t>> edges;
+		for (std::size_t k = 0; k < faces.size (); ++k)
+		{
+			const auto &tri = r.piece.triangles[faces[k]];
+			for (std::size_t e = 0; e < 3; ++e)
+			{
+				const std::uint64_t a = tri[e], b = tri[(e + 1) % 3];
+				edges[std::min (a, b) << 32 | std::max (a, b)].push_back (k);
+			}
+		}
+		double worst = 0.0;
+		int pairs = 0;
+		for (const auto &edge : edges)
+		{
+			if (edge.second.size () != 2 || !(body[edge.second[0]] || body[edge.second[1]]))
+				continue;
+			const Point p = normal (faces[edge.second[0]]), q = normal (faces[edge.second[1]]);
+			const double angle = std::acos (std::clamp (p[0] * q[0] + p[1] * q[1] + p[2] * q[2], -1.0, 1.0)) * 180.0 / kPi;
+			EXPECT_TRUE (std::isfinite (angle)) << "faces " << faces[edge.second[0]] << ", " << faces[edge.second[1]];
+			worst = std::max (worst, angle);
+			++pairs;
+		}
+		// Paires mesurees : diagonales des quads du corps + aretes radiales entre colonnes + aretes annulaires entre
+		// anneaux (celles du bord du bouton exclues, celles du bord ondule comprises). Light : 180 + 195 + 180 ;
+		// Heavy : 700 + 735 + 700.
+		EXPECT_EQ (pairs, level == OrnamentDetail::Light ? 555 : 2135);
+		EXPECT_LT (worst, kDefaultCreaseAngleDeg);
+		std::printf ("%s : corps des petales : diedre max %.1f deg (seuil de lissage %.0f), %d paires\n", LevelName (level), worst,
+		             static_cast<double> (kDefaultCreaseAngleDeg), pairs);
 	}
 }
 
@@ -742,11 +1045,23 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_guards_name_their_cause)
 	const detail::FleuronSpec base = detail::DefaultFleuronSpec (OrnamentDetail::Light);
 	EXPECT_EQ (message (base, c.tour), "");
 	detail::FleuronSpec s = base;
-	s.petals = 15;
-	expect (s, "petals pair");
+	s.petals = 3;
+	expect (s, "petals >= 4");
 	s = base;
 	s.petals = 2;
-	expect (s, "petals pair");
+	expect (s, "petals >= 4");
+	for (const int petals : {4, 6, 16})
+	{
+		s = base;
+		s.petals = petals;
+		EXPECT_EQ (message (s, c.tour), "") << petals;
+	}
+	s = base;
+	s.grooveWidth = 0.0;
+	expect (s, "grooveWidth");
+	s = base;
+	s.crownLift = -0.05;
+	expect (s, "crownLift");
 	s = base;
 	s.samplesPerPetal = 3;
 	expect (s, "samplesPerPetal");
@@ -763,7 +1078,7 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_guards_name_their_cause)
 	s.coreRadius = s.buttonRadius;
 	expect (s, "noyau hors du bouton");
 	s = base;
-	s.petalGap = 1.6;
+	s.petalGap = 5.2;
 	expect (s, "plus large que leur pas");
 	s = base;
 	s.notchRadius = 3.5;
@@ -776,10 +1091,28 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_guards_name_their_cause)
 	expect (s, "carre des cornes");
 	s = base;
 	s.petalGap = -0.1;
-	expect (s, "jour entre petales, reliefs et jeu finis et >= 0");
+	expect (s, "jour entre petales, reliefs, festons et jeu finis et >= 0");
 	s = base;
 	s.clearance = -0.05;
-	expect (s, "jour entre petales, reliefs et jeu finis et >= 0");
+	expect (s, "jour entre petales, reliefs, festons et jeu finis et >= 0");
+	s = base;
+	s.scallopDepth = -0.1;
+	expect (s, "jour entre petales, reliefs, festons et jeu finis et >= 0");
+	s = base;
+	s.edgeWave = -0.1;
+	expect (s, "jour entre petales, reliefs, festons et jeu finis et >= 0");
+	s = base;
+	s.tipFlatten = 1.0;
+	expect (s, "tipFlatten dans [0, 1[");
+	s = base;
+	s.waveStart = 1.0;
+	expect (s, "waveStart dans [0, 1[");
+	s = base;
+	s.waves = 0;
+	expect (s, "waves >= 1");
+	s = base;
+	s.scallopDepth = 6.0;
+	expect (s, "festons sous l'encoche");
 	s = base;
 	s.stemSection = 5;
 	expect (s, "stemSection pair et >= 4");
@@ -1095,24 +1428,37 @@ struct OrnamentCase
 	double scale;
 	detail::CapitalEnvelope env;
 	CapitalOrnament ornament;
+	bool joint = false;   // AcanthusOptions::jointHelices
 };
 
+std::vector<OrnamentCase> BuildOrnamentCases (bool joint)
+{
+	std::vector<OrnamentCase> out;
+	const OrderData &order = ClassicalOrders ().Get (Order::Corinthian);
+	const ColumnProfile &profile = DefaultColumn ().profile;
+	for (const OrnamentDetail d : {OrnamentDetail::Light, OrnamentDetail::Heavy})
+		for (const double scale : {1.0, 2.0})
+		{
+			AcanthusOptions o;
+			o.detail = d;
+			o.scale = scale;
+			o.jointHelices = joint;
+			out.push_back ({d, scale, detail::ReadCapitalEnvelope (order, profile, scale), BuildCorinthianOrnament (order, profile, o), joint});
+		}
+	return out;
+}
+
+// Ornement par defaut (helices au releve de la pl. XXVI).
 const std::vector<OrnamentCase> &OrnamentCases ()
 {
-	static const std::vector<OrnamentCase> cases = [] {
-		std::vector<OrnamentCase> out;
-		const OrderData &order = ClassicalOrders ().Get (Order::Corinthian);
-		const ColumnProfile &profile = DefaultColumn ().profile;
-		for (const OrnamentDetail d : {OrnamentDetail::Light, OrnamentDetail::Heavy})
-			for (const double scale : {1.0, 2.0})
-			{
-				AcanthusOptions o;
-				o.detail = d;
-				o.scale = scale;
-				out.push_back ({d, scale, detail::ReadCapitalEnvelope (order, profile, scale), BuildCorinthianOrnament (order, profile, o)});
-			}
-		return out;
-	}();
+	static const std::vector<OrnamentCase> cases = BuildOrnamentCases (false);
+	return cases;
+}
+
+// Helices jointives (jointHelices), pour les seuls tests qui comparent les deux etats.
+const std::vector<OrnamentCase> &JointOrnamentCases ()
+{
+	static const std::vector<OrnamentCase> cases = BuildOrnamentCases (true);
 	return cases;
 }
 
@@ -1146,7 +1492,7 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_ornament_ends_with_four_fleur
 			EXPECT_EQ (p.vertexEnd - p.vertexBegin, r.piece.positions.size ()) << k;
 			const Point centre = MeshParts (*c.ornament.mesh, c.env, p.vertexBegin);
 			EXPECT_NEAR (std::remainder (std::atan2 (centre[1], centre[0]) - 0.5 * kPi * static_cast<double> (k), 2.0 * kPi), 0.0, 1e-6) << k;
-			EXPECT_NEAR (centre[2], DefaultColumn ().tour.top - kC - r.spec.tipRadius, 1e-4) << k;
+			EXPECT_NEAR (centre[2], r.parts[0][2], 1e-4) << k;
 		}
 		EXPECT_EQ (P.back ().vertexEnd, static_cast<unsigned> (c.ornament.mesh->GetNVertices ()));
 		EXPECT_EQ (P.back ().faceEnd, static_cast<unsigned> (c.ornament.mesh->GetNFaces ()));
@@ -1305,6 +1651,73 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, each_fleuron_keeps_c_from_the_oth
 	}
 }
 
+// La pose de la rosace ne depend pas du jour de la paire d'H a l'axe de face (registre AC-111) : avec les helices
+// au releve de la pl. XXVI (defaut, 2,12 p) comme avec les helices jointives (jointHelices, c / 2), jour >= c entre
+// la rosace et la paire d'helices de sa face (representante de la tige 0 et son image par y -> -y), sommets contre
+// triangles dans les deux sens.
+TEST (TEST_cgarchi_classical_acanthus_fleuron, the_rosette_clears_the_helix_pair_at_either_face_gap)
+{
+	const Column &col = DefaultColumn ();
+	for (const OrnamentDetail level : {OrnamentDetail::Light, OrnamentDetail::Heavy})
+		for (const bool joint : {false, true})
+		{
+			SCOPED_TRACE (std::string (LevelName (level)) + (joint ? ", jointives" : ", releve"));
+			const Rosette r = MakeRosette (level);
+			const detail::VoluteSpec spec = detail::DefaultHelixSpec (level, joint);
+			const detail::VolutePiece helix = detail::BuildVoluteRibbon (col.env, spec, 0);
+			std::vector<Point> hp;
+			double yLow = 1e9;
+			for (const Point &p : helix.positions)
+			{
+				hp.push_back (Parts (p, col.env));
+				yLow = std::min (yLow, hp.back ()[1]);
+			}
+			if (joint)
+				ASSERT_NEAR (2.0 * yLow, spec.faceGap, 1e-6);
+			else
+				ASSERT_NEAR (2.0 * yLow, 2.2, 0.6);
+			// Boite de la rosace elargie de 3 p : hors d'elle, un sommet ou un triangle d'helice est a plus de 3 p.
+			Point lo {1e9, 1e9, 1e9}, hi {-1e9, -1e9, -1e9};
+			for (const Point &q : r.parts)
+				for (int a = 0; a < 3; ++a)
+				{
+					lo[a] = std::min (lo[a], q[a] - 3.0);
+					hi[a] = std::max (hi[a], q[a] + 3.0);
+				}
+			double least = 1e9;
+			int near = 0;
+			for (const double sign : {1.0, -1.0})
+			{
+				const auto H = [&] (unsigned v) { return Point {hp[v][0], sign * hp[v][1], hp[v][2]}; };
+				const auto inside = [&] (const Point &p) {
+					return p[0] >= lo[0] && p[0] <= hi[0] && p[1] >= lo[1] && p[1] <= hi[1] && p[2] >= lo[2] && p[2] <= hi[2];
+				};
+				for (const auto &t : helix.triangles)
+				{
+					const Point a = H (t[0]), b = H (t[1]), d = H (t[2]);
+					bool touches = true;
+					for (int k = 0; k < 3 && touches; ++k)
+						touches = std::max ({a[k], b[k], d[k]}) >= lo[k] && std::min ({a[k], b[k], d[k]}) <= hi[k];
+					if (!touches)
+						continue;
+					++near;
+					for (const Point &q : r.parts)
+						least = std::min (least, acanthus_test::PointTriangleDistance (q, a, b, d));
+				}
+				for (unsigned v = 0; v < hp.size (); ++v)
+					if (inside (H (v)))
+						for (const auto &t : r.piece.triangles)
+							least = std::min (least, acanthus_test::PointTriangleDistance (H (v), r.parts[t[0]], r.parts[t[1]], r.parts[t[2]]));
+			}
+			EXPECT_GT (near, 0);
+			least = std::min (least, 3.0);
+			EXPECT_LT (least, 3.0);
+			EXPECT_GE (least, kC - 1e-9);
+			std::printf ("%s, %s (paire a %.3f p) : jour rosace / paire d'helices %.4f p\n", LevelName (level), joint ? "jointives" : "releve",
+			             2.0 * yLow, least);
+		}
+}
+
 // K49' : dans le maillage de la colonne, jour >= c entre chaque G et le tour, a 8, 48, 256 secteurs et cannele,
 // Light et Heavy (le dos de la rosace lu au reglage de la colonne).
 TEST (TEST_cgarchi_classical_acanthus_fleuron, the_column_keeps_c_between_fleurons_and_tour)
@@ -1358,39 +1771,43 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_column_keeps_c_between_fleuro
 		}
 }
 
-// K56 (registre AC-46) : le prefixe F + E + C + D + V + H (70 576 / 299 888 premieres faces, 35 432 / 150 088 premiers
-// sommets) ne change pas avec les fleurons : topologie a l'egalite, somme ponderee a 1e-8 (relatif), boite a 4 ulp
-// float ; octets (FNV-1a) avec MSVC seulement.
+// K56 (registre AC-46) : le prefixe F + E + C + D + V + H (les pieces avant le premier G) ne change pas avec les
+// fleurons : topologie a l'egalite, somme ponderee a 1e-8 (relatif), boite a 4 ulp float ; octets (FNV-1a) avec MSVC
+// seulement. Avec les helices jointives (jointHelices), le prefixe est celui des helices a c / 2 d'avant le reglage.
 TEST (TEST_cgarchi_classical_acanthus_fleuron, the_prefix_before_the_fleurons_is_unchanged)
 {
 	struct Expected
 	{
 		OrnamentDetail detail;
 		double scale;
+		bool joint;
 		unsigned vertices, faces;
 		std::uint64_t topology, bits;
 		double weighted;
 		std::array<double, 3> lo, hi;
 	};
 	const Expected expected[] = {
-	    {OrnamentDetail::Light, 1.0, 35432, 70576, 0x4c298c6d7fce8f8aULL, 0x24df88e2678f4d78ULL, 73620983702890.125, {-26.9386864, -26.9386864, 318.049988}, {26.9386864, 26.9386864, 353.730011}},
-	    {OrnamentDetail::Light, 2.0, 35432, 70576, 0x4c298c6d7fce8f8aULL, 0x555de31c4ec27d79ULL, 294483934811560.5, {-53.8773727, -53.8773727, 636.099976}, {53.8773727, 53.8773727, 707.460022}},
-	    {OrnamentDetail::Heavy, 1.0, 150088, 299888, 0xfe902385b15916d9ULL, 0x52d612ad7ec5ef7cULL, 1309066321024595.2, {-26.99617, -26.99617, 318.049988}, {26.99617, 26.99617, 353.730011}},
-	    {OrnamentDetail::Heavy, 2.0, 150088, 299888, 0xfe902385b15916d9ULL, 0x5637499c633081b1ULL, 5236265284098381, {-53.9923401, -53.9923401, 636.099976}, {53.9923401, 53.9923401, 707.460022}}};
+	    {OrnamentDetail::Light, 1.0, true, 37424, 74560, 0x654b0a8296148201ULL, 0x446b4d683f6de7b8ULL, 82465527926725.031, {-26.382225, -26.382225, 318.049988}, {26.382225, 26.382225, 353.730011}},
+	    {OrnamentDetail::Light, 2.0, true, 37424, 74560, 0x654b0a8296148201ULL, 0xaaa24d62c4e73978ULL, 329862111706900.12, {-52.7644501, -52.7644501, 636.099976}, {52.7644501, 52.7644501, 707.460022}},
+	    {OrnamentDetail::Heavy, 1.0, true, 155840, 311392, 0xa25467bfd5980d4aULL, 0xe4cad5e2bd3430e5ULL, 1416874706439969.8, {-26.5006428, -26.5006428, 318.049988}, {26.5006428, 26.5006428, 353.730011}},
+	    {OrnamentDetail::Heavy, 2.0, true, 155840, 311392, 0xa25467bfd5980d4aULL, 0xcabd623a0754d7f5ULL, 5667498825759879, {-53.0012856, -53.0012856, 636.099976}, {53.0012856, 53.0012856, 707.460022}},
+	    {OrnamentDetail::Light, 1.0, false, 37336, 74384, 0x117fd575b9a61592ULL, 0xbb45500c01a7c963ULL, 82051815070551.047, {-26.382225, -26.382225, 318.049988}, {26.382225, 26.382225, 353.730011}},
+	    {OrnamentDetail::Light, 2.0, false, 37336, 74384, 0x117fd575b9a61592ULL, 0x23b2c854d634613bULL, 328207260282204.19, {-52.7644501, -52.7644501, 636.099976}, {52.7644501, 52.7644501, 707.460022}},
+	    {OrnamentDetail::Heavy, 1.0, false, 155704, 311120, 0x5ad6d5041333ce89ULL, 0x9c13724b65ccae72ULL, 1414092022235716.5, {-26.5006428, -26.5006428, 318.049988}, {26.5006428, 26.5006428, 353.730011}},
+	    {OrnamentDetail::Heavy, 2.0, false, 155704, 311120, 0x5ad6d5041333ce89ULL, 0x2627a7a880cebb6aULL, 5656368088942866, {-53.0012856, -53.0012856, 636.099976}, {53.0012856, 53.0012856, 707.460022}}};
 	for (const Expected &e : expected)
 	{
 		const OrnamentCase *c = nullptr;
-		for (const OrnamentCase &k : OrnamentCases ())
+		for (const OrnamentCase &k : e.joint ? JointOrnamentCases () : OrnamentCases ())
 			if (k.detail == e.detail && k.scale == e.scale)
 				c = &k;
 		ASSERT_NE (c, nullptr);
-		SCOPED_TRACE (std::string (LevelName (e.detail)) + ", echelle " + std::to_string (e.scale));
+		SCOPED_TRACE (std::string (LevelName (e.detail)) + ", echelle " + std::to_string (e.scale) + (e.joint ? ", jointives" : ", releve"));
 		ASSERT_EQ (c->ornament.pieces.size (), kFirstFleuron + detail::kFleurons);
-		ASSERT_EQ (c->ornament.pieces[kFirstFleuron].vertexBegin, e.vertices);
-		ASSERT_EQ (c->ornament.pieces[kFirstFleuron].faceBegin, e.faces);
-		ASSERT_GE (c->ornament.mesh->GetNVertices (), static_cast<int> (e.vertices));
-		ASSERT_GE (c->ornament.mesh->GetNFaces (), static_cast<int> (e.faces));
-		const acanthus_test::PrefixPrint p = acanthus_test::MeasurePrefix (*c->ornament.mesh, e.vertices, e.faces);
+		const unsigned vertices = c->ornament.pieces[kFirstFleuron].vertexBegin, faces = c->ornament.pieces[kFirstFleuron].faceBegin;
+		EXPECT_EQ (vertices, e.vertices);
+		EXPECT_EQ (faces, e.faces);
+		const acanthus_test::PrefixPrint p = acanthus_test::MeasurePrefix (*c->ornament.mesh, vertices, faces);
 		EXPECT_EQ (p.topology, e.topology);
 		EXPECT_NEAR (p.weighted, e.weighted, 1e-8 * e.weighted);
 		for (std::size_t k = 0; k < 3; ++k)
@@ -1401,22 +1818,28 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_prefix_before_the_fleurons_is
 #if defined (_MSC_VER)
 		EXPECT_EQ (p.bits, e.bits);
 #endif
-		std::printf ("K56 %s %.1f topo=0x%016llxULL bits=0x%016llxULL weighted=%.17g lo=%.9g,%.9g,%.9g hi=%.9g,%.9g,%.9g\n", LevelName (e.detail), e.scale,
-		             static_cast<unsigned long long> (p.topology), static_cast<unsigned long long> (p.bits), p.weighted, p.lo[0], p.lo[1], p.lo[2],
+		std::printf ("K56 %s %.1f %s %u %u topo=0x%016llxULL bits=0x%016llxULL weighted=%.17g lo=%.9g,%.9g,%.9g hi=%.9g,%.9g,%.9g\n", LevelName (e.detail),
+		             e.scale, e.joint ? "jointives" : "releve", vertices, faces, static_cast<unsigned long long> (p.topology), static_cast<unsigned long long> (p.bits), p.weighted, p.lo[0], p.lo[1], p.lo[2],
 		             p.hi[0], p.hi[1], p.hi[2]);
 	}
 }
 
 // K54 : vue de face (rayon le long de x contre les triangles des pieces F a H), la tige est cachee par la pointe de E
-// sur l'axe de face jusqu'a h 24,25 (anneau le plus bas compris) et entierement visible a partir de h 24,55 ; les D
-// interieurs ne la masquent pas.
+// sur l'axe de face jusqu'a h 24,25 (anneau le plus bas compris) ; a partir de h 24,55, elle est entierement visible
+// avec les helices au releve (defaut, aucun sommet masque) ; avec les helices jointives (jointHelices, AC-101,
+// AC-111), seule la paire la masque, entre h 28 et 32,5, sur au plus 6 sommets (Light) ou 70 (Heavy), 4 et 58
+// mesures (Dt-92) ; entierement visible au-dessus ; les D interieurs ne la masquent pas.
 TEST (TEST_cgarchi_classical_acanthus_fleuron, the_stem_foot_hides_behind_the_middle_leaf)
 {
-	for (const OrnamentCase &c : OrnamentCases ())
+	std::vector<const OrnamentCase *> cases;
+	for (const std::vector<OrnamentCase> *set : {&OrnamentCases (), &JointOrnamentCases ()})
+		for (const OrnamentCase &k : *set)
+			if (k.scale == 1.0)
+				cases.push_back (&k);
+	for (const OrnamentCase *pc : cases)
 	{
-		if (c.scale != 1.0)
-			continue;
-		SCOPED_TRACE (LevelName (c.detail));
+		const OrnamentCase &c = *pc;
+		SCOPED_TRACE (std::string (LevelName (c.detail)) + (c.joint ? " jointives" : " releve"));
 		const Mesh &m = *c.ornament.mesh;
 		const std::vector<CapitalPiece> &P = c.ornament.pieces;
 		ASSERT_EQ (P.size (), kFirstFleuron + detail::kFleurons);
@@ -1459,7 +1882,8 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_stem_foot_hides_behind_the_mi
 		const detail::FleuronSpec spec = detail::DefaultFleuronSpec (c.detail);
 		const unsigned stemBegin = P[kFirstFleuron].vertexBegin + MakeRosette (c.detail).piece.rosetteVertices;
 		const unsigned q = static_cast<unsigned> (spec.stemSection);
-		int low = 0, lowHidden = 0, high = 0, highHidden = 0, byOthers = 0;
+		int low = 0, lowHidden = 0, high = 0, highHidden = 0, byOthers = 0, byHelices = 0, outsidePair = 0, above = 0, aboveHidden = 0;
+		double pairLow = std::numeric_limits<double>::infinity (), pairHigh = -std::numeric_limits<double>::infinity ();
 		bool lowestHidden = true;
 		for (unsigned v = stemBegin; v < P[kFirstFleuron].vertexEnd; ++v)
 		{
@@ -1479,7 +1903,20 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_stem_foot_hides_behind_the_mi
 			else if (o[2] >= 24.55)
 			{
 				++high;
-				highHidden += by >= 0 ? 1 : 0;
+				const bool byPair = by == static_cast<int> (CapitalPieceKind::Helix);
+				highHidden += by >= 0 && !byPair ? 1 : 0;
+				byHelices += byPair ? 1 : 0;
+				outsidePair += byPair && (o[2] < 28.0 || o[2] > 32.5) ? 1 : 0;
+				if (byPair)
+				{
+					pairLow = std::min (pairLow, o[2]);
+					pairHigh = std::max (pairHigh, o[2]);
+				}
+				if (o[2] > 32.5)
+				{
+					++above;
+					aboveHidden += by >= 0 ? 1 : 0;
+				}
 			}
 		}
 		EXPECT_GT (low, 0);
@@ -1488,7 +1925,13 @@ TEST (TEST_cgarchi_classical_acanthus_fleuron, the_stem_foot_hides_behind_the_mi
 		EXPECT_EQ (byOthers, 0);
 		EXPECT_GT (high, 0);
 		EXPECT_EQ (highHidden, 0);
-		std::printf ("%s : K54 tige cachee sous h 24,25 : %d / %d sommets avant (par E) ; au-dessus de h 24,55 : %d / %d caches\n",
-		             LevelName (c.detail), lowHidden, low, highHidden, high);
+		EXPECT_EQ (outsidePair, 0);
+		EXPECT_LE (byHelices, !c.joint ? 0 : c.detail == OrnamentDetail::Light ? 6 : 70);
+		EXPECT_GT (above, 0);
+		EXPECT_EQ (aboveHidden, 0);
+		std::printf ("%s %s : K54 tige cachee sous h 24,25 : %d / %d sommets avant (par E) ; au-dessus de h 24,55 : %d / %d caches hors "
+		             "helices, %d par la paire d'helices (h %.3f a %.3f ; %d hors de h 28 a 32,5) ; au-dessus de h 32,5 : %d / %d caches\n",
+		             LevelName (c.detail), c.joint ? "jointives" : "releve", lowHidden, low, highHidden, high, byHelices, pairLow, pairHigh, outsidePair,
+		             aboveHidden, above);
 	}
 }

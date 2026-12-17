@@ -36,7 +36,7 @@ namespace
 	// Valeurs de doricCornice et de doricFlutes, dans l'ordre de leurs indices.
 	constexpr const char *kDoricCorniceNames[] = {"dentils", "mutules"};
 	constexpr const char *kDoricFluteNames[]   = {"segment60", "semicircle"};
-	constexpr const char *kCapitalOrnamentNames[] = {"none", "light", "heavy"};
+	constexpr const char *kCapitalOrnamentNames[] = {"none", "light", "heavy", "sculpted"};
 	static_assert(std::size(kCapitalOrnamentNames) == kCapitalOrnamentsCount, "un nom par choix de capitalOrnaments");
 
 	static_assert(classical::kOrderCount == 5, "LoadClassicalColumnFromJson enumere une cle par ordre");
@@ -95,7 +95,7 @@ namespace
 		const std::string root;
 		r.Known(doc, root, {"schema", "source", "order", "module", "pedestal", "entablature", "doricCornice", "envelope",
 		                    "volutes", "capitalOrnaments", "flutes", "doricFlutes", "radialSegments", "curveSegments",
-		                    "slenderness", "entasis"});
+		                    "slenderness", "entasis", "beakOverhang", "cornerTendrils", "jointHelices"});
 		r.Require(doc, root, {"order", "module", "pedestal", "entablature", "doricCornice", "envelope", "volutes",
 		                      "flutes", "doricFlutes", "radialSegments", "curveSegments"});
 
@@ -114,7 +114,8 @@ namespace
 		// Facultatif : absent vaut "none", quel que soit le defaut de la structure.
 		s.capitalOrnaments = 0;
 		if (doc.contains("capitalOrnaments"))
-			r.Enum(doc, root, "capitalOrnaments", {kCapitalOrnamentNames[0], kCapitalOrnamentNames[1], kCapitalOrnamentNames[2]},
+			r.Enum(doc, root, "capitalOrnaments",
+			       {kCapitalOrnamentNames[0], kCapitalOrnamentNames[1], kCapitalOrnamentNames[2], kCapitalOrnamentNames[3]},
 			       s.capitalOrnaments);
 		r.Boolean(doc, root, "flutes", s.flutes);
 		r.Enum(doc, root, "doricFlutes", {kDoricFluteNames[0], kDoricFluteNames[1]}, s.doricFlutes);
@@ -128,6 +129,19 @@ namespace
 		s.entasis = true;
 		if (doc.contains("entasis"))
 			r.Boolean(doc, root, "entasis", s.entasis);
+		// Facultatif : absent vaut 0, la saillie de Vignole.
+		s.beakOverhang = 0.f;
+		if (doc.contains("beakOverhang"))
+			r.Float(doc, root, "beakOverhang", Interval(kClassicalBeakOverhangMin, false, kClassicalBeakOverhangMax, false),
+			        s.beakOverhang);
+		// Facultatif : absent vaut false, sans vrille (Vignole).
+		s.cornerTendrils = false;
+		if (doc.contains("cornerTendrils"))
+			r.Boolean(doc, root, "cornerTendrils", s.cornerTendrils);
+		// Facultatif : absent vaut false, jour de la paire d'helices de Vignole.
+		s.jointHelices = false;
+		if (doc.contains("jointHelices"))
+			r.Boolean(doc, root, "jointHelices", s.jointHelices);
 	}
 
 	// Double le plus proche de la plus courte ecriture decimale de `f`, celle de
@@ -216,6 +230,11 @@ std::string ExportClassicalColumnJson (const ClassicalColumnSettings &s)
 		                            json_reader::NumberText(s.slenderness, kNumberPrecision) + " hors de [" +
 		                            json_reader::NumberText(kClassicalSlendernessMin, kNumberPrecision) + ", " +
 		                            json_reader::NumberText(kClassicalSlendernessMax, kNumberPrecision) + "]");
+	if (!(s.beakOverhang >= kClassicalBeakOverhangMin && s.beakOverhang <= kClassicalBeakOverhangMax))
+		throw std::invalid_argument("ExportClassicalColumnJson : beakOverhang " +
+		                            json_reader::NumberText(s.beakOverhang, kNumberPrecision) + " hors de [" +
+		                            json_reader::NumberText(kClassicalBeakOverhangMin, kNumberPrecision) + ", " +
+		                            json_reader::NumberText(kClassicalBeakOverhangMax, kNumberPrecision) + "]");
 
 	json j;
 	j["schema"]         = kClassicalColumnSchema;
@@ -238,6 +257,12 @@ std::string ExportClassicalColumnJson (const ClassicalColumnSettings &s)
 		j["slenderness"] = shortestDecimal(s.slenderness, "slenderness");
 	if (!s.entasis)
 		j["entasis"] = false;
+	if (s.beakOverhang != 0.f)
+		j["beakOverhang"] = shortestDecimal(s.beakOverhang, "beakOverhang");
+	if (s.cornerTendrils)
+		j["cornerTendrils"] = true;
+	if (s.jointHelices)
+		j["jointHelices"] = true;
 	return j.dump(2);
 }
 

@@ -37,13 +37,19 @@
 //
 //   colonne.tour (p) { module, segments_radiaux }   LatheColumn
 //   colonne.volutes (p) { module }                  AppendIonicVolutes, une piece
-//   colonne.acanthe (p, ornements) { module, segments_radiaux }
+//   colonne.acanthe (p, ornements) { module, segments_radiaux [, debord_becs]
+//                                    [, vrilles] [, helices_jointives] }
 //                                                   AppendCorinthianOrnament,
 //                                                   une piece
 //
 // `module` (m) : ClassicalColumnSettings::module, float ; `segments_radiaux`
-// (1) : radialSegments ; `ornements` : "aucun", "leger" ou "lourd"
-// (OrnamentDetail). Segments de courbe des volutes : ceux de `depart`. Les
+// (1) : radialSegments ; `ornements` : "aucun", "leger", "lourd" ou "sculpte"
+// (OrnamentDetail) ; `debord_becs` (ratio, facultatif, absent : 0) :
+// beakOverhang, reel de [0, 1], refuse hors de cet intervalle ; `vrilles` (1,
+// facultatif, absent : 0) : cornerTendrils, 0 ou 1, refuse sinon ;
+// `helices_jointives` (1, facultatif, absent : 0) : jointHelices, 0 ou 1,
+// refuse sinon. Segments de
+// courbe des volutes : ceux de `depart`. Les
 // pieces n'ont pas d'etiquette. Le puits ecrit float (double (v) + 0) : une
 // coordonnee -0,0 en sort +0,0 (contrainte K6 de column_grammar_feasibility.md,
 // regle du puits de la specification, paragraphe 8.2), les autres a l'identique.
@@ -123,6 +129,15 @@ struct ColumnDerivationContext
 	// Sorties. Apres une faute, ce que les terminaux ont ecrit avant elle.
 	std::optional<classical::ColumnProfile>                     profile;   // colonne.resultat
 	std::array<std::optional<double>, kColumnMarkCount>         marks;     // colonne.marque, y du profil
+	// colonne.acanthe, un element par appel qui construit un ornement (mot
+	// autre que aucun) : debord_becs recu, 0 s'il est absent.
+	std::vector<float>                                          beakOverhangs;
+	// colonne.acanthe, un element par appel qui construit un ornement : vrilles
+	// recu (1 : true), false s'il est absent.
+	std::vector<bool>                                           cornerTendrils;
+	// colonne.acanthe, un element par appel qui construit un ornement :
+	// helices_jointives recu (1 : true), false s'il est absent.
+	std::vector<bool>                                           jointHelices;
 };
 
 // Declaration de la bibliotheque `colonne`.
@@ -172,9 +187,13 @@ ColumnGrammarProfile DeriveColumnGrammarProfile (const classical::OrderData &ord
 
 // Valeurs des parametres de la grammaire, sortie = maillage :
 // ColumnProfileParameters (order, ColumnOptionsOf (order, settings)), puis
-// module (K-4), segments_radiaux, volutes et ornements. Leve
+// module (K-4), segments_radiaux, volutes et ornements ; debord_becs
+// (beakOverhang, K-4) seulement s'il n'est pas 0, si bien qu'une grammaire qui
+// ne le declare pas reste instanciable au defaut (registre AC-97) ; vrilles
+// (cornerTendrils, "1") seulement s'il est true, meme raison (AC-110) ;
+// helices_jointives (jointHelices, "1") seulement s'il est true (AC-111). Leve
 // std::invalid_argument si capitalOrnaments est hors de
-// [0, kCapitalOrnamentsCount).
+// [0, kCapitalOrnamentsCount) ou beakOverhang hors de [0, 1] (NaN compris).
 GrammarParameters ColumnMeshParameters (const classical::OrderData &order, const ClassicalColumnSettings &settings);
 
 using ColumnMarks = std::array<std::optional<double>, kColumnMarkCount>;
@@ -182,7 +201,23 @@ using ColumnMarks = std::array<std::optional<double>, kColumnMarkCount>;
 // Maillage de la colonne par `grammar` (sortie = maillage), avec le profil, ses
 // conflits de plan et ses cotes : implementation de BuildClassicalColumnMesh,
 // dont les messages portent le nom. Controles, dans cet ordre : source et ordre
-// (CheckedOrder), capitalOrnaments, derivation, CheckSourceOrnaments ; une
+// (CheckedOrder), capitalOrnaments et beakOverhang, declaration de debord_becs
+// par `grammar` si beakOverhang n'est pas 0 (refus « Leaf tip overhang
+// (beakOverhang <v>) demande, mais la grammaire ne declare pas le parametre
+// 'debord_becs' ... »), declaration de vrilles si cornerTendrils (refus
+// « Corner tendrils (cornerTendrils) demande, mais la grammaire ne declare pas
+// le parametre 'vrilles' ... »), declaration de helices_jointives si
+// jointHelices (refus « Joint helices (jointHelices) demande, mais la
+// grammaire ne declare pas le parametre 'helices_jointives' ... »),
+// derivation, CheckSourceOrnaments, puis, si
+// beakOverhang n'est pas 0, debord_becs recu par chaque appel de
+// colonne.acanthe qui construit un ornement (absent : 0) egal a beakOverhang
+// (refus « ... demande, mais colonne.acanthe recoit debord_becs <w> ... »),
+// et, si cornerTendrils, vrilles recu par chacun de ces appels egal a 1
+// (refus « ... demande, mais colonne.acanthe recoit vrilles 0 ... »), et, si
+// jointHelices, helices_jointives recu par chacun de ces appels egal a 1
+// (refus « ... demande, mais colonne.acanthe recoit helices_jointives 0 ... ») ;
+// une grammaire sans un tel appel n'est pas refusee (Dt-89) ; une
 // configuration que ce dernier refuse a donc ete derivee, cloture comprise
 // (Dt-64). Le maillage est celui du puits (sommets et faces), sans normale.
 // `profileOut`, `conflictsOut` (FindPlanConflicts) et `marksOut` ne sont ecrits

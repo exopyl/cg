@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <limits>
@@ -20,6 +21,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cgarchi/classical_acanthus.h>
 #include <cgarchi/classical_column_detail.h>
 #include <cgarchi/classical_entablature.h>
 #include <cgarchi/classical_orders.h>
@@ -470,16 +472,16 @@ TEST (TEST_cgarchi_column_grammar_references, the_fingerprints_of_the_column_mat
 		{2, true, false, 0, 10898, 21784, 0x126974a1b4b2f969ull, 0xa4748de702e27c93ull, {-1.94444442f, -1.94444442f, 0.f, 1.94444442f, 1.94444442f, 24.f}, 113.71726220929371},
 		{2, false, true, 0, 11514, 23016, 0x913e559ff35d7c56ull, 0x32fb59aa9584067bull, {-2.55555558f, -2.55555558f, 0.f, 2.55555558f, 2.55555558f, 22.5f}, 95.01594493503714},
 		{2, true, true, 0, 13866, 27720, 0x20dda0c69fdc3ba4ull, 0x86750147c2b3cc2full, {-2.55555558f, -2.55555558f, 0.f, 2.55555558f, 2.55555558f, 28.5f}, 145.82627936404808},
-		{3, false, false, 0, 6826, 13648, 0x6f420ea9442b5aadull, 0xbd00fc9ae9bed1f7ull, {-1.41666663f, -1.41666663f, 0.f, 1.41666663f, 1.41666663f, 20.f}, 65.726641230866946},
-		{3, true, false, 0, 10186, 20368, 0x370a617d6dffd731ull, 0x188498022812ec16ull, {-1.83333337f, -1.83333337f, 0.f, 1.83333337f, 1.83333337f, 27.f}, 124.01872843166292},
-		{3, false, true, 0, 11194, 22384, 0x627aab65b9b9649dull, 0x167374e1d26a5c32ull, {-2.94444442f, -2.94444442f, 0.f, 2.94444442f, 2.94444442f, 25.f}, 114.15936942449437},
-		{3, true, true, 0, 14554, 29104, 0x38739ce8a5c5c631ull, 0x1240fc522747f2ceull, {-2.94444442f, -2.94444442f, 0.f, 2.94444442f, 2.94444442f, 32.f}, 172.45145432906205},
+		{3, false, false, 0, 8206, 16408, 0xd0d6f16195fd7f48ull, 0x1aa730d604a3c307ull, {-1.41666663f, -1.41666663f, 0.f, 1.41666663f, 1.41666663f, 20.f}, 65.718263764400689},
+		{3, true, false, 0, 11566, 23128, 0x0ae51fb346f644a3ull, 0x23c724e064325806ull, {-1.83333337f, -1.83333337f, 0.f, 1.83333337f, 1.83333337f, 27.f}, 124.01035096519664},
+		{3, false, true, 0, 12202, 24400, 0xec3bddfdeb38b4c1ull, 0x3055bff40a0630caull, {-2.94444442f, -2.94444442f, 0.f, 2.94444442f, 2.94444442f, 25.f}, 114.15099195802819},
+		{3, true, true, 0, 15562, 31120, 0xf176c6a5f2b9d5eaull, 0xe6be1645c5abf186ull, {-2.94444442f, -2.94444442f, 0.f, 2.94444442f, 2.94444442f, 32.f}, 172.44307686259563},
 		{4, false, false, 0, 7162, 14320, 0x619fb20b8c111e2dull, 0x62bfc6bf71f20f63ull, {-1.41421354f, -1.41421354f, 0.f, 1.41421354f, 1.41421354f, 20.f}, 65.916156135073592},
 		{4, true, false, 0, 10634, 21264, 0x562beb87bf4faa4dull, 0x56969b02bcf3c4b0ull, {-1.83333337f, -1.83333337f, 0.f, 1.83333337f, 1.83333337f, 27.f}, 124.31164089729847},
 		{4, false, true, 0, 11922, 23840, 0xd37a9a0c4a59eaadull, 0xde0c574fe650cb87ull, {-2.83333325f, -2.83333325f, 0.f, 2.83333325f, 2.83333325f, 25.f}, 108.90524209271206},
 		{4, true, true, 0, 15394, 30784, 0x1c15b98039721b85ull, 0x333f5086b6f04101ull, {-2.83333325f, -2.83333325f, 0.f, 2.83333325f, 2.83333325f, 32.f}, 167.30072685493809},
-		{3, false, false, 1, 46602, 92880, 0xe0093ad0c70aab19ull, 0x9863aa1bc640b3ebull, {-1.49659371f, -1.49659371f, 0.f, 1.49659371f, 1.49659371f, 20.f}, 66.366931700765861},
-		{3, false, false, 2, 171898, 343472, 0x70a67066b4f44267ull, 0xa3f33974126a8cbbull, {-1.49978721f, -1.49978721f, 0.f, 1.49978721f, 1.49978721f, 20.f}, 66.366881325534479},
+		{3, false, false, 1, 49630, 98936, 0x9446e77a64bd9a91ull, 0x984e8e38b80f32f9ull, {-1.46567917f, -1.46567917f, 0.f, 1.46567917f, 1.46567917f, 20.f}, 66.11390051900284},
+		{3, false, false, 2, 176590, 352856, 0x72864279e60a6d0dull, 0x366b63ef5e5e8e07ull, {-1.47225797f, -1.47225797f, 0.f, 1.47225797f, 1.47225797f, 20.f}, 66.135362377608004},
 	};
 	ASSERT_EQ (sizeof kRows / sizeof kRows[0], 22u);
 	for (const Row &row : kRows)
@@ -830,8 +832,8 @@ TEST (TEST_cgarchi_column_grammar_references, the_public_profile_builders_run_th
 
 // Coordonnées −0,0 (K-8) des maillages des 56 lignes des deux tables figées,
 // au compte de sommets figé : aucune dans le maillage public, que le puits
-// rend +0,0 ; dans le maillage de l'oracle codé à la main, 26 sur la ligne 21
-// et 60 sur la ligne 22 de la table Vignole (ornement corinthien Light et
+// rend +0,0 ; dans le maillage de l'oracle codé à la main, 34 sur la ligne 21
+// et 72 sur la ligne 22 de la table Vignole (ornement corinthien Light et
 // Heavy, axe y), aucune sur les 20 autres. Ce compte justifie les vertexBytes
 // des lignes 21 et 22 (K-15) ; l'oracle ne connaît que Vignole.
 TEST (TEST_cgarchi_column_grammar_references, the_negative_zeros_of_the_frozen_rows_are_counted)
@@ -852,7 +854,7 @@ TEST (TEST_cgarchi_column_grammar_references, the_negative_zeros_of_the_frozen_r
 			++rows;
 			if (!vignole)
 				continue;
-			const std::size_t expected = i + 1 == 21 ? 26u : i + 1 == 22 ? 60u : 0u;
+			const std::size_t expected = i + 1 == 21 ? 34u : i + 1 == 22 ? 72u : 0u;
 			const NegativeZeros oracle = CountNegativeZeros (*HandCodedMesh (s));
 			EXPECT_EQ (oracle.Total (), expected);
 			EXPECT_EQ (oracle.axis[1], expected);
@@ -893,7 +895,7 @@ TEST (TEST_cgarchi_column_grammar_references, the_profile_matrix_equals_the_hand
 }
 
 // Maillages publics égaux par valeur des float à l'oracle sur ProfileMatrix ×
-// capitalOrnaments {none, light, heavy} : 768 maillages.
+// capitalOrnaments {none, light, heavy, sculpted} : 1 024 maillages.
 TEST (TEST_cgarchi_column_grammar_references, the_meshes_of_the_profile_matrix_and_ornaments_equal_the_hand_coded_oracle)
 {
 	std::size_t meshes = 0;
@@ -907,7 +909,7 @@ TEST (TEST_cgarchi_column_grammar_references, the_meshes_of_the_profile_matrix_a
 			EXPECT_EQ (MeshValueDifference (*mesh, *HandCodedMesh (s)), "");
 			++meshes;
 		}
-	EXPECT_EQ (meshes, 768u);
+	EXPECT_EQ (meshes, 1024u);
 }
 
 // Conflits de plan du maillage public égaux, champ par champ et au bit, à ceux
@@ -955,8 +957,10 @@ TEST (TEST_cgarchi_column_grammar_references, the_plan_conflicts_are_those_of_th
 }
 
 // L'ornement corinthien n'est construit qu'au corinthien, volutes cochées et
-// niveau d'ornement non nul, et il croît de Light à Heavy ; ailleurs le compte
-// de faces ne dépend pas du niveau.
+// niveau d'ornement non nul, et il croît strictement de None à Light puis à
+// Heavy, puis a Sculpted (F, E, C, D et G de Heavy ; V et H plus fines,
+// registre AC-102) ; ailleurs le compte de faces ne
+// dépend pas du niveau.
 TEST (TEST_cgarchi_column_grammar_references, the_corinthian_ornament_is_built_only_when_volutes_and_detail_allow)
 {
 	const auto faces = [] (const ClassicalColumnSettings &s) { return cgarchi::BuildClassicalColumnMesh (s)->GetNFaces (); };
@@ -990,6 +994,276 @@ TEST (TEST_cgarchi_column_grammar_references, the_corinthian_ornament_is_built_o
 		c.capitalOrnaments = ornaments;
 		EXPECT_EQ (faces (c), bare) << ornaments;
 	}
+}
+
+// Mot `ornements` de colonne.acanthe (registres AC-84 et AC-102) : Sculpted
+// s'écrit `sculpte` et rend son propre maillage, plus fin que celui de
+// `lourd` sur les feuilles F et E, les volutes et les hélices (220 080 faces de plus) ; un mot hors de la liste du
+// terminal est refusé par le terminal, liste attendue comprise ; une grammaire
+// externe dont l'énumération n'a pas `sculpte` refuse Sculpted à
+// l'instanciation du paramètre (Dt-55) et accepte toujours Heavy.
+TEST (TEST_cgarchi_column_grammar_references, the_acanthus_terminal_reads_sculpte_and_refuses_an_unknown_word)
+{
+	ClassicalColumnSettings heavy = LightSettings (static_cast<int> (cl::Order::Corinthian));
+	heavy.capitalOrnaments = static_cast<int> (cl::OrnamentDetail::Heavy);
+	ClassicalColumnSettings sculpted = heavy;
+	sculpted.capitalOrnaments = static_cast<int> (cl::OrnamentDetail::Sculpted);
+	EXPECT_EQ (sg::ColumnMeshParameters (VignoleOrder (sculpted.order), sculpted).at ("ornements"), "sculpte");
+	EXPECT_EQ (sg::ColumnMeshParameters (VignoleOrder (heavy.order), heavy).at ("ornements"), "lourd");
+	const std::unique_ptr<Mesh> heavyMesh = sg::BuildColumnGrammarMesh (heavy);
+	const std::unique_ptr<Mesh> sculptedMesh = sg::BuildColumnGrammarMesh (sculpted);
+	ASSERT_TRUE (heavyMesh && sculptedMesh);
+	EXPECT_NE (MeshValueDifference (*sculptedMesh, *heavyMesh), "");
+	EXPECT_EQ (sculptedMesh->GetNFaces () - heavyMesh->GetNFaces (), 220080);
+
+	const auto replaced = [] (const std::string &from, const std::string &to) {
+		std::string text (sg::ColumnOrdersGrammarText ());
+		const std::size_t at = text.find (from);
+		EXPECT_NE (at, std::string::npos) << from;
+		EXPECT_EQ (text.find (from, at + 1), std::string::npos) << from;
+		return at == std::string::npos ? text : text.replace (at, from.size (), to);
+	};
+	const std::shared_ptr<const sg::GrammarTree> unknownWord =
+	    sg::LoadColumnGrammar (replaced ("colonne.acanthe(p9, ornements)", "colonne.acanthe(p9, \"moyen\")"), "mot_inconnu.grammar");
+	const std::string refused = ErrorOf ([&] { sg::BuildColumnGrammarMesh (unknownWord, heavy); });
+	EXPECT_EQ (refused.rfind ("mot_inconnu.grammar, l. ", 0), 0u) << refused;
+	EXPECT_NE (refused.find ("ornements \"moyen\" : aucun, leger, lourd ou sculpte attendu"), std::string::npos) << refused;
+
+	const std::shared_ptr<const sg::GrammarTree> threeWords = sg::LoadColumnGrammar (
+	    replaced ("enum { aucun, leger, lourd, sculpte }", "enum { aucun, leger, lourd }"), "trois_niveaux.grammar");
+	const std::string withoutSculpte = ErrorOf ([&] { sg::BuildColumnGrammarMesh (threeWords, sculpted); });
+	EXPECT_EQ (withoutSculpte.rfind ("trois_niveaux.grammar, l. ", 0), 0u) << withoutSculpte;
+	EXPECT_NE (withoutSculpte.find ("'ornements'"), std::string::npos) << withoutSculpte;
+	EXPECT_NE (withoutSculpte.find ("sculpte"), std::string::npos) << withoutSculpte;
+	EXPECT_EQ (ErrorOf ([&] { sg::BuildColumnGrammarMesh (threeWords, heavy); }), "");
+}
+
+// Parametre `debord_becs` (lot P, registre AC-97) : ColumnMeshParameters ne le
+// transmet que hors de 0 ; une grammaire externe qui ne le declare pas rend au
+// defaut le maillage de la grammaire embarquee, et refuse un debord par un
+// message qui nomme le reglage et le parametre a declarer ; le terminal refuse
+// un debord hors de [0, 1] ; un reglage hors de [0, 1] ou NaN est refuse avant
+// la derivation ; une grammaire qui le declare sans le passer a
+// colonne.acanthe, ou lui passe une autre valeur, est refusee apres la
+// derivation si l'ornement est construit ; la chaine transmise porte le float
+// au bit pres (0,1).
+TEST (TEST_cgarchi_column_grammar_references, the_beak_overhang_reaches_the_grammar_only_when_requested)
+{
+	ClassicalColumnSettings light = LightSettings (static_cast<int> (cl::Order::Corinthian));
+	light.capitalOrnaments = static_cast<int> (cl::OrnamentDetail::Light);
+	ClassicalColumnSettings overhang = light;
+	overhang.beakOverhang = 0.5f;
+	const cl::OrderData &order = VignoleOrder (light.order);
+	EXPECT_EQ (sg::ColumnMeshParameters (order, light).count ("debord_becs"), 0u);
+	ASSERT_EQ (sg::ColumnMeshParameters (order, overhang).count ("debord_becs"), 1u);
+	EXPECT_EQ (sg::ColumnMeshParameters (order, overhang).at ("debord_becs"), "0.5");
+	for (const float bad : {-0.25f, 1.5f, std::numeric_limits<float>::quiet_NaN ()})
+	{
+		ClassicalColumnSettings s = light;
+		s.beakOverhang = bad;
+		SCOPED_TRACE (std::to_string (bad));
+		const std::string error = ErrorOf ([&] { sg::ColumnMeshParameters (order, s); });
+		EXPECT_EQ (error.rfind ("ColumnMeshParameters : beakOverhang ", 0), 0u) << error;
+		EXPECT_NE (error.find (" hors de [0, 1]"), std::string::npos) << error;
+	}
+
+	const auto replaced = [] (std::string text, const std::string &from, const std::string &to) {
+		const std::size_t at = text.find (from);
+		EXPECT_NE (at, std::string::npos) << from;
+		EXPECT_EQ (text.find (from, at + 1), std::string::npos) << from;
+		return at == std::string::npos ? text : text.replace (at, from.size (), to);
+	};
+	const std::string declaration =
+	    "param debord_becs real 0..1 = 0 \"debord des becs des feuilles F et E : 0, saillie de Vignole ; 1, plans des cornes "
+	    "de l'abaque (cloture)\"\n";
+	const std::string argument = "    debord_becs = debord_becs ratio\n";
+	std::string text (sg::ColumnOrdersGrammarText ());
+	text.erase (std::remove (text.begin (), text.end (), '\r'), text.end ());
+	const std::string without = replaced (replaced (text, declaration, ""), argument, "");
+	const std::shared_ptr<const sg::GrammarTree> older = sg::LoadColumnGrammar (without, "sans_debord.grammar");
+
+	const std::unique_ptr<Mesh> embedded = sg::BuildColumnGrammarMesh (light);
+	const std::unique_ptr<Mesh> external = sg::BuildColumnGrammarMesh (older, light);
+	ASSERT_TRUE (embedded && external);
+	EXPECT_EQ (MeshValueDifference (*external, *embedded), "");
+	const std::unique_ptr<Mesh> moved = sg::BuildColumnGrammarMesh (overhang);
+	ASSERT_TRUE (moved);
+	EXPECT_NE (MeshValueDifference (*moved, *embedded), "");
+
+	const std::string refused = ErrorOf ([&] { sg::BuildColumnGrammarMesh (older, overhang); });
+	EXPECT_EQ (refused,
+	           "BuildClassicalColumnMesh : sans_debord.grammar : Leaf tip overhang (beakOverhang 0.5) demande, mais la grammaire "
+	           "ne declare pas le parametre 'debord_becs' : le declarer (param debord_becs real 0..1 = 0) et le passer a "
+	           "colonne.acanthe, ou laisser beakOverhang a 0");
+
+	// Declare sans etre passe a colonne.acanthe : refuse apres la derivation, le debord n'ayant pas d'effet.
+	const std::shared_ptr<const sg::GrammarTree> unused =
+	    sg::LoadColumnGrammar (replaced (text, argument, ""), "debord_non_passe.grammar");
+	const std::unique_ptr<Mesh> unusedDefault = sg::BuildColumnGrammarMesh (unused, light);
+	ASSERT_TRUE (unusedDefault);
+	EXPECT_EQ (MeshValueDifference (*unusedDefault, *embedded), "");
+	EXPECT_EQ (ErrorOf ([&] { sg::BuildColumnGrammarMesh (unused, overhang); }),
+	           "BuildClassicalColumnMesh : debord_non_passe.grammar : Leaf tip overhang (beakOverhang 0.5) demande, mais "
+	           "colonne.acanthe recoit debord_becs 0 : lui passer debord_becs = debord_becs ratio, ou laisser beakOverhang a 0");
+	const std::shared_ptr<const sg::GrammarTree> fixed =
+	    sg::LoadColumnGrammar (replaced (text, argument, "    debord_becs = 0.25 ratio\n"), "debord_fixe.grammar");
+	EXPECT_EQ (ErrorOf ([&] { sg::BuildColumnGrammarMesh (fixed, overhang); }),
+	           "BuildClassicalColumnMesh : debord_fixe.grammar : Leaf tip overhang (beakOverhang 0.5) demande, mais "
+	           "colonne.acanthe recoit debord_becs 0.25 : lui passer debord_becs = debord_becs ratio, ou laisser beakOverhang a 0");
+	// Hors du corinthien, aucun appel de colonne.acanthe ne construit d'ornement : rien a verifier.
+	ClassicalColumnSettings ionic = LightSettings (static_cast<int> (cl::Order::Ionic));
+	ionic.beakOverhang = 0.5f;
+	EXPECT_EQ (ErrorOf ([&] { sg::BuildColumnGrammarMesh (unused, ionic); }), "");
+
+	// Valeur non dyadique : la chaine porte le float au bit pres (max_digits10 du double), et la derivation la
+	// transmet telle quelle (le controle apres derivation compare au bit pres).
+	ClassicalColumnSettings tenth = light;
+	tenth.beakOverhang = 0.1f;
+	const std::string carried = sg::ColumnMeshParameters (order, tenth).at ("debord_becs");
+	EXPECT_EQ (carried, "0.10000000149011612");
+	const double reread = std::strtod (carried.c_str (), nullptr);
+	const double expected = static_cast<double> (0.1f);
+	EXPECT_EQ (std::memcmp (&reread, &expected, sizeof reread), 0) << carried;
+	EXPECT_EQ (ErrorOf ([&] { sg::BuildColumnGrammarMesh (tenth); }), "");
+
+	const std::shared_ptr<const sg::GrammarTree> tooFar =
+	    sg::LoadColumnGrammar (replaced (text, argument, "    debord_becs = 2 ratio\n"), "debord_2.grammar");
+	const std::string terminal = ErrorOf ([&] { sg::BuildColumnGrammarMesh (tooFar, light); });
+	EXPECT_EQ (terminal.rfind ("debord_2.grammar, l. ", 0), 0u) << terminal;
+	EXPECT_NE (terminal.find ("'debord_becs' : reel de [0, 1] attendu"), std::string::npos) << terminal;
+}
+
+// Parametre `vrilles` (lots 7 et P, registre AC-110), sur le modele de
+// debord_becs : ColumnMeshParameters ne le transmet que si cornerTendrils ; une
+// grammaire externe qui ne le declare pas rend au defaut le maillage de la
+// grammaire embarquee, et refuse les vrilles par un message qui nomme le
+// reglage et le parametre a declarer ; le terminal refuse une valeur autre que
+// 0 ou 1 ; une grammaire qui le declare sans le passer a colonne.acanthe est
+// refusee apres la derivation si l'ornement est construit ; la grammaire
+// embarquee construit les vrilles demandees.
+TEST (TEST_cgarchi_column_grammar_references, the_corner_tendrils_reach_the_grammar_only_when_requested)
+{
+	ClassicalColumnSettings light = LightSettings (static_cast<int> (cl::Order::Corinthian));
+	light.capitalOrnaments = static_cast<int> (cl::OrnamentDetail::Light);
+	ClassicalColumnSettings tendrils = light;
+	tendrils.cornerTendrils = true;
+	const cl::OrderData &order = VignoleOrder (light.order);
+	EXPECT_EQ (sg::ColumnMeshParameters (order, light).count ("vrilles"), 0u);
+	ASSERT_EQ (sg::ColumnMeshParameters (order, tendrils).count ("vrilles"), 1u);
+	EXPECT_EQ (sg::ColumnMeshParameters (order, tendrils).at ("vrilles"), "1");
+
+	const auto replaced = [] (std::string text, const std::string &from, const std::string &to) {
+		const std::size_t at = text.find (from);
+		EXPECT_NE (at, std::string::npos) << from;
+		EXPECT_EQ (text.find (from, at + 1), std::string::npos) << from;
+		return at == std::string::npos ? text : text.replace (at, from.size (), to);
+	};
+	const std::string declaration =
+	    "param vrilles int 0..1 = 0 \"vrille sous chaque corne de l'abaque du corinthien : 0, aucune (Vignole) ; 1, une par "
+	    "corne (cloture)\"\n";
+	const std::string argument = "    vrilles = vrilles 1\n";
+	std::string text (sg::ColumnOrdersGrammarText ());
+	text.erase (std::remove (text.begin (), text.end (), '\r'), text.end ());
+	const std::shared_ptr<const sg::GrammarTree> older =
+	    sg::LoadColumnGrammar (replaced (replaced (text, declaration, ""), argument, ""), "sans_vrilles.grammar");
+
+	const std::unique_ptr<Mesh> embedded = sg::BuildColumnGrammarMesh (light);
+	const std::unique_ptr<Mesh> external = sg::BuildColumnGrammarMesh (older, light);
+	ASSERT_TRUE (embedded && external);
+	EXPECT_EQ (MeshValueDifference (*external, *embedded), "");
+	const std::unique_ptr<Mesh> grown = sg::BuildColumnGrammarMesh (tendrils);
+	ASSERT_TRUE (grown);
+	EXPECT_GT (grown->GetNFaces (), embedded->GetNFaces ());
+
+	EXPECT_EQ (ErrorOf ([&] { sg::BuildColumnGrammarMesh (older, tendrils); }),
+	           "BuildClassicalColumnMesh : sans_vrilles.grammar : Corner tendrils (cornerTendrils) demande, mais la grammaire "
+	           "ne declare pas le parametre 'vrilles' : le declarer (param vrilles int 0..1 = 0) et le passer a "
+	           "colonne.acanthe, ou laisser cornerTendrils a false");
+
+	const std::shared_ptr<const sg::GrammarTree> unused =
+	    sg::LoadColumnGrammar (replaced (text, argument, ""), "vrilles_non_passees.grammar");
+	const std::unique_ptr<Mesh> unusedDefault = sg::BuildColumnGrammarMesh (unused, light);
+	ASSERT_TRUE (unusedDefault);
+	EXPECT_EQ (MeshValueDifference (*unusedDefault, *embedded), "");
+	EXPECT_EQ (ErrorOf ([&] { sg::BuildColumnGrammarMesh (unused, tendrils); }),
+	           "BuildClassicalColumnMesh : vrilles_non_passees.grammar : Corner tendrils (cornerTendrils) demande, mais "
+	           "colonne.acanthe recoit vrilles 0 : lui passer vrilles = vrilles 1, ou laisser cornerTendrils a false");
+	ClassicalColumnSettings ionic = LightSettings (static_cast<int> (cl::Order::Ionic));
+	ionic.cornerTendrils = true;
+	EXPECT_EQ (ErrorOf ([&] { sg::BuildColumnGrammarMesh (unused, ionic); }), "");
+
+	const std::shared_ptr<const sg::GrammarTree> two =
+	    sg::LoadColumnGrammar (replaced (text, argument, "    vrilles = 2 1\n"), "vrilles_2.grammar");
+	const std::string terminal = ErrorOf ([&] { sg::BuildColumnGrammarMesh (two, light); });
+	EXPECT_EQ (terminal.rfind ("vrilles_2.grammar, l. ", 0), 0u) << terminal;
+	EXPECT_NE (terminal.find ("'vrilles' : 0 ou 1 attendu"), std::string::npos) << terminal;
+}
+
+// Parametre `helices_jointives` (registre AC-111), sur le modele de vrilles :
+// ColumnMeshParameters ne le transmet que si jointHelices ; une grammaire
+// externe qui ne le declare pas rend au defaut le maillage de la grammaire
+// embarquee, et refuse les helices jointives par un message qui nomme le reglage
+// et le parametre a declarer ; le terminal refuse une valeur autre que 0 ou 1 ;
+// une grammaire qui le declare sans le passer a colonne.acanthe est refusee apres
+// la derivation si l'ornement est construit ; la grammaire embarquee construit les
+// helices jointives demandees (maillage different, meme nombre de faces).
+TEST (TEST_cgarchi_column_grammar_references, the_joint_helices_reach_the_grammar_only_when_requested)
+{
+	ClassicalColumnSettings light = LightSettings (static_cast<int> (cl::Order::Corinthian));
+	light.capitalOrnaments = static_cast<int> (cl::OrnamentDetail::Light);
+	ClassicalColumnSettings joint = light;
+	joint.jointHelices = true;
+	const cl::OrderData &order = VignoleOrder (light.order);
+	EXPECT_EQ (sg::ColumnMeshParameters (order, light).count ("helices_jointives"), 0u);
+	ASSERT_EQ (sg::ColumnMeshParameters (order, joint).count ("helices_jointives"), 1u);
+	EXPECT_EQ (sg::ColumnMeshParameters (order, joint).at ("helices_jointives"), "1");
+
+	const auto replaced = [] (std::string text, const std::string &from, const std::string &to) {
+		const std::size_t at = text.find (from);
+		EXPECT_NE (at, std::string::npos) << from;
+		EXPECT_EQ (text.find (from, at + 1), std::string::npos) << from;
+		return at == std::string::npos ? text : text.replace (at, from.size (), to);
+	};
+	const std::string declaration =
+	    "param helices_jointives int 0..1 = 0 \"helices du corinthien : 0, jour de la paire de la pl. XXVI (Vignole) ; 1, "
+	    "jointives, jour c / 2 (cloture)\"\n";
+	const std::string argument = "    helices_jointives = helices_jointives 1\n";
+	std::string text (sg::ColumnOrdersGrammarText ());
+	text.erase (std::remove (text.begin (), text.end (), '\r'), text.end ());
+	const std::shared_ptr<const sg::GrammarTree> older =
+	    sg::LoadColumnGrammar (replaced (replaced (text, declaration, ""), argument, ""), "sans_jointives.grammar");
+
+	const std::unique_ptr<Mesh> embedded = sg::BuildColumnGrammarMesh (light);
+	const std::unique_ptr<Mesh> external = sg::BuildColumnGrammarMesh (older, light);
+	ASSERT_TRUE (embedded && external);
+	EXPECT_EQ (MeshValueDifference (*external, *embedded), "");
+	const std::unique_ptr<Mesh> joined = sg::BuildColumnGrammarMesh (joint);
+	ASSERT_TRUE (joined);
+	EXPECT_NE (MeshValueDifference (*joined, *embedded), "");
+
+	EXPECT_EQ (ErrorOf ([&] { sg::BuildColumnGrammarMesh (older, joint); }),
+	           "BuildClassicalColumnMesh : sans_jointives.grammar : Joint helices (jointHelices) demande, mais la grammaire "
+	           "ne declare pas le parametre 'helices_jointives' : le declarer (param helices_jointives int 0..1 = 0) et le "
+	           "passer a colonne.acanthe, ou laisser jointHelices a false");
+
+	const std::shared_ptr<const sg::GrammarTree> unused =
+	    sg::LoadColumnGrammar (replaced (text, argument, ""), "jointives_non_passees.grammar");
+	const std::unique_ptr<Mesh> unusedDefault = sg::BuildColumnGrammarMesh (unused, light);
+	ASSERT_TRUE (unusedDefault);
+	EXPECT_EQ (MeshValueDifference (*unusedDefault, *embedded), "");
+	EXPECT_EQ (ErrorOf ([&] { sg::BuildColumnGrammarMesh (unused, joint); }),
+	           "BuildClassicalColumnMesh : jointives_non_passees.grammar : Joint helices (jointHelices) demande, mais "
+	           "colonne.acanthe recoit helices_jointives 0 : lui passer helices_jointives = helices_jointives 1, ou laisser "
+	           "jointHelices a false");
+	ClassicalColumnSettings ionic = LightSettings (static_cast<int> (cl::Order::Ionic));
+	ionic.jointHelices = true;
+	EXPECT_EQ (ErrorOf ([&] { sg::BuildColumnGrammarMesh (unused, ionic); }), "");
+
+	const std::shared_ptr<const sg::GrammarTree> two =
+	    sg::LoadColumnGrammar (replaced (text, argument, "    helices_jointives = 2 1\n"), "jointives_2.grammar");
+	const std::string terminal = ErrorOf ([&] { sg::BuildColumnGrammarMesh (two, light); });
+	EXPECT_EQ (terminal.rfind ("jointives_2.grammar, l. ", 0), 0u) << terminal;
+	EXPECT_NE (terminal.find ("'helices_jointives' : 0 ou 1 attendu"), std::string::npos) << terminal;
 }
 
 // Profils des autres sources par BuildColumnProfile : Palladio toscan à
