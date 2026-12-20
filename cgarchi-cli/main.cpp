@@ -7,16 +7,51 @@
 //   cgarchi-cli defaults  [--order <ordre>] [--source <source>]
 //   cgarchi-cli data      orders [--source <source>] | hephaistos
 //   cgarchi-cli grammar   <id|fichier> [--param nom=valeur]... --glb <chemin.glb>
+//   cgarchi-cli rose      svg <sortie.svg> [--grammar <id|fichier|->] [--preset <nom|fichier>] [--param nom=valeur]...
+//   cgarchi-cli rose      roughness [--grammar <id|fichier|->] [--preset <nom|fichier>] [--param nom=valeur]...
 //
 // `grammar` derive une grammaire .grammar des bibliotheques `temple`
-// (shape_grammar_temple.h) et `colonne` (shape_grammar_column.h) : `<id>` egal
-// a l'identifiant d'une grammaire embarquee (doric-temple/v2,
-// colonne-cinq-ordres/v2) la choisit, sinon l'argument est le chemin d'un
-// fichier. Les parametres absents prennent leur valeur par defaut ; la
-// grammaire de colonne n'emet de pieces qu'avec `--param sortie=maillage`. La
+// (shape_grammar_temple.h), `colonne` (shape_grammar_column.h) et `rose`
+// (shape_grammar_rose.h) : `<id>` egal a l'identifiant d'une grammaire
+// embarquee (doric-temple/v2, colonne-cinq-ordres/v2, rose-roue/v2,
+// rose-zones/v2) la choisit, sinon l'argument est le chemin d'un fichier. Les parametres absents
+// prennent leur valeur par defaut ; les grammaires de colonne et de rose
+// n'emettent de pieces qu'avec `--param sortie=maillage`. Une grammaire qui
+// declare `uses rose` est derivee avec un RoseDerivationContext, close par
+// FinishRoseDerivation ; son rapport de construction sort sous `rose_report`,
+// ou sous `report` si la derivation ne laisse aucun maillage. La sortie par
+// defaut des grammaires de rose est `region` : sans `--param sortie=maillage`, aucun
+// GLB n'est ecrit (refus "maillage vide") ; ses calques 2D sortent par `rose`. La
 // derivation est faite entiere en memoire, puis le GLB ecrit en millimetres,
 // comme le noeud shape.classical.greek_temple, avec ses aretes vives
 // (BuildCreaseSplitMesh) : un refus n'ecrit aucun fichier.
+//
+// `rose` derive par DeriveRose la grammaire de `--grammar` : identifiant d'une
+// grammaire de rose embarquee (rose-roue/v2, rose-zones/v2), sinon chemin d'un
+// fichier charge contre la seule bibliotheque `rose`, `-` pour l'entree
+// standard ; sans l'option, la grammaire du prereglage s'il y en a un, sinon
+// rose-roue/v2. Une grammaire inconnue (ni
+// embarquee, ni fichier lisible) ou `--grammar` donne deux fois est une ligne de commande invalide (code 2) ; un
+// fichier que le chargeur refuse est un refus (code 1). `--preset` nomme un
+// prereglage embarque (paris-ouest) ou le chemin d'un fichier .params
+// (LoadRosePreset, shape_grammar_rose_preset.h) ; ses parametres sont appliques
+// d'abord, chaque `--param` les remplace ensuite. Un prereglage inconnu,
+// illisible ou refuse par le chargeur, `--preset` donne deux fois ou `-`, une
+// grammaire du prereglage inconnue, ou `--grammar` d'un autre identifiant que
+// la `grammaire` du prereglage, sont une ligne de commande invalide (code 2).
+// La grammaire derivee
+// sort sous `grammar`, avec les parametres (prereglage, puis `--param`, defauts sinon), rendus sous `parameters` avec leurs
+// valeurs instanciees, defauts compris ; avec un prereglage, `preset` rend son
+// nom, sa restitution, sa mention en clair, ses sources et les parametres
+// remplaces par `--param`. Une erreur du rapport est un refus
+// (code 1) qui le joint. `rose svg` ecrit les calques pierre, verre et lignes
+// (RoseLayersToSvg : repere canonique de diametre 200, viewBox du disque et
+// d'une demi-epaisseur de trait, fill-rule evenodd ; avec un prereglage, le
+// <title> porte son nom, sa mention et ses sources) et rend les aires des calques et l'ecart de
+// partition au cadre accroche (MeasureRoseAreas). `rose roughness` rend, pour
+// chaque dessin, les comptes de boites s5..s8, Ps et Pr (MeasureRoseRoughness :
+// image de 1024 x 1024 du disque canonique), avec la bande m +/- 2 sigma de SH
+// pour la pierre et le verre (indicative, pas un critere).
 //
 // Les reglages sont un document "classical-column/v1"
 // (src/cgarchi/schemas/classical-column-v1.schema), lu par
@@ -47,10 +82,14 @@
 #include <cgarchi/architecture_gothic.h>
 #include <cgarchi/classical_monument_data.h>
 #include <cgarchi/classical_orders_data.h>
+#include <cgarchi/gothic_rose.h>
+#include <cgarchi/gothic_rose_drawings.h>
 #include <cgarchi/parameterized_classical.h>
 #include <cgarchi/parameterized_classical_json.h>
 #include <cgarchi/shape_grammar_column.h>
 #include <cgarchi/shape_grammar_core.h>
+#include <cgarchi/shape_grammar_rose.h>
+#include <cgarchi/shape_grammar_rose_preset.h>
 #include <cgarchi/shape_grammar_temple.h>
 
 #include "mesh.h"
@@ -60,6 +99,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <any>
 #include <cctype>
 #include <exception>
 #include <filesystem>
@@ -100,7 +140,9 @@ constexpr const char *kUsage =
 	"  cgarchi-cli defaults  [--order toscan|dorique|ionique|corinthien|composite]\n"
 	"                        [--source vignole|vitruve|serlio|palladio|scamozzi]\n"
 	"  cgarchi-cli data      orders [--source vignole|vitruve|serlio|palladio|scamozzi] | hephaistos\n"
-	"  cgarchi-cli grammar   <id|file> [--param name=value]... --glb <path.glb>\n";
+	"  cgarchi-cli grammar   <id|file> [--param name=value]... --glb <path.glb>\n"
+	"  cgarchi-cli rose      svg <out.svg> [--grammar <id|file|->] [--preset <name|file>] [--param name=value]...\n"
+	"  cgarchi-cli rose      roughness [--grammar <id|file|->] [--preset <name|file>] [--param name=value]...\n";
 
 // Cles des ordres, dans l'ordre de classical::Order (schema classical-column/v1).
 const std::vector<std::string> kOrderKeys = {"toscan", "dorique", "ionique", "corinthien", "composite"};
@@ -506,19 +548,33 @@ int CmdGrammar (const std::vector<std::string> &args)
 	auto registry = std::make_shared<sg::LibraryRegistry> ();
 	registry->Add (sg::TempleLibrary ());
 	registry->Add (sg::ColumnLibrary ());
+	registry->Add (sg::RoseLibrary ());
 	try
 	{
 		std::shared_ptr<const sg::GrammarTree> tree;
 		for (const std::shared_ptr<const sg::GrammarTree> &embedded :
 		     {sg::LoadGrammar (sg::DoricTempleGrammarV2Text (), "embedded:grammar_doric_temple.grammar", registry),
-		      sg::LoadGrammar (sg::ColumnOrdersGrammarText (), "embedded:grammar_column_orders.grammar", registry)})
+		      sg::LoadGrammar (sg::ColumnOrdersGrammarText (), "embedded:grammar_column_orders.grammar", registry),
+		      sg::LoadGrammar (sg::RoseWheelGrammarText (), "embedded:grammar_rose_wheel.grammar", registry),
+		      sg::LoadGrammar (sg::RoseZonesGrammarText (), "embedded:grammar_rose_zones.grammar", registry)})
 			if (which == embedded->id)
 				tree = embedded;
 		if (!tree)
 			tree = sg::LoadGrammar (ReadText (which), which, registry);
 		const sg::Instance instance = sg::Instantiate (tree, params);
 		sg::MeshSink sink;
-		sg::Derive (instance, sink);
+		sg::RoseDerivationContext rose;
+		const bool usesRose = sg::UsesRose (*tree);
+		if (usesRose)
+		{
+			std::any context (&rose);
+			sg::Derive (instance, sink, context);
+			if (!sg::FinishRoseDerivation (rose))
+				return Fail (rose.report.HasErrors () ? "derivation de la rose refusee" : "maillage vide",
+				             cgarchi::GothicBuildReportToJson (rose.report));
+		}
+		else
+			sg::Derive (instance, sink);
 
 		std::vector<unsigned> faces = sink.Faces ();
 		Mesh mesh;
@@ -535,12 +591,183 @@ int CmdGrammar (const std::vector<std::string> &args)
 		j["grammar"] = tree->id;
 		j["parameters"] = instance.parameters;
 		j["pieces"] = sink.Parts ().size ();
+		if (usesRose)
+			j["rose_report"] = json::parse (cgarchi::GothicBuildReportToJson (rose.report));
 		return Emit (j, 0);
 	}
 	catch (const sg::GrammarError &e)
 	{
 		return GrammarFailure (e);
 	}
+}
+
+// Arguments de `rose` a partir de args[first] : "--param nom=valeur"
+// (repetable), "--grammar <id|fichier>" et "--preset <nom|fichier>" (une fois
+// chacun) ; CliError 2 sur toute autre forme.
+cgarchi::shape_grammar::GrammarParameters ParseRoseParams (const std::vector<std::string> &args, std::size_t first,
+                                                           std::optional<std::string> &grammar,
+                                                           std::optional<std::string> &preset)
+{
+	cgarchi::shape_grammar::GrammarParameters params;
+	for (std::size_t i = first; i < args.size (); ++i)
+	{
+		const std::string &a = args[i];
+		if (a != "--param" && a != "--grammar" && a != "--preset")
+			throw CliError {2, "argument inattendu : " + a};
+		if (i + 1 >= args.size ())
+			throw CliError {2, "valeur manquante pour " + a};
+		const std::string &v = args[++i];
+		if (a == "--grammar" || a == "--preset")
+		{
+			std::optional<std::string> &option = a == "--grammar" ? grammar : preset;
+			if (option)
+				throw CliError {2, a + " donne deux fois"};
+			option = v;
+			continue;
+		}
+		const std::size_t eq = v.find ('=');
+		if (eq == std::string::npos || eq == 0)
+			throw CliError {2, "--param : nom=valeur attendu, lu '" + v + "'"};
+		if (!params.emplace (v.substr (0, eq), v.substr (eq + 1)).second)
+			throw CliError {2, "--param : parametre '" + v.substr (0, eq) + "' donne deux fois"};
+	}
+	return params;
+}
+
+// Prereglage de `--preset` : nom d'un prereglage embarque, sinon chemin d'un
+// fichier .params. CliError 2 si l'argument est `-`, si le fichier ne se lit
+// pas ou si le chargeur le refuse (contrat, par. 6.3).
+cgarchi::shape_grammar::RosePreset RosePresetOption (const std::string &which)
+{
+	namespace sg = cgarchi::shape_grammar;
+	if (const sg::RosePreset *embedded = sg::EmbeddedRosePreset (which))
+		return *embedded;
+	if (which == "-")
+		throw CliError {2, "--preset : entree standard non admise"};
+	std::string text;
+	try
+	{
+		text = ReadText (which);
+	}
+	catch (const CliError &)
+	{
+		throw CliError {2, "--preset : prereglage inconnu (ni paris-ouest) et fichier illisible : " + which};
+	}
+	try
+	{
+		return sg::LoadRosePreset (text, which);
+	}
+	catch (const std::invalid_argument &e)
+	{
+		throw CliError {2, std::string ("--preset : prereglage refuse : ") + e.what ()};
+	}
+}
+
+json RoughnessJson (const cgarchi::roughness::Roughness &r)
+{
+	return {{"counts", r.counts}, {"Ps", r.ps}, {"Pr", r.pr}};
+}
+
+// Bande m +/- 2 sigma de SH (tableau 1) pour Ps, et l'appartenance de `ps`.
+json BandJson (double ps, double mean, double sigma)
+{
+	const double lo = mean - 2.0 * sigma, hi = mean + 2.0 * sigma;
+	return {{"Ps_band", {lo, hi}}, {"inside", ps >= lo && ps <= hi}};
+}
+
+int CmdRose (const std::vector<std::string> &args)
+{
+	namespace sg = cgarchi::shape_grammar;
+	if (args.size () < 3 || (args[2] != "svg" && args[2] != "roughness"))
+		throw CliError {2, "rose : svg ou roughness attendu"};
+	const bool svg = args[2] == "svg";
+	std::string out;
+	if (svg)
+	{
+		if (args.size () < 4 || args[3].rfind ("--", 0) == 0)
+			throw CliError {2, "rose svg : chemin de sortie attendu"};
+		out = args[3];
+	}
+	std::optional<std::string> grammarOption, presetOption;
+	const sg::GrammarParameters given = ParseRoseParams (args, svg ? 4 : 3, grammarOption, presetOption);
+	const std::optional<sg::RosePreset> preset = presetOption ? std::optional (RosePresetOption (*presetOption)) : std::nullopt;
+	const std::string grammarId = grammarOption ? *grammarOption : preset ? preset->grammar : "rose-roue/v2";
+	std::shared_ptr<const sg::GrammarTree> grammar = sg::EmbeddedRoseGrammar (grammarId);
+	if (!grammar && !grammarOption)
+		throw CliError {2, "--preset : grammaire du prereglage inconnue : " + grammarId};
+	if (!grammar)
+	{
+		const std::string &path = *grammarOption;
+		std::string text;
+		try
+		{
+			text = ReadText (path);
+		}
+		catch (const CliError &)
+		{
+			throw CliError {2, "--grammar : grammaire inconnue (ni rose-roue/v2, ni rose-zones/v2) et fichier illisible : " + path};
+		}
+		try
+		{
+			grammar = sg::LoadRoseGrammar (text, path);
+		}
+		catch (const sg::GrammarError &e)
+		{
+			return GrammarFailure (e);
+		}
+	}
+	if (preset && grammar->id != preset->grammar)
+		throw CliError {2, "--grammar " + grammar->id + " contredit la grammaire du prereglage " + preset->name + " (" +
+		                       preset->grammar + ")"};
+	std::vector<std::string> replaced;
+	const sg::GrammarParameters params = preset ? sg::ApplyRosePreset (*preset, given, &replaced) : given;
+	const sg::RoseDerivation d = sg::DeriveRose (grammar, params);
+	const sg::RoseDerivationContext &rose = d.layers;
+	bool refused = false;
+	for (std::size_t k = 0; k < cgarchi::kGothicBuildErrorCount; ++k)
+		refused = refused || (rose.report.errorCounts[k] > 0 &&
+		                      static_cast<cgarchi::GothicBuildError> (k) != cgarchi::GothicBuildError::MeshNotStrict);
+	if (refused || !rose.stoneDone)
+		return Fail ("derivation de la rose refusee", cgarchi::GothicBuildReportToJson (rose.report));
+
+	const sg::Instance instance = sg::Instantiate (grammar, params);
+	json j = {{"ok", true}, {"grammar", instance.grammar->id}, {"parameters", instance.parameters}};
+	if (rose.scale)
+		j["diameter_m"] = *rose.scale * cgarchi::rose::kCanonicalDiameter;
+	if (preset)
+		j["preset"] = {{"nom", preset->name},
+		               {"restitution", preset->restitution},
+		               {"mention", sg::RosePresetMention (*preset)},
+		               {"sources", preset->sources},
+		               {"remplaces", replaced}};
+	if (svg)
+	{
+		std::string title (sg::RoseSvgDefaultTitle ());
+		if (preset)
+		{
+			title += " ; " + preset->name + " : " + sg::RosePresetMention (*preset) + " ; sources :";
+			for (std::size_t k = 0; k < preset->sources.size (); ++k)
+				title += (k == 0 ? " " : " ; ") + preset->sources[k];
+		}
+		WriteBytes (out, sg::RoseLayersToSvg (rose, title));
+		const sg::RoseLayerAreas a = sg::MeasureRoseAreas (rose);
+		j["svg"] = out;
+		j["unit"] = "canonique (diametre 200)";
+		j["layers"] = {{"pierre", rose.stone.size ()}, {"verre", rose.glass.size ()}, {"lignes", rose.stone.size ()}};
+		j["areas"] = {{"pierre", a.stone}, {"verre", a.glass}, {"cadre", a.frame}, {"ecart", a.gap},
+		              {"ecart_relatif", a.frame > 0.0 ? a.gap / a.frame : 0.0}};
+	}
+	else
+	{
+		const sg::RoseRoughness r = sg::MeasureRoseRoughness (rose);
+		j["image"] = {{"width", cgarchi::roughness::kImageWidth},
+		              {"height", cgarchi::roughness::ImageHeight (sg::RoseDiskWindow ())},
+		              {"boxes_px", cgarchi::roughness::kBoxSizes}};
+		j["drawings"] = {{"pierre", RoughnessJson (r.stone)}, {"verre", RoughnessJson (r.glass)}, {"lignes", RoughnessJson (r.lines)}};
+		j["sh_reference"] = {{"pierre", BandJson (r.stone.ps, 1.768, 0.106)}, {"verre", BandJson (r.glass.ps, 1.865, 0.077)}};
+	}
+	j["rose_report"] = json::parse (cgarchi::GothicBuildReportToJson (rose.report));
+	return Emit (j, 0);
 }
 
 #ifdef _WIN32
@@ -603,6 +830,7 @@ int main (int argc, char **argv)
 		if (cmd == "defaults")  return CmdDefaults (args);
 		if (cmd == "data")      return CmdData (args);
 		if (cmd == "grammar")   return CmdGrammar (args);
+		if (cmd == "rose")      return CmdRose (args);
 		std::cerr << kUsage;
 		return 2;
 	}

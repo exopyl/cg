@@ -169,6 +169,12 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		{ "shape.gothic.block", "Bloc gothique",
 		  SHAPE_CAVEAT_COMMON " CreateBlock n'est pas verifie avant "
 		  "ComputeNormals ()" },
+		{ "shape.gothic.rose_window", "Rose gothique (roue)",
+		  SHAPE_CAVEAT_COMMON " Derivee de la grammaire embarquee rose-roue/v2 "
+		  "(sortie = maillage). Le produit des bornes admet des combinaisons hors "
+		  "du domaine faisable du compartiment : la generation rend alors un "
+		  "maillage VIDE (LastError), pas une exception. Une tete trilobee trop "
+		  "etroite retombe sur le plein cintre (FeatureDropped, Warnings ())" },
 		{ "shape.classical.column", "Colonne classique (Vignole)",
 		  SHAPE_CAVEAT_COMMON " Les donnees des cinq ordres sont embarquees ; une "
 		  "generation en echec rend un maillage VIDE (LastError), pas une "

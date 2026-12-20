@@ -12,6 +12,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cgarchi/architecture_gothic.h>
+#include <cgarchi/architecture_gothic_detail.h>
 #include <cgarchi/architecture_gothic_region.h>
 #include "contour_validation.h"
 
@@ -20,16 +21,15 @@
 namespace cgarchi
 {
 
-namespace
+// Primitives internes partagees (architecture_gothic_detail.h).
+namespace gothic::detail
 {
 	using Clipper2Lib::PathD;
 	using Clipper2Lib::PathsD;
-	using Clipper2Lib::PointD;
 	using Clipper2Lib::FillRule;
 	using Clipper2Lib::JoinType;
 	using Clipper2Lib::EndType;
 
-	// --- Clipper2 <-> Vector2d bridges -------------------------------------
 	PathD toPathD (const std::vector<Vector2d> &c)
 	{
 		PathD p; p.reserve(c.size());
@@ -42,7 +42,6 @@ namespace
 		for (const auto &pt : p) c.emplace_back(pt.x, pt.y);
 		return c;
 	}
-	// Sample a circle (or arc-disk) as a CCW closed PathD.
 	PathD circlePathD (Vector2d c, double r, double maxAngleRad)
 	{
 		const double TWO_PI = 2.0 * 3.14159265358979323846;
@@ -56,9 +55,8 @@ namespace
 		}
 		return p;
 	}
-	// Tessellate the visible silhouette of an offset arch into a CCW polyline.
-	// arcLeft and arcRight are sub-arcs of the offset arch, parameterized so
-	// that arcLeft.pointAt(0) is the right foot and arcLeft.pointAt(1) = apex
+	// arcLeft and arcRight are sub-arcs of the arch, parameterized so that
+	// arcLeft.pointAt(0) is the right foot and arcLeft.pointAt(1) = apex
 	// = arcRight.pointAt(0), and arcRight.pointAt(1) is the left foot.
 	std::vector<Vector2d> archOutlineCcw (const ArchGeom &arch, double maxAngleRad)
 	{
@@ -73,6 +71,150 @@ namespace
 			outline.push_back(rightPts[i]);
 		return outline;
 	}
+
+	// Lobe i is the circular arc cusp_i -> peak_i -> cusp_{i+1} around lc ;
+	// the last cusp of a lobe is the first point of the next one.
+	std::vector<Vector2d> cuspedOculusCcw (Vector2d C, double R, int n, double rc,
+	                                       double phi0, double maxAngleRad)
+	{
+		const double PI = 3.14159265358979323846;
+		if (n < 2) n = 2;
+		if (rc < 0.0)        rc = 0.0;
+		if (rc > 0.98 * R)   rc = 0.98 * R;
+		const double alpha = 2.0 * PI / n;
+		const double half  = alpha * 0.5;
+
+		const double denom = (R - rc * std::cos(half));
+		double dc  = (std::fabs(denom) < 1e-9) ? 0.0 : (R * R - rc * rc) / (2.0 * denom);
+		double rho = R - dc;                    // lobe arc radius
+		if (rho < 1e-6) return {};
+
+		auto wrap = [&](double d){ while (d >  PI) d -= 2*PI; while (d < -PI) d += 2*PI; return d; };
+
+		std::vector<Vector2d> pts;
+		for (int i = 0; i < n; ++i)
+		{
+			const double m   = phi0 + i * alpha;          // lobe mid (aligned on a foil)
+			const double aCl = m - half;                  // cusp before
+			const double aCr = m + half;                  // cusp after
+			const Vector2d lc(C.x + dc * std::cos(m), C.y + dc * std::sin(m));
+			const Vector2d Pl(C.x + rc * std::cos(aCl), C.y + rc * std::sin(aCl));
+			const Vector2d Pk(C.x + R  * std::cos(m),   C.y + R  * std::sin(m));
+			const Vector2d Pr(C.x + rc * std::cos(aCr), C.y + rc * std::sin(aCr));
+
+			auto ang = [&](const Vector2d &P){ return std::atan2(P.y - lc.y, P.x - lc.x); };
+			const double a1 = ang(Pl), ak = ang(Pk), a2 = ang(Pr);
+			const double akU = a1  + wrap(ak - a1);       // unwrap through the peak
+			const double a2U = akU + wrap(a2 - ak);
+
+			const int per = std::max(4, angularSegmentCount(a2U - a1, maxAngleRad));
+			for (int k = 0; k < per; ++k)                 // [a1, a2U) : cusp shared with next lobe
+			{
+				const double a = a1 + (a2U - a1) * (double)k / per;
+				pts.push_back(Vector2d(lc.x + rho * std::cos(a), lc.y + rho * std::sin(a)));
+			}
+		}
+		return pts;
+	}
+
+	std::vector<Vector2d> cuspedFlowerPointed (Vector2d C, double R, int n, double phi0,
+	                                           double pointedness, double maxAngleRad)
+	{
+		const double PI = 3.14159265358979323846;
+		if (n < 3) n = 3;
+		const double alpha = 2.0*PI/n;
+		const double t  = std::min(std::max(pointedness, 0.0), 2.0) / 2.0;   // 0..1
+		const double rc = R * (0.50 - 0.18*t);        // valley radius = open central void
+		// Lobe profile exponent : g<1 -> fat convex lobes, g>1 -> slender ; the tip
+		// (u=1) and cusp (u=0) stay pointed corners for any g>0.
+		const double g  = 0.45 + 0.9*t;
+		const int per = std::max(8, (int)std::ceil(alpha / std::max(maxAngleRad, 1e-3)));
+		std::vector<Vector2d> out;
+		out.reserve((size_t)n * per);
+		for (int i = 0; i < n; ++i)
+		{
+			const double m = phi0 + (i + 1.0)*alpha;   // this lobe's tip angle
+			for (int j = 0; j < per; ++j)              // theta over [m-alpha/2, m+alpha/2)
+			{
+				const double th = m - 0.5*alpha + alpha * ((double)j / per);
+				const double u  = 1.0 - std::fabs(th - m) / (0.5*alpha);   // 0 valley .. 1 tip
+				const double r  = rc + (R - rc) * std::pow(std::max(0.0, u), g);
+				out.emplace_back(C.x + r*std::cos(th), C.y + r*std::sin(th));
+			}
+		}
+		return out;
+	}
+
+	PathsD filletPaths (const PathD &region, const PathsD &solids, double inset)
+	{
+		PathsD f = Difference(PathsD{ region }, Union(solids, FillRule::NonZero), FillRule::NonZero);
+		if (inset > 0.0) f = InflatePaths(f, -inset, JoinType::Round, EndType::Polygon);
+		return f;
+	}
+
+	double rosetteRingWidth (double Rr, const GothicFeatureThresholds &thr)
+	{
+		return std::max(thr.minRingWidth, 0.10 * Rr);
+	}
+
+	std::vector<std::vector<Vector2d>> rosetteVoidContours (Vector2d Cr, double Rr, int n,
+	                                                        int foilType, double pointedness,
+	                                                        double maxAngleRad,
+	                                                        const GothicFeatureThresholds &thr,
+	                                                        GothicBuildReport *report)
+	{
+		const double PI = 3.14159265358979323846;
+		std::vector<std::vector<Vector2d>> out;
+		if (n < 2) return out;
+		const double ringW = rosetteRingWidth(Rr, thr);
+		const double Rin   = Rr - ringW;
+		if (Rr <= thr.minRosetteRadius || Rin <= thr.minRosetteRadius)
+		{
+			if (report)
+				report->Record(GothicBuildWarning::FeatureDropped, std::string(),
+				               "rosette motif: ring leaves no void");
+			return out;
+		}
+		const double Rp    = Rin;                       // foil tips reach the ring
+
+		std::vector<Vector2d> flower;
+		if (foilType == 1)                              // pointed connected multifoil
+			flower = cuspedFlowerPointed(Cr, Rp, n, PI/2.0, pointedness, maxAngleRad);
+		else                                           // round connected multifoil
+		{
+			const double fr = std::sin(PI/n)/(1.0+std::sin(PI/n))*Rp;
+			const double rc = (Rp - fr)*std::cos(PI/n);
+			flower = cuspedOculusCcw(Cr, Rp, n, rc, PI/2.0, maxAngleRad);
+		}
+		if (flower.size() < 3) return out;
+
+		PathD flowerPath = toPathD(flower);
+		out.push_back(std::move(flower));               // the multifoil void
+		const double rinset = std::max(thr.minEyeletInset, 0.28 * ringW);
+		for (auto &f : filletPaths(circlePathD(Cr, Rin, maxAngleRad), PathsD{ flowerPath }, rinset))
+			if (f.size() >= 3) out.push_back(fromPathD(f));   // one eyelet fillet per foil
+		return out;
+	}
+} // namespace gothic::detail
+
+using gothic::detail::archOutlineCcw;
+using gothic::detail::circlePathD;
+using gothic::detail::cuspedFlowerPointed;
+using gothic::detail::cuspedOculusCcw;
+using gothic::detail::filletPaths;
+using gothic::detail::fromPathD;
+using gothic::detail::rosetteRingWidth;
+using gothic::detail::rosetteVoidContours;
+using gothic::detail::toPathD;
+
+namespace
+{
+	using Clipper2Lib::PathD;
+	using Clipper2Lib::PathsD;
+	using Clipper2Lib::PointD;
+	using Clipper2Lib::FillRule;
+	using Clipper2Lib::JoinType;
+	using Clipper2Lib::EndType;
 
 	// Cusped ("foiled") pointed-arch outline — the Havemann thesis approach to a
 	// foiled lancet head (§5.4.1, Fig 5.27 "pointed trefoil arch") : the lancet's
@@ -151,62 +293,6 @@ namespace
 		{
 			double theta = TWO_PI * i / n;
 			pts.push_back(c.pointAt(theta));
-		}
-		return pts;
-	}
-
-	// Cusped multifoil oculus as a SINGLE CCW contour : n outward lobes meeting
-	// at n inward cusps (classic gothic foiled circle : trefoil, quatrefoil,
-	// sexfoil...). Unlike cutting each foil as an isolated circle-hole (which
-	// leaves a big central stone boss and 6 "drilled holes"), this traces the
-	// UNION boundary of the tangent foils : one connected flower with an open
-	// centre, exactly the reference look.
-	//
-	// Lobes peak at radius R (the rim) ; cusps dip to radius rc. Each lobe is a
-	// circular arc through cusp_i -> peak_i -> cusp_{i+1}, bulging outward. With
-	// rc = (R - fr) * cos(pi/n) the lobe arc radius comes out to fr and its
-	// centre to R-fr, i.e. it coincides with the Havemann foil circles.
-	// (kept for reference : renders the rosette as a single connected cusped
-	// flower. Superseded by the bar-tracery rosette below.)
-	[[maybe_unused]] std::vector<Vector2d> cuspedOculusCcw (Vector2d C, double R, int n, double rc,
-	                                       double phi0, double maxAngleRad)
-	{
-		const double PI = 3.14159265358979323846;
-		if (n < 2) n = 2;
-		if (rc < 0.0)        rc = 0.0;
-		if (rc > 0.98 * R)   rc = 0.98 * R;
-		const double alpha = 2.0 * PI / n;
-		const double half  = alpha * 0.5;
-
-		const double denom = (R - rc * std::cos(half));
-		double dc  = (std::fabs(denom) < 1e-9) ? 0.0 : (R * R - rc * rc) / (2.0 * denom);
-		double rho = R - dc;                    // lobe arc radius
-		if (rho < 1e-6) return {};
-
-		auto wrap = [&](double d){ while (d >  PI) d -= 2*PI; while (d < -PI) d += 2*PI; return d; };
-
-		std::vector<Vector2d> pts;
-		for (int i = 0; i < n; ++i)
-		{
-			const double m   = phi0 + i * alpha;          // lobe mid (aligned on a foil)
-			const double aCl = m - half;                  // cusp before
-			const double aCr = m + half;                  // cusp after
-			const Vector2d lc(C.x + dc * std::cos(m), C.y + dc * std::sin(m));
-			const Vector2d Pl(C.x + rc * std::cos(aCl), C.y + rc * std::sin(aCl));
-			const Vector2d Pk(C.x + R  * std::cos(m),   C.y + R  * std::sin(m));
-			const Vector2d Pr(C.x + rc * std::cos(aCr), C.y + rc * std::sin(aCr));
-
-			auto ang = [&](const Vector2d &P){ return std::atan2(P.y - lc.y, P.x - lc.x); };
-			const double a1 = ang(Pl), ak = ang(Pk), a2 = ang(Pr);
-			const double akU = a1  + wrap(ak - a1);       // unwrap through the peak
-			const double a2U = akU + wrap(a2 - ak);
-
-			const int per = std::max(4, angularSegmentCount(a2U - a1, maxAngleRad));
-			for (int k = 0; k < per; ++k)                 // [a1, a2U) : cusp shared with next lobe
-			{
-				const double a = a1 + (a2U - a1) * (double)k / per;
-				pts.push_back(Vector2d(lc.x + rho * std::cos(a), lc.y + rho * std::sin(a)));
-			}
 		}
 		return pts;
 	}
@@ -418,45 +504,6 @@ namespace
 		return out;
 	}
 
-	// Single CONNECTED pointed multifoil as ONE closed contour : n outward pointed
-	// lobe tips at radius R (touching the ring) and n inward cusps at radius rc,
-	// all lobes sharing one open centre (a void of radius ~rc). pointedness in
-	// [0,2] : fat convex lobes (0) .. slender spikes (2), pointed tip & cusp both.
-	//
-	// Built as a POLAR profile r(theta) with theta sweeping monotonically around
-	// the full circle and r > 0 everywhere : such a curve is provably SIMPLE (no
-	// self-intersection) for ANY n. The previous arc-through-3-points construction
-	// produced a small loop inside every lobe (total turning grew as ~n*2pi instead
-	// of 2pi), which the flat GLU cap hid but the 3D chamfer turned into "drops" —
-	// visible as soon as the foil count climbed (n > 11).
-	std::vector<Vector2d> cuspedFlowerPointed (Vector2d C, double R, int n, double phi0,
-	                                           double pointedness, double maxAngleRad)
-	{
-		const double PI = 3.14159265358979323846;
-		if (n < 3) n = 3;
-		const double alpha = 2.0*PI/n;
-		const double t  = std::min(std::max(pointedness, 0.0), 2.0) / 2.0;   // 0..1
-		const double rc = R * (0.50 - 0.18*t);        // valley radius = open central void
-		// Lobe profile exponent : g<1 -> fat convex lobes, g>1 -> slender ; the tip
-		// (u=1) and cusp (u=0) stay pointed corners for any g>0.
-		const double g  = 0.45 + 0.9*t;
-		const int per = std::max(8, (int)std::ceil(alpha / std::max(maxAngleRad, 1e-3)));
-		std::vector<Vector2d> out;
-		out.reserve((size_t)n * per);
-		for (int i = 0; i < n; ++i)
-		{
-			const double m = phi0 + (i + 1.0)*alpha;   // this lobe's tip angle
-			for (int j = 0; j < per; ++j)              // theta over [m-alpha/2, m+alpha/2)
-			{
-				const double th = m - 0.5*alpha + alpha * ((double)j / per);
-				const double u  = 1.0 - std::fabs(th - m) / (0.5*alpha);   // 0 valley .. 1 tip
-				const double r  = rc + (R - rc) * std::pow(std::max(0.0, u), g);
-				out.emplace_back(C.x + r*std::cos(th), C.y + r*std::sin(th));
-			}
-		}
-		return out;
-	}
-
 	// Rosette round foils as VOID paths, inscribed at 0.86*R so a stone ring
 	// remains around them. (Superseded by rosetteVoidContours ; kept for reference.)
 	[[maybe_unused]] PathsD daisyPetalPaths (Vector2d C, double R, int n, double maxAngleRad)
@@ -532,21 +579,6 @@ namespace
 		}
 	}
 
-	// Fillet openings = region − solids, inset by `inset` (bdInner).
-	PathsD filletPaths (const PathD &region, const PathsD &solids, double inset)
-	{
-		PathsD f = Difference(PathsD{ region }, Union(solids, FillRule::NonZero), FillRule::NonZero);
-		if (inset > 0.0) f = InflatePaths(f, -inset, JoinType::Round, EndType::Polygon);
-		return f;
-	}
-
-	// Width of the stone ring between a rosette rim (radius Rr) and its voids,
-	// shared by the lobed motif and the plain oculus.
-	double rosetteRingWidth (double Rr, const GothicFeatureThresholds &thr)
-	{
-		return std::max(thr.minRingWidth, 0.10 * Rr);
-	}
-
 	// Void of a plain (unlobed) oculus : the rim shrunk by the ring width of the
 	// lobed motif, so that the void keeps off the lancet apexes the rim passes
 	// through (Havemann's contiguous border plane). Radius -1 when the ring leaves
@@ -556,50 +588,6 @@ namespace
 		const double Rin  = rim.radius - rosetteRingWidth(rim.radius, thr);
 		const bool   kept = rim.radius > thr.minRosetteRadius && Rin > thr.minRosetteRadius;
 		return Circle(rim.center, kept ? Rin : -1.0);
-	}
-
-	// The ONE canonical rosette motif, shared by the main rosette and the recursion
-	// sub-rosettes : a single CONNECTED multifoil flower (pointed or round) with an
-	// open centre, plus one eyelet fillet per foil between the foils and the ring.
-	// Returns the void contours (CCW). Cr = centre, Rr = outer/ring radius, n = foil
-	// count, foilType (1 = pointed, 0 = round), pointedness for the pointed variant.
-	// A rosette whose rim or inner radius is within thr.minRosetteRadius has no
-	// void, recorded as GothicBuildWarning::FeatureDropped.
-	std::vector<std::vector<Vector2d>> rosetteVoidContours (Vector2d Cr, double Rr, int n,
-	                                                        int foilType, double pointedness,
-	                                                        double maxAngleRad,
-	                                                        const GothicFeatureThresholds &thr,
-	                                                        GothicBuildReport *report)
-	{
-		const double PI = 3.14159265358979323846;
-		std::vector<std::vector<Vector2d>> out;
-		if (n < 2) return out;
-		const double ringW = rosetteRingWidth(Rr, thr);
-		const double Rin   = Rr - ringW;
-		if (Rr <= thr.minRosetteRadius || Rin <= thr.minRosetteRadius)
-		{
-			record(report, GothicBuildWarning::FeatureDropped, "rosette motif: ring leaves no void");
-			return out;
-		}
-		const double Rp    = Rin;                       // foil tips reach the ring
-
-		std::vector<Vector2d> flower;
-		if (foilType == 1)                              // pointed connected multifoil
-			flower = cuspedFlowerPointed(Cr, Rp, n, PI/2.0, pointedness, maxAngleRad);
-		else                                           // round connected multifoil
-		{
-			const double fr = std::sin(PI/n)/(1.0+std::sin(PI/n))*Rp;
-			const double rc = (Rp - fr)*std::cos(PI/n);
-			flower = cuspedOculusCcw(Cr, Rp, n, rc, PI/2.0, maxAngleRad);
-		}
-		if (flower.size() < 3) return out;
-
-		PathD flowerPath = toPathD(flower);
-		out.push_back(std::move(flower));               // the multifoil void
-		const double rinset = std::max(thr.minEyeletInset, 0.28 * ringW);
-		for (auto &f : filletPaths(circlePathD(Cr, Rin, maxAngleRad), PathsD{ flowerPath }, rinset))
-			if (f.size() >= 3) out.push_back(fromPathD(f));   // one eyelet fillet per foil
-		return out;
 	}
 
 	// Forward decl (defined below, near buildBayStonePolygon) : shape a spandrel field

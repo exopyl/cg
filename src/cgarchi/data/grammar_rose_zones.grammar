@@ -1,0 +1,130 @@
+# Rose a zones : cadre circulaire, oeil, zone interieure de n_int
+# compartiments, zone exterieure de n_ext = 2 n_int compartiments
+# (rose-zones/v2).
+#
+# Langage .grammar (src/cgarchi/docs/temple_grammar_language.md), bibliotheque
+# `rose` (contrat : src/cgarchi/docs/rose_zones_contract.md). Registre des
+# conventions : src/cgarchi/docs/gothic_rose_windows_implementation.md, par. 3.
+#
+# Repere canonique : cadre de diametre 200, centre a l'origine. Les longueurs
+# sont des fractions du diametre (RC-8) ; `lobe` et `recouvrement` sont des
+# rapports sans dimension (RC-12). Angles en degres depuis +X, sens direct
+# (RC-1) ; la grammaire les calcule, la bibliotheque tourne les anneaux (RC-5).
+# Niveaux : 0 oeil, 1 zone interieure, 2 zone exterieure, 3 ecoincons.
+
+grammar rose-zones/v2
+uses rose
+
+param n_int int 3..24 = 12 "compartiments de la zone interieure"
+param n_ext int 6..48 = 24 "compartiments de la zone exterieure, le double de n_int"
+param phase enum { vide_sur_axe, rayon_sur_axe } = vide_sur_axe "zone interieure : compartiment, ou colonnette, sur l'axe vertical (RC-1)"
+param tete enum { plein_cintre, brisee, trilobee, trilobee_piedroits } = trilobee_piedroits "tete des compartiments des deux zones (C2, C1, C1-P)"
+param lobe real 0.2..0.5 = 0.35 "C1-P : rayon des lobes rapporte a la demi-largeur de la tete"
+param recouvrement real 0..1.5 = 1.06 "C1-P : distance des centres de deux lobes voisins rapportee a deux rayons (au-dela de 1 : lobes non secants)"
+param diametre real 0.01..1000 m = 9.6 "diametre du cadre, en metres"
+param oeil real 0..0.45 = 0.078 "rayon du verre de l'oeil, fraction du diametre (C4-P)"
+param anneau_oeil real 0.001..0.1 = 0.024 "largeur de l'anneau de l'oeil, fraction du diametre"
+param colonnette real 0.001..0.1 = 0.0135 "largeur des colonnettes, fraction du diametre"
+param cle_interieure real 0..0.5 = 0.265 "rayon de la cle des tetes interieures, fraction du diametre"
+param arcature real 0.001..0.1 = 0.0255 "largeur de l'arcature entre les zones, fraction du diametre (fond = decale)"
+param fond_exterieur real 0..0.5 = 0.27 "rayon du fond des compartiments exterieurs en arc, fraction du diametre (fond = arc)"
+param bord real 0.001..0.1 = 0.02 "largeur de l'anneau exterieur a la cle, fraction du diametre"
+param fond enum { arc, decale } = decale "fond des compartiments exterieurs : arc (F0) ou decale de la tete interieure (F1)"
+param ecoincons enum { aveugles, ajoures } = ajoures "ecoincons exterieurs (ajoures : fond = decale seulement)"
+param epaisseur real 0.001..10 m = 0.3 "epaisseur de l'extrusion, en metres"
+param sortie enum { region, maillage } = region "calques dans le contexte ; maillage : en outre, la pierre extrudee dans le puits"
+
+require n_ext == 2 * n_int : n_ext "la zone exterieure compte deux compartiments par compartiment interieur"
+require tete != "trilobee_piedroits" or lobe > 1 / (1 + 2 * recouvrement) : lobe "lobe de tete au-dessus des lobes lateraux"
+require tete != "trilobee_piedroits" or n_int > 3 or recouvrement > 1 : n_int "trilobee_piedroits sans domaine a trois compartiments si les lobes se touchent"
+let r_oeil = oeil + anneau_oeil
+let r_cle = 0.5 - bord
+require r_oeil < cle_interieure : anneau_oeil "l'oeil et son anneau ne laissent pas de zone interieure"
+require fond == "decale" or (cle_interieure < fond_exterieur and fond_exterieur < r_cle) : fond_exterieur "fond exterieur hors de la couronne exterieure"
+require fond == "arc" or cle_interieure + arcature < r_cle : arcature "l'arcature ne laisse pas de zone exterieure"
+require ecoincons == "aveugles" or fond == "decale" : ecoincons "ecoincons ajoures sans fond decale"
+let phi_int = if phase == "vide_sur_axe" then 90 else 90 + 180 / n_int
+let phi_ext = phi_int + 180 / n_ext
+
+axiom Rose
+
+Rose --> {
+    rose.cadre {
+        diametre = diametre m
+        compte = n_ext 1
+        phase = phi_int deg
+    }
+    Oeil
+    ZoneInterieure
+    ZoneExterieure
+    rose.pierre
+    Cloture
+}
+
+Oeil : oeil > 0 --> rose.oeil {
+    rayon = oeil ratio
+    compte = n_int 1
+    phase = phi_int deg
+    niveau = 0 1
+}
+
+ZoneInterieure --> {
+    rose.compartiment(tete) {
+        compte = n_int 1
+        rayon_interieur = r_oeil ratio
+        rayon_exterieur = cle_interieure ratio
+        membre = colonnette ratio
+        lobe = lobe ratio
+        recouvrement = recouvrement ratio
+    } -> si
+    for k in 0 .. n_int - 1 : rose.pose(si) {
+        angle = phi_int + 360 * k / n_int deg
+        niveau = 1 1
+    }
+}
+
+ZoneExterieure : fond == "arc" --> {
+    rose.compartiment(tete) {
+        compte = n_ext 1
+        rayon_interieur = fond_exterieur ratio
+        rayon_exterieur = r_cle ratio
+        membre = colonnette ratio
+        lobe = lobe ratio
+        recouvrement = recouvrement ratio
+    } -> se
+    for k in 0 .. n_ext - 1 : rose.pose(se) {
+        angle = phi_ext + 360 * k / n_ext deg
+        niveau = 2 1
+    }
+}
+
+ZoneExterieure : fond == "decale" --> {
+    rose.couple(si, tete) {
+        compte = n_ext 1
+        rayon_exterieur = r_cle ratio
+        arcature = arcature ratio
+        membre = colonnette ratio
+        lobe = lobe ratio
+        recouvrement = recouvrement ratio
+    } -> sp
+    for k in 0 .. n_int - 1 : rose.pose(sp) {
+        angle = phi_int + 360 * k / n_int deg
+        niveau = 2 1
+    }
+    Ecoincons
+}
+
+Ecoincons : ecoincons == "ajoures" --> {
+    rose.ecoincon(sp) {
+        rayon_exterieur = r_cle ratio
+        membre = colonnette ratio
+    } -> e
+    for k in 0 .. n_int - 1 : rose.pose(e) {
+        angle = phi_int + 360 * k / n_int deg
+        niveau = 3 1
+    }
+}
+
+Cloture : sortie == "maillage" --> rose.extrusion {
+    epaisseur = epaisseur m
+}

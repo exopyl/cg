@@ -1,0 +1,60 @@
+# Rose a roue : cadre circulaire, oeil, une couronne de n compartiments
+# radiaux (rose-roue/v2).
+#
+# Langage .grammar (src/cgarchi/docs/temple_grammar_language.md), bibliotheque
+# `rose` (contrat : src/cgarchi/docs/rose_grammar_contract.md). Registre des
+# conventions : src/cgarchi/docs/gothic_rose_windows_implementation.md, par. 3.
+#
+# Repere canonique : cadre de diametre 200, centre a l'origine. Les rayons sont
+# des fractions du diametre (RC-8) ; les angles, en degres depuis +X, sens
+# direct (RC-1). La grammaire calcule les angles ; la bibliotheque tourne les
+# anneaux (RC-5).
+
+grammar rose-roue/v2
+uses rose
+
+param n int 3..48 = 12 "nombre de compartiments de la couronne"
+param phase enum { vide_sur_axe, rayon_sur_axe } = vide_sur_axe "compartiment, ou rayon, sur l'axe vertical (RC-1)"
+param tete enum { plein_cintre, brisee, trilobee } = plein_cintre "tete des compartiments (C2 ; trilobee : C1)"
+param diametre real 0.01..1000 m = 9.6 "diametre du cadre, en metres"
+param oeil real 0..0.45 = 0.1 "rayon de l'oeil, fraction du diametre (C4) ; couronne faisable si sin(180/n) > membre / (2 (oeil + membre))"
+param membre real 0.001..0.1 = 0.019 "largeur des membres, fraction du diametre (C3) ; minimum 0,001 (RC-8)"
+param epaisseur real 0.001..10 m = 0.3 "epaisseur de l'extrusion, en metres"
+param sortie enum { region, maillage } = region "calques dans le contexte ; maillage : en outre, la pierre extrudee dans le puits"
+
+let r_int = oeil + membre
+let r_ext = 0.5 - membre
+require r_int < r_ext : oeil "l'oeil et les membres ne laissent pas de couronne"
+let phi0 = if phase == "vide_sur_axe" then 90 else 90 + 180 / n
+
+axiom Rose
+
+Rose --> {
+    rose.cadre {
+        diametre = diametre m
+        compte = n 1
+        phase = phi0 deg
+    }
+    Oeil
+    rose.compartiment(tete) {
+        compte = n 1
+        rayon_interieur = r_int ratio
+        rayon_exterieur = r_ext ratio
+        membre = membre ratio
+    } -> s
+    for k in 0 .. n - 1 : rose.pose(s) {
+        angle = phi0 + 360 * k / n deg
+    }
+    rose.pierre
+    Cloture
+}
+
+Oeil : oeil > 0 --> rose.oeil {
+    rayon = oeil ratio
+    compte = n 1
+    phase = phi0 deg
+}
+
+Cloture : sortie == "maillage" --> rose.extrusion {
+    epaisseur = epaisseur m
+}

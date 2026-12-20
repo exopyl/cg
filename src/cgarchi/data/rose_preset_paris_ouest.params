@@ -1,0 +1,23 @@
+# Rose ouest de Notre-Dame de Paris : restitution approchee.
+# Releve et statuts : src/cgarchi/docs/rose_zones_contract.md, par. 9.
+nom = paris-ouest
+grammaire = rose-zones/v2
+restitution = approchee
+source = Viollet-le-Duc 1866, Dictionnaire raisonne, article Rose, texte et fig. 4 (plan d'un quart)
+source = Samper et Herrera 2016, fig. 6 et 7 (parties pleines et vitrees), tableau 1
+n_int = 12
+n_ext = 24
+phase = vide_sur_axe
+tete = trilobee_piedroits
+lobe = 0.35
+recouvrement = 1.06
+diametre = 9.6
+oeil = 0.078
+anneau_oeil = 0.024
+colonnette = 0.0135
+cle_interieure = 0.265
+arcature = 0.0255
+fond_exterieur = 0.27
+bord = 0.02
+fond = decale
+ecoincons = ajoures

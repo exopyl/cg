@@ -637,7 +637,7 @@ rose), la CLI, et la preuve que le même noyau sert un domaine 3D et un domaine 
 
 | # | Question | Recommandation par défaut |
 |---|---|---|
-| Q1 | **Sort du plan des rosaces arrêté** : suspendre, réordonner ou garder le module dédié puis migrer ? | **(b) Réordonner** (§4.1). R0 et R3 tout de suite et tels quels ; R1 et R1b deviennent primitives + grammaire, critères repris ; `gothic-rose/v1` n'est pas créé. **(c)** si une rose au catalogue est voulue avant environ 25 j |
+| Q1 | **Sort du plan des rosaces arrêté** : suspendre, réordonner ou garder le module dédié puis migrer ? | **(b) Réordonner** (§4.1). R0 et R3 tout de suite et tels quels ; R1 et R1b deviennent primitives + grammaire, critères repris ; `gothic-rose/v1` n'est pas créé. **(c)** si une rose au catalogue est voulue avant environ 25 j **Décision du 2026-12-18 : (b)**, suivie dans `gothic_rose_windows_implementation.md` |
 | Q2 | **Ordre des domaines** | Temple et rose au MVP (sortes les plus différentes), micro-architecture en G6 |
 | Q3 | **Un langage unique, ou une famille de dialectes ?** | **Langage unique**, bibliothèques déclarées par `uses` (P2). Famille de dialectes (P3) seulement comme repli si S-2 échoue |
 | Q4 | **Extension** | **`.grammar`**, en-tête `grammar <id>/<version>` et `uses …` ; fichiers dans `src/cgarchi/data/` |

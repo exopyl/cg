@@ -83,6 +83,60 @@ add_custom_command(
     VERBATIM)
 target_sources(cgarchi PRIVATE "${CGARCHI_COLUMN_ORDERS_GRAMMAR_CPP}")
 
+# Grammaire de la rose a roue en langage .grammar (rose-roue/v2,
+# shape_grammar_rose.h), embarquee de meme.
+set(CGARCHI_ROSE_WHEEL_GRAMMAR     "${PROJECT_SOURCE_DIR}/data/grammar_rose_wheel.grammar")
+set(CGARCHI_ROSE_WHEEL_GRAMMAR_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/shape_grammar_rose_wheel_data.cpp")
+add_custom_command(
+    OUTPUT  "${CGARCHI_ROSE_WHEEL_GRAMMAR_CPP}"
+    COMMAND ${CMAKE_COMMAND}
+            -DINPUT=${CGARCHI_ROSE_WHEEL_GRAMMAR}
+            -DOUTPUT=${CGARCHI_ROSE_WHEEL_GRAMMAR_CPP}
+            -DNAMESPACE=cgarchi::shape_grammar
+            -DFUNCTION=RoseWheelGrammarText
+            -DHEADER=cgarchi/shape_grammar_rose.h
+            -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    DEPENDS "${CGARCHI_ROSE_WHEEL_GRAMMAR}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    COMMENT "Embedding data/grammar_rose_wheel.grammar"
+    VERBATIM)
+target_sources(cgarchi PRIVATE "${CGARCHI_ROSE_WHEEL_GRAMMAR_CPP}")
+
+# Grammaire de la rose a zones en langage .grammar (rose-zones/v2,
+# shape_grammar_rose.h), embarquee de meme.
+set(CGARCHI_ROSE_ZONES_GRAMMAR     "${PROJECT_SOURCE_DIR}/data/grammar_rose_zones.grammar")
+set(CGARCHI_ROSE_ZONES_GRAMMAR_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/shape_grammar_rose_zones_data.cpp")
+add_custom_command(
+    OUTPUT  "${CGARCHI_ROSE_ZONES_GRAMMAR_CPP}"
+    COMMAND ${CMAKE_COMMAND}
+            -DINPUT=${CGARCHI_ROSE_ZONES_GRAMMAR}
+            -DOUTPUT=${CGARCHI_ROSE_ZONES_GRAMMAR_CPP}
+            -DNAMESPACE=cgarchi::shape_grammar
+            -DFUNCTION=RoseZonesGrammarText
+            -DHEADER=cgarchi/shape_grammar_rose.h
+            -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    DEPENDS "${CGARCHI_ROSE_ZONES_GRAMMAR}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    COMMENT "Embedding data/grammar_rose_zones.grammar"
+    VERBATIM)
+target_sources(cgarchi PRIVATE "${CGARCHI_ROSE_ZONES_GRAMMAR_CPP}")
+
+# Prereglage `paris-ouest` de la rose a zones (shape_grammar_rose_preset.h),
+# embarque de meme (fins de ligne LF, .gitattributes).
+set(CGARCHI_ROSE_PRESET_PARIS_WEST     "${PROJECT_SOURCE_DIR}/data/rose_preset_paris_ouest.params")
+set(CGARCHI_ROSE_PRESET_PARIS_WEST_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/shape_grammar_rose_preset_paris_west_data.cpp")
+add_custom_command(
+    OUTPUT  "${CGARCHI_ROSE_PRESET_PARIS_WEST_CPP}"
+    COMMAND ${CMAKE_COMMAND}
+            -DINPUT=${CGARCHI_ROSE_PRESET_PARIS_WEST}
+            -DOUTPUT=${CGARCHI_ROSE_PRESET_PARIS_WEST_CPP}
+            -DNAMESPACE=cgarchi::shape_grammar
+            -DFUNCTION=RoseParisWestPresetText
+            -DHEADER=cgarchi/shape_grammar_rose_preset.h
+            -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    DEPENDS "${CGARCHI_ROSE_PRESET_PARIS_WEST}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    COMMENT "Embedding data/rose_preset_paris_ouest.params"
+    VERBATIM)
+target_sources(cgarchi PRIVATE "${CGARCHI_ROSE_PRESET_PARIS_WEST_CPP}")
+
 # Gabarits plans de la feuille d'acanthe ("cgarchi-acanthus-leaves/2"), embarques
 # de meme. Le JSON est la sortie de data/acanthus_leaves_from_drawing.py sur
 # data/acanthus_drawing.json : le script se lance a la main (--write, --check),

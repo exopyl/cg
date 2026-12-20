@@ -1,6 +1,7 @@
 // ===========================================================================
 //  Page « Fenêtre gothique » : remplage parametrique (Gothic Window) et bloc de
-//  maconnerie (Gothic Block), plus l'aller-retour JSON du descripteur, et la
+//  maconnerie (Gothic Block), rose a roue (Gothic Rose Window), plus
+//  l'aller-retour JSON du descripteur, et la
 //  garde d'impression resine (largeur imprimee, imprimante, controle).
 // ===========================================================================
 
@@ -18,7 +19,7 @@ runPage(async () => {
   const catalogEl = document.getElementById("catalog");
   const jsonInput = document.getElementById("gothicJsonInput");
 
-  // listShapes renvoie des objets {name, group} ; les deux formes gothiques n'ont
+  // listShapes renvoie des objets {name, group} ; les trois formes gothiques n'ont
   // pas de groupe, la liste reste plate.
   const shapes = JSON.parse(ctx.Module.listShapes("gothic")).map((e) => e.name);
   for (const s of shapes) catalogEl.appendChild(new Option(s, s));
@@ -125,6 +126,25 @@ runPage(async () => {
     ctx.banner.clear();
     selectShape(catalogEl.value);
   });
+
+  // Erreur ou avertissements de la derniere generation (shapeError,
+  // shapeWarnings, wasm_api.cpp), comme sur la page des ordres : une Gothic Rose
+  // Window hors de son domaine faisable rend un maillage vide, et l'erreur en
+  // nomme la cause. Relus apres chaque affichage ; la banniere n'est effacee que
+  // si elle portait l'un d'eux, pour garder le rapport d'un chargement JSON. Un
+  // module anterieur a ces bindings n'en a pas.
+  if (typeof ctx.Module.shapeError === "function" && typeof ctx.Module.shapeWarnings === "function") {
+    let reported = false;
+    ctx.onShapeShown((id) => {
+      if (id < 0) return;
+      const error = ctx.Module.shapeError(id);
+      const warning = error ? "" : ctx.Module.shapeWarnings(id);
+      if (error) ctx.banner.report(`Erreur : ${error}`);
+      else if (warning) ctx.banner.report(`Avertissement : ${warning}`);
+      else if (reported) ctx.banner.clear();
+      reported = Boolean(error || warning);
+    });
+  }
 
   // Rapports du chargement JSON (GothicBuildReportToJson : compteurs + entrees
   // {severity, code, parameter, message}). Un module d'avant ces bindings charge
