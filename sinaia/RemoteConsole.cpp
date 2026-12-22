@@ -707,7 +707,7 @@ std::string cmdPbrChannel(MyFrame* frame, const std::string& arg)
 //
 // `env off` n'attenue pas le degrade : il fait SAUTER le bloc dans le fragment.
 // C'est ce qui rend la bascule utilisable comme detecteur -- l'image doit alors
-// etre celle d'avant E7 au bit pres, et toute difference est un defaut ailleurs.
+// etre, au bit pres, celle du meme programme sans terme d'environnement.
 //
 // `env <ciel> <sol>` prend deux radiances. Elles ne sont pas bornees a 1 : rien
 // n'interdit un ciel plus lumineux qu'un blanc diffus, et c'est l'ecretage final
@@ -2445,8 +2445,9 @@ std::string cmdHelp()
         "                             evaluated in EYE space -- the two lights are\n"
         "                             posted with an identity modelview, so they are\n"
         "                             already camera-attached. off SKIPS the block and\n"
-        "                             renders the pre-E7 image bit for bit. Radiances\n"
-        "                             are not capped at 1; negative is refused.\n"
+        "                             renders the image without the environment term,\n"
+        "                             bit for bit. Radiances are not capped at 1;\n"
+        "                             negative is refused.\n"
         "  hover [on|off]             hover highlight -- the yellow AABB edges of\n"
         "                             the model under the cursor (no arg: toggle).\n"
         "                             OFF BEFORE ANY CAPTURE: they enter the image\n"

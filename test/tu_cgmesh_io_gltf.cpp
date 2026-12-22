@@ -43,6 +43,7 @@
 #include "../src/cggraph/nodes/io/file_ref.h"
 #include "../src/cggraph/nodes/value_types.h"
 #include "../src/cgmesh/material.h"
+#include "../src/cgmesh/material_pbr.h"
 #include "../src/cgmesh/mesh.h"
 #include "../src/cgmesh/mesh_io.h"
 
@@ -137,6 +138,75 @@ GlbChunks splitGlb (const std::string& glb)
 double srgbToLinearRef (double c)
 {
 	return (c <= 0.04045) ? (c / 12.92) : std::pow ((c + 0.055) / 1.055, 2.4);
+}
+
+// --- images encodees --------------------------------------------------------
+
+// PNG RGB 2 x 2 complet, decodable : rouge, vert / bleu, (200,150,100). Sa
+// taille, 77 octets, n'est pas un multiple de 4 : la vue de tampon suivante exige
+// un remplissage.
+std::string smallPng ()
+{
+	static const unsigned char bytes[] = {
+		0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0x00,0x00,0x00,0x0d,0x49,0x48,0x44,0x52,
+		0x00,0x00,0x00,0x02,0x00,0x00,0x00,0x02,0x08,0x02,0x00,0x00,0x00,0xfd,0xd4,0x9a,
+		0x73,0x00,0x00,0x00,0x14,0x49,0x44,0x41,0x54,0x78,0x9c,0x63,0xf8,0xcf,0xc0,0xc0,
+		0x00,0xc2,0x0c,0xff,0x4f,0x4c,0x4b,0x01,0x00,0x1d,0xdc,0x04,0xc0,0x6b,0x63,0xad,
+		0xc3,0x00,0x00,0x00,0x00,0x49,0x45,0x4e,0x44,0xae,0x42,0x60,0x82};
+	return std::string ((const char*)bytes, sizeof (bytes));
+}
+
+// Debut de JPEG (SOI, APP0) : l'ecrivain ne lit que la signature.
+std::string jpegHeader () { return std::string ("\xff\xd8\xff\xe0\0\x10JFIF\0", 11); }
+
+std::unique_ptr<MaterialPbr> encodedMaterial (const std::string& name, std::shared_ptr<const std::string> bytes)
+{
+	auto mat = std::make_unique<MaterialPbr> ();
+	mat->SetName (name);
+	mat->EditFactors ().metallic = 0.f;
+	mat->EditFactors ().roughness = 0.6f;
+	cgpbr::TextureRef map;
+	map.name = name + "-image";
+	map.encoded = std::move (bytes);
+	mat->SetMap (cgpbr::MapSlot::base_color, map);
+	return mat;
+}
+
+// Un triangle par materiau, avec un jeu d'UV si `withUv`.
+Mesh encodedMesh (const std::vector<std::shared_ptr<const std::string>>& images, bool withUv = true)
+{
+	const unsigned int n = (unsigned int)images.size ();
+	Mesh m = makeTriangles (n);
+	if (withUv) {
+		std::vector<float> uv;
+		for (unsigned int v = 0; v < 3 * n; ++v) {
+			uv.push_back (0.25f * (float)v);
+			uv.push_back (3.f - (float)v);
+		}
+		m.SetTextureCoordinates (uv, 3 * n);
+	}
+	for (unsigned int t = 0; t < n; ++t) {
+		m.Material_Add (encodedMaterial ("m" + std::to_string (t), images[t]).release ());
+		m.FaceAt (t)->SetMaterialId (t);
+		if (withUv) {
+			for (unsigned int c = 0; c < 3; ++c)
+				m.FaceAt (t)->SetTexCoord (c, 3 * t + c);
+			m.FaceAt (t)->SetUsesTextureCoordinates (true);
+		}
+	}
+	return m;
+}
+
+std::shared_ptr<const std::string> shared (std::string bytes)
+{
+	return std::make_shared<const std::string> (std::move (bytes));
+}
+
+// Octets de l'image `i`, lus par sa vue de tampon.
+std::string imageBytes (const GlbChunks& c, const json& j, size_t i)
+{
+	const json& view = j["bufferViews"].at (j["images"].at (i)["bufferView"].get<size_t> ());
+	return c.bin.substr (view.value ("byteOffset", 0u), view["byteLength"].get<size_t> ());
 }
 
 } // namespace
@@ -630,4 +700,129 @@ TEST(TEST_cgmesh_io_gltf, the_root_node_scale_of_a_real_file_is_honoured)
 	// propriete d'orientation qu'on puisse affirmer ici -- ce canard est plus
 	// LARGE que haut (1655 mm en X contre 1540 en Z), donc « la plus grande
 	// dimension est la hauteur » serait faux.
+}
+
+// ---------------------------------------------------------------------------
+//  Images deja encodees
+// ---------------------------------------------------------------------------
+
+TEST(TEST_cgmesh_io_gltf, encoded_images_are_embedded_as_they_are)
+{
+	const Mesh m = encodedMesh ({shared (smallPng ()), shared (jpegHeader ())});
+	const GlbChunks c = splitGlb (MeshIO::export_glb_bytes (m));
+	ASSERT_TRUE(c.ok);
+	const json j = json::parse (c.json);
+
+	ASSERT_EQ(j["images"].size (), 2u);
+	EXPECT_EQ(j["images"][0]["mimeType"], "image/png");
+	EXPECT_EQ(j["images"][1]["mimeType"], "image/jpeg");
+	EXPECT_EQ(j["images"][0]["name"], "m0-image");
+	EXPECT_TRUE(imageBytes (c, j, 0) == smallPng ());
+	EXPECT_TRUE(imageBytes (c, j, 1) == jpegHeader ());
+	for (const json& image : j["images"]) {
+		EXPECT_FALSE(image.contains ("uri"));
+		const json& view = j["bufferViews"].at (image["bufferView"].get<size_t> ());
+		EXPECT_FALSE(view.contains ("target"));
+		EXPECT_EQ(view.value ("byteOffset", 0u) % 4, 0u);
+	}
+
+	// Un seul echantillonneur : repetition, lineaire, mipmaps.
+	ASSERT_EQ(j["samplers"].size (), 1u);
+	EXPECT_EQ(j["samplers"][0]["wrapS"], 10497);
+	EXPECT_EQ(j["samplers"][0]["wrapT"], 10497);
+	EXPECT_EQ(j["samplers"][0]["magFilter"], 9729);
+	EXPECT_EQ(j["samplers"][0]["minFilter"], 9987);
+
+	ASSERT_EQ(j["materials"].size (), 2u);
+	ASSERT_EQ(j["textures"].size (), 2u);
+	for (size_t i = 0; i < 2; ++i) {
+		const json& pbr = j["materials"][i]["pbrMetallicRoughness"];
+		const json& texture = j["textures"].at (pbr["baseColorTexture"]["index"].get<size_t> ());
+		EXPECT_EQ(texture["source"].get<size_t> (), i);
+		EXPECT_EQ(texture["sampler"], 0);
+		EXPECT_EQ(pbr["baseColorTexture"].value ("texCoord", 0), 0);
+		// Facteur blanc : ecrit, ou absent, sa valeur par defaut dans la norme.
+		EXPECT_EQ(pbr.value ("baseColorFactor", json::array ({1.0, 1.0, 1.0, 1.0})), json::array ({1.0, 1.0, 1.0, 1.0}));
+		EXPECT_EQ(pbr["metallicFactor"], 0.0);
+		EXPECT_NEAR(pbr["roughnessFactor"].get<double> (), 0.6, 1e-6);
+	}
+	for (const json& p : j["meshes"][0]["primitives"])
+		EXPECT_TRUE(p["attributes"].contains ("TEXCOORD_0"));
+}
+
+TEST(TEST_cgmesh_io_gltf, the_same_encoded_image_is_embedded_once)
+{
+	const auto png = shared (smallPng ());
+	// Partagee par les deux premiers materiaux, egale a l'octet pour le troisieme.
+	const Mesh m = encodedMesh ({png, png, shared (smallPng ()), shared (jpegHeader ())});
+	const GlbChunks c = splitGlb (MeshIO::export_glb_bytes (m));
+	ASSERT_TRUE(c.ok);
+	const json j = json::parse (c.json);
+	ASSERT_EQ(j["images"].size (), 2u);
+	ASSERT_EQ(j["materials"].size (), 4u);
+	const int expected[] = {0, 0, 0, 1};
+	for (size_t i = 0; i < 4; ++i) {
+		const size_t texture = j["materials"][i]["pbrMetallicRoughness"]["baseColorTexture"]["index"];
+		EXPECT_EQ(j["textures"].at (texture)["source"], expected[i]) << i;
+	}
+}
+
+TEST(TEST_cgmesh_io_gltf, bytes_neither_png_nor_jpeg_are_refused)
+{
+	const std::string png = smallPng ();
+	for (const std::string& bytes : {std::string (), std::string ("BM not an image"), png.substr (0, 8), png.substr (0, 20), png.substr (1)})
+	{
+		EXPECT_EQ(cgpbr::encodedImageMimeType (bytes), nullptr) << bytes.size ();
+		EXPECT_TRUE(MeshIO::export_glb_bytes (encodedMesh ({shared (png), shared (bytes)})).empty ()) << bytes.size ();
+	}
+	EXPECT_EQ(MeshIO::export_glb (encodedMesh ({shared ("BM")}), "./tu_gltf_refused.glb"), -1);
+}
+
+TEST(TEST_cgmesh_io_gltf, a_mesh_without_the_designated_uv_set_keeps_its_factors_only)
+{
+	// Sans UV : memes octets que le meme materiau sans image.
+	const Mesh with = encodedMesh ({shared (smallPng ())}, false);
+	Mesh without = makeTriangles (1);
+	auto plain = encodedMaterial ("m0", nullptr);
+	without.Material_Add (plain.release ());
+	without.FaceAt (0)->SetMaterialId (0);
+	const std::string glb = MeshIO::export_glb_bytes (with);
+	EXPECT_TRUE(glb == MeshIO::export_glb_bytes (without));
+	EXPECT_FALSE(json::parse (splitGlb (glb).json).contains ("images"));
+
+	// Le jeu 1, quand le maillage n'a que le jeu 0, et un jeu qui n'existe pas.
+	for (const std::uint8_t uvSet : {std::uint8_t (1), std::uint8_t (2)})
+	{
+		SCOPED_TRACE ("jeu " + std::to_string (uvSet));
+		Mesh second = encodedMesh ({shared (smallPng ())});
+		auto mat = encodedMaterial ("second", shared (smallPng ()));
+		cgpbr::TextureRef map = mat->GetMap (cgpbr::MapSlot::base_color);
+		map.uvSet = uvSet;
+		mat->SetMap (cgpbr::MapSlot::base_color, map);
+		second.FaceAt (0)->SetMaterialId (second.Material_Add (mat.release ()));
+		const json j = json::parse (splitGlb (MeshIO::export_glb_bytes (second)).json);
+		EXPECT_TRUE(j["materials"][0]["pbrMetallicRoughness"].contains ("baseColorTexture"));
+		EXPECT_FALSE(j["materials"][1]["pbrMetallicRoughness"].contains ("baseColorTexture"));
+	}
+}
+
+TEST(TEST_cgmesh_io_gltf, an_embedded_image_comes_back_through_the_reader)
+{
+	ASSERT_EQ(MeshIO::export_glb (encodedMesh ({shared (smallPng ())}), "./tu_gltf_image.glb"), 0);
+	VMeshes vm;
+	ASSERT_TRUE(VMeshesIO::load (vm, "./tu_gltf_image.glb"));
+	ASSERT_EQ(vm.GetNMeshes (), 1u);
+	const Mesh* back = vm.GetMeshes ()[0];
+	ASSERT_EQ(back->GetNMaterials (), 1u);
+	const auto* pbr = dynamic_cast<const MaterialPbr*> (back->GetMaterial (0));
+	ASSERT_NE(pbr, nullptr);
+	ASSERT_TRUE(pbr->HasMap (cgpbr::MapSlot::base_color));
+	const Img& image = *pbr->GetMap (cgpbr::MapSlot::base_color).image;
+	ASSERT_EQ(image.width (), 2u);
+	ASSERT_EQ(image.height (), 2u);
+	const std::set<std::vector<int>> expected = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {200, 150, 100}};
+	std::set<std::vector<int>> found;
+	for (int p = 0; p < 4; ++p)
+		found.insert ({image.data ()[4 * p], image.data ()[4 * p + 1], image.data ()[4 * p + 2]});
+	EXPECT_EQ(found, expected);
 }

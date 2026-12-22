@@ -37,6 +37,19 @@ bool SlotInRange (cgpbr::MapSlot s)
 
 } // namespace
 
+const char* cgpbr::encodedImageMimeType (const std::string& bytes)
+{
+	// PNG : signature de 8 octets, puis le bloc IHDR, 25 octets, toujours premier.
+	static const std::string png ("\x89PNG\r\n\x1a\n\0\0\0\rIHDR", 16);
+	if (bytes.size() >= 33 && bytes.compare (0, png.size(), png) == 0)
+		return "image/png";
+	// JPEG : SOI, puis le premier octet du marqueur suivant.
+	static const std::string jpeg ("\xff\xd8\xff", 3);
+	if (bytes.size() > 4 && bytes.compare (0, jpeg.size(), jpeg) == 0)
+		return "image/jpeg";
+	return nullptr;
+}
+
 MaterialType MaterialPbr::GetType (void) const
 {
 	return MATERIAL_PBR;

@@ -782,6 +782,101 @@ TEST (TEST_cgmesh_crease_normals, split_copies_vertex_attributes_to_the_duplicat
 		}
 }
 
+// L'id de materiau est le seul canal par face de Mesh : il traverse la
+// triangulation et le dedoublement des sommets, materiaux compris. La
+// correspondance face source -> triangles repose sur ce que garantit le code :
+// Triangulate emet, dans l'ordre des faces source, les n - 2 triangles en
+// eventail de chaque polygone convexe, et le dedoublement des sommets ne touche
+// ni l'ordre ni le nombre des faces.
+TEST (TEST_cgmesh_crease_normals, split_mesh_keeps_the_material_of_each_face)
+{
+	// Cube en quads, sauf z+ coupe en deux triangles de materiaux differents :
+	// un meme sommet est partage par des faces de materiaux differents, et les
+	// aretes a 90 degres forcent le dedoublement.
+	const float v[24] = {
+		0.f, 0.f, 0.f,  1.f, 0.f, 0.f,  1.f, 1.f, 0.f,  0.f, 1.f, 0.f,
+		0.f, 0.f, 1.f,  1.f, 0.f, 1.f,  1.f, 1.f, 1.f,  0.f, 1.f, 1.f,
+	};
+	const std::vector<std::vector<unsigned int>> faces = {
+		{ 0, 3, 2, 1 },   // z-
+		{ 4, 5, 6 },      // z+, premier triangle
+		{ 4, 6, 7 },      // z+, second triangle
+		{ 0, 1, 5, 4 },   // y-
+		{ 2, 3, 7, 6 },   // y+
+		{ 1, 2, 6, 5 },   // x+
+		{ 0, 4, 7, 3 },   // x-
+	};
+	const unsigned int kNoMaterial = (unsigned int)MATERIAL_NONE;
+	const unsigned int matA = 0, matB = 1;
+	const std::vector<unsigned int> material = { matA, matB, matA, kNoMaterial, matB, matA, matB };
+
+	Mesh m;
+	m.Init (8, (unsigned int)faces.size ());
+	m.SetVertices (8, v);
+	for (unsigned int f = 0; f < faces.size (); ++f)
+	{
+		auto face = m.FaceAt (f);
+		face->SetNVertices ((unsigned int)faces[f].size ());
+		for (unsigned int i = 0; i < faces[f].size (); ++i)
+			face->SetVertex (i, faces[f][i]);
+	}
+	auto *a = new MaterialColor (200, 10, 10);
+	a->SetName ("source:A");
+	auto *b = new MaterialColor (10, 10, 200);
+	b->SetName ("source:B");
+	ASSERT_EQ (m.Material_Add (a), matA);
+	ASSERT_EQ (m.Material_Add (b), matB);
+	for (unsigned int f = 0; f < faces.size (); ++f)
+		m.SetFaceMaterialId (f, material[f]);
+
+	const Mesh s = BuildCreaseSplitMesh (m, kDefaultCreaseAngleDeg);
+	ASSERT_TRUE (s.IsTriangleMesh ());
+	ASSERT_EQ (s.GetNVertices (), 24u) << "les aretes vives doivent dedoubler les sommets";
+
+	// Les materiaux sont recopies, pas partages.
+	ASSERT_EQ (s.GetNMaterials (), 2u);
+	for (unsigned int id : { matA, matB })
+	{
+		const Material *src = m.GetMaterial (id);
+		const Material *dst = s.GetMaterial (id);
+		ASSERT_NE (dst, nullptr) << "materiau " << id;
+		EXPECT_NE (dst, src) << "materiau " << id;
+		EXPECT_EQ (dst->GetName (), src->GetName ());
+		ASSERT_EQ (dst->GetType (), src->GetType ());
+		const auto *dc = static_cast<const MaterialColor *> (dst);
+		const auto *sc = static_cast<const MaterialColor *> (src);
+		EXPECT_EQ (dc->GetFloatRed (), sc->GetFloatRed ());
+		EXPECT_EQ (dc->GetFloatGreen (), sc->GetFloatGreen ());
+		EXPECT_EQ (dc->GetFloatBlue (), sc->GetFloatBlue ());
+	}
+
+	// Face source de chaque triangle de sortie.
+	std::vector<unsigned int> origin;
+	for (unsigned int f = 0; f < faces.size (); ++f)
+		origin.insert (origin.end (), faces[f].size () - 2, f);
+	ASSERT_EQ (s.GetNFaces (), (unsigned int)origin.size ());
+
+	for (unsigned int t = 0; t < s.GetNFaces (); ++t)
+	{
+		const unsigned int f = origin[t];
+		EXPECT_EQ ((unsigned int)s.GetFaceMaterialId (t), material[f]) << "triangle " << t << ", face source " << f;
+
+		// La correspondance supposee est aussi geometrique : chaque coin du
+		// triangle est a la position d'un sommet de sa face source.
+		for (unsigned int i = 0; i < 3; ++i)
+		{
+			const V3 p = Position (s, (unsigned int)s.GetFaceVertex (t, i));
+			bool found = false;
+			for (unsigned int sv : faces[f])
+			{
+				const V3 q = Position (m, sv);
+				found = found || (p.x == q.x && p.y == q.y && p.z == q.z);
+			}
+			EXPECT_TRUE (found) << "triangle " << t << " coin " << i << " hors de la face source " << f;
+		}
+	}
+}
+
 TEST (TEST_cgmesh_crease_normals, render_tangents_are_orthogonal_to_the_corner_normal)
 {
 	Mesh m;

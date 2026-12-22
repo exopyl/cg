@@ -1251,6 +1251,22 @@ struct MonumentBuild
 // tiles (MO-P14), ses neuf valeurs dans l'ordre du document.
 std::vector<std::string> MissingMonumentKeys (const MonumentData &data, MonumentPart part);
 
+// Cles que la conversion de `part` consomme dans `data`, manquantes ou non : celles de MissingMonumentKeys, dans le
+// meme ordre, puis la cle facultative a repli de la partie si elle est donnee ou porte une provisoire
+// (columns.grooveDepth, entablature.innerFace). Vide si la partie est absente du document.
+std::vector<std::string> ConsumedMonumentKeys (const MonumentData &data, MonumentPart part);
+
+// Statut et sources d'une valeur, d'une suite ou d'un polygone, tels que le document les ecrit : une valeur manquante
+// reste Missing, meme si elle porte une provisoire.
+struct MonumentOrigin
+{
+	MonumentStatus           status = MonumentStatus::Missing;
+	std::vector<std::string> sources;   // identifiants de MonumentData::sources, ordre du document
+};
+
+// Origine de chaque cle de ConsumedMonumentKeys, toutes parties reunies.
+std::map<std::string, MonumentOrigin> MonumentOrigins (const MonumentData &data);
+
 // Document prive de la partie `part` : son bloc et ses controles retires
 // (drapeau faux, valeurs par defaut), puis, de proche en proche, tout bloc qui
 // exigeait un bloc retire (table MO-P2 du lecteur : controles, interieur et

@@ -19,6 +19,11 @@ if (EXTERN_OPENSCAD_CMAKE_PATH)
     target_compile_definitions(${PROJECT_NAME} PRIVATE CG_TEST_OPENSCAD_HINT="${EXTERN_OPENSCAD_CMAKE_PATH}")
 endif ()
 
+# Racine du depot pour le SEUL test qui lit les inclusions de src/cgarchi. Posee
+# sur ce fichier et non sur la cible : elle ne recompile rien d'autre.
+set_source_files_properties(${PROJECT_SOURCE_DIR}/tu_cgarchi_classical_material_palettes.cpp PROPERTIES
+    COMPILE_DEFINITIONS "CG_TEST_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+
 # zlib pour le SEUL test qui inclut nbt.h en direct.
 #
 # ${ZLIB_DIR} est PRIVATE sur la cible cgmesh : nbt.h inclut zlib.h, et l'exposer
@@ -269,7 +274,7 @@ set_tests_properties(TU_glutess_main_probe PROPERTIES
     PASS_REGULAR_EXPRESSION "\\[  PASSED  \\] 1 test\\."
     FAIL_REGULAR_EXPRESSION "AddressSanitizer|runtime error")
 
-target_link_libraries(${PROJECT_NAME} cgmath cgimg cgmesh cgarchi cggraph cggraph_nodes cggraph_ui)
+target_link_libraries(${PROJECT_NAME} cgmath cgimg cgmesh cgarchi cgarchi_stone_textures cggraph cggraph_nodes cggraph_ui)
 if ( WIN32 )
     target_link_libraries(${PROJECT_NAME} cgnet)
 endif ()

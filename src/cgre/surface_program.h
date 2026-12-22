@@ -269,8 +269,8 @@ enum class PbrChannel
 
 	// TERME EMISSIF SEUL. Il ne sert pas a regarder la flamme mais a L'EXCLURE :
 	// les texels emissifs de Lantern portent aussi metallic = 1, et quelques
-	// centaines de pixels satures suffisent a deplacer la moyenne de la
-	// population metallique de 0,15 a 0,19 et son ecart-type de 0,08 a 0,24.
+	// centaines de pixels satures suffisent a deplacer la moyenne et surtout
+	// l'ecart-type de la population metallique.
 	// Une statistique de reflectance polluee par une source n'en est plus une.
 	emissive  = 5
 };
@@ -286,8 +286,8 @@ PbrChannel GetPbrChannel ();
 // environnement attache au monde exigerait une matrice inverse de plus ET
 // tournerait par rapport a des lampes qui, elles, ne tournent pas.
 //
-// `enabled` faux fait SAUTER le bloc dans le fragment : l'image d'avant E7 est
-// alors rendue au bit pres, par construction et non par un argument sur
+// `enabled` faux fait SAUTER le bloc dans le fragment : l'image sans terme
+// d'environnement est alors rendue au bit pres, par construction et non par un argument sur
 // l'arithmetique flottante.
 //
 // Etat global du moteur, comme le canal d'inspection : un environnement par

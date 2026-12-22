@@ -3021,7 +3021,7 @@ namespace
 		}
 		case MonumentPart::Entablature:
 		{
-			// La suite triglyphDivisions est traitee a part (MissingMonumentKeys).
+			// La suite triglyphDivisions est traitee a part (ConsumedKeysOf).
 			const MonumentEntablature &e = d.entablature;
 			return {{"entablature.taeniaHeight", &e.taeniaHeight},
 			        {"entablature.regulaHeight", &e.regulaHeight},
@@ -3318,38 +3318,87 @@ namespace
 		}
 		return parts;
 	}
+
+	struct ConsumedKey
+	{
+		std::string                     key;
+		bool                            missing = false;   // manquante sans provisoire ; suite ou polygone : manquant ou vide
+		MonumentStatus                  status = MonumentStatus::Missing;
+		const std::vector<std::string> *sources = nullptr;   // dans le document
+	};
+
+	// Cles de ConsumedValuesOf, suites et polygones compris, chacun a sa place au document.
+	std::vector<ConsumedKey> ConsumedKeysOf (const MonumentData &data, MonumentPart part)
+	{
+		std::vector<ConsumedKey> keys;
+		// Section de la sima, avant la saillie.
+		if (part == MonumentPart::Roof)
+		{
+			const MonumentPolygon &p = data.roof.sima.section;
+			keys.push_back({"roof.sima.section", p.status == MonumentStatus::Missing || p.u.empty(), p.status, &p.sources});
+		}
+		for (const auto &[key, value] : ConsumedValuesOf(data, part))
+		{
+			keys.push_back({key, !value->value && !value->provisional, value->status, &value->sources});
+			// Suite du triglyphe, entre metopeWidth (non consommee) et regulaProjection.
+			if (part == MonumentPart::Entablature && key == "entablature.triglyphWidth")
+			{
+				const MonumentDivisions &dv = data.entablature.triglyphDivisions;
+				keys.push_back({"entablature.triglyphDivisions", dv.status == MonumentStatus::Missing || dv.values.empty(),
+				                dv.status, &dv.sources});
+			}
+		}
+		if (part == MonumentPart::Pediment)
+		{
+			const MonumentPolygon &p = data.pediment.rakingSection;
+			keys.push_back({"pediment.rakingSection", p.status == MonumentStatus::Missing || p.u.empty(), p.status, &p.sources});
+		}
+		return keys;
+	}
+
+	// ConsumedKeysOf, puis la cle facultative a repli de la partie si elle est donnee ou porte une provisoire. Vide si
+	// la partie est absente du document.
+	std::vector<ConsumedKey> GivenKeysOf (const MonumentData &data, MonumentPart part)
+	{
+		if (!PartPresent(data, part))
+			return {};
+		std::vector<ConsumedKey> keys = ConsumedKeysOf(data, part);
+		const auto addIfGiven = [&keys](const char *key, const MonumentValue &v) {
+			if (v.status != MonumentStatus::Missing || v.provisional)
+				keys.push_back({key, false, v.status, &v.sources});
+		};
+		if (part == MonumentPart::Columns)
+			addIfGiven("columns.grooveDepth", data.columns.grooveDepth);
+		if (part == MonumentPart::Entablature)
+			addIfGiven("entablature.innerFace", data.entablature.innerFace);
+		return keys;
+	}
 }
 
 std::vector<std::string> MissingMonumentKeys (const MonumentData &data, MonumentPart part)
 {
 	std::vector<std::string> missing;
-	// Section de la sima, avant la saillie, ordre du document.
-	if (part == MonumentPart::Roof)
-	{
-		const MonumentPolygon &p = data.roof.sima.section;
-		if (p.status == MonumentStatus::Missing || p.u.empty())
-			missing.emplace_back("roof.sima.section");
-	}
-	const ConsumedValues values = ConsumedValuesOf(data, part);
-	for (const auto &[key, value] : values)
-	{
-		if (!value->value && !value->provisional)
-			missing.emplace_back(key);
-		// Suite du triglyphe a sa place au document, entre metopeWidth (non consommee) et regulaProjection.
-		if (part == MonumentPart::Entablature && std::string_view(key) == "entablature.triglyphWidth")
-		{
-			const MonumentDivisions &dv = data.entablature.triglyphDivisions;
-			if (dv.status == MonumentStatus::Missing || dv.values.empty())
-				missing.emplace_back("entablature.triglyphDivisions");
-		}
-	}
-	if (part == MonumentPart::Pediment)
-	{
-		const MonumentPolygon &p = data.pediment.rakingSection;
-		if (p.status == MonumentStatus::Missing || p.u.empty())
-			missing.emplace_back("pediment.rakingSection");
-	}
+	for (const ConsumedKey &consumed : ConsumedKeysOf(data, part))
+		if (consumed.missing)
+			missing.push_back(consumed.key);
 	return missing;
+}
+
+std::vector<std::string> ConsumedMonumentKeys (const MonumentData &data, MonumentPart part)
+{
+	std::vector<std::string> keys;
+	for (const ConsumedKey &given : GivenKeysOf(data, part))
+		keys.push_back(given.key);
+	return keys;
+}
+
+std::map<std::string, MonumentOrigin> MonumentOrigins (const MonumentData &data)
+{
+	std::map<std::string, MonumentOrigin> origins;
+	for (std::size_t i = 0; i < kMonumentPartCount; ++i)
+		for (const ConsumedKey &given : GivenKeysOf(data, static_cast<MonumentPart>(i)))
+			origins.try_emplace(given.key, MonumentOrigin {given.status, *given.sources});
+	return origins;
 }
 
 std::vector<MonumentPart> MonumentPartDependencies (MonumentPart part)

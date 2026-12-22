@@ -58,7 +58,7 @@ namespace
 	PbrChannel g_pbrChannel = PbrChannel::off;
 
 	// Environnement : eteint par defaut. Une session qui ne le pose pas rend
-	// exactement l'image d'avant E7.
+	// exactement l'image des lampes et de l'ambiante seules.
 	PbrEnvironment g_pbrEnv;
 
 	//
@@ -507,7 +507,7 @@ uniform int uChannel;
 //
 // `uEnvEnabled` faux n'est pas « un degrade nul » mais un SAUT DU BLOC : c'est
 // ce qui garantit par construction, et non par un argument sur l'arithmetique
-// flottante, que `env off` rend l'image d'avant E7 au bit pres.
+// flottante, que `env off` rend au bit pres l'image sans terme d'environnement.
 uniform bool  uEnvEnabled;
 uniform float uEnvSky;      // radiance au zenith
 uniform float uEnvGround;   // radiance au nadir
@@ -575,7 +575,12 @@ vec3 lightContribution (int i, vec3 N, vec3 V, vec3 diffuseColor, vec3 f0, float
     // a l'ecrire comme un cas particulier.
     vec3  kD   = vec3 (1.0) - F;
 
-    return (kD * diffuseColor / kPi + spec) * vec3 (gl_LightSource[i].diffuse) * nDotL;
+    // UNITE DES LAMPES : celle du pipeline fixe, ou une lampe d'intensite 1 rend
+    // a incidence normale la couleur diffuse elle-meme. L'eclairement recu par la
+    // BRDF vaut donc pi fois cette intensite, diffus et speculaire compris.
+    vec3  E    = kPi * vec3 (gl_LightSource[i].diffuse);
+
+    return (kD * diffuseColor / kPi + spec) * E * nDotL;
 }
 
 // Radiance du degrade dans la direction `d`, en espace oeil. La forme

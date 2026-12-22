@@ -64,7 +64,7 @@ TEST (TEST_cgre_ssao_composition, base_fragment_sources_are_unchanged)
 {
 	EXPECT_EQ (Fnv1a64 (cgre::BaseFragmentSource (cgre::SurfaceProgramKind::surface)), 0x9917dd4386435c1cull)
 		<< std::hex << Fnv1a64 (cgre::BaseFragmentSource (cgre::SurfaceProgramKind::surface));
-	EXPECT_EQ (Fnv1a64 (cgre::BaseFragmentSource (cgre::SurfaceProgramKind::pbr)), 0x72f78a4d8c7c261full)
+	EXPECT_EQ (Fnv1a64 (cgre::BaseFragmentSource (cgre::SurfaceProgramKind::pbr)), 0xa5d852a07a3a5f67ull)
 		<< std::hex << Fnv1a64 (cgre::BaseFragmentSource (cgre::SurfaceProgramKind::pbr));
 	EXPECT_EQ (cgre::BaseFragmentSource (cgre::SurfaceProgramKind::phongExtras),
 	           cgre::BaseFragmentSource (cgre::SurfaceProgramKind::surface));

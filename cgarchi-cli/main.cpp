@@ -7,6 +7,7 @@
 //   cgarchi-cli defaults  [--order <ordre>] [--source <source>]
 //   cgarchi-cli data      orders [--source <source>] | hephaistos
 //   cgarchi-cli grammar   <id|fichier> [--param nom=valeur]... --glb <chemin.glb>
+//   cgarchi-cli monument  <nom> --glb <chemin.glb> [--view <vue>] [--exterieur]
 //   cgarchi-cli rose      svg <sortie.svg> [--grammar <id|fichier|->] [--preset <nom|fichier>] [--param nom=valeur]...
 //   cgarchi-cli rose      roughness [--grammar <id|fichier|->] [--preset <nom|fichier>] [--param nom=valeur]...
 //
@@ -25,6 +26,18 @@
 // derivation est faite entiere en memoire, puis le GLB ecrit en millimetres,
 // comme le noeud shape.classical.greek_temple, avec ses aretes vives
 // (BuildCreaseSplitMesh) : un refus n'ecrit aucun fichier.
+//
+// `monument` ecrit en GLB millimetrique, a aretes vives, les parties completes
+// d'un document embarque (BuildMonumentMesh) : hephaistos, ares ou parthenon ;
+// `--exterieur` omet la cella et ce qui en depend (MonumentExterior) ; `--out`
+// est accepte pour `--glb` ; une option donnee deux fois est refusee (code 2).
+// `--view` colore les pieces, un materiau par classe rencontree, nomme par sa
+// cle : element (douze groupes, classical_element_view.h) ; source, statut (cle
+// porteuse), source-detail, statut-detail (jeu exact des cles)
+// (classical_material_views.h) ; matiere (trois pierres texturees, le Parthenon
+// seul, images PNG embarquees dans le GLB, classical_matter_view.h) ; none
+// (defaut) n'affecte aucune classe, et le GLB porte le gris par defaut de l'export. La legende sort sous `legend`.
+// Une vue refusee pour le document (code 1) n'ecrit aucun fichier.
 //
 // `rose` derive par DeriveRose la grammaire de `--grammar` : identifiant d'une
 // grammaire de rose embarquee (rose-roue/v2, rose-zones/v2), sinon chemin d'un
@@ -80,19 +93,29 @@
 // Toute la logique vit dans cgarchi ; ce fichier ne fait que la cabler.
 
 #include <cgarchi/architecture_gothic.h>
+#include <cgarchi/classical_element_view.h>
+#include <cgarchi/classical_material_palettes.h>
+#include <cgarchi/classical_material_views.h>
+#include <cgarchi/classical_matter_view.h>
+#include <cgarchi/classical_monument.h>
 #include <cgarchi/classical_monument_data.h>
 #include <cgarchi/classical_orders_data.h>
 #include <cgarchi/gothic_rose.h>
 #include <cgarchi/gothic_rose_drawings.h>
 #include <cgarchi/parameterized_classical.h>
 #include <cgarchi/parameterized_classical_json.h>
+#include <cgarchi/classical_temple_labels.h>
+#include <cgarchi/classical_temple_uv.h>
 #include <cgarchi/shape_grammar_column.h>
 #include <cgarchi/shape_grammar_core.h>
 #include <cgarchi/shape_grammar_rose.h>
 #include <cgarchi/shape_grammar_rose_preset.h>
 #include <cgarchi/shape_grammar_temple.h>
 #include <cgarchi/shape_grammar_tholos.h>
+#include <cgarchi/textures/stone_textures.h>
 
+#include "material.h"
+#include "material_pbr.h"
 #include "mesh.h"
 #include "mesh_crease_normals.h"
 #include "mesh_io.h"
@@ -102,6 +125,7 @@
 #include <algorithm>
 #include <any>
 #include <cctype>
+#include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -142,6 +166,7 @@ constexpr const char *kUsage =
 	"                        [--source vignole|vitruve|serlio|palladio|scamozzi]\n"
 	"  cgarchi-cli data      orders [--source vignole|vitruve|serlio|palladio|scamozzi] | hephaistos\n"
 	"  cgarchi-cli grammar   <id|file> [--param name=value]... --glb <path.glb>\n"
+	"  cgarchi-cli monument  hephaistos|ares|parthenon --glb <path.glb> [--view <view>] [--exterieur]\n"
 	"  cgarchi-cli rose      svg <out.svg> [--grammar <id|file|->] [--preset <name|file>] [--param name=value]...\n"
 	"  cgarchi-cli rose      roughness [--grammar <id|file|->] [--preset <name|file>] [--param name=value]...\n";
 
@@ -604,6 +629,251 @@ int CmdGrammar (const std::vector<std::string> &args)
 	}
 }
 
+// Nom court de la ligne de commande -> nom du document embarque (EmbeddedMonument).
+struct MonumentName
+{
+	const char *option;
+	const char *embedded;
+};
+constexpr MonumentName kMonuments[] = {
+	{"hephaistos", "temple-hephaistos"}, {"ares", "temple-ares"}, {"parthenon", "temple-parthenon"}};
+
+// Vue de `monument --view` : ses pieces classees et la palette de ses classes.
+// Les deux fonctions sont nulles pour la vue sans materiau.
+struct MonumentViewEntry
+{
+	const char *name;
+	std::unique_ptr<cgarchi::classical::TemplePieceView> (*makeView) (const cgarchi::classical::MonumentData &);
+	cgarchi::classical::MaterialPalette (*makePalette) (const cgarchi::classical::MonumentData &,
+	                                                    const std::vector<std::string> &classes);
+	double textureTile = 0.0;   // carreau des images, en metres ; 0 : materiaux sans image, maillage sans UV
+};
+
+template <cgarchi::classical::ProvenanceAxis A, cgarchi::classical::ProvenanceLevel L>
+std::unique_ptr<cgarchi::classical::TemplePieceView> MakeProvenanceView (const cgarchi::classical::MonumentData &data)
+{
+	return std::make_unique<cgarchi::classical::TempleProvenanceView> (data, A, L);
+}
+
+template <cgarchi::classical::ProvenanceLevel L>
+cgarchi::classical::MaterialPalette MakeSourcePalette (const cgarchi::classical::MonumentData &data,
+                                                       const std::vector<std::string> &classes)
+{
+	return cgarchi::classical::SourcePalette (data.sources, classes, L);
+}
+
+cgarchi::classical::MaterialPalette MakeStatusPalette (const cgarchi::classical::MonumentData &,
+                                                       const std::vector<std::string> &classes)
+{
+	return cgarchi::classical::StatusPalette (classes);
+}
+
+std::unique_ptr<cgarchi::classical::TemplePieceView> MakeElementView (const cgarchi::classical::MonumentData &)
+{
+	return std::make_unique<cgarchi::classical::ElementView> ();
+}
+
+cgarchi::classical::MaterialPalette MakeElementPalette (const cgarchi::classical::MonumentData &,
+                                                        const std::vector<std::string> &)
+{
+	return cgarchi::classical::ElementPalette ();
+}
+
+std::unique_ptr<cgarchi::classical::TemplePieceView> MakeMatterView (const cgarchi::classical::MonumentData &data)
+{
+	return std::make_unique<cgarchi::classical::MatterView> (data);
+}
+
+cgarchi::classical::MaterialPalette MakeMatterPalette (const cgarchi::classical::MonumentData &,
+                                                       const std::vector<std::string> &)
+{
+	return cgarchi::classical::MatterPalette (cgarchi::StoneTextures ());
+}
+
+// Seul registre des vues, la premiere par defaut : l'usage et les refus le lisent.
+constexpr MonumentViewEntry kMonumentViews[] = {
+	{"none", nullptr, nullptr},
+	{"element", MakeElementView, MakeElementPalette},
+	{"source", MakeProvenanceView<cgarchi::classical::ProvenanceAxis::Source, cgarchi::classical::ProvenanceLevel::Carrier>,
+	 MakeSourcePalette<cgarchi::classical::ProvenanceLevel::Carrier>},
+	{"source-detail",
+	 MakeProvenanceView<cgarchi::classical::ProvenanceAxis::Source, cgarchi::classical::ProvenanceLevel::ExactSet>,
+	 MakeSourcePalette<cgarchi::classical::ProvenanceLevel::ExactSet>},
+	{"statut", MakeProvenanceView<cgarchi::classical::ProvenanceAxis::Status, cgarchi::classical::ProvenanceLevel::Carrier>,
+	 MakeStatusPalette},
+	{"statut-detail",
+	 MakeProvenanceView<cgarchi::classical::ProvenanceAxis::Status, cgarchi::classical::ProvenanceLevel::ExactSet>,
+	 MakeStatusPalette},
+	{"matiere", MakeMatterView, MakeMatterPalette, cgarchi::classical::kStoneTileMeters},
+};
+
+std::string MonumentViewNames ()
+{
+	std::string names;
+	for (const MonumentViewEntry &view : kMonumentViews)
+		names += (names.empty () ? "" : "|") + std::string (view.name);
+	return names;
+}
+
+// Carte de couleur de base qui porte une image encodee ; nullptr sinon.
+const cgpbr::TextureRef *EncodedImage (const Material *material)
+{
+	const auto *pbr = dynamic_cast<const MaterialPbr *> (material);
+	if (pbr == nullptr || !pbr->GetMap (cgpbr::MapSlot::base_color).encoded)
+		return nullptr;
+	return &pbr->GetMap (cgpbr::MapSlot::base_color);
+}
+
+// Couleur "#rrggbb" d'un materiau : la sienne s'il est uni, la moyenne sRGB des
+// pixels s'il porte une image encodee ; null pour un autre materiau ou une image
+// illisible.
+json ColorJson (const Material *material)
+{
+	double rgb[3] = {};
+	if (const auto *color = dynamic_cast<const MaterialColor *> (material))
+	{
+		rgb[0] = color->GetFloatRed () * 255.f;
+		rgb[1] = color->GetFloatGreen () * 255.f;
+		rgb[2] = color->GetFloatBlue () * 255.f;
+	}
+	else if (const cgpbr::TextureRef *map = EncodedImage (material))
+	{
+		Img image;
+		if (image.load_from_memory (reinterpret_cast<const unsigned char *> (map->encoded->data ()), map->encoded->size ()) != 0)
+			return nullptr;
+		const std::size_t pixels = static_cast<std::size_t> (image.width ()) * image.height ();
+		for (std::size_t p = 0; p < pixels; ++p)
+			for (std::size_t c = 0; c < 3; ++c)
+				rgb[c] += image.data ()[4 * p + c];
+		for (double &c : rgb)
+			c /= static_cast<double> (pixels);
+	}
+	else
+		return nullptr;
+	const auto byte = [] (double v) { return static_cast<unsigned> (v + 0.5) & 0xffu; };
+	char text[8];
+	std::snprintf (text, sizeof (text), "#%02x%02x%02x", byte (rgb[0]), byte (rgb[1]), byte (rgb[2]));
+	return text;
+}
+
+// Classes rencontrees dans `ranges`, dans l'ordre de `classes`, avec la couleur
+// de leur materiau dans `mesh` et, s'il en porte une, le nom de son image. Leve
+// CliError 1 si une classe des plages manque a `classes`, ou si la legende ne compte pas toutes les plages.
+json LegendJson (const Mesh &mesh, const std::vector<cgarchi::classical::ClassifiedRange> &ranges,
+                 const std::vector<std::string> &classes)
+{
+	for (const cgarchi::classical::ClassifiedRange &range : ranges)
+		if (std::find (classes.begin (), classes.end (), range.key) == classes.end ())
+			throw CliError {1, "legende : la classe '" + range.key + "' d'une piece manque aux classes de la vue"};
+	json legend = json::array ();
+	std::size_t listed = 0;
+	for (const std::string &key : classes)
+	{
+		std::size_t pieces = 0, faces = 0;
+		for (const cgarchi::classical::ClassifiedRange &range : ranges)
+			if (range.key == key)
+			{
+				++pieces;
+				faces += range.faceCount;
+			}
+		const int id = mesh.GetMaterialId (key);
+		if (id < 0)
+			continue;
+		const Material *material = mesh.GetMaterial (static_cast<unsigned> (id));
+		legend.push_back ({{"class", key}, {"color", ColorJson (material)}, {"pieces", pieces}, {"faces", faces}});
+		if (const cgpbr::TextureRef *map = EncodedImage (material))
+			legend.back ()["image"] = map->name;
+		listed += pieces;
+	}
+	if (listed != ranges.size ())
+		throw CliError {1, "legende : " + std::to_string (listed) + " pieces pour " + std::to_string (ranges.size ()) +
+		                       " plages"};
+	return legend;
+}
+
+// Refuse (CliError 2) une option donnee deux fois. Meme decoupage que
+// ParseOptions, qui garde la derniere valeur.
+void RefuseRepeatedOptions (const std::vector<std::string> &args, std::size_t first, const std::vector<std::string> &flags)
+{
+	std::vector<std::string> seen;
+	for (std::size_t i = first; i < args.size (); ++i)
+	{
+		if (std::find (seen.begin (), seen.end (), args[i]) != seen.end ())
+			throw CliError {2, args[i] + " donne deux fois"};
+		seen.push_back (args[i]);
+		if (std::find (flags.begin (), flags.end (), args[i]) == flags.end ())
+			++i;
+	}
+}
+
+int CmdMonument (const std::vector<std::string> &args)
+{
+	namespace cl = cgarchi::classical;
+	if (args.size () < 3 || args[2].rfind ("--", 0) == 0)
+		throw CliError {2, "monument attendu : hephaistos, ares ou parthenon"};
+	const auto *monument = std::find_if (std::begin (kMonuments), std::end (kMonuments),
+	                                     [&args] (const MonumentName &m) { return args[2] == m.option; });
+	if (monument == std::end (kMonuments))
+		throw CliError {2, "monument inconnu : " + args[2]};
+	const auto opts = ParseOptions (args, 3, {"--exterieur"});
+	CheckKnown (opts, {"--glb", "--out", "--view", "--exterieur"});
+	RefuseRepeatedOptions (args, 3, {"--exterieur"});
+	if (opts.count ("--glb") && opts.count ("--out"))
+		throw CliError {2, "--glb et --out designent la meme sortie : un seul des deux"};
+	const std::string out = Require (opts, opts.count ("--out") ? "--out" : "--glb");
+	if (Extension (out) != "glb")
+		throw CliError {2, "chemin .glb attendu : " + out};
+	const auto *entry = std::begin (kMonumentViews);
+	if (opts.count ("--view"))
+		entry = std::find_if (std::begin (kMonumentViews), std::end (kMonumentViews),
+		                      [&opts] (const MonumentViewEntry &v) { return opts.at ("--view") == v.name; });
+	if (entry == std::end (kMonumentViews))
+		throw CliError {2, "vue inconnue : " + opts.at ("--view") + " (" + MonumentViewNames () + ")"};
+
+	const bool exterior = opts.count ("--exterieur") > 0;
+	const cl::MonumentData &embedded = cl::EmbeddedMonument (monument->embedded);
+	const cl::MonumentData data = exterior ? cl::MonumentExterior (embedded) : embedded;
+	// La vue d'abord : son refus precede la construction du maillage.
+	const std::unique_ptr<cl::TemplePieceView> view = entry->makeView ? entry->makeView (data) : nullptr;
+	const cl::MonumentBuild build = cl::BuildMonumentMesh (data);
+	Mesh &mesh = *build.mesh;
+	if (mesh.GetNFaces () == 0)
+		return Fail ("maillage vide");
+	json legend = json::array ();
+	if (view)
+	{
+		const std::vector<std::string> classes = view->Classes ();
+		const std::vector<cl::ClassifiedRange> ranges = cl::ClassifyTempleParts (*view, build.parts);
+		cl::ApplyClassMaterials (mesh, ranges.data (), ranges.size (), entry->makePalette (data, classes));
+		legend = LegendJson (mesh, ranges, classes);
+	}
+	if (entry->textureTile > 0.0)
+	{
+		// Avant la mise en millimetres : le maillage est encore en metres.
+		cl::TempleUvSettings uv;
+		uv.tileSize = entry->textureTile;
+		cl::GenerateTempleUv (mesh, build.parts, uv);
+	}
+	mesh.scale (1000.0f);
+	WriteMesh (BuildCreaseSplitMesh (mesh, kDefaultCreaseAngleDeg), out);
+
+	json j = MeshSummary (mesh, out);
+	j["ok"] = true;
+	j["unit"] = "mm";
+	j["monument"] = monument->option;
+	j["exterior"] = exterior;
+	j["pieces"] = build.parts.size ();
+	j["view"] = entry->name;
+	j["legend"] = legend;
+	return Emit (j, 0);
+}
+
+// Texte d'usage, vues enregistrees comprises.
+std::string Usage ()
+{
+	return kUsage + ("  <view> : " + MonumentViewNames () + "\n");
+}
+
 // Arguments de `rose` a partir de args[first] : "--param nom=valeur"
 // (repetable), "--grammar <id|fichier>" et "--preset <nom|fichier>" (une fois
 // chacun) ; CliError 2 sur toute autre forme.
@@ -821,7 +1091,7 @@ int main (int argc, char **argv)
 #endif
 	if (args.size () < 2)
 	{
-		std::cerr << kUsage;
+		std::cerr << Usage ();
 		return 2;
 	}
 	const std::string &cmd = args[1];
@@ -833,15 +1103,16 @@ int main (int argc, char **argv)
 		if (cmd == "defaults")  return CmdDefaults (args);
 		if (cmd == "data")      return CmdData (args);
 		if (cmd == "grammar")   return CmdGrammar (args);
+		if (cmd == "monument")  return CmdMonument (args);
 		if (cmd == "rose")      return CmdRose (args);
-		std::cerr << kUsage;
+		std::cerr << Usage ();
 		return 2;
 	}
 	catch (const CliError &e)
 	{
 		if (e.code == 2)
 		{
-			std::cerr << e.message << '\n' << kUsage;
+			std::cerr << e.message << '\n' << Usage ();
 			return 2;
 		}
 		const std::size_t nl = e.message.find ('\n');

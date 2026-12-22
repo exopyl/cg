@@ -110,11 +110,15 @@ public:
 	// La conversion d'unite et d'orientation est portee par le NOEUD ; les
 	// coordonnees ecrites sont celles du maillage, comme a l'export OBJ.
 	//
-	// N'embarque PAS les images : cgimg n'a d'encodeur ni PNG ni JPEG, soit
-	// exactement les formats qu'un GLB accepte. Un materiau texture sort avec sa
-	// teinte diffuse seule.
+	// Images : seule est embarquee, octets inchanges, la carte de couleur de base
+	// d'un MaterialPbr qui porte ses octets encodes (cgpbr::TextureRef::encoded),
+	// repetee en U et V, avec mipmaps ; une meme image n'est ecrite qu'une fois. Si
+	// le maillage n'a pas le jeu d'UV qu'elle designe, le materiau sort avec ses
+	// seuls facteurs. cgimg n'ayant d'encodeur ni PNG ni JPEG, tout autre materiau
+	// texture sort avec sa teinte seule.
 	//
-	// Chaine vide / -1 quand le maillage n'a ni sommet ni face.
+	// Chaine vide / -1 quand le maillage n'a ni sommet ni face, ou quand des octets
+	// encodes ne sont ni un PNG ni un JPEG (message sur stderr).
 	static int export_glb (const Mesh& mesh, const char *filename);
 	static std::string export_glb_bytes (const Mesh& mesh);
 

@@ -32,6 +32,42 @@ DLL qu'importe cgmesh (OpenNURBS, lib3mf, OCCT) sont copiées à côté.
 | `levels --settings <fichier\|-> [--grammar <fichier.grammar>]` | Cotes z sans maillage, calculées avec la grammaire choisie |
 | `data orders [--source <source>]\|hephaistos` | JSON embarqué, tel quel (`orders` : Vignole par défaut) |
 | `grammar <id\|fichier> [--param nom=valeur]... --glb <chemin.glb>` | Dérivation d'une grammaire `.grammar` (bibliothèques `temple`, `colonne`, `rose` et `tholos`) en GLB millimétrique ; `<id>` : identifiant complet d'une grammaire embarquée, `doric-temple/v2`, `colonne-cinq-ordres/v2` (avec `--param sortie=maillage`), `rose-roue/v2` ou `rose-zones/v2` (avec `--param sortie=maillage`), ou `tholos/v2` (`--param type=periptere` pour le périptère) ; tout autre argument est un chemin de fichier : `tholos` ou `rose` seuls rendent « lecture impossible » |
+| `monument hephaistos\|ares\|parthenon --glb <chemin.glb> [--view <vue>] [--exterieur]` | Monument embarqué en GLB millimétrique, coloré par `<vue>` ; `--exterieur` omet la cella et ce qui en dépend ; `--out` est accepté pour `--glb` |
+
+Vues de `monument` : chaque classe rencontrée donne un matériau, nommé par la clé
+de la classe, et une primitive du GLB. Une option donnée deux fois est refusée
+(code 2).
+
+| Vue | Classe d'une pièce | Exemple |
+|---|---|---|
+| `none` (défaut) | aucune : toutes les pièces au gris par défaut de l'export GLB | |
+| `element` | groupe d'éléments, parmi douze : krépis, colonne, murs et antes, entablement, triglyphe, regula et mutule, architraves intérieures, frise de la cella, thranos et couronnements, plafonds, fronton, couverture | `element:colonne`, `element:murs-antes` |
+| `source` | sources de sa dimension porteuse | `source:P`, `source:P+W`, `source:sans-source` |
+| `source-detail` | sources de toutes ses dimensions ; `sans-source` si l'une n'en cite aucune | `source:Or+P+sans-source` |
+| `statut` | statut de sa dimension porteuse | `statut:lu` |
+| `statut-detail` | statuts de toutes ses dimensions, du plus sûr au moins sûr | `statut:lu+convention` |
+| `matiere` | pierre, texturée ; Parthénon seul, dans son état d'origine | `matiere:marbre-pentelique`, `matiere:marbre-paros` (tuiles et couvre-joints), `matiere:pierre-piree` (euthyntéria) |
+
+La réponse porte `view`, `pieces` et `legend`, une entrée par classe rencontrée :
+`{"class", "color", "pieces", "faces"}`, couleur sRGB `#rrggbb`. La vue `matiere`
+y ajoute `"image"`, le nom de l'image du GLB (celui du PNG de
+`src/cgarchi/data/textures`, sans extension) ; `color` est alors la moyenne de ses
+pixels, et le facteur de couleur du matériau est blanc. Cette vue embarque les
+PNG dans le GLB et y écrit des coordonnées de texture, un carreau pour 2 m ; elle
+est refusée (code 1) pour l'Héphaïstéion et le temple d'Arès, dont le document ne
+donne pas les matières. `vertices` compte
+les sommets avant dédoublement aux arêtes vives : le GLB en a davantage. Dans
+`source`, les classes à plusieurs sources partagent une couleur. Dans
+`source-detail`, une source avec `sans-source` a la teinte de la source,
+éclaircie. Dans `source-detail` et `statut-detail`, la couleur d'une combinaison
+de plusieurs sources ou statuts suit son rang dans la légende : elle dépend du
+document, et `--exterieur` la change aussi ; lire la légende. L'Héphaïstéion complet n'a pas de table de
+provenance : ses quatre vues de source et de statut sont refusées (code 1), aucun fichier
+n'est écrit ; `--exterieur` les accepte. `element` vaut pour les trois monuments,
+avec les mêmes couleurs. Contrôle :
+`python cgarchi-cli/tests/check_monument_commands.py <cgarchi-cli> --opus <opus>`,
+où `<opus>` se construit avec `-DENABLE_OPUS=ON` ; sans `--opus`, les 6
+comparaisons de `none` aux octets d'opus ne sont pas faites, et la sortie le dit.
 
 `column` et `levels` dérivent la grammaire embarquée `colonne-cinq-ordres/v2`
 (`src/cgarchi/data/grammar_column_orders.grammar`, langage décrit dans

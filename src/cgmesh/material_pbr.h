@@ -80,7 +80,22 @@ struct TextureRef
 	// en silence. Portee, verification et remedes : `debt_cgre.md`, entree
 	// « Second jeu d'UV et tangentes ignores par le pipeline ».
 	std::uint8_t         uvSet      = 0;
+
+	// Octets d'un fichier PNG ou JPEG ENTIER, tels quels, pour un ecrivain qui
+	// les embarque sans les reencoder : cgimg n'a d'encodeur pour aucun des deux
+	// formats. Independant de `image` : ni l'un ni l'autre ne se deduit de
+	// l'autre, et HasMap () ne regarde que `image`. PARTAGE et immuable comme
+	// elle : copier un materiau ne copie pas les octets.
+	//
+	// Seul lecteur : l'export GLB, pour la carte MapSlot::base_color
+	// (MeshIO::export_glb_bytes). Le rendu et la lecture d'un glTF l'ignorent.
+	std::shared_ptr<const std::string> encoded;
 };
+
+// Type MIME d'une image encodee, reconnu a ses premiers octets : "image/png",
+// "image/jpeg", les deux formats que glTF admet, ou nullptr. N'inspecte que la
+// signature et l'en-tete : un fichier tronque plus loin est reconnu.
+const char* encodedImageMimeType (const std::string& bytes);
 
 // VALEURS PAR DEFAUT DU FORMAT glTF 2.0, et non valeurs de rendu.
 //
