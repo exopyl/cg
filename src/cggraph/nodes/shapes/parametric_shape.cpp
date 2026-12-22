@@ -199,7 +199,16 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "de ses pteras est, ouest, nord et sud et de ses porches "
 		  "(2 870 480 faces, 1 495 568 sans Interior), maillage lourd signale "
 		  "par Warnings (). "
-		  "Une generation en echec rend un maillage VIDE (LastError)" }
+		  "Une generation en echec rend un maillage VIDE (LastError)" },
+		{ "shape.classical.tholos", "Tholos (temple rond de Vitruve)",
+		  SHAPE_CAVEAT_COMMON " Derivee de la grammaire embarquee tholos/v2, en "
+		  "metres ; Columns et Tread a 0 valent le nombre et le giron de la fiche "
+		  "pour le type. Le produit des bornes admet des combinaisons que la "
+		  "grammaire refuse (moins de 4 colonnes, giron sous 0,1 d, plinthes qui "
+		  "se recouvrent, coupole au-dela de la limite de faces) : la generation "
+		  "rend alors un maillage VIDE (LastError), pas une exception. Colonnes "
+		  "concatenees sans union ; 422 304 faces par defaut, 554 264 pour le "
+		  "periptere" }
 	};
 	return notes;
 }

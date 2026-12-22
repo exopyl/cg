@@ -31,7 +31,7 @@ DLL qu'importe cgmesh (OpenNURBS, lib3mf, OCCT) sont copiées à côté.
 | `colonnade --settings <fichier\|-> --out <chemin> [--columns N] [--no-ornaments]` | Colonnade sous entablement filé |
 | `levels --settings <fichier\|-> [--grammar <fichier.grammar>]` | Cotes z sans maillage, calculées avec la grammaire choisie |
 | `data orders [--source <source>]\|hephaistos` | JSON embarqué, tel quel (`orders` : Vignole par défaut) |
-| `grammar <id\|fichier> [--param nom=valeur]... --glb <chemin.glb>` | Dérivation d'une grammaire `.grammar` (bibliothèques `temple` et `colonne`) en GLB millimétrique ; `<id>` : `doric-temple/v2` ou `colonne-cinq-ordres/v2` (avec `--param sortie=maillage`) |
+| `grammar <id\|fichier> [--param nom=valeur]... --glb <chemin.glb>` | Dérivation d'une grammaire `.grammar` (bibliothèques `temple`, `colonne`, `rose` et `tholos`) en GLB millimétrique ; `<id>` : identifiant complet d'une grammaire embarquée, `doric-temple/v2`, `colonne-cinq-ordres/v2` (avec `--param sortie=maillage`), `rose-roue/v2` ou `rose-zones/v2` (avec `--param sortie=maillage`), ou `tholos/v2` (`--param type=periptere` pour le périptère) ; tout autre argument est un chemin de fichier : `tholos` ou `rose` seuls rendent « lecture impossible » |
 
 `column` et `levels` dérivent la grammaire embarquée `colonne-cinq-ordres/v2`
 (`src/cgarchi/data/grammar_column_orders.grammar`, langage décrit dans

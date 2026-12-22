@@ -220,7 +220,7 @@ TEST (TEST_cggraph_nodes_catalog, the_native_only_entries_are_named_one_by_one)
 	}
 
 	// Les six premiers, dans l'ordre : maillage et texte. Les GENERATEURS
-	// suivent -- 30 formes par l'adaptateur generique, la fenetre gothique par
+	// suivent -- 31 formes par l'adaptateur generique, la fenetre gothique par
 	// son descripteur ecrit a la main, cinq profils --, tous portables eux
 	// aussi : leurs corps vivent dans parameterized_shapes.cpp et dans les
 	// generateurs qu'il appelle, tous dans la liste EMSCRIPTEN de cgmesh.
@@ -283,9 +283,9 @@ TEST (TEST_cggraph_nodes_catalog, the_native_only_entries_are_named_one_by_one)
 		if (std::string (entry.category) == "Image") ++images;
 	}
 
-	// 25 cgmesh + 3 gothiques + 3 classiques : 30 par l'adaptateur generique,
+	// 25 cgmesh + 3 gothiques + 4 classiques : 31 par l'adaptateur generique,
 	// la fenetre gothique par son descripteur ecrit a la main.
-	EXPECT_EQ (shapes, 31u);
+	EXPECT_EQ (shapes, 32u);
 	EXPECT_EQ (profiles, 5u);
 	// HUIT depuis le selecteur de profil, qui rejoint ceux de maillage et de
 	// contours : flow.select.mesh et flow.select.contours
@@ -320,10 +320,10 @@ TEST (TEST_cggraph_nodes_catalog, the_native_only_entries_are_named_one_by_one)
 	//
 	// La COLONNE, la COLONNADE et le TEMPLE GREC CLASSIQUES (shape.classical.*)
 	// sont portables : cgarchi est lie par maker et compile entierement sous
-	// Emscripten. La ROSE GOTHIQUE (shape.gothic.rose_window) l'est pour la meme
-	// raison.
-	EXPECT_EQ (portable.size (), 67u);
-	EXPECT_EQ (Catalog ().size (), 74u);
+	// Emscripten. La ROSE GOTHIQUE (shape.gothic.rose_window) et la THOLOS
+	// (shape.classical.tholos) le sont pour la meme raison.
+	EXPECT_EQ (portable.size (), 68u);
+	EXPECT_EQ (Catalog ().size (), 75u);
 }
 
 TEST (TEST_cggraph_nodes_catalog, every_entry_either_carries_a_caveat_or_declares_it_has_none)

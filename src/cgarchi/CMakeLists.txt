@@ -119,6 +119,24 @@ add_custom_command(
     VERBATIM)
 target_sources(cgarchi PRIVATE "${CGARCHI_ROSE_ZONES_GRAMMAR_CPP}")
 
+# Grammaire de la tholos en langage .grammar (tholos/v2,
+# shape_grammar_tholos.h), embarquee de meme.
+set(CGARCHI_THOLOS_GRAMMAR     "${PROJECT_SOURCE_DIR}/data/grammar_tholos.grammar")
+set(CGARCHI_THOLOS_GRAMMAR_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/shape_grammar_tholos_data.cpp")
+add_custom_command(
+    OUTPUT  "${CGARCHI_THOLOS_GRAMMAR_CPP}"
+    COMMAND ${CMAKE_COMMAND}
+            -DINPUT=${CGARCHI_THOLOS_GRAMMAR}
+            -DOUTPUT=${CGARCHI_THOLOS_GRAMMAR_CPP}
+            -DNAMESPACE=cgarchi::shape_grammar
+            -DFUNCTION=TholosGrammarText
+            -DHEADER=cgarchi/shape_grammar_tholos.h
+            -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    DEPENDS "${CGARCHI_THOLOS_GRAMMAR}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    COMMENT "Embedding data/grammar_tholos.grammar"
+    VERBATIM)
+target_sources(cgarchi PRIVATE "${CGARCHI_THOLOS_GRAMMAR_CPP}")
+
 # Prereglage `paris-ouest` de la rose a zones (shape_grammar_rose_preset.h),
 # embarque de meme (fins de ligne LF, .gitattributes).
 set(CGARCHI_ROSE_PRESET_PARIS_WEST     "${PROJECT_SOURCE_DIR}/data/rose_preset_paris_ouest.params")

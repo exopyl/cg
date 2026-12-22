@@ -11,10 +11,10 @@
 //   cgarchi-cli rose      roughness [--grammar <id|fichier|->] [--preset <nom|fichier>] [--param nom=valeur]...
 //
 // `grammar` derive une grammaire .grammar des bibliotheques `temple`
-// (shape_grammar_temple.h), `colonne` (shape_grammar_column.h) et `rose`
-// (shape_grammar_rose.h) : `<id>` egal a l'identifiant d'une grammaire
-// embarquee (doric-temple/v2, colonne-cinq-ordres/v2, rose-roue/v2,
-// rose-zones/v2) la choisit, sinon l'argument est le chemin d'un fichier. Les parametres absents
+// (shape_grammar_temple.h), `colonne` (shape_grammar_column.h), `rose`
+// (shape_grammar_rose.h) et `tholos` (shape_grammar_tholos.h) : `<id>` egal a
+// l'identifiant d'une grammaire embarquee (doric-temple/v2,
+// colonne-cinq-ordres/v2, rose-roue/v2, rose-zones/v2, tholos/v2) la choisit, sinon l'argument est le chemin d'un fichier. Les parametres absents
 // prennent leur valeur par defaut ; les grammaires de colonne et de rose
 // n'emettent de pieces qu'avec `--param sortie=maillage`. Une grammaire qui
 // declare `uses rose` est derivee avec un RoseDerivationContext, close par
@@ -91,6 +91,7 @@
 #include <cgarchi/shape_grammar_rose.h>
 #include <cgarchi/shape_grammar_rose_preset.h>
 #include <cgarchi/shape_grammar_temple.h>
+#include <cgarchi/shape_grammar_tholos.h>
 
 #include "mesh.h"
 #include "mesh_crease_normals.h"
@@ -549,6 +550,7 @@ int CmdGrammar (const std::vector<std::string> &args)
 	registry->Add (sg::TempleLibrary ());
 	registry->Add (sg::ColumnLibrary ());
 	registry->Add (sg::RoseLibrary ());
+	registry->Add (sg::TholosLibrary ());
 	try
 	{
 		std::shared_ptr<const sg::GrammarTree> tree;
@@ -556,7 +558,8 @@ int CmdGrammar (const std::vector<std::string> &args)
 		     {sg::LoadGrammar (sg::DoricTempleGrammarV2Text (), "embedded:grammar_doric_temple.grammar", registry),
 		      sg::LoadGrammar (sg::ColumnOrdersGrammarText (), "embedded:grammar_column_orders.grammar", registry),
 		      sg::LoadGrammar (sg::RoseWheelGrammarText (), "embedded:grammar_rose_wheel.grammar", registry),
-		      sg::LoadGrammar (sg::RoseZonesGrammarText (), "embedded:grammar_rose_zones.grammar", registry)})
+		      sg::LoadGrammar (sg::RoseZonesGrammarText (), "embedded:grammar_rose_zones.grammar", registry),
+		      sg::LoadGrammar (sg::TholosGrammarText (), "embedded:grammar_tholos.grammar", registry)})
 			if (which == embedded->id)
 				tree = embedded;
 		if (!tree)

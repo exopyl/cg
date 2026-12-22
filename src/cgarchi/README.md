@@ -43,6 +43,14 @@ catalogues et leur sérialisation.
   Arès, Parthénon) construit par `BuildMonumentMesh` depuis son document embarqué, en millimètres, avec ou sans
   cella et intérieur ; construction différée au premier `Regenerate` ; avertit d'un monument partiel et d'un
   maillage lourd (`Warnings ()`) ;
+- **tholos au catalogue** : « Tholos » (`parameterized_tholos.h`, `shape.classical.tholos`), temple rond de Vitruve
+  dérivé de la grammaire embarquée `tholos/v2` (`data/grammar_tholos.grammar`, bibliothèque `tholos`,
+  `shape_grammar_tholos.h`), en mètres ; dix réglages, ceux de la grammaire, de mêmes domaines et de mêmes défauts
+  (type, ordre, `d`, colonnes, marches, giron, segments, frise, référence de la coupole, piédestaux ; colonnes et
+  giron à 0 : valeur de la fiche pour le type ; réel non fini remis à son défaut) ; chaque réel est écrit par le
+  plus court texte `%.<p>g` qui redonne son `float`, d'où, aux défauts, le maillage de `cgarchi-cli grammar
+  tholos/v2` au bit près ; un refus de la grammaire rend un maillage vide et `LastError ()` (« catégorie (sujet) :
+  message ») ;
 - **catalogues** : `GothicParametricShapes()` et `ClassicalParametricShapes()`. Une forme paramétrique gothique ou
   classique s'ajoute à l'une de ces deux listes ; la réunion avec celle de `cgmesh` se lit chez le consommateur,
   `cggraph_nodes::CatalogShapes()` (`src/cggraph/nodes/shapes/shape_catalog.h`). Chaque entrée porte aussi son
@@ -117,7 +125,7 @@ ils ne changent pas. Un paramètre ajouté s'insère sans déplacer les autres l
 |---|---|---|
 | interne | `cgmesh`, lien `PUBLIC` (`CMakeLists.txt:56`), donc `cgimg` et `cgmath` | toujours |
 | tierce | nlohmann/json, Clipper2, threads : reçus de `cgmesh`, non déclarés ici (`CMakeLists.txt:52-55`) | toujours |
-| génération | `embed_file.cmake` produit `classical_orders_data_<source>.cpp` depuis chaque `data/<source>_cinq_ordres.json`, et le texte des grammaires `.grammar` depuis `data/grammar_doric_temple.grammar` et `data/grammar_column_orders.grammar` | toujours |
+| génération | `embed_file.cmake` produit `classical_orders_data_<source>.cpp` depuis chaque `data/<source>_cinq_ordres.json`, et le texte des grammaires `.grammar` depuis `data/grammar_doric_temple.grammar`, `data/grammar_column_orders.grammar`, `data/grammar_rose_wheel.grammar`, `data/grammar_rose_zones.grammar` et `data/grammar_tholos.grammar` | toujours |
 
 Aucune option `ENABLE_*` ne touche ce module. Les en-têtes de `cgarchi` s'incluent par `<cgarchi/x.h>` ; ceux de
 `cgmesh`, par leur nom seul (`CMakeLists.txt:35-38, 48-50`).

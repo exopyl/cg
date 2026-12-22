@@ -158,13 +158,13 @@ TEST (TEST_cggraph_nodes_shapes, the_generic_adapter_covers_the_shape_catalogue_
 		EXPECT_EQ (bound.count (shape.id), 1u) << "forme sans noeud : " << shape.id;
 	}
 
-	EXPECT_EQ (CatalogShapes ().size (), 31u);
-	EXPECT_EQ (ShapeBindings ().size (), 30u);
+	EXPECT_EQ (CatalogShapes ().size (), 32u);
+	EXPECT_EQ (ShapeBindings ().size (), 31u);
 }
 
 TEST (TEST_cggraph_nodes_shapes, the_shape_catalogue_joins_cgmesh_then_gothic_then_classical_in_order)
 {
-	// 25 formes dans cgmesh, 3 formes gothiques, 3 formes classiques, 31 dans
+	// 25 formes dans cgmesh, 3 formes gothiques, 4 formes classiques, 32 dans
 	// la reunion : celles de cgmesh d'abord, dans leur ordre, puis les
 	// gothiques dans le leur, puis les classiques.
 	const std::vector<ParametricShapeEntry> &generic = ParametricShapes ();
@@ -173,8 +173,8 @@ TEST (TEST_cggraph_nodes_shapes, the_shape_catalogue_joins_cgmesh_then_gothic_th
 	const std::vector<ParametricShapeEntry> &all     = CatalogShapes ();
 	ASSERT_EQ (generic.size (), 25u);
 	ASSERT_EQ (gothic.size (), 3u);
-	ASSERT_EQ (classic.size (), 3u);
-	ASSERT_EQ (all.size (), 31u);
+	ASSERT_EQ (classic.size (), 4u);
+	ASSERT_EQ (all.size (), 32u);
 	for (std::size_t i = 0; i < generic.size (); ++i)
 		EXPECT_STREQ (all[i].name, generic[i].name) << i;
 	for (std::size_t i = 0; i < gothic.size (); ++i)
@@ -187,6 +187,7 @@ TEST (TEST_cggraph_nodes_shapes, the_shape_catalogue_joins_cgmesh_then_gothic_th
 	EXPECT_STREQ (classic[0].name, "Classical Column");
 	EXPECT_STREQ (classic[1].name, "Classical Colonnade");
 	EXPECT_STREQ (classic[2].name, "Greek Temple");
+	EXPECT_STREQ (classic[3].name, "Tholos");
 
 	// Le nom est la cle : unique sur la reunion.
 	std::set<std::string> names;

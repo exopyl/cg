@@ -188,7 +188,7 @@ const std::set<std::string> kKeysAfterQ3 {"Capital ornaments", "Corner tendrils"
 
 // Types de noeud ajoutes au catalogue apres la fixture gelee : absents du
 // document compare. Liste fermee, comme kKeysAfterQ3.
-const std::set<std::string> kTypesAfterQ3 {"shape.classical.greek_temple", "shape.gothic.rose_window"};
+const std::set<std::string> kTypesAfterQ3 {"shape.classical.greek_temple", "shape.gothic.rose_window", "shape.classical.tholos"};
 
 // `document` prive des objets de parametre dont le "name" est dans `keys`,
 // ligne a ligne dans la mise en forme de SaveGraph (un objet de parametre

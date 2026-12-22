@@ -1,0 +1,262 @@
+# Tholos : temple rond de Vitruve (tholos/v2).
+#
+# Langage .grammar (src/cgarchi/docs/temple_grammar_language.md), bibliotheque
+# `tholos` (shape_grammar_tholos.h). Registre des conventions :
+# src/cgarchi/docs/tholos_grammar_implementation.md, par. 3 (TH-n) ; cotes
+# geometriques : classical_orders_implementation.md, par. 10.25 (TO-n).
+#
+# Repere du temple : axe Z vertical, centre du stylobate a l'origine, dessus
+# du stylobate a z = 0, longueurs en metres. Toutes les cotes sont des
+# multiples de d, diametre du bas du fut. La grammaire calcule les rayons et
+# les angles (degres depuis +X, sens direct, TH-1) ; la bibliotheque convertit,
+# tourne et construit les pieces (TH-2).
+#
+# Deux types, par les gardes des regles (TH-20) ; ordre des pieces (TH-19,
+# TH-24) :
+#   monoptere : soubassement (marches et stylobate), piedestaux s'il y en a,
+#               colonnes, entablement, autel sur trois marches, couverture
+#               (coupole, socle, fleuron) ;
+#   periptere : soubassement, piedestaux s'il y en a, colonnes, entablement,
+#               cella (mur a baie, plafond du portique), couverture (toit,
+#               tambour, coupole, socle, fleuron).
+#
+# Variantes de la fiche 9.6 : ordre, colonnes, frise sculptee (TH-27),
+# hauteur de la couverture rapportee au diametre marches comprises (TH-25,
+# TH-26), piedestaux separes sous les colonnes (TH-30) ; montee centrale du
+# monoptere par marches = 0 (TH-28).
+
+grammar tholos/v2
+uses tholos
+
+param type enum { monoptere, periptere } = monoptere "monoptere (colonnes seules) ou periptere (colonnes autour d'une cella)"
+param ordre enum { ionique, corinthien } = ionique "ordre des colonnes, d'apres Vignole (QH-1)"
+param d real 0.1..3 m = 0.444 "diametre du bas du fut, en metres"
+param colonnes int 0..64 = 0 "nombre de colonnes de l'anneau ; 0 : 12 au monoptere, 20 au periptere (TH-20)"
+param marches int 0..6 = 2 "nombre de girons hors du stylobate (TH-7)"
+param giron real 0..3 = 0 "giron d'une marche, en diametres d ; 0 : 5/3 au monoptere, 10/9 au periptere (TH-7, TH-20)"
+param segments int 64..4096 = 384 "segments des revolutions, arrondis au multiple de lcm(8, 4 colonnes) superieur (TH-3)"
+param frise enum { lisse, sculptee } = lisse "frise lisse (3/8 d) ou sculptee (5/8 d), fiche 9.6 (TH-27)"
+param referenceCoupole enum { stylobate, marches } = stylobate "diametre qui regle la hauteur de la couverture : stylobate, ou marches comprises (fiche 9.6, TH-26)"
+param piedestaux enum { aucun, separes } = aucun "colonnes sur le stylobate, ou sur des piedestaux cubiques separes de 2 d (fiche 9.6, TH-30)"
+
+require colonnes == 0 or colonnes >= 4 : colonnes "au moins 4 colonnes (0 : nombre de la fiche)"
+require giron == 0 or giron >= 0.1 : giron "giron d'au moins 0,1 d (0 : giron de la fiche)"
+
+let monoptere = type == "monoptere"
+let nColonnes = if colonnes != 0 then colonnes else if monoptere then 12 else 20   # fiche 9.4, 9.5 (TO-11)
+let gironD = if giron != 0 then giron else if monoptere then 5 / 3 else 10 / 9  # TO-3 ; fiche 9.5 (TO-11)
+
+let Hc = 10 * d                                 # hauteur de la colonne (TO-1)
+let rStyl = if monoptere then Hc / 2 else Hc    # diametre du stylobate : Hc au monoptere (TO-3), D = 20 d au periptere (TO-11)
+let contremarche = d / 2                        # TO-3
+let elancement = if ordre == "ionique" then 55 / 49 else 1   # ionique de Vignole porte a 10 d (TO-1)
+
+# Piedestaux separes (fiche 9.6, TO-15, TH-30) : cubes sans moulure, hauts de
+# 2 d (3 pieds, Perrault), larges de la plinthe de la colonne, une face
+# normale au rayon, face exterieure au bord du stylobate ; colonnes de 10 d
+# posees dessus (piedestal exclu de leur hauteur), tout ce qui est au-dessus
+# monte de 2 d.
+let avecPiedestaux = piedestaux == "separes"
+let hPiedestal = if avecPiedestaux then 2 * d else 0
+
+# Entablement : coupe symetrique au monoptere, dos plan au periptere (TO-5) ;
+# frise sculptee de 5/8 d au lieu de 3/8 d, facteur du bloc frise (TH-27).
+let faceEntablement = if monoptere then "symetrique" else "dos_plan"
+let facteurFrise = if frise == "sculptee" then 5 / 3 else 1
+
+# Cella du periptere (TO-11) : diametre libre Hc, mur d'epaisseur d ; toit
+# conique de pente 2/9 (celle du fronton).
+let rMurInt = Hc / 2
+let rMurExt = rMurInt + d
+let penteToit = 2 / 9
+
+# Couverture (TO-6, TO-9, TO-11, TH-16, TH-17) : coupole d'epaisseur d, de
+# rayon 5 d posee sur la corniche au monoptere, de rayon 6 d posee sur le
+# tambour au periptere ; couverture haute de la moitie du diametre de
+# reference, rReference (TH-26) : coupole seule au monoptere, tambour de
+# D/2 - 6 d et coupole au periptere ; coupole demi-sphere, ou
+# demi-ellipsoide haute du reste de rReference marches comprises (TH-25) ;
+# socle (tronc de cone) de d/3 au-dessus du sommet de la coupole quel que
+# soit l'ordre, pied enfonce sous la coupole facettee (TH-17) ; fleuron de la
+# hauteur du chapiteau construit.
+let rReference = if referenceCoupole == "marches" then rStyl + marches * gironD * d else rStyl
+let rCoupole = if monoptere then rStyl else rMurExt
+let hTambour = rStyl - rCoupole
+let hCoupole = if referenceCoupole == "marches" then rReference - hTambour else rCoupole
+# Au periptere, epaisseur rCoupole - rMurInt (d a quelques ulp pres) :
+# soustraction exacte (Sterbenz), d'ou une base interieure egale au bit au
+# rayon interieur du tambour, que tholos.coupole compare sans tolerance.
+let epaisseurCoupole = if monoptere then d else rCoupole - rMurInt
+let rSoclePied = d / 4
+let rSocleHaut = d / 6
+let hSocle = d / 3
+let flecheSocle = rCoupole - sqrt(rCoupole * rCoupole - rSoclePied * rSoclePied)
+# Facettes du meridien : sous la sphere d'au plus rCoupole (pi / N)^2 a la
+# verticale du bord du pied, N >= segments. La demi-ellipsoide est la
+# demi-sphere de rayon rCoupole, facettes comprises, dilatee de
+# hCoupole / rCoupole en z depuis sa base : l'enfoncement l'est aussi.
+let enfoncementSocle = hCoupole / rCoupole * (flecheSocle + rCoupole * (3.141592653589793 / segments) * (3.141592653589793 / segments))
+let rFleuronPied = d / 8
+let rFleuronVentre = d / 6
+let rFleuronCol = d / 16
+
+# Autel du monoptere (TO-10, TH-18) : quatre cercles equidistants en plan, le
+# plus grand au tiers du diametre du stylobate ; contremarche d/2 ; autel de
+# 2 d.
+let gironAutel = rStyl / 3 / 4
+let contremarcheAutel = d / 2
+let hAutel = 2 * d
+
+axiom Tholos
+
+# Colonne construite une fois, anneau de n colonnes controle une fois (TH-9) :
+# plinthes tangentes au bord du stylobate ; -Y au milieu d'un
+# entrecolonnement (TH-8) ; pied des colonnes sur le stylobate ou sur les
+# piedestaux (TH-30). Constructeurs sans piece.
+Tholos --> {
+    tholos.colonne(ordre) {
+        module = d / 2 m
+        elancement = elancement ratio
+    } -> co
+    tholos.anneau(co) {
+        rayon = rStyl - co.demiPlinthe m
+        colonnes = nColonnes 1
+        phase = 270 + 180 / nColonnes deg
+        pied = hPiedestal m
+    } -> an
+    Soubassement
+    Piedestaux
+    Colonnade
+    Entablement
+    Autel
+    Cella
+    Couverture
+}
+
+# Marches de bas en haut, puis le stylobate. La marche i (i = 1 : sous le
+# stylobate) occupe z de -(i + 1) d/2 a -i d/2, rayon rStyl + i giron.
+Soubassement --> {
+    for j in 0 .. marches - 1 : Marche(marches - j)
+    tholos.revolution(an) {
+        section = polygone u [0, rStyl, rStyl, 0] h [-contremarche, -contremarche, 0, 0] m
+        segments = segments 1
+    }
+}
+
+Marche(i: num) --> tholos.revolution(an) {
+    section = polygone u [0, rStyl + i * gironD * d, rStyl + i * gironD * d, 0] h [-(i + 1) * contremarche, -(i + 1) * contremarche, -i * contremarche, -i * contremarche] m
+    segments = segments 1
+}
+
+# Piedestal de chaque colonne, du dessus du stylobate (z = 0) au pied de
+# l'anneau, de la largeur de la plinthe.
+Piedestaux : avecPiedestaux --> for k in 0 .. an.colonnes - 1 : tholos.piedestal(an) {
+    k = k 1
+    cote = 2 * co.demiPlinthe m
+    pied = 0 m
+    rayonAppui = rStyl m
+}
+
+# Chaque colonne de l'anneau, une fois.
+Colonnade --> for k in 0 .. an.colonnes - 1 : tholos.pose(an) {
+    k = k 1
+}
+
+# Entablement ionique de Vitruve x 13/17 en anneau sur les colonnes de `an`
+# (TO-2, TH-14) : pied et rayon du haut du fut lus sur la colonne de l'anneau.
+# Son dessus porte la coupole du monoptere (TH-15).
+Entablement --> tholos.entablement(an, faceEntablement) {
+    segments = segments 1
+    frise = facteurFrise ratio
+} -> en
+
+# Marches de l'autel de bas en haut, puis l'autel. La marche j occupe z de
+# j d/2 a (j + 1) d/2, rayon (4 - j) gironAutel ; l'autel, rayon gironAutel.
+Autel : monoptere --> {
+    for j in 0 .. 2 : MarcheAutel(j)
+    tholos.revolution(an) {
+        section = polygone u [0, gironAutel, gironAutel, 0] h [3 * contremarcheAutel, 3 * contremarcheAutel, 3 * contremarcheAutel + hAutel, 3 * contremarcheAutel + hAutel] m
+        segments = segments 1
+    }
+}
+
+MarcheAutel(j: num) --> tholos.revolution(an) {
+    section = polygone u [0, (4 - j) * gironAutel, (4 - j) * gironAutel, 0] h [j * contremarcheAutel, j * contremarcheAutel, (j + 1) * contremarcheAutel, (j + 1) * contremarcheAutel] m
+    segments = segments 1
+}
+
+# Cella du periptere : plafond du portique pose sur l'architrave (fiche 9.5),
+# au-dessus des colonnes posees.
+Cella : not monoptere --> CellaSousPlafond(an.pied + co.hauteur + d / 2)
+
+# Mur a baie du sol (z = 0) au dessus de l'entablement, porte a -Y (QH-3) :
+# baie haute de 2 1/2 / 3 1/2 de la hauteur du sol au plafond zp, large de
+# sa hauteur / 2 1/2, jambages paralleles et verticaux (IV.6.3, fiche 9.5,
+# QH-6, TO-7). Plafond : anneau du mur au dos plan de l'entablement, de zp au
+# dessus de l'entablement.
+CellaSousPlafond(zp: num) --> {
+    tholos.mur(en) {
+        interieur = rMurInt m
+        exterieur = rMurExt m
+        pied = 0 m
+        largeurBaie = 5 / 7 * zp / 2.5 m
+        hauteurBaie = 5 / 7 * zp m
+        angleBaie = 270 deg
+        segments = segments 1
+    } -> mu
+    tholos.revolution(an) {
+        section = polygone u [rMurExt, en.dessusInterieur, en.dessusInterieur, rMurExt] h [zp, zp, en.sommet, en.sommet] m
+        segments = segments 1
+    }
+}
+
+# Monoptere : coupole sur le dessus de l'entablement, puis socle et fleuron a
+# son sommet.
+Couverture : monoptere --> {
+    tholos.coupole(en) {
+        rayon = rCoupole m
+        epaisseur = epaisseurCoupole m
+        hauteur = hCoupole m
+        segments = segments 1
+    } -> cp
+    Socle(cp.sommet)
+    Fleuron(cp.sommet + hSocle, co.hauteurChapiteau)
+}
+
+# Periptere : toit du portique, tambour (le mur prolonge au-dessus de
+# l'entablement), coupole sur le tambour, socle et fleuron.
+Couverture --> {
+    Toit(en.sommet, en.dessusExterieur)
+    tholos.tambour(mu) {
+        hauteur = hTambour m
+        segments = segments 1
+    } -> tb
+    tholos.coupole(tb) {
+        rayon = rCoupole m
+        epaisseur = epaisseurCoupole m
+        hauteur = hCoupole m
+        segments = segments 1
+    } -> cp
+    Socle(cp.sommet)
+    Fleuron(cp.sommet + hSocle, co.hauteurChapiteau)
+}
+
+# Toit conique : du bord exterieur du dessus de la corniche (rt, zt) au
+# tambour, pente penteToit ; dessous plan a zt.
+Toit(zt: num, rt: num) --> tholos.revolution(an) {
+    section = polygone u [rMurExt, rt, rMurExt] h [zt, zt, zt + (rt - rMurExt) * penteToit] m
+    segments = segments 1
+}
+
+# Socle : dessus a zs + hSocle, pied sous la coupole facettee (zs, sommet de
+# la coupole, moins enfoncementSocle).
+Socle(zs: num) --> tholos.revolution(an) {
+    section = polygone u [0, rSoclePied, rSocleHaut, 0] h [zs - enfoncementSocle, zs - enfoncementSocle, zs + hSocle, zs + hSocle] m
+    segments = segments 1
+}
+
+# Fleuron : bouton tourne de hauteur hf pose a zf, pointe sur l'axe.
+Fleuron(zf: num, hf: num) --> tholos.revolution(an) {
+    section = polygone u [0, rFleuronPied, rFleuronVentre, rFleuronCol, 0] h [zf, zf, zf + 2 / 5 * hf, zf + 4 / 5 * hf, zf + hf] m
+    segments = segments 1
+}
