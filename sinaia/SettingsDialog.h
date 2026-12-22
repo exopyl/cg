@@ -45,7 +45,8 @@ public:
                    const PanelSettings& panel,
                    std::function<void(const PanelSettings&)> onPanelChanged = {},
                    const wxString& openScadDirectory = wxString(),
-                   const wxString& openScadNote = wxString())
+                   const wxString& openScadNote = wxString(),
+                   std::function<void()> onClearThumbnails = {})
         : wxDialog(parent, wxID_ANY, _("Settings"),
                    wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE)
         , m_initialOpenScadDirectory(openScadDirectory)
@@ -94,6 +95,17 @@ public:
             text->Bind(wxEVT_TEXT, [this](wxCommandEvent& e) { ScheduleOpenScadStatus(); e.Skip(); });
         Bind(wxEVT_TIMER, [this](wxTimerEvent&) { UpdateOpenScadStatus(); }, m_openScadTimer.GetId());
         UpdateOpenScadStatus();
+
+        // Agit tout de suite, sans attendre OK : les vignettes se régénèrent.
+        if (onClearThumbnails)
+        {
+            wxButton* clear = new wxButton(importPage, wxID_ANY, _("Clear the thumbnail cache"));
+            clear->Bind(wxEVT_BUTTON, [clear, onClearThumbnails](wxCommandEvent&) {
+                onClearThumbnails();
+                clear->Disable();
+            });
+            pageSizer->Add(clear, 0, wxLEFT | wxRIGHT | wxBOTTOM, 8);
+        }
 
         importPage->SetSizer(pageSizer);
 

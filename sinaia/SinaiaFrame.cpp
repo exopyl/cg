@@ -21,6 +21,12 @@
 #include <wx/graphics.h>    // wxGraphicsContext : star overlay on the favorites icon
 #include <wx/dcgraph.h>     // wxGCDC
 #include <wx/utils.h>       // wxGetKeyState : etat de Shift au moment d'un depot
+#include <wx/wupdlock.h>    // wxWindowUpdateLocker
+#ifdef __WXMSW__
+#include <wx/msw/wrapcctl.h>   // styles étendus et espacement du panneau "Files"
+#endif
+#include <map>
+#include <set>
 #include <vector>
 #include <chrono>
 #include <cstddef>
@@ -38,6 +44,8 @@
 #include "SupportedFormats.h"
 
 #include "SinaiaFrame.h"
+#include "ExplorerSync.h"
+#include "ThumbnailService.h"
 #include "ViewPage.h"
 #include "wxOpenGLCanvas.h"
 #include "ModelFileLoader.h"
@@ -169,6 +177,9 @@ enum
 };
 
 
+// Côté d'une vignette à l'écran, en pixels indépendants de la densité.
+static constexpr int kFileThumbnailDip = 80;
+
 BEGIN_EVENT_TABLE(MyFrame, wxFrame)
     EVT_ERASE_BACKGROUND(MyFrame::OnEraseBackground)
     EVT_SIZE(MyFrame::OnSize)
@@ -261,6 +272,10 @@ BEGIN_EVENT_TABLE(MyFrame, wxFrame)
     EVT_MENU(ID_FILES_CTX_OPEN, MyFrame::OnFilesCtxOpen)
     EVT_MENU(ID_FILES_CTX_ADD, MyFrame::OnFilesCtxAdd)
     EVT_MENU(ID_FILES_CTX_PROPERTIES, MyFrame::OnFilesCtxProperties)
+    EVT_MENU(ID_FILES_REFRESH, MyFrame::OnFilesRefresh)
+    EVT_MENU(ID_FILES_THUMBNAILS, MyFrame::OnFilesThumbnails)
+    EVT_UPDATE_UI(ID_FILES_THUMBNAILS, MyFrame::OnUpdateUIFilesThumbnails)
+    EVT_MENU(ID_FILES_CTX_THUMBNAIL, MyFrame::OnFilesCtxThumbnail)
 
     EVT_AUINOTEBOOK_PAGE_CHANGED(ID_NOTEBOOK_MAIN, MyFrame::OnNotebookPageChanged)
 
@@ -427,6 +442,7 @@ MyFrame::MyFrame(wxWindow* parent,
     wxMenu* file_menu = new wxMenu;
     file_menu->Append(wxID_OPEN, _T("&Open\tCtrl+O"), _T("Open a file"));
     file_menu->Append(ID_FILE_ADD, _T("&Add...\tCtrl+Shift+O"), _T("Add files to the current view"));
+    file_menu->Append(ID_FILES_REFRESH, _T("&Refresh folders\tF5"), _T("Reload the Files panel and the expanded folders of the Explorer"));
     file_menu->Append(wxID_SAVE, _T("&Save\tCtrl+S"), _T("Save a file"));
     file_menu->Append(wxID_SAVEAS, _T("&Save As...\tF12"), _T("Save to a new file"));
     file_menu->AppendSeparator();
@@ -531,6 +547,8 @@ MyFrame::MyFrame(wxWindow* parent,
 #endif
     windows_menu->AppendCheckItem(ID_ShowLogging, _("Logging Window"));
     windows_menu->AppendCheckItem(ID_ShowExplorer, _("Explorer"));
+    windows_menu->AppendSeparator();
+    windows_menu->AppendCheckItem(ID_FILES_THUMBNAILS, _("Thumbnails in the Files panel"));
     options_menu->AppendSubMenu(windows_menu, wxT("Windows"));
 
     // F1 : la touche d'aide usuelle, libre dans sinaia (aucun autre accélérateur
@@ -942,17 +960,19 @@ MyFrame::MyFrame(wxWindow* parent,
     // fichiers d'un coup est un geste courant, l'activation comme le glisser
     // parcourent la sélection entière.
     m_filesCtrl = new wxListCtrl(this, ID_FILESCTRL, wxDefaultPosition, wxDefaultSize, wxLC_LIST);
-
-    wxIcon iconObj(format_obj);
-    wxIcon iconStl(format_stl);
-    wxIcon icon3ds(format_3ds);
-
-    wxImageList* pImageList = new wxImageList(16, 16, false, 3);
-    pImageList->Add(wxBitmap(iconObj).ConvertToImage().Rescale(16, 16, wxIMAGE_QUALITY_HIGH));
-    pImageList->Add(wxBitmap(iconStl).ConvertToImage().Rescale(16, 16, wxIMAGE_QUALITY_HIGH));
-    pImageList->Add(wxBitmap(icon3ds).ConvertToImage().Rescale(16, 16, wxIMAGE_QUALITY_HIGH));
-    m_filesCtrl->SetImageList(pImageList, wxIMAGE_LIST_SMALL);
-    m_mgr.AddPane(m_filesCtrl, wxAuiPaneInfo().Name(wxT("Files")).Caption(wxT("Files")).Bottom());
+#ifdef __WXMSW__
+    // Nom complet au survol d'un libellé tronqué.
+    ListView_SetExtendedListViewStyleEx(static_cast<HWND>(m_filesCtrl->GetHandle()),
+                                        LVS_EX_INFOTIP | LVS_EX_LABELTIP, LVS_EX_INFOTIP | LVS_EX_LABELTIP);
+#endif
+    m_thumbnails = std::make_unique<ThumbnailService>(
+        [this](const wxString& path, const ThumbnailService::Pixels* pixels) { OnThumbnailReady(path, pixels); });
+    wxConfig::Get()->Read(wxT("/Files/Thumbnails"), &m_filesThumbnails, true);
+    ApplyFilesViewMode();
+    m_mgr.AddPane(m_filesCtrl, wxAuiPaneInfo().Name(wxT("Files")).Caption(wxT("Files")).Bottom()
+                                              .BestSize(FromDIP(wxSize(600, kFileThumbnailDip + 72)))
+                                              // Une rangée de vignettes et ses libellés.
+                                              .MinSize(FromDIP(wxSize(160, kFileThumbnailDip + 52))));
 
     // Favorites + last-used directory: the app's first persistent state (wxConfig,
     // enabled by the app/vendor name set in MyApp::OnInit). Fill the File >
@@ -966,9 +986,22 @@ MyFrame::MyFrame(wxWindow* parent,
         if (!lastDir.empty() && wxDirExists(lastDir))
         {
             m_dcDirectory->SetPath(lastDir);
-            PopulateFilesList(lastDir);
+            // Une fois la fenêtre à sa taille : remplie avant, la vue en icônes
+            // s'ouvrirait défilée jusqu'en bas.
+            CallAfter([this]() { PopulateFilesList(m_dcDirectory->GetPath()); });
         }
     }
+
+    // Après chaque défilement ou redimensionnement, quel qu'en soit le moyen.
+    m_filesCtrl->Bind(wxEVT_IDLE, [this](wxIdleEvent& evt) { evt.Skip(); PrioritizeVisibleThumbnails(); });
+
+    m_explorerSync = std::make_unique<ExplorerSync>(m_dcDirectory,
+        [this]() { RefreshFilesList(m_dcDirectory->GetPath()); });
+    Bind(wxEVT_ACTIVATE, [this](wxActivateEvent& evt) {
+        evt.Skip();
+        if (evt.GetActive() && m_explorerSync)
+            m_explorerSync->OnAppActivated();
+    });
 
     m_pWndLogging = CreateTextCtrl(wxT("Logging...\n"));
     m_mgr.AddPane(m_pWndLogging, wxAuiPaneInfo().Name(wxT("Logging Window")).Caption(wxT("Logging Window")).Bottom());
@@ -1119,6 +1152,8 @@ MyFrame::MyFrame(wxWindow* parent,
 
 MyFrame::~MyFrame()
 {
+    m_explorerSync.reset();
+    m_thumbnails.reset();
     m_mgr.UnInit();
 
     // La racine de partage cesse d'etre publiee avant que quoi que ce soit ne
@@ -1437,23 +1472,253 @@ void MyFrame::OnDirCtrlSelectionChanged(wxTreeEvent& WXUNUSED(event))
     PopulateFilesList(m_dcDirectory->GetPath());
 }
 
+// Noms (avec extension) des fichiers importables de `dir`, dans l'ordre du système
+// de fichiers. Le filtre dérive du catalogue central (SupportedFormats.h), partagé
+// avec le wildcard du wxFileDialog.
+static wxArrayString ImportableFileNames(const wxString& dir)
+{
+    wxArrayString files, names;
+    wxDir::GetAllFiles(dir, &files, wxEmptyString, wxDIR_FILES);
+    for (const auto& file : files)
+    {
+        const wxFileName filename(file);
+        if (sinaia::IconForExtension(filename.GetExt()) >= 0)
+            names.Add(filename.GetFullName());
+    }
+    return names;
+}
+
+void MyFrame::ApplyFilesViewMode()
+{
+    m_filesCtrl->ClearAll();
+    m_filesCtrl->SetWindowStyleFlag((m_filesCtrl->GetWindowStyleFlag() & ~(wxLC_MASK_TYPE | wxLC_AUTOARRANGE))
+                                    | (m_filesThumbnails ? wxLC_ICON | wxLC_AUTOARRANGE : wxLC_LIST));
+    ResetFilesImages();
+#ifdef __WXMSW__
+    if (m_filesThumbnails)
+        ListView_SetIconSpacing(static_cast<HWND>(m_filesCtrl->GetHandle()),
+                                FromDIP(kFileThumbnailDip + 16), FromDIP(kFileThumbnailDip + 44));
+#endif
+}
+
+void MyFrame::ResetFilesImages()
+{
+    m_fileThumbnails.clear();
+    // Dans l'ordre de sinaia::FormatIcon.
+    const wxImage icons[] = { wxBitmap(wxIcon(format_obj)).ConvertToImage(),
+                              wxBitmap(wxIcon(format_stl)).ConvertToImage(),
+                              wxBitmap(wxIcon(format_3ds)).ConvertToImage() };
+    if (!m_filesThumbnails)
+    {
+        wxImageList* list = new wxImageList(16, 16, false, 3);
+        for (const wxImage& icon : icons)
+            list->Add(wxBitmap(icon.Scale(16, 16, wxIMAGE_QUALITY_HIGH)));
+        m_filesCtrl->AssignImageList(list, wxIMAGE_LIST_SMALL);
+        return;
+    }
+    const int side = FromDIP(kFileThumbnailDip);
+    wxImageList* normal = new wxImageList(side, side, false, 32);
+    for (const wxImage& icon : icons)
+    {
+        wxBitmap bitmap(side, side, 24);
+        wxMemoryDC dc(bitmap);
+        dc.SetBackground(wxBrush(m_filesCtrl->GetBackgroundColour()));
+        dc.Clear();
+        dc.DrawBitmap(wxBitmap(icon), (side - icon.GetWidth()) / 2, (side - icon.GetHeight()) / 2, true);
+        dc.SelectObject(wxNullBitmap);
+        normal->Add(bitmap);
+    }
+    m_filesCtrl->AssignImageList(normal, wxIMAGE_LIST_NORMAL);
+}
+
+int MyFrame::FileImage(const wxString& name) const
+{
+    const auto it = m_fileThumbnails.find(name);
+    return it != m_fileThumbnails.end() ? it->second : sinaia::IconForExtension(wxFileName(name).GetExt());
+}
+
 // Fill the "Files" list from the importable files of `dir`. Shared by the
 // Explorer selection handler and the favorite-directory navigation.
 void MyFrame::PopulateFilesList(const wxString& dir)
 {
-    wxArrayString files;
-    wxDir::GetAllFiles(dir, &files, wxEmptyString, wxDIR_FILES);
-    int index = 0;
     m_filesCtrl->ClearAll();
-    for (auto& file : files)
+    ResetFilesImages();
+    m_thumbnails->ForgetDelivered();
+    const wxArrayString names = ImportableFileNames(dir);
+    for (size_t i = 0; i < names.GetCount(); ++i)
+        m_filesCtrl->InsertItem((long)i, names[i], FileImage(names[i]));
+    RequestThumbnails(dir, names);
+}
+
+void MyFrame::RefreshFilesList(const wxString& dir)
+{
+    // Dossier supprimé ou lecteur débranché : liste vide, sans l'erreur que
+    // wxDir afficherait.
+    wxArrayString names;
+    if (wxDirExists(dir))
+        names = ImportableFileNames(dir);
+
+    wxArrayString shown;
+    for (long i = 0; i < m_filesCtrl->GetItemCount(); ++i)
+        shown.Add(m_filesCtrl->GetItemText(i));
+
+    bool same = names.GetCount() == shown.GetCount();
+    for (size_t i = 0; same && i < names.GetCount(); ++i)
+        same = names[i] == shown[i];
+
+    if (!same)
     {
-        wxFileName filename(file);// ::GetName()
-        // Le filtre et l'icône dérivent du catalogue central (SupportedFormats.h),
-        // partagé avec le wildcard du wxFileDialog. -1 => format non importable.
-        const int icon = sinaia::IconForExtension(filename.GetExt());
-        if (icon >= 0)
-            m_filesCtrl->InsertItem(index++, filename.GetName() + _T(".") + filename.GetExt(), icon);
+        // La vue en icônes place un élément inséré à la fin, quel que soit son
+        // index : la liste est donc refaite, puis sélection et défilement rétablis.
+        std::set<wxString> selected;
+        wxString focused;
+        for (long i = 0; i < (long)shown.GetCount(); ++i)
+        {
+            const int state = m_filesCtrl->GetItemState(i, wxLIST_STATE_SELECTED | wxLIST_STATE_FOCUSED);
+            if (state & wxLIST_STATE_SELECTED)
+                selected.insert(shown[i]);
+            if (state & wxLIST_STATE_FOCUSED)
+                focused = shown[i];
+        }
+        const int orientation = m_filesThumbnails ? wxVERTICAL : wxHORIZONTAL;
+        const int scroll = m_filesCtrl->GetScrollPos(orientation);
+
+        wxWindowUpdateLocker lock(m_filesCtrl);
+        m_filesCtrl->DeleteAllItems();
+        for (long i = 0; i < (long)names.GetCount(); ++i)
+        {
+            m_filesCtrl->InsertItem(i, names[i], FileImage(names[i]));
+            const long state = (selected.count(names[i]) ? wxLIST_STATE_SELECTED : 0)
+                             | (names[i] == focused ? wxLIST_STATE_FOCUSED : 0);
+            if (state)
+                m_filesCtrl->SetItemState(i, state, state);
+        }
+        // En pixels dans la vue en icônes, en colonnes dans la vue en liste.
+        if (scroll > 0)
+            m_filesCtrl->ScrollList(m_filesThumbnails ? 0 : scroll, m_filesThumbnails ? scroll : 0);
     }
+
+    // Même sans changement de nom : un fichier a pu être réécrit.
+    RequestThumbnails(dir, names);
+}
+
+void MyFrame::RequestThumbnails(const wxString& dir, const wxArrayString& names)
+{
+    std::vector<std::string> paths;
+    if (m_filesThumbnails)
+        for (const auto& name : names)
+            paths.push_back(wxFileName(dir, name).GetFullPath().utf8_string());
+    m_thumbnails->SetFiles(paths);
+    m_filesDir = dir;
+    m_filesView = wxRect();
+}
+
+void MyFrame::PrioritizeVisibleThumbnails()
+{
+    if (!m_filesThumbnails || !m_thumbnails)
+        return;
+    const wxRect client = m_filesCtrl->GetClientRect();
+    const long count = m_filesCtrl->GetItemCount();
+    const wxRect view(m_filesCtrl->GetScrollPos(wxVERTICAL), (int)count, client.width, client.height);
+    if (view == m_filesView)
+        return;
+    m_filesView = view;
+
+    std::set<std::string> visible;
+    for (long i = 0; i < count; ++i)
+    {
+        wxRect rect;
+        if (m_filesCtrl->GetItemRect(i, rect) && rect.Intersects(client))
+            visible.insert(wxFileName(m_filesDir, m_filesCtrl->GetItemText(i)).GetFullPath().utf8_string());
+    }
+    m_thumbnails->SetVisible(std::move(visible));
+}
+
+void MyFrame::OnThumbnailReady(const wxString& path, const std::vector<unsigned char>* pixels)
+{
+    const wxString name = wxFileName(path).GetFullName();
+    if (!pixels)
+    {
+        Log(wxString::Format(_("No thumbnail could be generated for %s"), path));
+        return;
+    }
+    if (!m_filesThumbnails)
+        return;
+
+    // Composée sur le fond de la liste : l'image-list reste opaque.
+    const wxColour back = m_filesCtrl->GetBackgroundColour();
+    const int background[3] = { back.Red(), back.Green(), back.Blue() };
+    const int side = sinaia::kThumbnailSize;
+    wxImage image(side, side, false);
+    unsigned char* out = image.GetData();
+    for (size_t i = 0; i < size_t(side) * side; ++i)
+    {
+        const unsigned char* p = pixels->data() + 4 * i;
+        for (int c = 0; c < 3; ++c)
+            out[3 * i + c] = static_cast<unsigned char>((p[c] * p[3] + background[c] * (255 - p[3]) + 127) / 255);
+    }
+    const int shown = FromDIP(kFileThumbnailDip);
+    const wxBitmap bitmap(image.Scale(shown, shown, wxIMAGE_QUALITY_HIGH), 24);
+
+    wxImageList* images = m_filesCtrl->GetImageList(wxIMAGE_LIST_NORMAL);
+    const auto it = m_fileThumbnails.find(name);
+    if (it != m_fileThumbnails.end())
+        images->Replace(it->second, bitmap);
+    else
+        m_fileThumbnails[name] = images->Add(bitmap);
+
+    const long item = m_filesCtrl->FindItem(-1, name);
+    if (item >= 0)
+    {
+        m_filesCtrl->SetItemImage(item, m_fileThumbnails[name]);
+        m_filesCtrl->RefreshItem(item);
+    }
+}
+
+void MyFrame::OnFilesThumbnails(wxCommandEvent& WXUNUSED(evt))
+{
+    m_filesThumbnails = !m_filesThumbnails;
+    wxConfigBase* c = wxConfig::Get();
+    c->Write(wxT("/Files/Thumbnails"), m_filesThumbnails);
+    c->Flush();
+    ApplyFilesViewMode();
+    const wxString dir = m_dcDirectory->GetPath();
+    if (wxDirExists(dir))
+        PopulateFilesList(dir);
+}
+
+void MyFrame::OnUpdateUIFilesThumbnails(wxUpdateUIEvent& evt)
+{
+    evt.Check(m_filesThumbnails);
+}
+
+// Seule voie pour les fichiers exclus de la génération automatique (STEP, IGES,
+// SCAD, très gros fichiers).
+void MyFrame::OnFilesCtxThumbnail(wxCommandEvent& WXUNUSED(evt))
+{
+    const wxArrayString paths = SelectedFilePaths();
+    for (const auto& selected : paths)
+    {
+        const wxString path = wxFileName(selected).GetFullPath();
+        wxString openScad;
+        if (sinaia::IsScadFile(path))
+        {
+            if (!sinaia::IsScadImportAvailable())
+            {
+                wxMessageBox(sinaia::ScadUnavailableMessage(), _("Thumbnail"), wxOK | wxICON_INFORMATION, this);
+                continue;
+            }
+            openScad = sinaia::LoadOpenScadDirectory();
+        }
+        Log(wxString::Format(_("Generating the thumbnail of %s"), path));
+        m_thumbnails->Generate(path.utf8_string(), openScad.utf8_string());
+    }
+}
+
+void MyFrame::OnFilesRefresh(wxCommandEvent& WXUNUSED(evt))
+{
+    m_thumbnails->ForgetFailures();
+    m_explorerSync->RefreshAll();
 }
 
 // ---------------------------------------------------------------------------
@@ -1692,19 +1957,13 @@ void MyFrame::OnUpdateUIRotationMode(wxUpdateUIEvent& evt)
 
 void MyFrame::OnFilesCtrlListItemActivated(wxListEvent& WXUNUSED(event))
 {
-    long item = -1;
-    for (;;)
+    // Chemins relevés AVANT d'ouvrir : un chargement long traite des événements, et
+    // la liste peut alors être mise à jour, donc ses index décalés.
+    const wxArrayString paths = SelectedFilePaths();
+    for (const auto& path : paths)
     {
-        item = m_filesCtrl->GetNextItem(item, wxLIST_NEXT_ALL, wxLIST_STATE_SELECTED);
-        if (item == -1)
-            break;
-
-        wxListItem info;
-        info.SetId(item);
-        bool bRes = m_filesCtrl->GetItem(info);
-        wxString strFilename = m_dcDirectory->GetPath() + "\\" + info.m_text;
-        Log(strFilename);
-        OpenDocument(strFilename);
+        Log(path);
+        OpenDocument(path);
     }
 }
 
@@ -1749,6 +2008,7 @@ void MyFrame::OnFilesCtrlBeginDrag(wxListEvent& event)
     wxCustomDataObject data(SinaiaModelPathFormat());
     data.SetData(utf8.length(), utf8.data());
     wxDropSource source(data, m_filesCtrl);
+    const ExplorerSync::Pause pause(m_explorerSync.get());
     source.DoDragDrop(wxDrag_CopyOnly);
 }
 
@@ -1799,10 +2059,17 @@ void MyFrame::OnFilesCtrlRightClick(wxListEvent& event)
     menu.Append(ID_FILES_CTX_OPEN, _T("&Open"), _T("Open each file in a new tab"));
     menu.Append(ID_FILES_CTX_ADD, _T("&Add to current view"), _T("Add the files to the current view"));
     menu.AppendSeparator();
+    menu.AppendCheckItem(ID_FILES_THUMBNAILS, _T("&Thumbnails"));
+    if (m_filesThumbnails)
+        menu.Append(ID_FILES_CTX_THUMBNAIL, _T("&Generate thumbnail"),
+                    _T("Also for the formats and large files that are not processed automatically"));
+    menu.AppendSeparator();
     menu.Append(ID_FILES_CTX_PROPERTIES, _T("&Properties..."));
     // Même règle que File > Add : sans onglet courant, rien où ajouter.
     menu.Enable(ID_FILES_CTX_ADD, GetActiveCanvas() != nullptr);
 
+    // m_filesCtxItem est un index : la liste ne doit pas changer sous le menu.
+    const ExplorerSync::Pause pause(m_explorerSync.get());
     PopupMenu(&menu);   // position par défaut = sous la souris
 }
 
@@ -3226,7 +3493,8 @@ void MyFrame::OnSettings(wxCommandEvent& WXUNUSED(event))
 	const sinaia::OpenScadSetting openScad = sinaia::LoadOpenScadSetting();
 	SettingsDialog dlg(this, m_importSettings, panel,
 	                   [this](const PanelSettings& p) { ApplyPanelSettings(p); },
-	                   openScad.directory, openScad.note);
+	                   openScad.directory, openScad.note,
+	                   [this]() { m_thumbnails->ClearCache(); });
 	if (dlg.ShowModal() == wxID_OK)
 	{
 		m_importSettings = dlg.GetImportSettings();

@@ -11,6 +11,7 @@
 #include "wx/weakref.h"
 #include "ShortcutsDialog.h"
 
+#include <map>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -19,6 +20,8 @@
 
 class wxPropertyGrid;
 class wxGenericDirCtrl;
+class ExplorerSync;
+class ThumbnailService;
 class wxListCtrl;
 class wxScrolledWindow;
 class wxStaticText;
@@ -108,6 +111,10 @@ class MyFrame : public wxFrame
     ID_FILES_CTX_OPEN,         // menu contextuel du panneau "Files" : un onglet par fichier
     ID_FILES_CTX_ADD,          //   ... ajout à la vue courante
     ID_FILES_CTX_PROPERTIES,   //   ... propriétés du fichier cliqué
+
+    ID_FILES_THUMBNAILS,       // panneau "Files" : bascule liste / vignettes
+    ID_FILES_CTX_THUMBNAIL,    //   ... (re)générer la vignette de la sélection
+    ID_FILES_REFRESH,          // File > Refresh folders (F5)
 
     ID_FILE_ADD,               // File > Add... : ajoute des fichiers à la vue courante
     ID_FILE_EXPORT_IMAGE,
@@ -372,6 +379,11 @@ private:
     void OnFilesCtxOpen(wxCommandEvent& evt);
     void OnFilesCtxAdd(wxCommandEvent& evt);
     void OnFilesCtxProperties(wxCommandEvent& evt);
+    // F5 : relit le panneau des fichiers et les dossiers dépliés de l'Explorer.
+    void OnFilesRefresh(wxCommandEvent& evt);
+    void OnFilesThumbnails(wxCommandEvent& evt);
+    void OnUpdateUIFilesThumbnails(wxUpdateUIEvent& evt);
+    void OnFilesCtxThumbnail(wxCommandEvent& evt);
     // Chemins complets des éléments sélectionnés du panneau des fichiers.
     wxArrayString SelectedFilePaths() const;
     // Chemin complet de l'élément `item` du panneau des fichiers (vide si invalide).
@@ -454,6 +466,17 @@ private:
     void ShowFavoritesPopup();                       // pop that menu under the toolbar dropdown
     void NavigateExplorerTo(const wxString& dir);    // jump the Explorer/Files panes to dir
     void PopulateFilesList(const wxString& dir);     // fill m_filesCtrl from dir (shared helper)
+    // Aligne m_filesCtrl sur le contenu de `dir` sans la vider : la sélection et le
+    // défilement des fichiers toujours présents sont conservés.
+    void RefreshFilesList(const wxString& dir);
+    void ApplyFilesViewMode();                       // style et images selon m_filesThumbnails
+    void ResetFilesImages();                         // icônes de format seules, sans vignette
+    int  FileImage(const wxString& name) const;      // vignette reçue, à défaut icône du format
+    // Signale les fichiers affichés au service de vignettes (aucun en mode liste).
+    void RequestThumbnails(const wxString& dir, const wxArrayString& names);
+    // Rend prioritaires les fichiers visibles, si la vue a défilé ou changé.
+    void PrioritizeVisibleThumbnails();
+    void OnThumbnailReady(const wxString& path, const std::vector<unsigned char>* pixels);
     void LoadFavorites();                            // m_favorites <- wxConfig /Favorites
     void SaveFavorites();                            // m_favorites -> wxConfig /Favorites
     wxString LoadLastDir();                          // wxConfig /General/LastDir
@@ -594,6 +617,13 @@ private:
     wxPropertyGrid* m_propertiesGrid = nullptr;
     wxGenericDirCtrl* m_dcDirectory = nullptr;
     wxListCtrl* m_filesCtrl = nullptr;
+    // Suit les changements du disque ; détruit dans ~MyFrame, avant les contrôles.
+    std::unique_ptr<ExplorerSync> m_explorerSync;
+    std::unique_ptr<ThumbnailService> m_thumbnails;
+    wxString m_filesDir;                       // dossier dont la liste montre le contenu
+    wxRect   m_filesView;                      // défilement, nombre et taille au dernier appel de Prioritize...
+    bool m_filesThumbnails = true;             // wxConfig /Files/Thumbnails
+    std::map<wxString, int> m_fileThumbnails;  // nom affiché -> image de la vignette
     long m_filesCtxItem = -1;      // élément sous le clic droit (cible de Properties)
 
     // Fenêtre Help > Shortcuts, non modale ; remise à nul par sa destruction.

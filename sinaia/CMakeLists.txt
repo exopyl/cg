@@ -30,6 +30,7 @@ set(srcs
         CuttingMat.cpp
         DecimationPanel.cpp
         DrawingArea.cpp
+        ExplorerSync.cpp
         Managers.cpp
         ModelFileLoader.cpp
         PropertyPanel.cpp
@@ -38,6 +39,7 @@ set(srcs
         ShortcutsDialog.cpp
         SinaiaApp.cpp
         SinaiaFrame.cpp
+        ThumbnailService.cpp
         ViewPage.cpp
         wxOpenGLCanvas.cpp
         wxSizeReportCtrl.cpp
@@ -65,6 +67,14 @@ endif()
 # pour une execution dont le repertoire de sortie n'a pas recu la copie.
 target_compile_definitions(${APP_TARGET} PRIVATE SINAIA_ASSETS_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(${APP_TARGET} cgimg cgmath cgmesh cgnet cgre)
+
+# Generateur de vignettes du panneau "Files" : un processus a part, que sinaia
+# lance (ThumbnailService.cpp) et cherche A COTE de son propre executable. Les deux
+# cibles sont dans le meme repertoire CMake, donc dans le meme dossier de sortie, et
+# partagent les DLL copiees plus bas. Sans wxWidgets.
+add_executable(sinaia_thumbnailer thumbnailer/main.cpp)
+target_link_libraries(sinaia_thumbnailer cgimg cgmath cgmesh)
+add_dependencies(${APP_TARGET} sinaia_thumbnailer)
 
 # opengl
 find_package(OpenGL REQUIRED)
