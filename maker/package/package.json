@@ -1,0 +1,26 @@
+{
+  "name": "@cg/maker-wasm",
+  "version": "0.0.1",
+  "description": "Moteur géométrique cg compilé en WebAssembly : formes paramétriques, gothiques et classiques.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./maker.d.ts",
+      "default": "./maker.js"
+    },
+    "./maker.js": {
+      "types": "./maker.d.ts",
+      "default": "./maker.js"
+    },
+    "./maker.wasm": "./maker.wasm",
+    "./shapes.json": "./shapes.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "maker.d.ts",
+    "maker.js",
+    "maker.wasm",
+    "shapes.json"
+  ]
+}
