@@ -1,18 +1,18 @@
-# Empaquette le module WASM `maker` en archive npm @cg/maker-wasm.
-# Usage :  .\maker\package\pack.ps1 [-SkipBuild]
-#   -SkipBuild : empaquette maker\web\maker.js et maker.wasm sans les rebatir.
-# Prerequis : ceux de maker\build.ps1, git, Node et npm.
-# Sortie : maker\package\cg-maker-wasm-<version>.tgz
+# Empaquette le module WASM `maker` en archive npm @cg/wasm.
+# Usage :  .\cgwasm\package\pack.ps1 [-SkipBuild]
+#   -SkipBuild : empaquette cgwasm\dist\maker.js et maker.wasm sans les rebatir.
+# Prerequis : ceux de cgwasm\build.ps1, git, Node et npm.
+# Sortie : cgwasm\package\cg-wasm-<version>.tgz
 
 param([switch]$SkipBuild)
 
 $ErrorActionPreference = "Stop"
 
 $packageDir = $PSScriptRoot
-$makerDir   = Split-Path -Parent $packageDir
-$repo       = Split-Path -Parent $makerDir
-$webDir     = Join-Path $makerDir "web"
-$distDir    = Join-Path $packageDir "dist"
+$cgwasmDir  = Split-Path -Parent $packageDir
+$repo       = Split-Path -Parent $cgwasmDir
+$distDir    = Join-Path $cgwasmDir "dist"
+$stageDir   = Join-Path $packageDir "stage"
 $utf8NoBom  = New-Object System.Text.UTF8Encoding($false)
 
 # Execute un programme natif et echoue sur son code de sortie, jamais sur ce
@@ -37,8 +37,7 @@ function Get-ExpectedCount([string]$workflow, [string]$name) {
 # archives de contenu different ne doivent pas porter la meme version : le
 # lockfile du consommateur enregistre l'empreinte de l'archive ; si elle change,
 # `npm ci` echoue, ou reinstalle l'ancien contenu s'il est dans le cache de npm.
-# "-dirty" signale des sources modifiees ; maker.js et maker.wasm en sont exclus,
-# le build les reecrit.
+# "-dirty" signale des sources du module modifiees.
 function Get-PackageVersion([string]$base) {
   $describe = Invoke-Native "git describe" { git -C $repo describe --tags --long --match "v*" }
   if ("$describe" -notmatch '^v(\d+\.\d+\.\d+)-(\d+)-g([0-9a-f]+)$') { throw "git describe illisible : $describe" }
@@ -49,8 +48,7 @@ function Get-PackageVersion([string]$base) {
   if ($commits -ne "0") { $version = "$base-$commits-g$sha" }
 
   $changes = Invoke-Native "git status" {
-    git -C $repo status --porcelain -- src extern maker CMakeLists.txt CMakePresets.json `
-      ":(exclude)maker/web/maker.js" ":(exclude)maker/web/maker.wasm"
+    git -C $repo status --porcelain -- src extern cgwasm CMakeLists.txt CMakePresets.json
   }
   if ($changes) {
     Write-Warning "sources modifiees : version -dirty, a ne pas figer chez un consommateur"
@@ -72,49 +70,41 @@ $expectedShapes = Get-ExpectedCount $workflow "MAKER_EXPECTED_SHAPES"
 $expectedGothic = Get-ExpectedCount $workflow "MAKER_EXPECTED_GOTHIC"
 
 if ($SkipBuild) {
-  Write-Warning "-SkipBuild : rien ne verifie que maker\web correspond aux sources courantes"
+  Write-Warning "-SkipBuild : rien ne verifie que cgwasm\dist correspond aux sources courantes"
 } else {
-  # maker.js est suivi par git : sa date ne dit pas s'il vient des objets
-  # courants, et nmake ne compare que les dates. Une date ancienne force le lien.
-  $glue  = Join-Path $webDir "maker.js"
-  $stale = [datetime]"2000-01-01"
-  if (Test-Path -LiteralPath $glue) { (Get-Item -LiteralPath $glue).LastWriteTime = $stale }
   # Processus separe : build.ps1 modifie PATH et sort par `exit`.
-  Invoke-Native "maker\build.ps1" {
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $makerDir "build.ps1")
+  Invoke-Native "cgwasm\build.ps1" {
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $cgwasmDir "build.ps1")
   } | Out-Host
-  if (-not (Test-Path -LiteralPath $glue) -or (Get-Item -LiteralPath $glue).LastWriteTime -eq $stale) {
-    throw "maker.js n'a pas ete relie"
-  }
   if ((Get-PackageVersion $base) -ne $version) { throw "les sources ont change pendant le build : relancer" }
 }
 
 foreach ($file in "maker.js", "maker.wasm") {
-  if (-not (Test-Path -LiteralPath (Join-Path $webDir $file))) { throw "absent : maker\web\$file" }
+  if (-not (Test-Path -LiteralPath (Join-Path $distDir $file))) { throw "absent : cgwasm\dist\$file" }
 }
 
 Write-Host "Controle du module..." -ForegroundColor Cyan
 Invoke-Native "check_module.mjs" {
-  node (Join-Path $makerDir "tools\check_module.mjs") $webDir $expectedShapes $expectedGothic
+  node (Join-Path $cgwasmDir "tools\check_module.mjs") $distDir $expectedShapes $expectedGothic
 } | Out-Null
 
 Write-Host "Mise en scene..." -ForegroundColor Cyan
-if (Test-Path -LiteralPath $distDir) { Remove-Item -LiteralPath $distDir -Recurse -Force }
-New-Item -ItemType Directory -Path $distDir | Out-Null
+if (Test-Path -LiteralPath $stageDir) { Remove-Item -LiteralPath $stageDir -Recurse -Force }
+New-Item -ItemType Directory -Path $stageDir | Out-Null
 
 $versionField = [regex]'("version"\s*:\s*")[^"]*(")'
 if ($versionField.Matches($manifest).Count -ne 1) { throw "package.json : un seul champ version attendu" }
-[IO.File]::WriteAllText((Join-Path $distDir "package.json"), $versionField.Replace($manifest, "`${1}$version`${2}"), $utf8NoBom)
+[IO.File]::WriteAllText((Join-Path $stageDir "package.json"), $versionField.Replace($manifest, "`${1}$version`${2}"), $utf8NoBom)
 Copy-Item -LiteralPath (Join-Path $packageDir "maker.d.ts"), (Join-Path $packageDir "README.md"),
-                       (Join-Path $webDir "maker.js"), (Join-Path $webDir "maker.wasm") -Destination $distDir
+                       (Join-Path $distDir "maker.js"), (Join-Path $distDir "maker.wasm") -Destination $stageDir
 Invoke-Native "shapes_json.mjs" {
-  node (Join-Path $makerDir "tools\shapes_json.mjs") $webDir (Join-Path $distDir "shapes.json") --version $version
+  node (Join-Path $cgwasmDir "tools\shapes_json.mjs") $distDir (Join-Path $stageDir "shapes.json") --version $version
 }
 
 Write-Host "npm pack..." -ForegroundColor Cyan
-$archive = Join-Path $packageDir "cg-maker-wasm-$version.tgz"
+$archive = Join-Path $packageDir "cg-wasm-$version.tgz"
 if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
-Push-Location $distDir
+Push-Location $stageDir
 try {
   # npm.cmd : npm.ps1 depend de la politique d'execution.
   Invoke-Native "npm pack" { npm.cmd pack --pack-destination $packageDir } | Out-Null

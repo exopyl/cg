@@ -503,15 +503,15 @@ jobs:
     # Ce que ce job prouve : maker se compile ET se lie sous Emscripten, et le
     # module produit se charge, expose son catalogue de formes et rend pour
     # chacune un maillage non vide, sans ecrire sur stderr
-    # (maker/tools/check_module.mjs).
+    # (cgwasm/tools/check_module.mjs).
     #
     # Runner Linux et preset ci-maker-wasm (Ninja) : le preset maker-wasm est en
     # NMake, qui n'existe qu'avec Visual Studio. ci-maker-wasm en herite et ne
     # change que le generateur ; la configuration WebAssembly reste unique.
     #
-    # Le build ecrit maker.js et maker.wasm dans maker/web/, fichiers suivis par
-    # git. Ce job ne commite rien : ces fichiers n'existent que dans l'espace de
-    # travail du runner.
+    # Le build ecrit maker.js et maker.wasm dans cgwasm/dist/, hors du suivi de
+    # git : leur presence prouve qu'ils viennent de ce commit. Il les copie dans
+    # maker/web/, ou ils sont suivis par git ; ce job ne commite rien.
     env:
       # Version d'Emscripten figee, celle de l'emsdk de reference (D11). Sert de
       # tag au depot emsdk et de version a installer.
@@ -539,13 +539,6 @@ jobs:
           ./emsdk install "$EMSDK_VERSION"
           ./emsdk activate "$EMSDK_VERSION"
 
-      - name: Remove committed module artefacts
-        # Les artefacts suivis par git sont retires AVANT le build : un build
-        # qui ne relierait pas maker laisserait sinon le harnais verifier la
-        # version commitee, et passer au vert sur un module qui n'est pas celui
-        # de ce commit.
-        run: rm -f maker/web/maker.js maker/web/maker.wasm
-
       - name: Configure and build
         # emsdk_env.sh n'agit que sur le shell qui le source : configuration et
         # build partagent donc cette etape.
@@ -561,9 +554,15 @@ jobs:
         # C'est le fichier qui fait foi, pas le code de sortie du build.
         run: |
           set -euo pipefail
-          test -s maker/web/maker.js
-          test -s maker/web/maker.wasm
-          ls -l maker/web/maker.js maker/web/maker.wasm
+          test -s cgwasm/dist/maker.js
+          test -s cgwasm/dist/maker.wasm
+          ls -l cgwasm/dist/maker.js cgwasm/dist/maker.wasm
+
+      - name: Assert maker/web is a copy of the module
+        run: |
+          set -euo pipefail
+          cmp cgwasm/dist/maker.js maker/web/maker.js
+          cmp cgwasm/dist/maker.wasm maker/web/maker.wasm
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -573,5 +572,5 @@ jobs:
       - name: Check the module
         run: |
           node --version
-          node maker/tools/check_module.mjs maker/web \
+          node cgwasm/tools/check_module.mjs cgwasm/dist \
             "$MAKER_EXPECTED_SHAPES" "$MAKER_EXPECTED_GOTHIC"

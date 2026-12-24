@@ -5,7 +5,7 @@ param([int]$Port = 8099)
 
 $web = Join-Path $PSScriptRoot "web"
 if (-not (Test-Path (Join-Path $web "maker.js"))) {
-  Write-Warning "maker\web\maker.js absent : lance d'abord .\maker\build.ps1"
+  Write-Warning "maker\web\maker.js absent : lance d'abord .\cgwasm\build.ps1"
 }
 # serve.py plutot que `python -m http.server` : il ajoute Cache-Control:no-store,
 # sans quoi le navigateur garde le maker.js/maker.wasm de la build precedente

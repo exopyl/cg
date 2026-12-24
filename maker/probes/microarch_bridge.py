@@ -17,7 +17,7 @@ verdicts, seuil de verification, refus au plafond, tas WASM stable).
   python maker/probes/microarch_bridge.py --verified-threshold 2097152  (chemin non verifie, seuil injecte)
 
 Sortie 0 si tous les controles passent. --wasm-api compile une autre version de
-maker/wasm_api.cpp avec les options du build et la substitue a son objet ;
+cgwasm/wasm_api.cpp avec les options du build et la substitue a son objet ;
 --cgarchi-source compile une version de l'une des sources de cgarchi avec les
 options de cgarchi et place son objet devant les bibliotheques, ou il remplace le
 membre de libcgarchi.a qui porte les memes symboles. --verified-threshold ecrit, dans
@@ -75,7 +75,7 @@ def main():
     ap.add_argument("--build-dir", default=str(REPO / "build" / "maker-wasm"))
     ap.add_argument("--emsdk", default=os.environ.get("EMSDK"), help="racine d'emsdk, si em++ n'est pas dans le PATH")
     ap.add_argument("--out-dir", default=None)
-    ap.add_argument("--wasm-api", default=None, help="source de remplacement de maker/wasm_api.cpp")
+    ap.add_argument("--wasm-api", default=None, help="source de remplacement de cgwasm/wasm_api.cpp")
     ap.add_argument("--native-json", default=None, help="JSON du reseau D4 ecrit par le test natif")
     ap.add_argument("--cgarchi-source", action="append", default=[],
                     help="source de remplacement d'un fichier de src/cgarchi (repetable)")
@@ -85,7 +85,7 @@ def main():
     args = ap.parse_args()
 
     build = pathlib.Path(args.build_dir).resolve()
-    target = build / "maker"
+    target = build / "cgwasm"
     objdir = target / "CMakeFiles" / "maker.dir"
     out = pathlib.Path(args.out_dir).resolve() if args.out_dir else build / "probes" / "microarch_bridge"
     out.mkdir(parents=True, exist_ok=True)
@@ -99,7 +99,7 @@ def main():
             sys.exit("--verified-threshold et --wasm-api s'excluent")
         threshold = args.verified_threshold
         site = "std::make_unique<cgarchi::ParameterizedGothicMicroarchitecture>()"
-        text = (REPO / "maker" / "wasm_api.cpp").read_text(encoding="utf-8")
+        text = (REPO / "cgwasm" / "wasm_api.cpp").read_text(encoding="utf-8")
         if text.count(site) != 1:
             sys.exit("site de construction de la microarchitecture introuvable dans wasm_api.cpp")
         injected = out / "wasm_api_threshold.cpp"
@@ -111,7 +111,7 @@ def main():
         flags_make = (objdir / "flags.make").read_text(encoding="utf-8-sig")
         mutant_obj = out / "wasm_api_alt.o"
         cmd = [empp, *make_var(flags_make, "CXX_FLAGS"), *make_var(flags_make, "CXX_DEFINES"),
-               f"@{objdir / 'includes_CXX.rsp'}", f"-I{REPO / 'maker'}",
+               f"@{objdir / 'includes_CXX.rsp'}", f"-I{REPO / 'cgwasm'}",
                "-c", str(pathlib.Path(args.wasm_api).resolve()), "-o", str(mutant_obj)]
         if subprocess.run(cmd, cwd=target).returncode:
             sys.exit("compilation de --wasm-api en echec")

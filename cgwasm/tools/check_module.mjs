@@ -1,6 +1,6 @@
 // Vérification du module maker (maker.js + maker.wasm) sous Node.
 //
-// Usage : node maker/tools/check_module.mjs <répertoire de maker.js> <nb formes> <nb gothiques>
+// Usage : node cgwasm/tools/check_module.mjs <répertoire de maker.js> <nb formes> <nb gothiques>
 //
 // Contrôles, tous requis pour un code de sortie 0 :
 //   - le module se charge et s'instancie ;

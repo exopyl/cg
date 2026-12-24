@@ -1,5 +1,5 @@
 # Build de l'INSTRUMENT DE MESURE du jalon K4 (cf. k4_probe.cpp).
-# Usage :  .\maker\tools\k4_probe\build.ps1
+# Usage :  .\cgwasm\tools\k4_probe\build.ps1
 #
 # Ce script ne construit pas `maker` et ne le modifie pas. Il relie le harnais a
 # la bibliotheque cgmesh DEJA compilee par le preset `maker-wasm`, avec les memes

@@ -16,7 +16,7 @@
 //
 // Autrement dit : l'objet ne s'instancie PAS. Toute cible WASM qui en detient
 // un -- cggraph_ui::EditorModel en detient un -- est hors d'atteinte du
-// navigateur. Le pont de maker/graph_api.cpp utilise donc Evaluator
+// navigateur. Le pont de cgwasm/graph_api.cpp utilise donc Evaluator
 // directement.
 //
 // Rejouer :

@@ -1,5 +1,5 @@
 /**
- * Contrat du module maker (maker.js + maker.wasm), pont Embind de maker/wasm_api.cpp.
+ * Contrat du module maker (maker.js + maker.wasm), pont Embind de cgwasm/wasm_api.cpp.
  *
  * Seules les fonctions déclarées ici font partie du contrat. Le module expose
  * d'autres bindings (extrusion SVG, texte 3D, relief d'image, graphe, exports

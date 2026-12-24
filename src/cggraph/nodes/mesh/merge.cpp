@@ -63,7 +63,7 @@ bool MergeMeshNode::Compute (cggraph::EvalContext &ctx, const cggraph::ValueList
 	// Append prend un Mesh* non const et ne modifie pas sa source (il la lit pour
 	// concatener sommets, faces et table de materiaux, avec decalage des index).
 	// Le const_cast est cantonne a cet appel plutot que d'elargir une signature
-	// partagee -- c'est le meme choix que graphExportObj dans maker/wasm_api.cpp.
+	// partagee -- c'est le meme choix que graphExportObj dans cgwasm/wasm_api.cpp.
 	merged->Append (const_cast<Mesh *> (b.get ()));
 
 	// Les normales viennent des deux sources telles quelles ; aucune face

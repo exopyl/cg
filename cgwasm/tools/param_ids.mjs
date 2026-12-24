@@ -3,7 +3,7 @@
 // `name` chaîne (libellé), et les `id` d'une même forme sont distincts.
 //
 // Fonction pure, sans module : elle se vérifie sur des objets simulés
-// (`node maker/tools/param_ids.mjs --self-test`).
+// (`node cgwasm/tools/param_ids.mjs --self-test`).
 
 import { pathToFileURL } from "node:url";
 

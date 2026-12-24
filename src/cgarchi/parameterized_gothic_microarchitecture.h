@@ -4,7 +4,7 @@
 // est le reseau de courbes ; le maillage (GetMesh) n'est que sa visualisation
 // tubulaire, relative a MeshOrigin(). Hors du catalogue parametrique : l'objet n'est
 // cree qu'a partir d'une specification JSON (createMicroarchFromJson dans Maker).
-// Inclus seulement par son .cpp, son test et maker/wasm_api.cpp.
+// Inclus seulement par son .cpp, son test et cgwasm/wasm_api.cpp.
 
 #include <cstddef>
 #include <functional>

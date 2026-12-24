@@ -1,6 +1,6 @@
 // Écrit shapes.json : le catalogue des formes du module maker et leurs paramètres.
 //
-// Usage : node maker/tools/shapes_json.mjs <répertoire de maker.js> <fichier de sortie> [--version X]
+// Usage : node cgwasm/tools/shapes_json.mjs <répertoire de maker.js> <fichier de sortie> [--version X]
 //
 // Sortie : { schema: "maker-shapes/v1", version, shapes: [{ name, category, group, params }] }.
 // `params` est la sortie de getParams d'une forme neuve, `value` étant nommé
@@ -10,7 +10,7 @@
 // listShapes ne rend pas la catégorie : elle se déduit en interrogeant chaque
 // catégorie de CATEGORIES. Une forme qui n'est dans aucune, ou dans plusieurs,
 // est un échec : une catégorie ajoutée côté C++ doit être ajoutée ici et dans
-// MakerShapeCategory (maker/package/maker.d.ts).
+// MakerShapeCategory (cgwasm/package/maker.d.ts).
 //
 // Aucun maillage n'est demandé au module (ni meshData, ni regenerate).
 //

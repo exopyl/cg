@@ -873,7 +873,7 @@ TEST (TEST_cggraph_nodes_text, a_document_written_before_align_existed_still_rea
 
 TEST (TEST_cggraph_nodes_text, the_byte_fed_sources_are_reachable_through_the_ByteSource_contract)
 {
-	// C'EST LE CONTRAT DONT DEPEND maker/graph_api.cpp : graphSetBytes retrouve
+	// C'EST LE CONTRAT DONT DEPEND cgwasm/graph_api.cpp : graphSetBytes retrouve
 	// la source par un dynamic_cast vers ByteSource, sans enumerer les types de
 	// noeuds. Si une source cessait d'implementer l'interface, rien d'autre que
 	// ce cas ne le dirait -- la facade se contenterait de rendre false, et

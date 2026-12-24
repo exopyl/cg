@@ -149,7 +149,7 @@
     {
       "name": "ci-maker-wasm",
       "displayName": "CI maker (WebAssembly, Emscripten, Ninja)",
-      "description": "Meme configuration que maker-wasm, generateur Ninja au lieu de NMake. HERITE de maker-wasm (chaine Emscripten, options eteintes) : la liste des options WebAssembly reste unique. NMake n'existe qu'avec Visual Studio ; Ninja existe sur les deux systemes, ce qui permet au job maker-wasm de tourner sur un runner Linux. Comme maker-wasm, exige EMSDK dans l'environnement et ecrit maker.js et maker.wasm dans maker/web/, fichiers suivis par git.",
+      "description": "Meme configuration que maker-wasm, generateur Ninja au lieu de NMake. HERITE de maker-wasm (chaine Emscripten, options eteintes) : la liste des options WebAssembly reste unique. NMake n'existe qu'avec Visual Studio ; Ninja existe sur les deux systemes, ce qui permet au job maker-wasm de tourner sur un runner Linux. Comme maker-wasm, exige EMSDK dans l'environnement et ecrit maker.js et maker.wasm dans cgwasm/dist/ (non suivi par git), puis les copie dans maker/web/ (suivi par git).",
       "inherits": "maker-wasm",
       "generator": "Ninja"
     }
@@ -222,7 +222,7 @@
       "name": "ci-maker-wasm",
       "configurePreset": "ci-maker-wasm",
       "targets": [
-        "maker"
+        "maker_web"
       ]
     }
   ],

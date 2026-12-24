@@ -1,5 +1,5 @@
 {
-  "name": "@cg/maker-wasm",
+  "name": "@cg/wasm",
   "version": "0.0.1",
   "description": "Moteur géométrique cg compilé en WebAssembly : formes paramétriques, gothiques et classiques.",
   "private": true,

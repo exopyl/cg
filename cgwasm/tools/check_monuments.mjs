@@ -1,6 +1,6 @@
 // Mesure des monuments de « Greek Temple » dans le module maker, sous Node.
 //
-// Usage : node maker/tools/check_monuments.mjs <répertoire de maker.js>
+// Usage : node cgwasm/tools/check_monuments.mjs <répertoire de maker.js>
 //
 // Pour chaque monument (Hephaistos, Ares, Parthenon), Interior coché puis
 // décoché : meshDataCreased (Regenerate, sommets dédoublés aux arêtes vives,

@@ -118,7 +118,7 @@ Trois couches nettes :
 
 ## 4. Le pont WASM (Embind)
 
-Un unique fichier `maker/wasm_api.cpp` (dans `maker/`, **hors** de `src/cgmesh` pour ne pas
+Un unique fichier `cgwasm/wasm_api.cpp` (dans `cgwasm/`, **hors** de `src/cgmesh` pour ne pas
 polluer la lib) expose une façade. Esquisse d'API (non implémentée) :
 
 ```cpp
@@ -247,7 +247,7 @@ Aucune dépendance système native n'est requise une fois les `ENABLE_*` laissé
 - Installer **emsdk** (`emcc`/`em++`), utiliser le toolchain file
   `emscripten/cmake/Modules/Platform/Emscripten.cmake` via un **preset CMake** dédié
   (`CMakePresets.json` a déjà des presets — en ajouter un `maker-wasm`).
-- Un `maker/CMakeLists.txt` construit `cgmath`/`cgimg`/`cgmesh` en objets WASM + `wasm_api.cpp`,
+- Un `cgwasm/CMakeLists.txt` construit `cgmath`/`cgimg`/`cgmesh` en objets WASM + `wasm_api.cpp`,
   et lie avec `-lembind`.
 - Flags typiques : `-s MODULARIZE=1 -s EXPORT_ES6=1 -s ALLOW_MEMORY_GROWTH=1
   -s FORCE_FILESYSTEM=1 --bind`, `-fexceptions` si le code lève (STL, parsing).
@@ -312,7 +312,7 @@ o3dv à chaque frame → mitigé par le débounce (§6) et le passage à GLB (§
 3. **Threads** → **mono-thread**. (§9.3)
 4. **Intégration o3dv** → **`EmbeddedViewer`** dans page custom (pas l'appli 3dviewer.net
    complète), o3dv servi en asset local (vendored dans `maker/vendor/`). (§7 GitHub, MIT)
-5. **Emplacement du pont** → `maker/wasm_api.cpp` (ne pas modifier `src/cgmesh`, sauf ajout du
+5. **Emplacement du pont** → `cgwasm/wasm_api.cpp` (ne pas modifier `src/cgmesh`, sauf ajout du
    petit `ParameterizedLSystem` et éventuelles surcharges IO stream, qui bénéficient à toute la
    lib).
 
@@ -412,7 +412,7 @@ catégorie inconnue renvoie `[]` (et non tout le catalogue, qui masquerait la fa
 rend le `LastError ()` de l'une ou l'autre, "" en succès : en échec, `meshData` rend un maillage vide) (`cgarchi`,
 `parameterized_classical.h`), et depuis le 2026-12-03 `Greek Temple` (monuments du dépôt, `parameterized_greek_temple.h` ;
 `regenerate` rend "" pour lui, `meshDataCreased(id, angle)` rend sommets dédoublés et normales, `releaseMeshDataCreased()` rend ses
-tampons au tas, `heapSizeBytes()` la taille du tas, `heapUsedBytes()` les octets alloués ; mesures : `maker/tools/check_monuments.mjs`), servie par sa page `orders.html` (`js/pages/orders.js`), qui exclut `Greek Temple` (`EXCLUDED_SHAPES` : ses monuments ne sont pas des ordres ; le module le construit, aucune page ne le sert). Comme les
+tampons au tas, `heapSizeBytes()` la taille du tas, `heapUsedBytes()` les octets alloués ; mesures : `cgwasm/tools/check_monuments.mjs`), servie par sa page `orders.html` (`js/pages/orders.js`), qui exclut `Greek Temple` (`EXCLUDED_SHAPES` : ses monuments ne sont pas des ordres ; le module le construit, aucune page ne le sert). Comme les
 formes gothiques, elle ne reçoit pas l'option Extrude (`extrudable` est réservé à `"parametric"`) :
 c'est un solide fermé. Les données des cinq ordres (`src/cgarchi/data/cinq_ordres.json`, 238 Ko)
 sont embarquées dans le binaire, puisqu'une forme du catalogue ne lit aucun fichier. Coût mesuré

@@ -322,8 +322,10 @@ if ( ENABLE_SINAIA )
 	add_subdirectory(sinaia)
 endif ()
 
-# maker : module WASM (Emscripten) — cf. maker/CMakeLists.txt et maker/ANALYSE.md.
+# cgwasm : module WASM (Emscripten), cible `maker`. maker : pages web qui le
+# consomment. Cf. cgwasm/CMakeLists.txt, maker/CMakeLists.txt et maker/ANALYSE.md.
 if ( ENABLE_MAKER )
+	add_subdirectory(cgwasm)
 	add_subdirectory(maker)
 endif ()
 
@@ -351,7 +353,7 @@ endif ()
 # cette page echouerait au CHARGEMENT, sans que rien dans le build ne l'annonce.
 # Le prix -- la taille du module, payee aussi par les six pages qui ne s'en
 # servent pas -- est mesure, pas suppose. L'hote web n'est pas cggraph-boilerplate :
-# il n'y a ni fenetre ni GLFW dans un Worker, et c'est maker/graph_editor.cpp
+# il n'y a ni fenetre ni GLFW dans un Worker, et c'est cgwasm/graph_editor.cpp
 # qui le remplace, exactement comme le prevoit l'en-tete du canvas.
 if ( EMSCRIPTEN )
 	if ( ENABLE_MAKER )

@@ -1,4 +1,4 @@
-# @cg/maker-wasm
+# @cg/wasm
 
 Moteur géométrique de cg compilé en WebAssembly, avec ses types et la description de son catalogue.
 
@@ -15,19 +15,19 @@ dépendre d'un autre (« Iterations » de « L-system » dépend de « System »
 ## Produire l'archive
 
 ```powershell
-.\maker\package\pack.ps1              # rebâtit le module, puis empaquette
-.\maker\package\pack.ps1 -SkipBuild   # empaquette maker\web tel quel
+.\cgwasm\package\pack.ps1              # rebâtit le module, puis empaquette
+.\cgwasm\package\pack.ps1 -SkipBuild   # empaquette cgwasm\dist tel quel
 ```
 
-Prérequis : ceux de `maker/build.ps1`, plus git et Node. Résultat :
-`maker/package/cg-maker-wasm-<version>.tgz`.
+Prérequis : ceux de `cgwasm/build.ps1`, plus git et Node. Résultat :
+`cgwasm/package/cg-wasm-<version>.tgz`.
 
 La version vient de `git describe` : `0.0.1` sur le tag `v0.0.1`, sinon `0.0.1-<N>-g<sha>`, avec le
 suffixe `-dirty` si des sources du module sont modifiées. Deux archives de contenu différent ne
 doivent pas porter la même version : le lockfile du consommateur enregistre l'empreinte de
 l'archive ; si elle change, `npm ci` échoue, ou réinstalle sans rien dire l'ancien contenu s'il est
 dans le cache de npm. Deux archives `-dirty` du même commit peuvent différer : ne pas les figer chez
-un consommateur. `-SkipBuild` ne vérifie pas que `maker\web` correspond au commit courant : la
+un consommateur. `-SkipBuild` ne vérifie pas que `cgwasm\dist` correspond au commit courant : la
 version porte alors le suffixe `-skipbuild`.
 
 La base de la version est celle de `package.json`, à changer avec le tag.
@@ -35,13 +35,13 @@ La base de la version est celle de `package.json`, à changer avec le tag.
 ## Installer
 
 ```powershell
-npm install file:chemin/vers/cg-maker-wasm-<version>.tgz
+npm install file:chemin/vers/cg-wasm-<version>.tgz
 ```
 
 ## Charger dans le navigateur
 
 ```js
-import createMakerModule from "@cg/maker-wasm";
+import createMakerModule from "@cg/wasm";
 
 const maker = await createMakerModule();
 const id = maker.createShape("Classical Column"); // -1 si le nom est inconnu
@@ -63,9 +63,9 @@ Le module ne sait pas lire `maker.wasm` sous Node : lui fournir l'instance.
 
 ```js
 import { readFileSync } from "node:fs";
-import createMakerModule from "@cg/maker-wasm";
+import createMakerModule from "@cg/wasm";
 
-const bytes = readFileSync(new URL(import.meta.resolve("@cg/maker-wasm/maker.wasm")));
+const bytes = readFileSync(new URL(import.meta.resolve("@cg/wasm/maker.wasm")));
 const maker = await new Promise((resolve, reject) => {
   createMakerModule({
     instantiateWasm(imports, done) {

@@ -399,7 +399,7 @@ std::string MeshIO::export_glb_bytes (const Mesh& mesh)
 	// m_vertexColors du gris 0,5 pour TOUT maillage : emettre l'attribut
 	// inconditionnellement ferait MULTIPLIER baseColorFactor par 0,5 chez tout
 	// lecteur PBR -- toutes les couleurs assombries de moitie, sans rien qui le
-	// signale. Meme test que maker/mesh_payload.cpp.
+	// signale. Meme test que cgwasm/mesh_payload.cpp.
 	int colAcc = -1;
 	if (rd.colors.size() == rd.positions.size()) {
 		bool painted = false;

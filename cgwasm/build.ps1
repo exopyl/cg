@@ -1,5 +1,5 @@
 # Build du module WASM `maker` (moteur natif via Emscripten).
-# Usage :  .\maker\build.ps1
+# Usage :  .\cgwasm\build.ps1
 # Prerequis : emsdk, cmake, et Visual Studio (nmake) installes.
 # Ajoute ton installation aux listes de candidats ci-dessous si elle n'y est pas.
 
@@ -52,7 +52,7 @@ if (-not $nmakeDir) { Fail "nmake.exe introuvable sous $MSVC_ROOT" }
 $env:EMSDK = $EMSDK_DIR
 $env:PATH  = "$CMAKE_BIN;$nmakeDir;$EMSDK_DIR\upstream\emscripten;$env:PATH"
 
-$repo = Split-Path -Parent $PSScriptRoot   # maker\ -> racine du depot
+$repo = Split-Path -Parent $PSScriptRoot   # cgwasm\ -> racine du depot
 
 Push-Location $repo
 try {
@@ -65,4 +65,4 @@ try {
   if ($LASTEXITCODE -ne 0) { Fail "echec de la compilation" }
 } finally { Pop-Location }
 
-Write-Host "OK -> maker\web\maker.js + maker.wasm" -ForegroundColor Green
+Write-Host "OK -> cgwasm\dist\maker.js + maker.wasm, copies dans maker\web" -ForegroundColor Green

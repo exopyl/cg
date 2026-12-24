@@ -447,7 +447,7 @@ TEST(TEST_cgmesh_material_pbr, srgb_curves_are_exact_inverses_around_the_linear_
 }
 
 // ---------------------------------------------------------------------------
-//  Contrat de type consomme par maker/mesh_payload.cpp
+//  Contrat de type consomme par cgwasm/mesh_payload.cpp
 // ---------------------------------------------------------------------------
 //
 // maker n'est bati que sous Emscripten : ni cette machine ni la CI ne le

@@ -9,7 +9,7 @@ if (EMSCRIPTEN)
     # utile au navigateur (surfaces parametriques, extrusion SVG, L-systemes,
     # maillage + tesselation). Les 120+ autres .cpp (raytracer, audio, bundle,
     # onnx, reconstruction, geodesic, io lourds...) sont hors perimetre maker et
-    # ne sont pas portes vers emcc. Cf. maker/ANALYSE.md et maker/CMakeLists.txt.
+    # ne sont pas portes vers emcc. Cf. maker/ANALYSE.md et cgwasm/CMakeLists.txt.
     set(SRC_FILES
         # maillage coeur
         ${PROJECT_SOURCE_DIR}/mesh.cpp

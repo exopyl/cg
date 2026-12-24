@@ -34,7 +34,7 @@ export async function loadModule() {
   const missing = REQUIRED_BINDINGS.filter((f) => typeof Module[f] !== "function");
   const staleMessage = missing.length
     ? `Module WASM obsolète (cache navigateur) : ${missing.join(", ")} absent(s). ` +
-      `Rechargez avec Ctrl+Shift+R, ou relancez maker\\build.ps1.`
+      `Rechargez avec Ctrl+Shift+R, ou relancez cgwasm\\build.ps1.`
     : null;
   return { Module, staleMessage };
 }
