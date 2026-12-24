@@ -9,7 +9,7 @@ Ce qui appartient au module :
 - algèbre : `TVector2/3/4`, `TMatrix2/3/4`, `TSquareMatrix`, `TQuaternion`, polynômes (`polynomial*`, `bernstein`) ;
 - géométrie analytique : `Plane`, `Circle`, `Ellipse`, `Arc`, `Sphere`, `Torus`, `Triangle` (`geometry.h`), `AABox`,
   droites, segments, rayons, quadriques, intersections algébriques ;
-- courbes génériques : Bézier, NURBS, courbes analytiques (`curve*.h`), aplatissement de Bézier ;
+- courbes génériques : Bézier, NURBS, interface des courbes analytiques (`curve*.h`), aplatissement de Bézier ;
 - caméras (`TCamera`, `OrbitCamera`), orientation de platine Z-up (`turntable.h`), générateur aléatoire ;
 - typographie : lecture TrueType (`font.h`, stb_truetype) et mise en page de texte latin (`text_layout.h`). Elle
   sort de la définition « mathématiques » ; elle reste ici parce que `cgmesh` et `cggraph/nodes` la consomment tous deux.
@@ -17,10 +17,8 @@ Ce qui appartient au module :
 Ce qui n'y appartient pas :
 
 - **aucun code gothique ni architectural** : il vit dans `cgarchi`. Le mot « gothic » n'apparaît que dans deux
-  commentaires de `geometry.h` (l. 110 et 217) ;
-- aucun maillage : `cgmath` n'inclut ni `cgimg`, ni `cgmesh`, ni `cgarchi`. Exception connue, à supprimer :
-  `ProfilePolyline::generate_surface_revolution` et `generate_frame` (`polyline.h:22-23`) produisent des maillages en
-  tableaux `float**` ; ils n'ont aucun appelant de production (`debt_cgmath.md`).
+  commentaires de `geometry.h` (l. 97 et 216) ;
+- aucun maillage : `cgmath` n'inclut ni `cgimg`, ni `cgmesh`, ni `cgarchi`.
 
 Rien dans CMake n'interdit une inclusion remontante : `cgmath` expose `src/` entier (`CMakeLists.txt:21-22`), donc
 `#include <cgarchi/...>` compilerait. Le sens unique tient par discipline.
@@ -59,5 +57,7 @@ ctest --test-dir build/<preset> -C Release -R "TEST_cgmath_"
 
 - `-C` est requis par les générateurs multi-configurations (Visual Studio) ; Debug et Release partagent le répertoire
   d'exécution `test-run` : ne pas lancer les deux en même temps.
+- Le job CI `ci-linux-cgmath-asan` compile ce module et ses tests seuls, sous ASan, UBSan et
+  LeakSanitizer, à chaque push sur `main` et à chaque pull request.
 - Le motif attrape aussi `TEST_cgmath_raytracer`, défini dans `test/tu_cgmesh_raytracer.cpp`, qui teste le lanceur de
   rayons de `cgmesh`.

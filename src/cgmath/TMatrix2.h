@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 #include <iosfwd>   // operator<< / >> : gabarits sur le flux, corps compile a l'usage seulement
+#include <type_traits>
 
 #include "TVector2.h"
 
@@ -22,30 +23,25 @@ public:
 	// Constructors
 	//
 
-	TMatrix2<TValue>()
+	TMatrix2()
 	{
 		SetIdentity();
 	}
 
-	TMatrix2<TValue>(TValue *mat)
+	TMatrix2(TValue *mat)
 	{
 		std::memcpy( m_matrix, mat, 4*sizeof(TValue) );
 	}
 
-	TMatrix2<TValue>(	TValue m0, TValue m2,
+	TMatrix2(	TValue m0, TValue m2,
 						TValue m1, TValue m3	)
 	{
 		m_matrix[0][0]=m0; m_matrix[0][1]=m2;
 		m_matrix[1][0]=m1; m_matrix[1][1]=m3;
 	}
 
-	//
-	// Destructor
-	//
-
-	~TMatrix2<TValue>()
-	{
-	}
+	// Regle de zero : m_matrix est un tableau simple, la copie, le deplacement et
+	// la destruction implicites suffisent.
 
 	//
 	// Operators
@@ -54,12 +50,6 @@ public:
 	inline TMatrix2<TValue>& operator=(TValue *mat)
 	{
 		std::memcpy( m_matrix, mat, 4*sizeof(TValue) );
-		return *this;
-	}
-
-	inline TMatrix2<TValue>& operator=(const TMatrix2<TValue> &src)
-	{
-		std::memcpy( m_matrix, src.m_matrix, 4*sizeof(TValue) );
 		return *this;
 	}
 
@@ -96,12 +86,6 @@ public:
 		TMatrix2<TValue> res;
 		int i,j,k;
 		
-		/*
-		res.m_matrix[0][0] = m_matrix[0][0] * right.m_matrix[0][0] + m_matrix[0][1] * right.m_matrix[1][0];
-		res.m_matrix[0][1] = m_matrix[0][0] * right.m_matrix[0][1] + m_matrix[0][1] * right.m_matrix[1][1];
-		res.m_matrix[1][0] = m_matrix[1][0] * right.m_matrix[0][0] + m_matrix[1][1] * right.m_matrix[1][0];
-		res.m_matrix[1][1] = m_matrix[1][0] * right.m_matrix[0][1] + m_matrix[1][1] * right.m_matrix[1][1];
-		*/
 		for (i=0; i<2; i++) 
 		{
 			for (j=0; j<2; j++) 
@@ -148,13 +132,6 @@ public:
 		m_matrix[0][1]=0; m_matrix[1][1]=1;
 	}
 
-	// Multiply(TValue*) A ETE RETIRE : il rendait un pointeur vers `res`, une
-	// variable LOCALE detruite au retour -- comportement indefini arme, dans une
-	// methode que personne n'appelait. Le cast final vers TMatrix2 n'avait pas
-	// davantage de sens. La multiplication en place se fait par `*this = *this * m`,
-	// que l'operateur * couvre et que les tests exercent.
-
-
 	/*! Transform a point or a vector using the matrix
 	\param vec - The point/vector to transform
 	*/
@@ -187,32 +164,12 @@ public:
 				m_matrix[1][0]*v.x + m_matrix[1][1]*v.y);
 		return res;
 	}
-/*
-	inline friend Vector2<TValue> operator* (const Vector2<TValue> &t,const Matrix2<TValue> &mat)
-	{
-		return Vector2<TValue>(
-				mat.m_matrix[0][0]*t.x + mat.m_matrix[0][1]*t.y,
-				mat.m_matrix[1][0]*t.x + mat.m_matrix[1][1]*t.y);
-	}
-
-	inline friend Vector2<TValue> operator* (const Matrix2<TValue> &mat,const Vector2<TValue> &t)
-	{
-		return Vector2<TValue>(
-				mat.m_matrix[0][0]*t.x + mat.m_matrix[0][1]*t.y,
-				mat.m_matrix[1][0]*t.x + mat.m_matrix[1][1]*t.y);
-	}
-*/
 	void Transpose()
 	{
 		TValue temp = m_matrix[0][1];
 		m_matrix[0][1] = m_matrix[1][0];
 		m_matrix[1][0] = temp;
 	}
-
-	// GetTranspose(TValue*) A ETE RETIRE : son `return (TValue)(&...)` transtypait
-	// une ADRESSE en flottant avant de la rendre comme pointeur -- il ne compilait
-	// meme pas, ce que personne ne voyait faute d'appelant. `Transpose()` fait le
-	// travail en place.
 
 	inline TValue Determinant()
 	{
@@ -229,8 +186,6 @@ public:
 	inline bool GetInverse(TMatrix2<TValue>& OutMatrix)
 	{
 		// Inversion of the matrix by using Cramers rule
-		const TMatrix2<TValue> &m = *this;
-
 		TValue d = Determinant();
 				
 		if (d == 0.f)	// Impossible to inverse the matrix
@@ -300,6 +255,11 @@ public:
 	// @evector2 : second eigenvector (normalized)
 	// @evalues : first eigenvalue in evalues.x, second eigenvalue in evalues.y
 	// @return 1 if everything is ok, 0 if there is a problem
+	//
+	// Un vecteur propre v verifie (A - lambda I) v = 0 : il est orthogonal a chaque
+	// ligne non nulle de (A - lambda I). La ligne de plus grande norme est retenue :
+	// l'autre peut n'etre que l'arrondi de lambda. Une matrice defective (valeur
+	// propre double) rend deux fois le meme vecteur.
 	bool SolveEigensystem (TVector2<TValue>& evector1, TVector2<TValue>& evector2, TVector2<TValue>& evalues)
 	{
 		TValue a = m_matrix[0][0];
@@ -323,17 +283,8 @@ public:
 
 		evalues.Set (((a+d) + std::sqrt(delta)) / 2.0, ((a+d) - std::sqrt(delta)) / 2.0);
 
-		if (b == 0.0)
-			evector1.Set (1.0, -c / (d - evalues.x));
-		else
-			evector1.Set (1.0, (evalues.x - a) / b);
-
-		if (b == 0.0)
-			evector2.Set (1.0, -c / (d - evalues.y));
-		else
-			evector2.Set (1.0, (evalues.y - a) / b);
-		evector1.Normalize ();
-		evector2.Normalize ();
+		SetEigenvector (evector1, evalues.x);
+		SetEigenvector (evector2, evalues.y);
 
 		return true;
 	}
@@ -352,7 +303,43 @@ public:
 public:
 
 	TValue m_matrix[2][2];
+
+private:
+
+	// Vecteur propre associe a lambda, pour une matrice non diagonale.
+	void SetEigenvector (TVector2<TValue>& v, TValue lambda) const
+	{
+		const TValue b = m_matrix[0][1];
+		const TValue c = m_matrix[1][0];
+		const TValue row1 = lambda - m_matrix[0][0];
+		const TValue row2 = lambda - m_matrix[1][1];
+		if (std::hypot (row1, b) >= std::hypot (row2, c))
+			SetDirection (v, b, row1);
+		else
+			SetDirection (v, row2, c);
+	}
+
+	// Vecteur unitaire de direction (dx, dy), non nulle, oriente vers les x
+	// positifs ; vertical quand la pente n'est pas representable.
+	static void SetDirection (TVector2<TValue>& v, TValue dx, TValue dy)
+	{
+		if (dx == 0.0)
+		{
+			v.Set (0.0, 1.0);
+			return;
+		}
+		const TValue slope = dy / dx;
+		if (std::isfinite (slope * slope))
+		{
+			v.Set (1.0, slope);
+			v.Normalize ();
+		}
+		else
+			v.Set (0.0, slope < 0.0 ? -1.0 : 1.0);
+	}
 };
+
+static_assert (std::is_trivially_copyable_v<TMatrix2<float>>, "TMatrix2 : regle de zero");
 
 typedef TMatrix2<int>    Matrix2i;
 typedef TMatrix2<float>  Matrix2f;

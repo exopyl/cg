@@ -1,6 +1,7 @@
 #include "text_layout.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
@@ -10,8 +11,8 @@ namespace {
 // Detail d'implementation, et non de la geometrie : il reste PRIVE a ce fichier.
 // ~40 lignes contre une dependance -- le calcul est vite fait.
 //
-// Politique de tolerance : tout octet ou toute sequence invalide donne U+FFFD et
-// la lecture reprend au caractere suivant. Un texte a moitie lisible vaut mieux
+// Politique de tolerance : chaque octet invalide donne un U+FFFD et la lecture
+// reprend a l'octet suivant. Un texte a moitie lisible vaut mieux
 // qu'un echec muet, et un rendu 3D n'a aucune raison d'etre plus severe qu'un
 // navigateur.
 
@@ -29,16 +30,18 @@ std::vector<char32_t> decodeUtf8 (const std::string& s)
 
 		int extra = 0;
 		char32_t cp = 0;
+		char32_t smallest = 0;   // plus petit point de code admis a cette longueur
 		if      (b0 < 0x80)                  { cp = b0;        extra = 0; }
-		else if ((b0 & 0xE0) == 0xC0)        { cp = b0 & 0x1F; extra = 1; }
-		else if ((b0 & 0xF0) == 0xE0)        { cp = b0 & 0x0F; extra = 2; }
-		else if ((b0 & 0xF8) == 0xF0)        { cp = b0 & 0x07; extra = 3; }
+		else if ((b0 & 0xE0) == 0xC0)        { cp = b0 & 0x1F; extra = 1; smallest = 0x80u; }
+		else if ((b0 & 0xF0) == 0xE0)        { cp = b0 & 0x0F; extra = 2; smallest = 0x800u; }
+		else if ((b0 & 0xF8) == 0xF0)        { cp = b0 & 0x07; extra = 3; smallest = 0x10000u; }
 		else { out.push_back (kReplacement); i++; continue; }   // octet de tete invalide
 
 		if (i + (size_t)extra >= s.size())   // sequence tronquee en fin de chaine
 		{
 			out.push_back (kReplacement);
-			break;
+			i++;                       // les octets restants peuvent etre valides
+			continue;
 		}
 
 		bool ok = true;
@@ -49,8 +52,9 @@ std::vector<char32_t> decodeUtf8 (const std::string& s)
 			cp = (cp << 6) | (char32_t)(bk & 0x3F);
 		}
 
-		// Surrogates et depassement du plan 16 : invalides en UTF-8.
-		if (!ok || cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu))
+		// Formes surlongues, surrogates et depassement du plan 16 : invalides en
+		// UTF-8.
+		if (!ok || cp < smallest || cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu))
 		{
 			out.push_back (kReplacement);
 			i++;                       // on ne saute PAS la sequence : elle est fausse
@@ -89,8 +93,14 @@ TextLayout layoutText (const std::string& utf8, const IGlyphMetrics& metrics,
 	metrics.vMetrics (ascender, descender, lineGap);
 	// descender est negatif par convention : l'interligne naturel est donc
 	// ascender - descender + lineGap.
+	// Un interligne negatif remonterait les lignes au-dessus de la premiere, hors
+	// de l'emprise ; un interligne non fini n'a pas de sens.
+	const float lineSpacing = std::isfinite (opt.lineSpacing)
+	                        ? std::max (opt.lineSpacing, 0.f) : 1.f;
+	const float letterSpacing = std::isfinite (opt.letterSpacing)
+	                          ? opt.letterSpacing : 0.f;
 	layout.lineHeight = (float)(ascender - descender + lineGap) * layout.scale
-	                  * opt.lineSpacing;
+	                  * lineSpacing;
 
 	const std::vector<char32_t> codepoints = decodeUtf8 (utf8);
 
@@ -99,11 +109,11 @@ TextLayout layoutText (const std::string& utf8, const IGlyphMetrics& metrics,
 	current.first = 0;
 
 	float pen = 0.f;
+	float previousPen = 0.f;
 	int   previousGlyph = -1;
 	int   lineIndex = 0;
 
 	const auto closeLine = [&] () {
-		current.width = pen;
 		lines.push_back (current);
 		current = Line();
 		current.first = layout.glyphs.size();
@@ -124,10 +134,16 @@ TextLayout layoutText (const std::string& utf8, const IGlyphMetrics& metrics,
 			// L'interlettrage est applique AVANT chaque glyphe sauf le premier :
 			// une ligne ne traine ainsi aucun espace en fin, et sa largeur reste
 			// exacte pour l'alignement.
-			pen += opt.letterSpacing;
+			pen += letterSpacing;
 			if (opt.kerning)
 				pen += (float)metrics.kern (previousGlyph, glyph) * layout.scale;
+
+			// Un interlettrage negatif superpose au plus deux glyphes : il ne
+			// fait jamais reculer la plume en deca du glyphe precedent.
+			if (letterSpacing < 0.f)
+				pen = std::max (pen, previousPen);
 		}
+		previousPen = pen;
 
 		PlacedGlyph placed;
 		placed.glyphIndex = glyph;
@@ -137,6 +153,9 @@ TextLayout layoutText (const std::string& utf8, const IGlyphMetrics& metrics,
 		current.count++;
 
 		pen += (float)metrics.advance (glyph) * layout.scale;
+		// Avec un interlettrage negatif, le glyphe le plus a droite n'est pas
+		// toujours le dernier.
+		current.width = std::max (current.width, pen);
 		previousGlyph = glyph;
 	}
 	closeLine();   // ferme la derniere ligne, meme vide

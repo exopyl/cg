@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
+#include <cmath>
+#include <limits>
 #include <utility>
+#include <vector>
 
 #include "../src/cgmath/TSquareMatrix.h"
 
@@ -119,8 +122,8 @@ TEST(TEST_cgmath_tsquarematrix, Transpose)
     matrix.Transpose();
 
     // Accès correct via les indices [ligne][colonne]
-    EXPECT_FLOAT_EQ(matrix.a[0][1], 5.f);  // [0][1] devient 5.f
-    EXPECT_FLOAT_EQ(matrix.a[1][0], 2.f);  // [1][0] devient 2.f
+    EXPECT_FLOAT_EQ(matrix.at (0, 1), 5.f);  // [0][1] devient 5.f
+    EXPECT_FLOAT_EQ(matrix.at (1, 0), 2.f);  // [1][0] devient 2.f
 }
 
 TEST(TEST_cgmath_tsquarematrix, Set)
@@ -166,11 +169,7 @@ TEST(TEST_cgmath_tsquarematrix, MultiplyGeneric)
 }
 
 // ---------------------------------------------------------------------------
-//  Stockage, copie et affectation (debt_cgmath.md n° 1). Avant le 2026-12-01 :
-//  copie superficielle (double liberation), fuite a chaque affectation a
-//  dimension egale, et operator+ qui ecrivait n^2 valeurs dans un tampon de n.
-//  Ces tests ne prouvent l'absence de fuite que sous ASan/LSan ; ils
-//  verrouillent la SEMANTIQUE de valeur et l'absence de partage.
+//  Stockage, copie et affectation : semantique de valeur, sans partage.
 // ---------------------------------------------------------------------------
 
 namespace
@@ -188,10 +187,10 @@ TEST(TEST_cgmath_tsquarematrix, CopyIsDeepAndIndependent)
 {
 	SquareMatrixf a = Make3x3 (1.f);
 	SquareMatrixf b (a);
-	b.a[1][2] = 100.f;
+	b.at (1, 2) = 100.f;
 
-	EXPECT_FLOAT_EQ (a.a[1][2], 6.f);   // intact
-	EXPECT_FLOAT_EQ (b.a[1][2], 100.f);
+	EXPECT_FLOAT_EQ (a.at (1, 2), 6.f);   // intact
+	EXPECT_FLOAT_EQ (b.at (1, 2), 100.f);
 	EXPECT_NE (a.GetMatPtr (), b.GetMatPtr ());
 }
 
@@ -199,13 +198,12 @@ TEST(TEST_cgmath_tsquarematrix, AssignmentAtSameDimensionCopiesValues)
 {
 	SquareMatrixf a = Make3x3 (1.f);
 	SquareMatrixf b = Make3x3 (10.f);
-	for (int k = 0; k < 1000; k++)   // l'ancienne affectation fuyait a chaque tour
-		b = a;
+	b = a;
 	for (int i = 0; i < 3; i++)
 		for (int j = 0; j < 3; j++)
-			EXPECT_FLOAT_EQ (b.a[i][j], a.a[i][j]);
-	a.a[0][0] = -1.f;
-	EXPECT_FLOAT_EQ (b.a[0][0], 1.f);   // pas de partage apres affectation
+			EXPECT_FLOAT_EQ (b.at (i, j), a.at (i, j));
+	a.at (0, 0) = -1.f;
+	EXPECT_FLOAT_EQ (b.at (0, 0), 1.f);   // pas de partage apres affectation
 }
 
 TEST(TEST_cgmath_tsquarematrix, AssignmentChangesDimension)
@@ -214,7 +212,9 @@ TEST(TEST_cgmath_tsquarematrix, AssignmentChangesDimension)
 	SquareMatrixf big = Make3x3 (0.f);
 	small = big;
 	EXPECT_EQ (small.m_dimension, 3);
-	EXPECT_FLOAT_EQ (small.a[2][2], 8.f);
+	EXPECT_FLOAT_EQ (small.at (2, 2), 8.f);
+	big.at (2, 2) = -1.f;
+	EXPECT_FLOAT_EQ (small.at (2, 2), 8.f);   // pas de partage
 }
 
 TEST(TEST_cgmath_tsquarematrix, MoveLeavesSourceEmpty)
@@ -222,7 +222,7 @@ TEST(TEST_cgmath_tsquarematrix, MoveLeavesSourceEmpty)
 	SquareMatrixf a = Make3x3 (1.f);
 	SquareMatrixf b (std::move (a));
 	EXPECT_EQ (b.m_dimension, 3);
-	EXPECT_FLOAT_EQ (b.a[2][1], 8.f);
+	EXPECT_FLOAT_EQ (b.at (2, 1), 8.f);
 	EXPECT_EQ (a.m_dimension, 0);
 	EXPECT_EQ (a.GetMatPtr (), nullptr);
 }
@@ -234,11 +234,11 @@ TEST(TEST_cgmath_tsquarematrix, AdditionIsTermByTerm)
 	SquareMatrixf c = a + b;
 	for (int i = 0; i < 3; i++)
 		for (int j = 0; j < 3; j++)
-			EXPECT_FLOAT_EQ (c.a[i][j], a.a[i][j] + b.a[i][j]);
+			EXPECT_FLOAT_EQ (c.at (i, j), a.at (i, j) + b.at (i, j));
 
 	a += b;
 	EXPECT_TRUE (a == c);
-	EXPECT_FLOAT_EQ (b.a[0][0], 10.f);   // l'operande de droite est intact
+	EXPECT_FLOAT_EQ (b.at (0, 0), 10.f);   // l'operande de droite est intact
 }
 
 TEST(TEST_cgmath_tsquarematrix, GetMatPtrIsContiguousRowMajor)
@@ -249,15 +249,24 @@ TEST(TEST_cgmath_tsquarematrix, GetMatPtrIsContiguousRowMajor)
 		EXPECT_FLOAT_EQ (p[k], (float)k);
 }
 
-TEST(TEST_cgmath_tsquarematrix, SetChangesDimensionWithoutLeakingOldRows)
+TEST(TEST_cgmath_tsquarematrix, SetChangesDimensionOfMatrixAndEigenSystem)
 {
 	SquareMatrixf a = Make3x3 (0.f);
-	float m4[16];
-	for (int k = 0; k < 16; k++) m4[k] = (float)k;
-	a.Set (4, m4);
+	const float m4[16] = { 1.f, 0.f, 0.f, 0.f,
+	                       0.f, 4.f, 0.f, 0.f,
+	                       0.f, 0.f, 2.f, 0.f,
+	                       0.f, 0.f, 0.f, 3.f };
+	std::vector<float> data (m4, m4 + 16);
+	a.Set (4, data.data ());
 	EXPECT_EQ (a.m_dimension, 4);
-	EXPECT_FLOAT_EQ (a.a[3][3], 15.f);
-	EXPECT_TRUE (a.SolveEigenSystem () || true);   // d et v suivent la nouvelle dimension
+	EXPECT_FLOAT_EQ (a.at (3, 3), 3.f);
+
+	// Le systeme propre suit la nouvelle dimension.
+	ASSERT_TRUE (a.SolveEigenSystem ());
+	float values[4] = { -1.f, -1.f, -1.f, -1.f };
+	a.GetEigenValues (values);
+	for (int i = 0; i < 4; i++)
+		EXPECT_FLOAT_EQ (values[i], 4.f - i);
 }
 
 TEST(TEST_cgmath_tsquarematrix, SolveLinearSystemLuGivesSolutionAndKeepsMatrix)
@@ -284,16 +293,170 @@ TEST(TEST_cgmath_tsquarematrix, SolveLinearSystemLuGivesSolutionAndKeepsMatrix)
 	EXPECT_NEAR (b2[2], 3.f, 1e-5f);
 }
 
-TEST(TEST_cgmath_tsquarematrix, SolveLinearSystemRefusesSingularMatrix)
+// ---------------------------------------------------------------------------
+//  Matrices degenerees : refus par la valeur de retour, sorties inchangees.
+// ---------------------------------------------------------------------------
+
+namespace
 {
-	float m[4] = { 1.f, 2.f,
-	               2.f, 4.f };   // lignes proportionnelles
+const solve_linear_system_method kMethods[] = { SOLVE_LINEAR_SYSTEM_LU_DECOMPOSITION,
+                                                SOLVE_LINEAR_SYSTEM_GAUSS_JORDAN };
+
+void ExpectRefused (int n, std::vector<float> m)
+{
+	SquareMatrixf A (n, m.data ());
+	for (solve_linear_system_method method : kMethods)
+	{
+		SCOPED_TRACE (method);
+		std::vector<float> b ((size_t)n, 1.f), x ((size_t)n, 42.f);
+		EXPECT_EQ (A.SolveLinearSystem (b.data (), x.data (), method), 0);
+		EXPECT_EQ (b, std::vector<float> ((size_t)n, 1.f));
+		EXPECT_EQ (x, std::vector<float> ((size_t)n, 42.f));
+	}
+
+	SquareMatrixf inverse (n);
+	EXPECT_FALSE (A.GetInverse (inverse));
+	EXPECT_TRUE (inverse == SquareMatrixf (n));
+
+	SquareMatrixf reduced (A);
+	std::vector<float> b ((size_t)n, 1.f);
+	EXPECT_FALSE (reduced.gaussj (b.data ()));
+}
+}
+
+TEST(TEST_cgmath_tsquarematrix, NullMatrixIsRefused)
+{
+	ExpectRefused (7, std::vector<float> (49, 0.f));
+	EXPECT_EQ (SquareMatrixf (7, std::vector<float> (49, 0.f).data ()).Determinant (), 0.f);
+}
+
+TEST(TEST_cgmath_tsquarematrix, NonFiniteMatrixIsRefused)
+{
+	const float inf = std::numeric_limits<float>::infinity ();
+	const float nan = std::numeric_limits<float>::quiet_NaN ();
+	ExpectRefused (7, std::vector<float> (49, nan));
+	ExpectRefused (2, { 1.f, 0.f, nan, 1.f });
+	ExpectRefused (2, { 1.f, 0.f, 0.f, inf });
+}
+
+TEST(TEST_cgmath_tsquarematrix, SingularMatrixIsRefusedAndHasNullDeterminant)
+{
+	// Rang 1, rang 2 dont le dernier pivot n'est nul qu'a l'arrondi pres, et la
+	// meme a deux autres echelles.
+	const std::vector<float> rank1 = { 1.f, 2.f, 2.f, 4.f };
+	const std::vector<float> rank2 = { 0.1f, 0.2f, 0.3f,
+	                                   0.4f, 0.5f, 0.6f,
+	                                   0.7f, 0.8f, 0.9f };
+	ExpectRefused (2, rank1);
+	for (float scale : { 1.f, 1e-6f, 1e6f })
+	{
+		SCOPED_TRACE (scale);
+		std::vector<float> m (rank2);
+		for (float &value : m) value *= scale;
+		ExpectRefused (3, m);
+		EXPECT_EQ (SquareMatrixf (3, m.data ()).Determinant (), 0.f);
+	}
+}
+
+// Une matrice reguliere dont les lignes et les colonnes ont des ordres de grandeur
+// tres differents n'est pas singuliere, meme si son determinant n'est pas
+// representable.
+TEST(TEST_cgmath_tsquarematrix, BadlyScaledRegularMatrixIsSolved)
+{
+	const float base[9] = { 4.f, 1.f, 0.f,
+	                        1.f, 3.f, 1.f,
+	                        0.f, 1.f, 2.f };
+	const float scales[3] = { 1e-9f, 1e-6f, 1e-3f };
+	const float expected[3] = { 1.f, 2.f, 3.f };   // x[i] * scales[i]
+	float m[9], b[3];
+	for (int i = 0; i < 3; i++)
+	{
+		b[i] = 0.f;
+		for (int j = 0; j < 3; j++)
+		{
+			m[3*i+j] = base[3*i+j] * scales[i] * scales[j];
+			b[i] += base[3*i+j] * scales[i] * expected[j];
+		}
+	}
+
+	SquareMatrixf A (3, m);
+	for (solve_linear_system_method method : kMethods)
+	{
+		SCOPED_TRACE (method);
+		float right[3] = { b[0], b[1], b[2] };
+		float x[3] = { 0.f, 0.f, 0.f };
+		ASSERT_EQ (A.SolveLinearSystem (right, x, method), 1);
+		for (int i = 0; i < 3; i++)
+			EXPECT_NEAR (x[i] * scales[i], expected[i], 1e-4f);
+	}
+}
+
+TEST(TEST_cgmath_tsquarematrix, SetInverseLeavesSingularMatrixUntouched)
+{
+	float m[4] = { 1.f, 2.f, 2.f, 4.f };
 	SquareMatrixf A (2, m);
-	float b[2] = { 1.f, 2.f };
-	float x[2] = { 0.f, 0.f };
-	// ludcmp remplace un pivot nul par TINY : le determinant n'est pas
-	// forcement nul en flottant. On verifie seulement l'absence de plantage
-	// et la coherence avec Determinant ().
-	const int ok = A.SolveLinearSystem (b, x, SOLVE_LINEAR_SYSTEM_LU_DECOMPOSITION);
-	EXPECT_EQ (ok == 0, A.Determinant () == 0.f);
+	const SquareMatrixf before (A);
+	EXPECT_FALSE (A.SetInverse ());
+	EXPECT_TRUE (A == before);
+}
+
+TEST(TEST_cgmath_tsquarematrix, InverseTimesMatrixIsIdentity)
+{
+	float m[9] = { 0.f, 2.f, 1.f,
+	               3.f, 1.f, 0.f,
+	               1.f, 1.f, 4.f };   // premier pivot nul : l'echange de lignes est requis
+	SquareMatrixf A (3, m), inverse;
+	ASSERT_TRUE (A.GetInverse (inverse));
+	inverse *= A;
+	for (int i = 0; i < 3; i++)
+		for (int j = 0; j < 3; j++)
+			EXPECT_NEAR (inverse.at (i, j), i == j ? 1.f : 0.f, 1e-6f);
+	EXPECT_NEAR (A.Determinant (), -22.f, 1e-4f);
+}
+
+TEST(TEST_cgmath_tsquarematrix, ProductAndSumIgnoreAnotherDimension)
+{
+	SquareMatrixf big = Make3x3 (1.f);
+	const SquareMatrixf before (big);
+	big *= SquareMatrixf (2);
+	EXPECT_TRUE (big == before);
+	big += SquareMatrixf (2);
+	EXPECT_TRUE (big == before);
+}
+
+// Chaque paire verifie A v = lambda v avec |v| = 1, valeurs propres decroissantes.
+TEST(TEST_cgmath_tsquarematrix, EigenSystemOfDenseSymmetricMatrix)
+{
+	float m[9] = { 4.f, 1.f, 2.f,
+	               1.f, 3.f, 0.5f,
+	               2.f, 0.5f, 5.f };
+	SquareMatrixf A (3, m);
+	ASSERT_TRUE (A.SolveEigenSystem ());
+	const SquareMatrixf moved (std::move (A));   // le systeme propre suit la matrice
+	SquareMatrixf B (moved);
+
+	float values[3];
+	B.GetEigenValues (values);
+	EXPECT_GE (values[0], values[1]);
+	EXPECT_GE (values[1], values[2]);
+	for (int k = 0; k < 3; k++)
+	{
+		SCOPED_TRACE (k);
+		float v[3], Av[3];
+		B.GetEigenVector (k, v);
+		B.Multiply (v, Av);
+		EXPECT_NEAR (v[0]*v[0] + v[1]*v[1] + v[2]*v[2], 1.f, 1e-5f);
+		for (int i = 0; i < 3; i++)
+			EXPECT_NEAR (Av[i], values[k] * v[i], 1e-5f);
+	}
+}
+
+TEST(TEST_cgmath_tsquarematrix, EigenSystemReportsNonConvergenceSilently)
+{
+	std::vector<float> m (9, std::numeric_limits<float>::quiet_NaN ());
+	SquareMatrixf A (3, m.data ());
+	testing::internal::CaptureStdout ();
+	const bool solved = A.SolveEigenSystem ();
+	EXPECT_EQ (testing::internal::GetCapturedStdout (), "");
+	EXPECT_FALSE (solved);
 }

@@ -15,6 +15,12 @@ public:
 	void dump () const;
 
 	int addControlPoint (float x, float y, float z, float weight);
+
+	// Knot vector, to be set AFTER the control points: with n points, size knots
+	// give the degree p = size - n - 1.
+	//
+	// @return 1, or 0 when the vector is refused and the curve left unchanged:
+	// p outside [0, n-1], non-finite or decreasing knot, empty domain [u_p, u_n].
 	int setKnots (const float *knots, int size);
 	int normalizeKnots (void);
 
@@ -29,7 +35,9 @@ public:
 
 	float basisFunction (int i, int j, float u) const;
 
-	// ICurve
+	// ICurve: t in [0,1] maps linearly onto the domain [u_p, u_n] of the knots.
+	// false when the knots do not match the control points or when the weights
+	// sum to zero at t.
 	bool eval (float t, Vector3f &p) const override;
 	int tessellate (int nPoints, std::vector<Vector3f> &out) const override;
 

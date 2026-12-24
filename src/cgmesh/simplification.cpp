@@ -290,6 +290,10 @@ bool normal_would_flip(Mesh *mesh, Che_mesh *che, int u, int v, const float targ
 // (Garland & Heckbert 1997, boundary preservation).
 const float FEATURE_WEIGHT = 1000.0f;
 
+// A free optimum is accepted within this distance of the edge midpoint, in edge
+// lengths. Shared by the 3D and the attribute metrics.
+const double MAX_OPTIMUM_DISTANCE = 4.0;
+
 // The constraint plane that contains the edge (pa -> pb) and is perpendicular
 // to a face of normal `face_n`. Penalising motion off this plane keeps the
 // feature line in place.
@@ -758,8 +762,7 @@ void Mesh_half_edge::simplify(float target_ratio, const SimplifyOptions &options
 				double mx = 0.5 * (Pu[0] + Pv[0]), my = 0.5 * (Pu[1] + Pv[1]), mz = 0.5 * (Pu[2] + Pv[2]);
 				double dx = sol[0] - mx, dy = sol[1] - my, dz = sol[2] - mz;
 				double d2 = dx * dx + dy * dy + dz * dz;
-				const double BOUND2 = 16.0; // accept within 4 x edge length of the midpoint
-				if (d2 > BOUND2 * len2)
+				if (d2 > MAX_OPTIMUM_DISTANCE * MAX_OPTIMUM_DISTANCE * len2)
 					ok = false;
 			}
 
@@ -804,7 +807,7 @@ void Mesh_half_edge::simplify(float target_ratio, const SimplifyOptions &options
 		get_pos(mesh, v, vv);
 
 		float err = 0.f;
-		if (quadric_minimize2(q.data(), vnew, &err, vu, vv) != 0)
+		if (quadric_minimize2(q.data(), vnew, &err, vu, vv, MAX_OPTIMUM_DISTANCE) != 0)
 		{
 			vnew[0] = (vu[0] + vv[0]) * 0.5f;
 			vnew[1] = (vu[1] + vv[1]) * 0.5f;

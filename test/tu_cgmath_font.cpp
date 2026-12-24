@@ -250,6 +250,36 @@ TEST(TEST_cgmath_font, moving_a_font_keeps_its_buffer_alive)
 	EXPECT_FALSE (moved.glyphContours (moved.glyphIndex (U'A')).empty());
 }
 
+// L'objet source d'un deplacement reste utilisable : il se comporte comme une
+// police non chargee, et peut etre recharge.
+TEST(TEST_cgmath_font, a_moved_from_font_behaves_as_unloaded)
+{
+	Font font;
+	ASSERT_TRUE (font.loadFromFile (kCffFont));
+	const Font target (std::move (font));
+	ASSERT_TRUE (target.isValid());
+
+	EXPECT_FALSE (font.isValid());
+	EXPECT_EQ (font.numFonts(), 0);
+	EXPECT_EQ (font.numGlyphs(), 0);
+	EXPECT_EQ (font.unitsPerEm(), 0);
+	EXPECT_EQ (font.capHeight(), 0);
+	EXPECT_EQ (font.glyphIndex (U'A'), 0);
+	EXPECT_EQ (font.advance (1), 0);
+	EXPECT_EQ (font.lsb (1), 0);
+	EXPECT_EQ (font.kern (1, 2), 0);
+	EXPECT_EQ (font.kernPairCount(), 0u);
+	EXPECT_EQ (font.kerningStatus(), KerningStatus::None);
+	EXPECT_TRUE (font.glyphContours (1).empty());
+	int ascender = 1, descender = 1, lineGap = 1;
+	font.vMetrics (ascender, descender, lineGap);
+	EXPECT_EQ (ascender, 0);
+
+	EXPECT_TRUE (font.loadFromFile (kCffFont));
+	EXPECT_EQ (font.unitsPerEm(), 1000);
+	EXPECT_GT (font.capHeight(), 0);
+}
+
 // ---------------------------------------------------------------------------
 // Crenage : ce qui est lu, et ce qui est signale comme non lu
 // ---------------------------------------------------------------------------
@@ -265,7 +295,9 @@ TEST(TEST_cgmath_font, unreadable_kerning_is_reported_not_hidden)
 
 	EXPECT_NE (font.kerningStatus(), KerningStatus::Applied);
 	if (font.kerningStatus() == KerningStatus::Unsupported)
+	{
 		EXPECT_EQ (font.kernPairCount(), 0u);
+	}
 	EXPECT_EQ (font.kern (font.glyphIndex (U'A'), font.glyphIndex (U'V')), 0);
 }
 

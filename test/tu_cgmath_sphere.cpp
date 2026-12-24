@@ -54,3 +54,15 @@ TEST(TEST_cgmath_sphere, SetRadiusUpdatesBoundingBox)
     EXPECT_FLOAT_EQ(sphere.GetAABox ()->parameters[1].y, 5.5f);
     EXPECT_FLOAT_EQ(sphere.GetAABox ()->parameters[1].z, 6.5f);
 }
+
+TEST(TEST_cgmath_sphere, ACopyOwnsItsBoundingBox)
+{
+    Sphere sphere;
+    Sphere copy(sphere);
+
+    sphere.SetRadius(3.f);
+
+    ASSERT_NE(copy.GetAABox (), nullptr);
+    EXPECT_FLOAT_EQ(copy.GetAABox ()->parameters[1].x, 1.f);
+    EXPECT_FLOAT_EQ(sphere.GetAABox ()->parameters[1].x, 3.f);
+}

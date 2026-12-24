@@ -9,39 +9,29 @@ template <class TValue>
 class TVector4
 {
 public:
-	TVector4<TValue>(TValue _x = 0, TValue _y = 0, TValue _z = 0, TValue _w = 0)
-	{
-		x = _x; y = _y; z = _z; w = _w;
-	}
+	constexpr TVector4() noexcept
+		: x (0), y (0), z (0), w (0) {}
 
-	TVector4<TValue>(TValue xyzw)
-	{
-		x = y = z = w = xyzw;
-	}
+	constexpr TVector4(TValue _x, TValue _y, TValue _z = 0, TValue _w = 0) noexcept
+		: x (_x), y (_y), z (_z), w (_w) {}
 
-	TVector4<TValue>(const TVector4<TValue> &src)
-	{
-		x = src.x;
-		y = src.y;
-		z = src.z;
-		w = src.w;
-	}
- 
-	TVector4<TValue>(const TVector3<TValue> &src, const TValue _w = 1)
-	{
-		x = src.x;
-		y = src.y;
-		z = src.z;
-		w = _w;
-	}
+	// Un scalaire seul ne dit pas s'il remplit les quatre composantes ou x
+	// seulement : ecrire Set (s) ou les quatre composantes. La suppression est
+	// explicite parce qu'un scalaire se convertirait sinon en TVector3.
+	TVector4(TValue) = delete;
 
-	TVector4<TValue>(TValue *mat)
+	constexpr TVector4(const TVector3<TValue> &src, const TValue _w = 1) noexcept
+		: x (src.x), y (src.y), z (src.z), w (_w) {}
+
+	TVector4(TValue *mat)
 	{
 		x = mat[0];
 		y = mat[1];
 		z = mat[2];
 		w = mat[3];
 	}
+
+	// Regle de zero, comme TVector3 : ni destructeur, ni copie ecrits a la main.
 
 	//
 	// Operators
@@ -58,10 +48,8 @@ public:
 	}
 
 	// Selection de membre, et non arithmetique de pointeur : `&x` ne designe qu'un
-	// seul TValue, donc `((TValue*)&x)[i]` lisait au-dela de l'objet. Strictement
-	// equivalent a l'ancien code POUR TOUT i -- le rabattement sur x hors [0,3]
-	// existait deja. Meme defaut que TVector2/TVector3, non signale par l'analyse
-	// statique faute de site d'appel instrumente : corrige par coherence.
+	// seul TValue, donc `((TValue*)&x)[i]` lirait au-dela de l'objet. Un indice hors
+	// [0,3] rabat sur x.
 	inline constexpr const TValue  operator[](int i) const
 	{
 		return (i == 1) ? y : ((i == 2) ? z : ((i == 3) ? w : x));
@@ -71,17 +59,8 @@ public:
 	{
 		return (i == 1) ? y : ((i == 2) ? z : ((i == 3) ? w : x));
 	}
- 
-	inline TVector4<TValue> &operator = (const TVector4<TValue> &src)
-	{
-		x = src.x;
-		y = src.y;
-		z = src.z;
-		w = src.w;
-		return *this;
-	}
 
-	inline TVector4<TValue> &operator = (const TVector3<TValue> &src)
+	inline constexpr TVector4<TValue> &operator = (const TVector3<TValue> &src) noexcept
 	{
 		x = src.x;
 		y = src.y;
@@ -90,27 +69,29 @@ public:
 		return *this;
 	}
 
-	inline TVector4<TValue> operator + (const TVector4<TValue> &right)
+	inline constexpr TVector4<TValue> operator + (const TVector4<TValue> &right) const noexcept
 	{
 		return TVector4<TValue>(right.x + x, right.y + y, right.z + z, right.w + w );
 	}
 
-	inline TVector4<TValue> operator - (const TVector4<TValue>  &right)
+	inline constexpr TVector4<TValue> operator - (const TVector4<TValue>  &right) const noexcept
 	{
 		return TVector4<TValue>(-right.x + x, -right.y + y, -right.z + z, -right.w + w );
 	}
 
-	inline TVector4<TValue> operator * (const TValue s)
+	inline constexpr TVector4<TValue> operator * (const TValue s) const noexcept
 	{
 		return TVector4<TValue>(x*s, y*s, z*s, w*s);
 	}
 
-	inline TVector4<TValue> operator / (const TValue s)
+	// Division par zero : rend le vecteur nul, sans signal. L'appelant qui doit
+	// distinguer ce cas teste s avant.
+	inline constexpr TVector4<TValue> operator / (const TValue s) const noexcept
 	{
 		return s ? TVector4<TValue>(x/s, y/s, z/s, w/s) : TVector4<TValue>(0, 0, 0, 0);
 	}
 
-	inline TVector4<TValue> &operator += (const TVector4<TValue> &right)
+	inline constexpr TVector4<TValue> &operator += (const TVector4<TValue> &right) noexcept
 	{
 		x += right.x;
 		y += right.y;
@@ -119,7 +100,7 @@ public:
 		return *this;
 	}
 
-	inline TVector4<TValue> operator -= (const TVector4<TValue> &right)
+	inline constexpr TVector4<TValue> &operator -= (const TVector4<TValue> &right) noexcept
 	{
 		x -= right.x;
 		y -= right.y;
@@ -128,7 +109,7 @@ public:
 		return *this;
 	}
 
-	inline TVector4<TValue> Clamp(const TValue min, const TValue max)
+	inline constexpr TVector4<TValue> &Clamp(const TValue min, const TValue max) noexcept
 	{
 		x = (x < min) ? min : (x > max) ? max : x;
 		y = (y < min) ? min : (y > max) ? max : y;
@@ -137,7 +118,7 @@ public:
 		return *this;
 	}
 
-	inline TVector4<TValue> operator *= (const TValue s)
+	inline constexpr TVector4<TValue> &operator *= (const TValue s) noexcept
 	{
 		x *= s;
 		y *= s;
@@ -146,7 +127,9 @@ public:
 		return *this;
 	} 
 
-	inline TVector4<TValue> operator /= (const TValue s)
+	// Division par zero : laisse le vecteur inchange, sans signal. L'appelant qui doit
+	// distinguer ce cas teste s avant.
+	inline constexpr TVector4<TValue> &operator /= (const TValue s) noexcept
 	{
 		if(s)
 		{
@@ -159,7 +142,7 @@ public:
 	}
 
 	// const : voir TVector2::operator==.
-	inline bool operator == (const TVector4<TValue> &right) const noexcept
+	inline constexpr bool operator == (const TVector4<TValue> &right) const noexcept
 	{
 		return (
 			x == right.x &&
@@ -169,7 +152,7 @@ public:
 			);
 	}
 
-	bool operator != (const TVector4<TValue> &right) const noexcept
+	constexpr bool operator != (const TVector4<TValue> &right) const noexcept
 	{
 		return !(
 			x == right.x &&
@@ -235,13 +218,11 @@ public:
 
 // Meme promesse de disposition memoire que TVector3 : `&x` publie comme base d'un
 // tableau de 4 scalaires par les conversions implicites (TMatrix4, code OpenGL).
-// `is_trivially_copyable` n'est pas asserti : le constructeur de copie et
-// l'operateur d'affectation explicites ci-dessus l'empechent (regle de zero non
-// respectee), sans consequence tant qu'aucun tableau de TVector4 n'est memcpy.
 static_assert (sizeof (TVector4<float>)  == 4 * sizeof (float),  "TVector4<float> : padding interdit");
 static_assert (sizeof (TVector4<double>) == 4 * sizeof (double), "TVector4<double> : padding interdit");
 static_assert (offsetof (TVector4<float>, w) == 3 * sizeof (float), "TVector4<float> : w mal place");
 static_assert (std::is_standard_layout_v<TVector4<float>>,        "TVector4 : standard-layout requis");
+static_assert (std::is_trivially_copyable_v<TVector4<float>>,     "TVector4 : regle de zero");
 
 typedef TVector4<int   > Vector4i;
 typedef TVector4<float > Vector4f;

@@ -1,9 +1,105 @@
 #include <gtest/gtest.h>
 #include <math.h>
 
+#include <algorithm>
+#include <limits>
+#include <vector>
+
 #include "../src/cgmath/polynomial.h"
 
 // Schwarze convention: c[0] + c[1]*x + c[2]*x^2 + ... = 0
+
+namespace {
+
+// Coefficients of factor * prod (x - roots[i])
+std::vector<double> fromRoots(const std::vector<double>& roots, double factor = 1.0)
+{
+	std::vector<double> c = {factor};
+	for (double r : roots)
+	{
+		c.insert(c.begin(), 0.0);
+		for (size_t k = 0; k + 1 < c.size(); k++)
+			c[k] -= r * c[k + 1];
+	}
+	return c;
+}
+
+int solve(std::vector<double> c, double* s)
+{
+	return c.size() == 5 ? SolveQuartic(c.data(), s)
+	     : c.size() == 4 ? SolveCubic(c.data(), s)
+	                     : SolveQuadric(c.data(), s);
+}
+
+// Every solution is a root and every root is found, within a relative tolerance.
+void expectRoots(const std::vector<double>& roots, double factor, double scale)
+{
+	SCOPED_TRACE(testing::Message() << "degree " << roots.size() << ", factor " << factor << ", scale " << scale);
+	std::vector<double> scaled = roots;
+	for (double& r : scaled)
+		r *= scale;
+
+	double s[4];
+	const int n = solve(fromRoots(scaled, factor), s);
+	ASSERT_EQ(n, (int)roots.size());
+	std::sort(s, s + n);
+	std::sort(scaled.begin(), scaled.end());
+	for (int i = 0; i < n; i++)
+		EXPECT_NEAR(s[i], scaled[i], 1e-9 * scale);
+}
+
+}  // namespace
+
+// =====================
+// All degrees
+// =====================
+
+TEST(TEST_cgmath_polynomial_schwarze, RootsAreFoundAtEveryScale)
+{
+	for (double scale : {1e6, 1.0, 0.1, 1e-3, 1e-6})
+		for (double factor : {1.0, -1e-8, 1e8})
+		{
+			expectRoots({0.5, -0.4}, factor, scale);
+			expectRoots({0.5, 0.2, -0.4}, factor, scale);
+			expectRoots({0.5, 0.2, -0.1, -0.4}, factor, scale);
+		}
+}
+
+TEST(TEST_cgmath_polynomial_schwarze, NullLeadingCoefficientLowersTheDegree)
+{
+	double s[4];
+
+	double cubic[5] = {-6.0, 11.0, -6.0, 1.0, 0.0};
+	ASSERT_EQ(SolveQuartic(cubic, s), 3);
+	std::sort(s, s + 3);
+	for (int i = 0; i < 3; i++)
+		EXPECT_NEAR(s[i], i + 1.0, 1e-9);
+
+	double quadric[5] = {6.0, -5.0, 1.0, 0.0, 0.0};
+	ASSERT_EQ(SolveQuartic(quadric, s), 2);
+	std::sort(s, s + 2);
+	EXPECT_NEAR(s[0], 2.0, 1e-9);
+	EXPECT_NEAR(s[1], 3.0, 1e-9);
+
+	double linear[5] = {-6.0, 2.0, 0.0, 0.0, 0.0};
+	ASSERT_EQ(SolveQuartic(linear, s), 1);
+	EXPECT_NEAR(s[0], 3.0, 1e-9);
+
+	double constant[5] = {1.0, 0.0, 0.0, 0.0, 0.0};
+	EXPECT_EQ(SolveQuartic(constant, s), 0);
+}
+
+TEST(TEST_cgmath_polynomial_schwarze, NanCoefficientHasNoRoot)
+{
+	const double nan = std::numeric_limits<double>::quiet_NaN();
+	double s[4];
+	for (int i = 0; i < 5; i++)
+	{
+		double c[5] = {24.0, -50.0, 35.0, -10.0, 1.0};
+		c[i] = nan;
+		EXPECT_EQ(SolveQuartic(c, s), 0) << "coefficient " << i;
+	}
+}
 
 // =====================
 // SolveQuadric
@@ -88,15 +184,8 @@ TEST(TEST_cgmath_polynomial_schwarze, CubicOneRoot)
 	int n = SolveCubic(c, s);
 
 	// expectations
-	EXPECT_GE(n, 1);
-	bool found = false;
-	for (int i = 0; i < n; i++)
-	{
-		double val = c[0] + c[1]*s[i] + c[2]*s[i]*s[i] + c[3]*s[i]*s[i]*s[i];
-		if (fabs(val) < 1e-6)
-			found = true;
-	}
-	EXPECT_TRUE(found);
+	ASSERT_EQ(n, 1);
+	EXPECT_NEAR(s[0], -1.0, 1e-9);
 }
 
 TEST(TEST_cgmath_polynomial_schwarze, CubicDoubleRoot)
@@ -110,12 +199,10 @@ TEST(TEST_cgmath_polynomial_schwarze, CubicDoubleRoot)
 	int n = SolveCubic(c, s);
 
 	// expectations
-	EXPECT_GE(n, 1);
-	for (int i = 0; i < n; i++)
-	{
-		double val = c[0] + c[1]*s[i] + c[2]*s[i]*s[i] + c[3]*s[i]*s[i]*s[i];
-		EXPECT_NEAR(val, 0.0, 1e-4);
-	}
+	ASSERT_EQ(n, 2);
+	std::sort(s, s + n);
+	EXPECT_NEAR(s[0], -2.0, 1e-9);
+	EXPECT_NEAR(s[1], 1.0, 1e-7);
 }
 
 // =====================

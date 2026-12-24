@@ -304,9 +304,9 @@ int Octree::BuildForTriangles (const float *pPoints, int nPoints,
 	AABox aabox6 (center[0], center[1], center[2]); aabox6.AddVertex (m_vecMax[0], m_vecMin[1], m_vecMax[2]);
 	AABox aabox7 (center[0], center[1], center[2]); aabox7.AddVertex (m_vecMax[0], m_vecMax[1], m_vecMax[2]);
 
-	// One reused Triangle. Default-constructed, it keeps m_pAABox == nullptr,
-	// so filling its vertices directly (instead of Triangle::Init) avoids a
-	// per-triangle heap allocation — the box tests read only m_v.
+	// One reused Triangle. Default-constructed, it has no bounding box, and
+	// filling its vertices directly (instead of Triangle::Init) skips computing
+	// one — the box tests read only m_v.
 	Triangle tri;
 	for (int i=0; i<nTriangles; i++)
     {

@@ -17,19 +17,20 @@ class TQuaternion
 	 // Constructors
 	 //
 	 
-	 TQuaternion<TValue> ()
+	 // Quaternion nul (0, 0, 0, 0), et non la rotation identite (0, 0, 0, 1).
+	 TQuaternion ()
 	 {
 		 Set (0., 0., 0., 0.);
 	 }
 
 	 // Constructor : Initializes to (_i, _j, _k, _r)
-	 TQuaternion<TValue> (TValue _i, TValue _j, TValue _k, TValue _r)
+	 TQuaternion (TValue _i, TValue _j, TValue _k, TValue _r)
 	 {
 		 Set (_i, _j, _k, _r);
 	 }
 
 	 // Constructor : rotation matrix
-	 TQuaternion<TValue> (TValue *m)
+	 TQuaternion (TValue *m)
 	 {
 		TValue s;
 
@@ -75,7 +76,7 @@ class TQuaternion
 	 // and the angle alpha (expressed in radian).
 	 // It generates a rotation around this axis with
 	 // the angle alpha.
-	 TQuaternion<TValue> (TVector3<TValue> axis, TValue alpha)
+	 TQuaternion (TVector3<TValue> axis, TValue alpha)
 	 {
 		axis.Normalize ();
 		TValue sina = (TValue)std::sin (alpha/2.0);
@@ -86,15 +87,8 @@ class TQuaternion
 		z = axis.z * sina;
 	 }
 
-	 TQuaternion<TValue> (const TQuaternion<TValue> &q)
-	 {
-		x = q.x;
-		y = q.y;
-		z = q.z;
-		w = q.w;
-	 }
+	// Regle de zero : ni destructeur, ni copie ecrits a la main.
 
-	 // Initializes to (0,0,0,1), ie a zero degree rotation.
 	void Set (const TValue _x, const TValue _y, const TValue _z, const TValue _w)
 	{
 		x = _x;
@@ -107,45 +101,36 @@ class TQuaternion
 	// Operations
 	//
 
-	inline TQuaternion<TValue> &operator=  (const TQuaternion<TValue> &q)
-	{
-		x = q.x;
-		y = q.y;
-		z = q.z;
-		w = q.w;
-		return *this;
-	}
-
-	inline TQuaternion<TValue>  operator+  (const TQuaternion<TValue> &q)
+	inline TQuaternion<TValue>  operator+  (const TQuaternion<TValue> &q) const
 	{
 		return TQuaternion (x+q.x, y+q.y, z+q.z, w+q.w);
 	}
 
-	inline TQuaternion<TValue>  operator+= (const TQuaternion<TValue> &q)
+	inline TQuaternion<TValue> &operator+= (const TQuaternion<TValue> &q)
 	{
 		TQuaternion<TValue> res = *this + q;
 		*this = res;
 		return *this;
 	}
 
-	inline TQuaternion<TValue>  operator-  (const TQuaternion<TValue> &q)
+	inline TQuaternion<TValue>  operator-  (const TQuaternion<TValue> &q) const
 	{
 		return TQuaternion (x-q.x, y-q.y, z-q.z, w-q.w);
 	}
 
-	inline TQuaternion<TValue>  operator-= (const TQuaternion<TValue> &q)
+	inline TQuaternion<TValue> &operator-= (const TQuaternion<TValue> &q)
 	{
 		TQuaternion<TValue> res = *this - q;
 		*this = res;
 		return *this;
 	}
 
-	inline TQuaternion<TValue>  operator*  (const TValue d)
+	inline TQuaternion<TValue>  operator*  (const TValue d) const
 	{
 		return TQuaternion (d*x, d*y, d*z, d*w);
 	}
 
-	inline TQuaternion<TValue>  operator*  (const TQuaternion<TValue> &q)
+	inline TQuaternion<TValue>  operator*  (const TQuaternion<TValue> &q) const
 	{
 		TValue r1=w, r2=q.w;
 		TValue u1=x, u2=q.x;
@@ -158,14 +143,14 @@ class TQuaternion
 									r1*r2-u1*u2-v1*v2-w1*w2		);
 	}
 
-	inline TQuaternion<TValue>  operator*= (const TQuaternion<TValue> &q)
+	inline TQuaternion<TValue> &operator*= (const TQuaternion<TValue> &q)
 	{
 		TQuaternion res = *this * q;
 		*this = res;
 		return *this;
 	}
 
-	inline TQuaternion<TValue>  operator/  (const TValue d)
+	inline TQuaternion<TValue>  operator/  (const TValue d) const
 	{
 		return TQuaternion<TValue> (x/d, y/d, z/d, w/d);
 	}
@@ -192,10 +177,8 @@ class TQuaternion
 	}   
 
 	// Selection de membre, et non arithmetique de pointeur : `&x` ne designe qu'un
-	// seul TValue, donc `((TValue*)&x)[i]` lisait au-dela de l'objet. Contrairement
-	// a TVector2/TVector4, l'ancien code ne bornait meme pas l'indice : un i hors
-	// [0,3] sortait de l'objet, il rabat desormais sur w. Meme defaut que
-	// TVector3, non signale par l'analyse statique : corrige par coherence.
+	// seul TValue, donc `((TValue*)&x)[i]` lirait au-dela de l'objet. Un indice hors
+	// [0,3] rabat sur w.
 	inline constexpr const TValue  operator[](int i) const
 	{
 		return (i == 0) ? x : ((i == 1) ? y : ((i == 2) ? z : w));
@@ -211,28 +194,23 @@ class TQuaternion
 		Set (-x, -y, -z, w);
 	}
 
-	TQuaternion<TValue> GetConjugate (void)
+	TQuaternion<TValue> GetConjugate (void) const
 	{
 		return TQuaternion (-x, -y, -z, w);
 	}
 
-	bool IsUnit (void)
+	bool IsUnit (void) const
 	{
 		return (Length() == 1.0)?true:false;
 	}
 
-	TValue Length (void)
+	TValue Length (void) const
 	{
 		return std::sqrt (w*w + x*x + y*y + z*z);
 	}
 
-	// (Retire : `Inverse ()`, sans `return` et appliquant `/` au `void` de
-	//  Conjugate () -- il ne compilait pas des qu'on l'instanciait. GetInverse
-	//  le remplace.)
-
-	// Inverse : conjugue / |q|^2 (et non / |q|, faux pour un quaternion non
-	// unitaire). Un quaternion nul n'a pas d'inverse : rend (0, 0, 0, 0).
-	TQuaternion<TValue> GetInverse (void)
+	// Inverse : conjugue / |q|^2. Un quaternion nul n'a pas d'inverse : rend (0, 0, 0, 0).
+	TQuaternion<TValue> GetInverse (void) const
 	{
 		const TValue norm2 = w*w + x*x + y*y + z*z;
 		if (norm2 == TValue (0))
@@ -242,13 +220,17 @@ class TQuaternion
 		return res;
 	}
 
+	// Un quaternion nul reste nul.
 	void Normalize (void)
 	{
-		TValue invl = (TValue) 1.0 / Length(); 
+		const TValue l = Length();
+		if (l == TValue (0))
+			return;
+		TValue invl = (TValue) 1.0 / l;
 		x *= invl;  y *= invl;  z *= invl; w *= invl;
 	}
 
-	void get_parameters (TValue *_x, TValue *_y, TValue *_z, TValue *_w)
+	void get_parameters (TValue *_x, TValue *_y, TValue *_z, TValue *_w) const
 	{
 		*_x = x; *_y = y; *_z = z; *_w = w;
 	}
@@ -256,12 +238,10 @@ class TQuaternion
 	// Spherical Linear intERPolation
 	// SLERP (p,q,t,theta) = ( p sin((1-t)theta)+q sin(t theta) ) / sin (theta)
 	//
-	// Corrige le 2026-12-01 (debt_cgmath.md n° 3) : les composantes etaient
-	// rangees dans l'ordre (z, x, y, w) ; q et -q representant la meme rotation,
-	// on prend le PLUS COURT chemin (cos theta >= 0) ; cos theta est borne avant
-	// acos ; aux petits angles, interpolation lineaire renormalisee au lieu de
-	// rendre p quel que soit t.
-	void slerp (TQuaternion<TValue>* p, TQuaternion<TValue>* q, TValue t)
+	// q et -q representant la meme rotation, on prend le PLUS COURT chemin
+	// (cos theta >= 0). cos theta est borne avant acos. Aux petits angles,
+	// interpolation lineaire renormalisee.
+	void slerp (const TQuaternion<TValue>* p, const TQuaternion<TValue>* q, TValue t)
 	{
 		TValue qx = q->x, qy = q->y, qz = q->z, qw = q->w;
 
@@ -306,43 +286,21 @@ class TQuaternion
 		}
 	}
 
-	// Cubic interpolation
-	//  SQUAD (q_i,a_i,a_{i+1},q_{i+1},t) = slerp ( slerp(q_i,q_{i+1},t) , slerp(a_i,a_{i+1},t) , 2t(1-t) )
-	//
-	// with :
-	//                    /   ( ln (q_i^{-1}*q_{i+1}) + ln (q_i^{-1}*q_{i-1}) ) \
-	//   a_i = q_i * exp (  - -------------------------------------------------  )
-	//                    \                        4                            /
-	//
-	// sources :
-	// - [shoe87] Shoemake, K., TQuaternion Calculus and Fast Animation, SIGGRAPH Course Notes, 10, 101-21, 1987. 
-	// - http://www.theory.org/software/qfa/writeup/node12.html
-	// - http://www.lrde.epita.fr/~theo/dload/cg1.pdf
-	void squad (TQuaternion<TValue> *par_q1, TQuaternion<TValue> *par_a1, TQuaternion<TValue> *par_a2, TQuaternion<TValue> *par_q2, float par_t)
-	{
-		TQuaternion<TValue> tmp1, tmp2, tmp3;
-
-		tmp1.slerp (par_q1, par_q2, par_t);
-		tmp2.slerp (par_a1, par_a2, par_t);
-		tmp3.slerp (&tmp1, &tmp2, 2*par_t*(1-par_t));
-
-		Set (tmp3.x, tmp3.y, tmp3.z, tmp3.w);
-	}
-
 	// quaternion as a rotation
 	// Apply a rotation, represented by the quaternion, to a vector.
 	// \param dest : the result of the rotation.
 	// \param orig : the initial coordinates of the vector.
-	void rotate (TVector3<TValue> &dest, TVector3<TValue> orig)
+	void rotate (TVector3<TValue> &dest, TVector3<TValue> orig) const
 	{
 		TQuaternion q(orig.x, orig.y, orig.z, 0.0);
 		TQuaternion quat_pt_rotated = *this * q * GetInverse();
 		dest.Set (quat_pt_rotated.x, quat_pt_rotated.y, quat_pt_rotated.z);
 	}
 
-	// Get the rotation represented by the quaternion
-	// into a matrix in the OpenGL format
-	void get_matrix_rotation (float *m) // OpenGL format
+	// Matrice 4x4 de la rotation, rangee PAR LIGNES : l'element (ligne, colonne)
+	// est m[4*ligne+colonne], et p' = M p. OpenGL et TMatrix4 (par defaut) lisent
+	// par colonnes : sans transposition, ils y lisent la rotation inverse.
+	void get_matrix_rotation (float *m) const
 	{
 		m[0]  = 1 - 2 * (y*y + z*z);
 		m[1]  =     2 * (x*y - z*w);
@@ -366,20 +324,14 @@ class TQuaternion
 	}
 
 	// Gets the axis and the angle of the rotation represented by the quaternion.
-	// L'axe est rendu PAR REFERENCE (il etait pris par valeur : l'appelant ne
-	// recevait rien), et le quaternion n'est plus normalise en place : on
-	// travaille sur une copie normalisee.
+	// Le quaternion n'a pas a etre unitaire. L'axe est unitaire et l'angle dans
+	// [0, 2 pi] ; l'axe est nul quand la partie imaginaire l'est (axe indefini).
+	// atan2 garde sa precision aux petits angles, ou acos (w) la perd.
 	void get_axis_angle (TVector3<TValue> &axis, TValue *alpha) const
 	{
-		TQuaternion<TValue> u (*this);
-		u.Normalize ();
-		TValue cosa = u.w;
-		if (cosa > TValue (1)) cosa = TValue (1);
-		if (cosa < TValue (-1)) cosa = TValue (-1);
-		*alpha = (TValue)std::acos (cosa) * (TValue)2.0;
-		TValue sina = (TValue)std::sqrt (1.0 - cosa*cosa);
-		if (std::fabs (sina) < 0.0005) sina = 1.0;
-		axis.Set (u.x / sina, u.y / sina,  u.z / sina);
+		axis.Set (x, y, z);
+		*alpha = (TValue)2.0 * std::atan2 (axis.getLength (), w);
+		axis.Normalize ();
 	}
 
 	//
@@ -404,15 +356,13 @@ class TQuaternion
 
 // Meme promesse de disposition memoire que TVector3 : `&x` publie comme base d'un
 // tableau de 4 scalaires par les conversions implicites ci-dessus. Verifiee, pas
-// supposee -- sans quoi le nouvel operator[] et ces conversions pourraient diverger
+// supposee -- sans quoi operator[] et ces conversions pourraient diverger
 // silencieusement si l'ordre des membres changeait.
-// `is_trivially_copyable` n'est pas asserti : le constructeur de copie (ligne 90) et
-// l'operateur d'affectation (ligne 111) explicites l'empechent -- regle de zero non
-// respectee, sans consequence tant qu'aucun tableau de TQuaternion n'est memcpy.
 static_assert (sizeof (TQuaternion<float>)  == 4 * sizeof (float),  "TQuaternion<float> : padding interdit");
 static_assert (sizeof (TQuaternion<double>) == 4 * sizeof (double), "TQuaternion<double> : padding interdit");
 static_assert (offsetof (TQuaternion<float>, w) == 3 * sizeof (float), "TQuaternion<float> : w mal place");
 static_assert (std::is_standard_layout_v<TQuaternion<float>>,       "TQuaternion : standard-layout requis");
+static_assert (std::is_trivially_copyable_v<TQuaternion<float>>,    "TQuaternion : regle de zero");
 
 typedef TQuaternion<float>		Quaternionf;
 typedef TQuaternion<double>		Quaterniond;

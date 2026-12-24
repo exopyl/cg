@@ -126,9 +126,6 @@ Polygon2::search_symmetry_signature (int signature_type, int interpolation_type,
 	default:
       ;
 	}
-	output_1array (xx, n, "xx.dat");
-	output_1array (yy, n, "yy.dat");
-	
 
 	/* create the signal : interpolation_type, int nbins */
 	float *signal;
@@ -174,12 +171,10 @@ Polygon2::search_symmetry_signature (int signature_type, int interpolation_type,
 			;
 		}
 	}
-	output_1array (signal, nbins, "signal.dat");
 	
 	/* convolution */
 	float *signal_convolution;
 	convolution (signal, nbins, &signal_convolution);
-	output_1array (signal_convolution, nbins, "convolution.dat");
 	
 	/* looking for the index of the maximum */
 	int max = search_max (signal_convolution, nbins);

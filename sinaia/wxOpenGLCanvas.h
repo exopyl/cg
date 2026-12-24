@@ -779,7 +779,6 @@ private:
 	int      m_middlePressX = 0, m_middlePressY = 0;
 
 	// viewport
-	float m_fFovy = 45.f;
 	float m_fWindowWidth = 0.f, m_fWindowHeight = 0.f;
 	float m_fNear = 0.001f, m_fFar = 100.0f;
 

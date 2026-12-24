@@ -11,8 +11,6 @@
 
 /// 4x4 matrix template with configurable storage order.
 ///
-/// Based on TMatrix4 from cgmath, modernized for C++20.
-///
 /// Logical indexing is always (row, col) via at(row, col):
 /// - RowMajor:    m_data[row * 4 + col] — rows contiguous in memory
 /// - ColumnMajor: m_data[col * 4 + row] — columns contiguous in memory (Vulkan-ready)
@@ -419,7 +417,3 @@ TVector4<TValue> operator*(const TMatrix4<TValue, Order>& m, const TVector4<TVal
 using Matrix4f = TMatrix4<float>;
 using Matrix4d = TMatrix4<double>;
 using Matrix4i = TMatrix4<int>;
-
-/// Défini quand cette API (at(), StorageOrder, data(), etc.) est utilisée.
-/// Les tests peuvent faire #ifdef TMATRIX4_CGMATH_NEW_API pour adapter.
-#define TMATRIX4_CGMATH_NEW_API 1

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <memory>
+#include <optional>
 #include <vector>
 
 #include "TVector3.h"
@@ -21,21 +21,8 @@ float point_triangle_distance2 (const float *p, const float *a, const float *b, 
 class Geometry
 {
 public:
-	Geometry();
+	Geometry() = default;
 	virtual ~Geometry() = default;
-
-	// Copie PROFONDE de la boite englobante.
-	//
-	// ⚠ NE PAS SUPPRIMER : sans ces deux membres, le unique_ptr ci-dessous rend
-	// TOUTE la hierarchie Geometry non copiable, Mesh comprise.
-	Geometry (const Geometry &g)
-		: m_pAABox (g.m_pAABox ? std::make_unique<AABox> (*g.m_pAABox) : nullptr) {}
-	Geometry& operator= (const Geometry &g)
-		{
-			if (this != &g)
-				m_pAABox = g.m_pAABox ? std::make_unique<AABox> (*g.m_pAABox) : nullptr;
-			return *this;
-		}
 
 	virtual bool GetIntersectionBboxWithRay (const Vector3f &o, const Vector3f &d) const;
 
@@ -52,12 +39,12 @@ public:
 	virtual const void* GetMaterial (void) const = 0;
 
 	// Lecture seule : la boite est une DERIVATION, tenue a jour par la sous-classe
-	// qui en a la charge. Personne d'autre ne la mute.
-	const AABox* GetAABox (void) const { return m_pAABox.get (); }
+	// qui en a la charge. Personne d'autre ne la mute. nullptr : pas de boite.
+	const AABox* GetAABox (void) const { return m_aabox ? &*m_aabox : nullptr; }
 
 protected:
 	// Reserve aux sous-classes : elles seules savent quand la boite est perimee.
-	std::unique_ptr<AABox> m_pAABox;
+	std::optional<AABox> m_aabox;
 };
 
 //
@@ -293,7 +280,7 @@ public:
 		m_vCenter[1] = 0.;
 		m_vCenter[2] = 0.;
 		m_fRadius = 1.;
-		m_pAABox = std::make_unique<AABox> (Vector3 (-1., -1., -1.), Vector3 (1., 1., 1.));
+		UpdateAABox ();
 	};
 	~Sphere () override = default;
 
@@ -302,22 +289,19 @@ public:
 		m_vCenter[0] = vCenter[0];
 		m_vCenter[1] = vCenter[1];
 		m_vCenter[2] = vCenter[2];
-		m_pAABox = std::make_unique<AABox> (Vector3 (m_vCenter[0]-m_fRadius, m_vCenter[1]-m_fRadius, m_vCenter[2]-m_fRadius),
-				      Vector3 (m_vCenter[0]+m_fRadius, m_vCenter[1]+m_fRadius, m_vCenter[2]+m_fRadius));
+		UpdateAABox ();
 	};
 	void SetCenter (float x, float y, float z)
 	{
 		m_vCenter[0] = x;
 		m_vCenter[1] = y;
 		m_vCenter[2] = z;
-		m_pAABox = std::make_unique<AABox> (Vector3 (m_vCenter[0]-m_fRadius, m_vCenter[1]-m_fRadius, m_vCenter[2]-m_fRadius),
-				      Vector3 (m_vCenter[0]+m_fRadius, m_vCenter[1]+m_fRadius, m_vCenter[2]+m_fRadius));
+		UpdateAABox ();
 	};
 	void SetRadius (float fRadius)
 	{
 		m_fRadius = fRadius;
-		m_pAABox = std::make_unique<AABox> (Vector3 (m_vCenter[0]-m_fRadius, m_vCenter[1]-m_fRadius, m_vCenter[2]-m_fRadius),
-				      Vector3 (m_vCenter[0]+m_fRadius, m_vCenter[1]+m_fRadius, m_vCenter[2]+m_fRadius));
+		UpdateAABox ();
 	};
 
 	// intersections
@@ -327,6 +311,12 @@ public:
 	const void* GetMaterial (void) const override { return nullptr; };
 
 private:
+	void UpdateAABox (void)
+	{
+		m_aabox = AABox (Vector3 (m_vCenter[0]-m_fRadius, m_vCenter[1]-m_fRadius, m_vCenter[2]-m_fRadius),
+				 Vector3 (m_vCenter[0]+m_fRadius, m_vCenter[1]+m_fRadius, m_vCenter[2]+m_fRadius));
+	}
+
 	float m_vCenter[3];
 	float m_fRadius;
 };
@@ -339,12 +329,10 @@ class Torus : public Geometry
 public:
 	Torus () {
 		R = 1.f; r = 0.2f;
-		m_pAABox = nullptr;
 	};
 	Torus (float _R, float _r) {
 		R = _R;
 		r = _r;
-		m_pAABox = nullptr;
 	};
 	~Torus () override = default;
 
@@ -367,17 +355,13 @@ public:
 	Triangle () {
 		for (int i=0; i<3; i++)
 			m_v[i].Set (0., 0., 0.);
-		m_pAABox = nullptr;
 	};
 	~Triangle () override = default;
 
 	inline void SetVertex (int i, float x, float y, float z)
 	{
 		m_v[i].Set (x, y, z);
-		if (m_pAABox)
-			m_pAABox->AddVertex (x, y, z);
-		else
-			m_pAABox = std::make_unique<AABox> (x, y, z);
+		UpdateAABox ();
 	}
 	void Init (float x1, float y1, float z1,
 			   float x2, float y2, float z2,
@@ -386,9 +370,7 @@ public:
 		m_v[0].Set (x1, y1, z1);
 		m_v[1].Set (x2, y2, z2);
 		m_v[2].Set (x3, y3, z3);
-		m_pAABox = std::make_unique<AABox> (x1, y1, z1);
-		m_pAABox->AddVertex (x2, y2, z2);
-		m_pAABox->AddVertex (x3, y3, z3);
+		UpdateAABox ();
 	}
 
 	// intersections
@@ -399,4 +381,12 @@ public:
 
 public:
 	Vector3f m_v[3];
+
+private:
+	void UpdateAABox (void)
+	{
+		m_aabox.emplace ();
+		for (const Vector3f &v : m_v)
+			m_aabox->AddVertex (v.x, v.y, v.z);
+	}
 };

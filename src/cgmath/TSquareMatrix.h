@@ -1,9 +1,9 @@
 #pragma once
 
-#include <cmath>     // std::fabs, std::sqrt
-#include <cstdio>    // std::printf
-#include <cstring>   // std::memcpy
+#include <cmath>     // std::fabs, std::isfinite, std::sqrt
+#include <cstdlib>   // rand
 #include <iosfwd>   // operator<< / >> : gabarits sur le flux, corps compile a l'usage seulement
+#include <limits>
 #include <utility>   // std::swap  (<algorithm> ne le declare plus depuis C++11)
 #include <vector>
 
@@ -31,15 +31,15 @@ public:
 
 	// STOCKAGE. La matrice, les valeurs propres et les vecteurs propres sont
 	// possedes par des std::vector contigus (m_aData, m_dData, m_vData) ; `a`,
-	// `d` et `v` n'en sont que des VUES (tableaux de pointeurs de lignes), que
-	// rebind () recalcule apres toute copie ou tout deplacement. Les algorithmes
-	// (Numerical Recipes) gardent ainsi leur ecriture a[i][j] inchangee.
+	// `d` et `v` n'en sont que des VUES privees (tableaux de pointeurs de
+	// lignes), recalculees par rebind () apres toute copie. Les algorithmes
+	// (Numerical Recipes) s'ecrivent ainsi a[i][j].
 	//
-	// Le stockage etait auparavant fait de malloc par ligne, sans constructeur
-	// de copie : une copie partageait les tampons (double liberation, dont la
-	// copie temporaire de l'ancien operator+= renvoye par valeur), toute
-	// affectation a dimension egale fuyait, et operator+ ecrivait n^2 valeurs
-	// dans un tampon de n. Cf. debt_cgmath.md n° 1.
+	// `d` et `v` ne sont alloues que par SolveEigenSystem () ; ils sont nuls
+	// avant.
+	//
+	// Aucune methode n'ecrit sur la sortie standard : un echec se lit dans la
+	// valeur de retour.
 
 	void initnullptr ()
 	{
@@ -50,16 +50,15 @@ public:
 		rebind ();
 	}
 
-	// Dimension n, contenu remis a zero (l'ancienne version laissait un contenu
-	// indetermine ; tous ses appelants le remplissaient ensuite).
+	// Dimension n, contenu remis a zero ; le systeme propre est efface.
 	void alloc (int n)
 	{
 		if (n < 0) n = 0;
 		m_dimension = n;
 		const size_t nn = (size_t)n * (size_t)n;
 		m_aData.assign (nn, TValue (0));
-		m_vData.assign (nn, TValue (0));
-		m_dData.assign ((size_t)n, TValue (0));
+		m_dData.clear ();
+		m_vData.clear ();
 		rebind ();
 	}
 
@@ -71,30 +70,39 @@ public:
 	// Recalcule les vues a, d, v sur le stockage courant.
 	void rebind ()
 	{
-		const int n = m_dimension;
-		m_aRows.resize ((size_t)n);
-		m_vRows.resize ((size_t)n);
-		for (int i=0; i<n; i++)
-		{
-			m_aRows[i] = m_aData.data () + (size_t)i * n;
-			m_vRows[i] = m_vData.data () + (size_t)i * n;
-		}
-		a = n ? m_aRows.data () : nullptr;
-		v = n ? m_vRows.data () : nullptr;
-		d = n ? m_dData.data () : nullptr;
+		a = bind_rows (m_aRows, m_aData);
+		v = bind_rows (m_vRows, m_vData);
+		d = m_dData.empty () ? nullptr : m_dData.data ();
 	}
 
+	void swap (TSquareMatrix &other) noexcept
+	{
+		std::swap (m_dimension, other.m_dimension);
+		std::swap (nrot, other.nrot);
+		std::swap (a, other.a);
+		std::swap (d, other.d);
+		std::swap (v, other.v);
+		m_aData.swap (other.m_aData);
+		m_dData.swap (other.m_dData);
+		m_vData.swap (other.m_vData);
+		m_aRows.swap (other.m_aRows);
+		m_vRows.swap (other.m_vRows);
+	}
+
+	/// Element (ligne, colonne).
+	TValue& at (int row, int col) { return a[row][col]; }
+	const TValue& at (int row, int col) const { return a[row][col]; }
 
 	//
 	// Constructors
 	//
 
-	TSquareMatrix<TValue>()
+	TSquareMatrix()
 	{
 		initnullptr ();
 	}
 
-	TSquareMatrix<TValue>(int n)
+	TSquareMatrix(int n)
 	{
 		initnullptr ();
 
@@ -103,7 +111,7 @@ public:
 	}
 
 
-	TSquareMatrix<TValue>(int n, TValue *mat)
+	TSquareMatrix(int n, TValue *mat)
 	{
 		initnullptr ();
 
@@ -117,34 +125,32 @@ public:
 	}
 
 	// Copie PROFONDE : matrice, valeurs et vecteurs propres.
-	TSquareMatrix<TValue>(const TSquareMatrix<TValue> &src)
+	TSquareMatrix(const TSquareMatrix<TValue> &src)
 		: m_dimension (src.m_dimension), nrot (src.nrot),
 		  m_aData (src.m_aData), m_dData (src.m_dData), m_vData (src.m_vData)
 	{
 		rebind ();
 	}
 
-	TSquareMatrix<TValue>(TSquareMatrix<TValue> &&src) noexcept
-		: m_dimension (src.m_dimension), nrot (src.nrot),
-		  m_aData (std::move (src.m_aData)), m_dData (std::move (src.m_dData)),
-		  m_vData (std::move (src.m_vData))
+	// Les tampons changent de proprietaire sans etre recopies : les vues restent
+	// valides et rien n'est alloue. La source devient vide.
+	TSquareMatrix(TSquareMatrix<TValue> &&src) noexcept
+		: m_dimension (0), nrot (0), a (nullptr), d (nullptr), v (nullptr)
 	{
-		rebind ();
-		src.initnullptr ();
+		swap (src);
 	}
 
 	//
 	// Destructor
 	//
 
-	~TSquareMatrix<TValue>() = default;
+	~TSquareMatrix() = default;
 
 	//
 	// Operators
 	//
 	// Affectation PROFONDE (matrice, valeurs et vecteurs propres). Les vecteurs
-	// reutilisent leur capacite : plus d'allocation ni de fuite a dimension
-	// egale.
+	// reutilisent leur capacite.
 	inline TSquareMatrix<TValue>& operator=(const TSquareMatrix<TValue> &src)
 	{
 		if (this == &src)
@@ -162,13 +168,8 @@ public:
 	{
 		if (this == &src)
 			return *this;
-		m_dimension = src.m_dimension;
-		nrot = src.nrot;
-		m_aData = std::move (src.m_aData);
-		m_dData = std::move (src.m_dData);
-		m_vData = std::move (src.m_vData);
-		rebind ();
-		src.initnullptr ();
+		initnullptr ();
+		swap (src);
 		return *this;
 	}
 
@@ -190,8 +191,12 @@ public:
 		return !(*this == right);
 	}
 
+	// Produit *this * right. Sans effet si les dimensions different.
 	inline TSquareMatrix<TValue>& operator*=(const TSquareMatrix<TValue>& right)
 	{
+	if (right.m_dimension != m_dimension)
+		return *this;
+
 	TSquareMatrix<TValue> res (m_dimension);
 	int i,j,k;
 		
@@ -211,10 +216,6 @@ public:
 	return *this;
 	}
 
-	// (Removed: a broken, unused `operator*` — it built a default-constructed
-	//  `res` of dimension 0 with a == nullptr, then dereferenced res.a[i][j]
-	//  over this->m_dimension, crashing at runtime.)
-
 	// Somme terme a terme. Les deux matrices doivent avoir la meme dimension ;
 	// sinon le resultat est une copie de *this (aucune lecture hors bornes).
 	TSquareMatrix<TValue> operator+ (const TSquareMatrix<TValue> &right) const
@@ -224,6 +225,7 @@ public:
 		return res;
 	}
 
+	// Sans effet si les dimensions different.
 	TSquareMatrix<TValue>& operator+= (const TSquareMatrix<TValue> &right)
 	{
 		if (right.m_dimension != m_dimension)
@@ -232,11 +234,6 @@ public:
 			m_aData[k] += right.m_aData[k];
 		return *this;
 	}
-
-	// (Removed: a broken, unused `operator-` / `operator-=` pair — `operator-`
-	//  indexed a 1-D `TValue* res` as `res[i][j]`, which is not even valid C++
-	//  and would fail to compile the moment the template was instantiated.)
-
 
 	//
 	// Set
@@ -253,8 +250,6 @@ public:
 
 	inline void Set(int n, TValue *mat)
 	{
-		// Reallocation par alloc () : l'ancienne version ecrasait `a` sans le
-		// liberer et laissait d et v a l'ancienne dimension.
 		alloc (n);
 
 		for (int i=0; i<n; i++)
@@ -290,7 +285,7 @@ public:
 
 	bool IsSymmetric (void)
 	{
-	  for (int i=0; i<m_dimension; i++)   // was i<=m_dimension -> out-of-bounds row
+	  for (int i=0; i<m_dimension; i++)
 		for (int j=i+1; j<m_dimension; j++)
 		  if (a[i][j] != a[j][i]) return false;
 	  return true;
@@ -343,72 +338,55 @@ public:
 	/*!
 	* Determinant
 	* taken from Numerical Recipes in C (p. 49)
-	* \return TValue - determinant
+	* \return TValue - determinant : 0 pour une matrice singuliere au sens de
+	* ludcmp, NaN si un element n'est pas fini
 	*/
 	inline TValue Determinant()
 	{
-		TValue d;
+		TValue det;
+		TSquareMatrix<TValue> Temp (*this);
+		std::vector<int> indx ((size_t)m_dimension);
 
-		TSquareMatrix<TValue> Temp;
-		Temp = *this;
-
-		int i,*indx = (int*)malloc(m_dimension*sizeof(int));
-		Temp.ludcmp (indx,&d);
-		for (i=0;i<m_dimension;i++) d *= Temp.a[i][i];
-		if (indx) free (indx);
-		return d;
+		if (Temp.ludcmp (indx.data (), &det))
+			for (int i=0;i<m_dimension;i++) det *= Temp.a[i][i];
+		return det;
 	}
 
 
 	/*! Calculate the inverse of the matrix
 	Brute force a bit slow
 	\param OutMatrix - In return contains the inverted matrix
-	\return Returns false if there is no inverse matrix.
+	\return Returns false if there is no inverse matrix (OutMatrix is then unchanged).
 	*/
 	inline bool GetInverse(TSquareMatrix<TValue>& OutMatrix)
 	{
-		TValue det = Determinant();
-				
-		if (det == 0.f)	//Impossible to inverse the matrix
+		const int n = m_dimension;
+		TSquareMatrix<TValue> lu (*this), inverse (n);
+		std::vector<int> indx ((size_t)n);
+		std::vector<TValue> col ((size_t)n);
+		TValue sign;
+		if (!lu.ludcmp (indx.data (), &sign))
 			return false;
 
-		TSquareMatrix<TValue> Temp1, Temp2;
-		Temp1 = *this;
-		Temp2 = *this;
-	
-		int n = m_dimension;
-		int i,j;
-		int *indx = (int*)malloc(n*sizeof(int));
-		TValue d;
-		TValue *col = (TValue*)malloc(n*sizeof(TValue));
-		Temp2.ludcmp (indx, &d);
-		for (j=0; j<n; j++)
+		for (int j=0; j<n; j++)
 		{
-			for (i=0; i<n; i++) col[i] = 0.0;
+			for (int i=0; i<n; i++) col[i] = 0.0;
 			col[j] = 1.0;
-			Temp2.lubksb (indx, col);
-			for (i=0; i<n; i++) Temp1.a[i][j] = col[i];
+			lu.lubksb (indx.data (), col.data ());
+			for (int i=0; i<n; i++) inverse.a[i][j] = col[i];
 		}
 
-		if (indx) free (indx);
-		if (col) free (col);
-
-		OutMatrix = Temp1;
+		OutMatrix = std::move (inverse);
 		return true;
 	}
 
 	/*! Calculate the inverse of the current matrix and assign
 	the result to our object
-	\return Returns false if there is no inverse matrix.
+	\return Returns false if there is no inverse matrix (the object is then unchanged).
 	*/
 	inline bool SetInverse()
 	{
-		TSquareMatrix<TValue> OutMatrix;
-
-		bool bRet = GetInverse( OutMatrix );
-
-		*this = OutMatrix;
-		return bRet;
+		return GetInverse (*this);
 	}
 
 	//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -420,24 +398,37 @@ public:
 	* from Numerical Recipes in C (p. 46)
 	*
 	* It is used by the LU decomposition as a method to solve a linear system.
+	*
+	* \param indx : les m_dimension permutations de lignes
+	* \param d : signe de la permutation ; en cas d'echec, 0 si la matrice est
+	* singuliere et NaN si une valeur n'est pas finie
+	* \return false si une ligne est nulle ou non finie, ou si un pivot est
+	* negligeable (cf. is_negligible_pivot). Le contenu de la matrice et de indx
+	* est alors inutilisable.
 	*/
-	#define TINY 1.0e-20;
-	void ludcmp (int *indx, TValue *d)
+	bool ludcmp (int *indx, TValue *d)
 	{
 		int n = m_dimension;
 	  int i,imax,j,k;
-	  TValue big,dum,sum,temp;
-	  TValue *vv;
-	  
-	  vv=(TValue*)malloc(n*sizeof(TValue));
-	  *d=1.0;
+	  TValue big,dum,sum,temp,terms,pivot_terms;
+	  std::vector<TValue> vv ((size_t)n);
+
+	  *d=std::numeric_limits<TValue>::quiet_NaN ();
+	  for (i=0;i<n;i++)
+		for (j=0;j<n;j++)
+		  if (!std::isfinite (a[i][j])) return false;
+
+	  *d=0.0;
 	  for (i=0;i<n;i++) {
 		big=0.0;
 		for (j=0;j<n;j++)
 		  if ((temp=std::fabs(a[i][j])) > big) big=temp;
-		if (big == 0.0) std::printf ("Singular matrix in routine ludcmp\n");
+		if (big == 0.0) return false;
 		vv[i]=1.0/big;
+		if (!std::isfinite (vv[i])) return false;
 	  }
+
+	  TValue sign=1.0;
 	  for (j=0;j<n;j++) {
 		for (i=0;i<j;i++) {
 		  sum=a[i][j];
@@ -445,35 +436,52 @@ public:
 		  a[i][j]=sum;
 		}
 		big=0.0;
+		imax=j;
+		pivot_terms=0.0;
 		for (i=j;i<n;i++) {
 		  sum=a[i][j];
-		  for (k=0;k<j;k++)
-		sum -= a[i][k]*a[k][j];
+		  terms=std::fabs(sum);
+		  for (k=0;k<j;k++) {
+			temp=a[i][k]*a[k][j];
+			sum -= temp;
+			terms += std::fabs(temp);
+		  }
 		  a[i][j]=sum;
+		  if (!std::isfinite (sum)) {
+			*d=std::numeric_limits<TValue>::quiet_NaN ();
+			return false;
+		  }
 		  if ( (dum=vv[i]*std::fabs(sum)) >= big) {
-		big=dum;
-		imax=i;
+			big=dum;
+			imax=i;
+			pivot_terms=terms;
 		  }
 		}
+		if (is_negligible_pivot (a[imax][j], pivot_terms)) return false;
 		if (j != imax) {
-		  for (k=0;k<n;k++) {
-		dum=a[imax][k];
-		a[imax][k]=a[j][k];
-		a[j][k]=dum;
-		  }
-		  *d = -(*d);
+		  for (k=0;k<n;k++) std::swap (a[imax][k], a[j][k]);
+		  sign = -sign;
 		  vv[imax]=vv[j];
 		}
 		indx[j]=imax;
-		if (a[j][j] == 0.0) a[j][j]=TINY;
-		if (j != n) {
-		  dum=1.0/(a[j][j]);
-		  for (i=j+1;i<n;i++) a[i][j] *= dum;
-		}
+		dum=1.0/(a[j][j]);
+		for (i=j+1;i<n;i++) a[i][j] *= dum;
 	  }
-	  free (vv);
+	  *d=sign;
+	  return true;
 	}
-	#undef TINY
+
+	// Un pivot est une difference de termes. Il est negligeable quand il ne
+	// depasse pas l'arrondi de leur somme, epsilon * (somme des valeurs absolues
+	// des termes) : il ne lui reste alors aucun chiffre significatif. Le critere
+	// est relatif : multiplier une ligne ou une colonne par une constante ne change
+	// pas ce rapport, donc une matrice reguliere aux colonnes d'ordres de grandeur
+	// differents n'est pas rejetee. En contrepartie, une matrice singuliere dont
+	// l'arrondi a grossi le dernier pivot au-dela de ce seuil n'est pas reconnue.
+	static bool is_negligible_pivot (TValue pivot, TValue terms)
+	{
+		return std::fabs (pivot) <= std::numeric_limits<TValue>::epsilon () * terms;
+	}
 
 	/**
 	* forward substitution and backsubstitution
@@ -506,49 +514,68 @@ public:
 	/*!
 	* solve linear system gauss jordan
 	* from Numerical Recipes in C (p. 39)
+	*
+	* La matrice est remplacee par son inverse, b par la solution.
+	* \return false si une valeur n'est pas finie ou si un pivot est negligeable
+	* (cf. is_negligible_pivot). Le contenu de la matrice et de b est alors
+	* inutilisable.
 	*/
-	void gaussj (TValue *b, int m)
+	bool gaussj (TValue *b)
 	{
 		int n = m_dimension;
-	  int *indxc,*indxr,*ipiv;
 	  int i,icol,irow,j,k,l,ll;
 	  TValue big,dum,pivinv,temp;
-	  
-	  indxc = (int*)malloc(n*sizeof(int));
-	  indxr = (int*)malloc(n*sizeof(int));
-	  ipiv  = (int*)malloc(n*sizeof(int));
-	  for (j=0;j<n;j++) ipiv[j]=0;
+	  std::vector<int> indxc ((size_t)n), indxr ((size_t)n), ipiv ((size_t)n, 0);
+	  // Somme des valeurs absolues des termes de chaque element, cf.
+	  // is_negligible_pivot.
+	  std::vector<TValue> terms ((size_t)n*n);
+
+	  for (j=0;j<n;j++)
+		for (k=0;k<n;k++) {
+		  if (!std::isfinite (a[j][k])) return false;
+		  terms[n*j+k]=std::fabs(a[j][k]);
+		}
+
 	  for (i=0;i<n;i++) {
 		big=0.0;
+		irow=icol=-1;
 		for (j=0;j<n;j++)
 		  if (ipiv[j] != 1)
-		for (k=0;k<n;k++) {
-		  if (ipiv[k] == 0) {
-			if (std::fabs(a[j][k]) >= big) {
-			  big=std::fabs(a[j][k]);
-			  irow=j;
-			  icol=k;
-			}
-		  } else if (ipiv[k] > 1) std::printf ("Singular Matrix-1 in solve linear system gauss\n");
-		}
+			for (k=0;k<n;k++)
+			  if (ipiv[k] == 0) {
+				if (!std::isfinite (a[j][k])) return false;
+				if (std::fabs(a[j][k]) >= big) {
+				  big=std::fabs(a[j][k]);
+				  irow=j;
+				  icol=k;
+				}
+			  }
+		if (is_negligible_pivot (a[irow][icol], terms[n*irow+icol])) return false;
 		++(ipiv[icol]);
 		if (irow != icol) {
-			for (l=0;l<n;l++) std::swap(a[irow][l],a[icol][l]);
+			for (l=0;l<n;l++) {
+			  std::swap(a[irow][l],a[icol][l]);
+			  std::swap(terms[n*irow+l],terms[n*icol+l]);
+			}
 			std::swap(b[irow],b[icol]);
-							}
+		}
 		indxr[i]=irow;
 		indxc[i]=icol;
-		if (a[icol][icol] == 0.0) std::printf ("Singular Matrix-2 in solve linear system gauss\n");
 		pivinv=1.0/a[icol][icol];
+		if (!std::isfinite (pivinv)) return false;
 		a[icol][icol]=1.0;
 		for (l=0;l<n;l++) a[icol][l] *= pivinv;
 		b[icol] *= pivinv;
 		for (ll=0;ll<n;ll++)
 		  if (ll != icol) {
-		dum=a[ll][icol];
-		a[ll][icol]=0.0;
-		for (l=0;l<n;l++) a[ll][l] -= a[icol][l]*dum;
-		b[ll] -= b[icol]*dum;
+			dum=a[ll][icol];
+			a[ll][icol]=0.0;
+			for (l=0;l<n;l++) {
+			  temp=a[icol][l]*dum;
+			  a[ll][l] -= temp;
+			  terms[n*ll+l] += std::fabs(temp);
+			}
+			b[ll] -= b[icol]*dum;
 		  }
 	  }
 	  for (l=n-1;l>=0;l--) {
@@ -556,60 +583,41 @@ public:
 		  for (k=0;k<n;k++)
 		std::swap(a[k][indxr[l]],a[k][indxc[l]]);
 	  }
-	  free (ipiv);
-	  free (indxr);
-	  free (indxc);
+	  return true;
 	}
-	// (Retire : un `#undef SWAP` orphelin se trouvait ici. Cet en-tete ne
-	//  definit aucun SWAP -- il annulait donc celui de common.h:99 pour toute
-	//  unite de compilation incluant cgmath.h, et ce des que TSquareMatrix.h
-	//  etait atteint. Les deux seuls usages du fichier passent desormais par
-	//  std::swap, la macro du projet n'a plus a etre touchee.)
 
 	/**
 	* Solve the linear system using the Gauss Jordan method.
+	* \return false si la matrice est singuliere ; `result` est alors inchange.
 	*/
-	void solve_linear_system_gauss_jordan (TValue *right, TValue *result)
+	bool solve_linear_system_gauss_jordan (TValue *right, TValue *result)
 	{
-	  int i;
-		TSquareMatrix<TValue> Temp;
-		Temp = *this;
-	  
-	  // shift the right element
-	  TValue *b = (TValue*)malloc(m_dimension*sizeof(TValue));
-	  for (i=0; i<m_dimension; i++)
-		{
-		  b[i] = right[i];
-		}
-	  
-	  gaussj (b, 0);
-
-	  // Sans `result`, rien a rendre : l'ancienne version allouait ici un
-	  // tampon local qui fuyait sans jamais etre lu.
-	  if (result)
-		for (i=0; i<m_dimension; i++) result[i] = b[i];
-	  
-	  if (b)
-		{
-		  free (b);
-		}
-	  
-		*this = Temp;
-
+		// L'elimination se fait sur des COPIES, *this et `right` restent intacts.
+		TSquareMatrix<TValue> Temp (*this);
+		std::vector<TValue> b (right, right + m_dimension);
+		if (!Temp.gaussj (b.data ()))
+			return false;
+		if (result)
+			for (int i=0; i<m_dimension; i++) result[i] = b[i];
+		return true;
 	}
 
 	/**
 	* solve linear system lu decomposition
 	* taken from Numerical Recipes in C (p. 48)
+	* \return false si la matrice est singuliere ; `right` et `result` sont alors
+	* inchanges.
 	*/
-	void solve_linear_system_lu_decomposition (TValue *right, TValue *result)
+	bool solve_linear_system_lu_decomposition (TValue *right, TValue *result)
 	{
 		// La decomposition se fait sur une COPIE, *this reste intact.
 		TSquareMatrix<TValue> lu (*this);
 		std::vector<int> indx ((size_t)m_dimension);
 		TValue sign;
-		lu.ludcmp (indx.data (), &sign);
+		if (!lu.ludcmp (indx.data (), &sign))
+			return false;
 		lu.solve_with_lu (indx.data (), right, result);
+		return true;
 	}
 
 	// `right` et `result` d'une matrice deja decomposee par ludcmp : la solution
@@ -624,41 +632,27 @@ public:
 
 	/*!
 	* Solve the linear system.
-	* \param right : .
-	* \param result : .
+	* \param right : second membre. La methode LU y ecrit aussi la solution,
+	* Gauss-Jordan le laisse intact.
+	* \param result : la solution (peut etre nul).
 	* \param id : the method used to solve it.
 	* SOLVE_LINEAR_SYSTEM_LU_DECOMPOSITION SOLVE_LINEAR_SYSTEM_GAUSS_JORDAN
+	* \return 1, ou 0 si la matrice est singuliere ou non finie ; `right` et
+	* `result` sont alors inchanges.
 	*
-	* The matrix is modified
+	* The matrix is not modified
 	*/
 	int SolveLinearSystem (TValue *right, TValue *result, solve_linear_system_method id)
 	{
-	  // UNE seule decomposition LU, sur une copie : elle donne le determinant --
-	  // meme calcul, donc meme valeur, que Determinant () -- puis, pour la
-	  // methode LU, la solution. L'ancienne version decomposait deux fois.
-	  TSquareMatrix<TValue> lu (*this);
-	  std::vector<int> indx ((size_t)m_dimension);
-	  TValue det;
-	  lu.ludcmp (indx.data (), &det);
-	  for (int i=0; i<m_dimension; i++) det *= lu.a[i][i];
-	  if (!det)
-		{
-		  std::printf ("can't solve linear system (determinant is nil)\n");
-		  return 0;
-		}
-
 	  switch (id)
 		{
 		case SOLVE_LINEAR_SYSTEM_LU_DECOMPOSITION:
-		  lu.solve_with_lu (indx.data (), right, result);
-		  break;
+		  return solve_linear_system_lu_decomposition (right, result) ? 1 : 0;
 		case SOLVE_LINEAR_SYSTEM_GAUSS_JORDAN:
-		  solve_linear_system_gauss_jordan (right, result);
-		  break;
+		  return solve_linear_system_gauss_jordan (right, result) ? 1 : 0;
 		default:
-		  break;
+		  return 0;
 		}
-	  return 1;
 	}
 
 	//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -666,13 +660,17 @@ public:
 	//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 	#define ROTATE(a,i,j,k,l) g=a[i][j];h=a[k][l];a[i][j]=g-s*(h+g*tau);a[k][l]=h+s*(g-h*tau);
-	void jacobi ()
+	// \return false si la methode n'a pas converge ; d et v portent alors la
+	// derniere iteration.
+	bool jacobi ()
 	{
 	  int n = m_dimension;
+	  m_dData.assign ((size_t)n, TValue (0));
+	  m_vData.assign ((size_t)n * n, TValue (0));
+	  rebind ();
 	  int j,iq,ip,i;
-	  TValue tresh,theta,tau,t,sm,s,h,g,c,*b,*z;
-	  b = (TValue*)malloc(n*sizeof(TValue));
-	  z = (TValue*)malloc(n*sizeof(TValue));
+	  TValue tresh,theta,tau,t,sm,s,h,g,c;
+	  std::vector<TValue> b ((size_t)n), z ((size_t)n);
 	  for (ip=0;ip<n;ip++) {
 		for (iq=0;iq<n;iq++)
 		  v[ip][iq]=0.0;
@@ -689,11 +687,8 @@ public:
 		  for (iq=ip+1;iq<n;iq++)
 		sm += std::fabs(a[ip][iq]);
 		}
-		if (sm == 0.0) {
-		  free (z);
-		  free (b);
-		  return;
-		}
+		if (sm == 0.0)
+		  return true;
 		if (i < 4)
 		  tresh=0.2*sm/(n*n);
 		else
@@ -744,7 +739,7 @@ public:
 		  z[ip] =  0.0;
 		}
 	  }
-	  std::printf ("Too many iterations in routine jacobi\n");
+	  return false;
 	}
 	#undef ROTATE
 
@@ -780,31 +775,31 @@ public:
 		TSquareMatrix<TValue> Temp;
 		Temp = *this;
 		
-		Temp.jacobi ();
+		const bool converged = Temp.jacobi ();
 		Temp.sort ();
 
-		std::memcpy (d, Temp.d, m_dimension*sizeof(TValue));
-		for (int i=0; i<m_dimension; i++)
-		{
-			std::memcpy (v[i], Temp.v[i], m_dimension*sizeof(TValue));
-		}
+		m_dData = std::move (Temp.m_dData);
+		m_vData = std::move (Temp.m_vData);
+		rebind ();
 
-		return true;
+		return converged;
 	}
 
+	// Valeurs propres decroissantes ; nulles avant SolveEigenSystem ().
 	void GetEigenValues (TValue *eigenvalues)
 	{
 		for (int i=0; i<m_dimension; i++)
 		{
-			eigenvalues[i] = d[i];
+			eigenvalues[i] = d ? d[i] : TValue (0);
 		}
 	}
 
+	// Vecteur propre de la valeur propre `index` ; nul avant SolveEigenSystem ().
 	void GetEigenVector (int index, TValue *eigenvector)
 	{
 		for (int i=0; i<m_dimension; i++)
 		{
-			eigenvector[i] = v[i][index];
+			eigenvector[i] = v ? v[i][index] : TValue (0);
 		}
 	}
 
@@ -813,8 +808,7 @@ public:
 	/*! Return a pointer to the array of value used as our matrix
 	\return TValue* - Pointer to a linear array of value
 	*/
-	// Le stockage est desormais CONTIGU, par lignes : la promesse de
-	// « linear array » est tenue. Nul pour une matrice vide.
+	// Stockage contigu, par lignes. Nul pour une matrice vide.
 	inline TValue *GetMatPtr()
 	{
 		return m_aData.empty () ? nullptr : m_aData.data ();
@@ -849,15 +843,22 @@ public:
 public:
 
   int m_dimension;
+  int nrot; // nombre de rotations de jacobi
+
+private:
+  // Une vue de lignes sur `data`, nulle si `data` est vide.
+  TValue **bind_rows (std::vector<TValue*> &rows, std::vector<TValue> &data)
+  {
+	rows.resize (data.empty () ? 0 : (size_t)m_dimension);
+	for (size_t i=0; i<rows.size (); i++)
+		rows[i] = data.data () + i * m_dimension;
+	return rows.empty () ? nullptr : rows.data ();
+  }
+
   TValue **a;
-
-
-  // eigensystem
-  int nrot;
   TValue *d; // eigenvalues
   TValue **v; // eigenvectors
 
-private:
   // Stockage possede ; a, d et v en sont des vues (cf. rebind).
   std::vector<TValue>  m_aData;   // n*n, par lignes
   std::vector<TValue>  m_dData;   // n

@@ -4,7 +4,6 @@
 #include <math.h>
 
 #include "quadric.h"
-#include "TMatrix3.h"
 #include "common.h"
 
 
@@ -20,16 +19,22 @@ void plane_init(plane_t plane, const Vector3f &v1, const Vector3f &v2, const Vec
 
 void plane_quadric(plane_t plane_eq, quadric_t q)
 {
-	q[0] = plane_eq[0] * plane_eq[0];
-	q[1] = plane_eq[1] * plane_eq[1];
-	q[2] = plane_eq[2] * plane_eq[2];
-	q[3] = plane_eq[3] * plane_eq[3];
-	q[4] = plane_eq[0] * plane_eq[1];
-	q[5] = plane_eq[1] * plane_eq[2];
-	q[6] = plane_eq[2] * plane_eq[3];
-	q[7] = plane_eq[0] * plane_eq[2];
-	q[8] = plane_eq[1] * plane_eq[3];
-	q[9] = plane_eq[0] * plane_eq[3];
+	// The products of float coefficients are only exact in double.
+	const double a = plane_eq[0];
+	const double b = plane_eq[1];
+	const double c = plane_eq[2];
+	const double d = plane_eq[3];
+
+	q[0] = a * a;
+	q[1] = b * b;
+	q[2] = c * c;
+	q[3] = d * d;
+	q[4] = a * b;
+	q[5] = b * c;
+	q[6] = c * d;
+	q[7] = a * c;
+	q[8] = b * d;
+	q[9] = a * d;
 }
 
 void quadric_zero(quadric_t q)
@@ -119,44 +124,48 @@ int quadric_minimize(quadric_t q, Vector3f &vnew, float *error)
 
 double quadric_eval(quadric_t q, const Vector3f &v)
 {
+	const double x = v[0];
+	const double y = v[1];
+	const double z = v[2];
+
 	/* vAv + 2bv + c */
-	return v[0]*v[0]*q[0] + v[1]*v[1]*q[1] + v[2]*v[2]*q[2] +
-		2*v[1]*v[2]*q[5] + 2*v[0]*v[1]*q[4] + 2*v[0]*v[2]*q[7] +
-		2*v[0]*q[9] + 2*v[1]*q[8] + 2*v[2]*q[6] +
+	return x*x*q[0] + y*y*q[1] + z*z*q[2] +
+		2*y*z*q[5] + 2*x*y*q[4] + 2*x*z*q[7] +
+		2*x*q[9] + 2*y*q[8] + 2*z*q[6] +
 		q[3];
 }
 
 int quadric_minimize_edge(quadric_t q, Vector3f &vnew, float *error, const Vector3f &v0, const Vector3f &v1)
 {
-	Vector3f d = v0 - v1;
+	const double dx = (double)v0[0] - v1[0];
+	const double dy = (double)v0[1] - v1[1];
+	const double dz = (double)v0[2] - v1[2];
 
-	Matrix3f A (q[0], q[4], q[7],
-		    q[4], q[1], q[5],
-		    q[7], q[5], q[2]);
+	/* A d */
+	const double Adx = q[0]*dx + q[4]*dy + q[7]*dz;
+	const double Ady = q[4]*dx + q[1]*dy + q[5]*dz;
+	const double Adz = q[7]*dx + q[5]*dy + q[2]*dz;
 
-	Vector3f Av1 = A * v1;
-	Vector3f Ad  = A * d;
-
-	double det = 2.0 * d.DotProduct(Ad);
-	if (fabs(det) < FLT_EPSILON)
+	// d'Ad is quadratic in the edge length and linear in the weight of the
+	// quadric: it is negligible relatively to |d|^2 trace(A), at any scale.
+	// The negated comparison also rejects NaN.
+	const double dAd = dx*Adx + dy*Ady + dz*Adz;
+	const double scale = (dx*dx + dy*dy + dz*dz) * (q[0] + q[1] + q[2]);
+	if (!(fabs(dAd) > FLT_EPSILON * scale))
 		return -1;
 
-	if (std::isnan(det))
-		return -1;
-
-	Vector3f qv (q[9], q[8], q[6]);
-	double a = -(2.0 * qv.DotProduct(d) +
-		     d.DotProduct(Av1) +
-		     v1.DotProduct(Ad)) /
-		(2.0 * d.DotProduct(Ad));
+	/* minimum of the quadric along v1 + a d */
+	double a = -(q[9]*dx + q[8]*dy + q[6]*dz +
+		     v1[0]*Adx + v1[1]*Ady + v1[2]*Adz) / dAd;
 
 	if (a < 0.0)
 		a = 0.0;
 	else if(a > 1.0)
 		a = 1.0;
 
-	vnew = d * (float)a;
-	vnew = vnew + v1;
+	vnew[0] = (float)(v1[0] + a*dx);
+	vnew[1] = (float)(v1[1] + a*dy);
+	vnew[2] = (float)(v1[2] + a*dz);
 
 	/* vAv + 2bv + c */
 	*error = quadric_eval(q, vnew);
@@ -164,9 +173,25 @@ int quadric_minimize_edge(quadric_t q, Vector3f &vnew, float *error, const Vecto
 	return 0;
 }
 
-int quadric_minimize2(quadric_t q, Vector3f &vnew, float *error, const Vector3f &v0, const Vector3f &v1)
+// Is v within max_distance edge lengths of the midpoint of (v0, v1) ?
+static bool is_near_edge(const Vector3f &v, const Vector3f &v0, const Vector3f &v1, double max_distance)
 {
-	if (quadric_minimize(q, vnew, error) == 0)
+	double length2 = 0.0;
+	double distance2 = 0.0;
+	for (int i = 0; i < 3; i++)
+	{
+		const double e = (double)v1[i] - v0[i];
+		const double m = v[i] - 0.5 * ((double)v0[i] + v1[i]);
+		length2 += e * e;
+		distance2 += m * m;
+	}
+	return distance2 <= max_distance * max_distance * length2;
+}
+
+int quadric_minimize2(quadric_t q, Vector3f &vnew, float *error, const Vector3f &v0, const Vector3f &v1, double max_distance)
+{
+	if (quadric_minimize(q, vnew, error) == 0 &&
+	    (max_distance <= 0.0 || is_near_edge(vnew, v0, v1, max_distance)))
 	{
 		//printf ("A\n");
 		return 0;

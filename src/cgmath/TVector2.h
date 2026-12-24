@@ -8,56 +8,51 @@ template <class TValue>
 class TVector2
 {
 public:
-	TVector2(TValue _x = (TValue)0, TValue _y = (TValue)0)
-	{ x = _x; y = _y; }
+	constexpr TVector2(TValue _x = (TValue)0, TValue _y = (TValue)0) noexcept
+		: x (_x), y (_y) {}
 
 	template <class S>
-	TVector2(const TVector2<S> &src)
-	{ x = src.x; y = src.y; }
-
-	~TVector2() {};
+	constexpr TVector2(const TVector2<S> &src) noexcept
+		: x ((TValue)src.x), y ((TValue)src.y) {}
 
 	//
 	// Operators
 	//
-	template <class S>
-	inline TVector2<TValue> &operator= (const TVector2<S>& right)
-	{
-		x = (TValue)right.x;
-		y = (TValue)right.y;
-		return *this;
-	}
+	// Regle de zero, comme TVector3 : ni destructeur, ni copie ecrits a la main.
+	// L'affectation d'un autre type passe par le constructeur de conversion.
 
 	template <class S>
-	inline TVector2<TValue> operator+ (const TVector2<S> &right) const
+	inline constexpr TVector2<TValue> operator+ (const TVector2<S> &right) const noexcept
 	{
 		return TVector2(x + (TValue)right.x, y + (TValue)right.y);
 	}
 
 	template <class S>
-	inline TVector2<TValue> operator- (const TVector2<S> &right) const
+	inline constexpr TVector2<TValue> operator- (const TVector2<S> &right) const noexcept
 	{
 		return TVector2(x - (TValue)right.x, y - (TValue)right.y);
 	}
 
-	inline TVector2<TValue> operator * (const TValue s)
+	inline constexpr TVector2<TValue> operator * (const TValue s) const noexcept
 	{
 		return TVector2<TValue>(x*s, y*s);
 	}
 
 	template <class S>
-	inline TValue operator * (const TVector2<S> &right)
+	inline constexpr TValue operator * (const TVector2<S> &right) const noexcept
 	{
 		return TValue(x*right.x + y*right.y);
 	}
 
-	inline TVector2<TValue>  operator / (const TValue s)
+	// Division par zero : rend le vecteur nul, sans signal. L'appelant qui doit
+	// distinguer ce cas teste s avant.
+	inline constexpr TVector2<TValue>  operator / (const TValue s) const noexcept
 	{
 		return (s)? TVector2<TValue>(x/s,y/s) : TVector2<TValue>(0,0);
 	}
 
 	template <class S>
-	inline TVector2<TValue> &operator += (const TVector2<S> &right)
+	inline constexpr TVector2<TValue> &operator += (const TVector2<S> &right) noexcept
 	{
 		x+=(TValue)right.x;
 		y+=(TValue)right.y;
@@ -65,21 +60,23 @@ public:
 	}
 
 	template <class S>
-	inline TVector2<TValue> &operator -= (const TVector2<S> &right)
+	inline constexpr TVector2<TValue> &operator -= (const TVector2<S> &right) noexcept
 	{
 		x-=(TValue)right.x;
 		y-=(TValue)right.y;
 		return *this;
 	}
 
-	inline TVector2<TValue> &operator *= (const TValue s)
+	inline constexpr TVector2<TValue> &operator *= (const TValue s) noexcept
 	{
 		x*=s;
 		y*=s;
 		return *this;
 	}
 
-	inline TVector2<TValue> &operator /= (const TValue s)
+	// Division par zero : laisse le vecteur inchange, sans signal. L'appelant qui doit
+	// distinguer ce cas teste s avant.
+	inline constexpr TVector2<TValue> &operator /= (const TValue s) noexcept
 	{
 		if(s)
 		{
@@ -100,9 +97,8 @@ public:
 	}   
 
 	// Selection de membre, et non arithmetique de pointeur : `&x` ne designe qu'un
-	// seul TValue, donc `((TValue*)&x)[i]` lisait au-dela de l'objet. Strictement
-	// equivalent a l'ancien code POUR TOUT i -- le rabattement sur x hors [0,1]
-	// existait deja -- simplement sans le cast de pointeur.
+	// seul TValue, donc `((TValue*)&x)[i]` lirait au-dela de l'objet. Un indice hors
+	// [0,1] rabat sur x.
 	inline constexpr const TValue operator[](int i) const
 	{
 		return (i == 1) ? y : x;
@@ -117,13 +113,13 @@ public:
 	// et la comparaison retombe sur l'operateur integre via operator const TValue*(),
 	// qui compare des adresses.
 	template <class S>
-	bool operator == (const TVector2<S> &right) const noexcept
+	constexpr bool operator == (const TVector2<S> &right) const noexcept
 	{
 		return (x == right.x && y == right.y);
 	}
 
 	template <class S>
-	bool operator != (const TVector2<S> &right) const noexcept
+	constexpr bool operator != (const TVector2<S> &right) const noexcept
 	{
 		return !(x == right.x && y == right.y );
 	}
@@ -142,10 +138,11 @@ public:
 	// Utils
 	//
 
-	inline void Clamp(TValue min, TValue max)
+	inline constexpr TVector2<TValue> &Clamp(TValue min, TValue max) noexcept
 	{
 		x = (x > max)? max : (x < min)? min : x;
 		y = (y > max)? max : (y < min)? min : y;
+		return *this;
 	}
 
 	inline TVector2<TValue> &Normalize()
@@ -190,10 +187,17 @@ public:
 				);
 	}
 	
+	// Angle non signe, dans [0, pi] ; 0 si l'un des vecteurs est nul.
 	template <class S>
 	inline const TValue getAngle(const TVector2<S> &v2)  const
 	{
-		return std::acos( DotProduct(v2) / (getLength() * v2.getLength()));
+		const TValue denom = getLength() * v2.getLength();
+		if (denom == (TValue)0) return (TValue)0;
+		// Clamp to [-1,1]: rounding can push the ratio slightly out of acos' domain.
+		TValue c = DotProduct(v2) / denom;
+		if (c < (TValue)-1) c = (TValue)-1;
+		else if (c > (TValue)1) c = (TValue)1;
+		return std::acos(c);
 	}
 
 	// Z component of the 2D cross product (scalar). Positive when this->v2 is CCW.
@@ -264,13 +268,11 @@ public:
 // Meme promesse de disposition memoire que TVector3 : les conversions implicites
 // vers TValue* publient `&x` comme base d'un tableau de 2 scalaires, et polygon2
 // s'en sert massivement (`(float*)m_contours[i].data()`). Verifiee, pas supposee.
-// NB : `is_trivially_copyable` n'est PAS asserti ici -- le destructeur vide
-// `~TVector2() {}` declare plus haut l'empeche (et supprime le move implicite).
-// Le retirer restaurerait la regle de zero, comme documente dans TVector3.h.
 static_assert (sizeof (TVector2<float>)  == 2 * sizeof (float),  "TVector2<float> : padding interdit");
 static_assert (sizeof (TVector2<double>) == 2 * sizeof (double), "TVector2<double> : padding interdit");
 static_assert (offsetof (TVector2<float>, y) == sizeof (float),   "TVector2<float> : y mal place");
 static_assert (std::is_standard_layout_v<TVector2<float>>,       "TVector2 : standard-layout requis");
+static_assert (std::is_trivially_copyable_v<TVector2<float>>,    "TVector2 : regle de zero");
 
 typedef TVector2<int> Vector2i;
 typedef TVector2<float> Vector2f;

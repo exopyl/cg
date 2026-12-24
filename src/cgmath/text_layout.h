@@ -61,11 +61,13 @@ struct TextLayoutOptions
 	float size = 1.f;
 
 	// Multiplicateur de l'interligne NATUREL (ascender - descender + lineGap).
+	// Borne a 0 par le bas ; une valeur non finie vaut 1.
 	float lineSpacing = 1.f;
 
 	// Ajout entre deux glyphes consecutifs, en unites de sortie. Applique AVANT
 	// chaque glyphe sauf le premier de la ligne, de sorte qu'une ligne ne traine
-	// jamais d'espace en fin et que l'alignement reste exact.
+	// jamais d'espace en fin et que l'alignement reste exact. Negatif, il est
+	// borne a la superposition complete de deux glyphes ; non fini, il vaut 0.
 	float letterSpacing = 0.f;
 
 	TextAlign align = TextAlign::Left;
@@ -109,8 +111,8 @@ struct TextLayout
 // descendent. L'origine horizontale depend de l'alignement : x = 0 est le bord
 // gauche en Left, le centre en Center, le bord droit en Right.
 //
-// Les octets UTF-8 invalides sont remplaces par U+FFFD plutot que rejetes : un
-// texte a moitie lisible vaut mieux qu'un echec muet. '\n' ouvre une ligne,
+// Chaque octet UTF-8 invalide (formes surlongues comprises) est remplace par un
+// U+FFFD plutot que rejete : un texte a moitie lisible vaut mieux qu'un echec muet. '\n' ouvre une ligne,
 // '\r' est ignore (fins de ligne Windows).
 TextLayout layoutText (const std::string& utf8, const IGlyphMetrics& metrics,
                        const TextLayoutOptions& opt);

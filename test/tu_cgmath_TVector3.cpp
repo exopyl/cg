@@ -3,12 +3,10 @@
 #include <type_traits>
 
 #include "../src/cgmath/TVector3.h"
-// Legacy C API used as the reference oracle for the drop-in replacement.
 
-// Migration prerequisite (Phase 1): TVector3 must stay trivially copyable so that
-// arrays of Vector3 can be malloc/realloc/memcpy'd safely during the vec3 ->
-// TVector3 migration. Re-introducing a user-declared copy/move/dtor would break
-// this and fail the build here.
+// Des tableaux de Vector3 sont alloues et copies par malloc / realloc / memcpy : un
+// constructeur de copie, de deplacement ou un destructeur declares a la main
+// casseraient cette garantie.
 static_assert(std::is_trivially_copyable<Vector3>::value,
               "TVector3<float> must remain trivially copyable");
 static_assert(std::is_trivially_copyable<Vector3d>::value,
@@ -17,8 +15,8 @@ static_assert(std::is_trivially_copyable<Vector3d>::value,
 //
 // evaluate_triangle_normal returns the UNNORMALIZED normal of triangle (v1,v2,v3):
 //   n = (v2 - v1) x (v3 - v1)
-// evaluate_triangle_area = 0.5 * |n|. Both mirror vec3_triangle_normal /
-// vec3_triangle_area (intermediate accumulation in double, then cast to float).
+// evaluate_triangle_area = 0.5 * |n| (intermediate accumulation in double, then
+// cast to float).
 //
 
 TEST(TEST_cgmath_TVector3, TriangleNormalCanonicalXY)
@@ -116,4 +114,13 @@ TEST(TEST_cgmath_TVector3, TriangleNormalAndArea)
     // Degenerate (collinear) triangle -> zero normal, zero area.
     Vector3 d(0, 0, 0), e(2, 2, 2), f(-1, -1, -1);
     EXPECT_FLOAT_EQ(Vector3::evaluate_triangle_area(d, e, f), 0.f);
+}
+
+TEST(TEST_cgmath_TVector3, DivisionByZero)
+{
+    const Vector3f v(1.f, 2.f, 3.f);
+    EXPECT_TRUE(v / 0.f == Vector3f(0.f, 0.f, 0.f));
+    Vector3f w(v);
+    w /= 0.f;
+    EXPECT_TRUE(w == v);
 }

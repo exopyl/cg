@@ -13,7 +13,6 @@ public:
 	CurveBezier () = default;
 
 	void dump () const;
-	void export_interpolated (const char *filename, unsigned int n) const;
 
 	int getDegree () const { return (int)m_controlPoints.size () - 1; }
 	bool getControlPoint (int index, Vector3f &v) const

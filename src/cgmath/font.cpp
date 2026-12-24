@@ -113,6 +113,29 @@ struct ShapeGuard
 	~ShapeGuard () { if (verts) stbtt_FreeShape (info, verts); }
 };
 
+// Sommet, en unites de police, de la premiere capitale a sommet PLAT que porte
+// la police, 0 si elle n'en porte aucune. Le 'H' est la reference typographique,
+// les suivantes ne servent qu'aux polices qui ne le portent pas. Aucune ronde
+// ici -- un 'O' ou un 'S' depasse la ligne des capitales par debord optique.
+int measureCapHeight (const stbtt_fontinfo& info)
+{
+	static const char32_t kFlatTopped[] = { U'H', U'E', U'I', U'X', U'T' };
+
+	for (const char32_t cp : kFlatTopped)
+	{
+		const int glyph = stbtt_FindGlyphIndex (&info, (int)cp);
+		// 0 = .notdef : le point de code est absent de la police.
+		if (glyph <= 0) continue;
+
+		int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+		if (!stbtt_GetGlyphBox (&info, glyph, &x0, &y0, &x1, &y1)) continue;
+		// y1 est le sommet, la ligne de base valant 0. Un glyphe blanc rend une
+		// bbox vide, donc un sommet nul ou negatif : il n'apprend rien.
+		if (y1 > 0) return y1;
+	}
+	return 0;
+}
+
 } // namespace
 
 // ===========================================================================
@@ -127,10 +150,7 @@ struct Font::Impl
 	int                        fontCount = 0;
 	unsigned int               fontStart = 0;
 	int                        upem = 0;
-	// -1 = pas encore constatee ; 0 = constatee introuvable (cf. capHeight()).
-	// Les deux etats sont distincts : sans quoi une police sans capitale
-	// relancerait la recherche a chaque appel.
-	int                        capHeight = -1;
+	int                        capHeight = 0;   // 0 = introuvable
 
 	KerningStatus                              kernStatus = KerningStatus::None;
 	std::unordered_map<unsigned long long, int> kernPairs;
@@ -166,7 +186,7 @@ bool Font::loadFromFile (const std::string& filename, int fontIndex)
 
 bool Font::loadFromMemory (std::vector<unsigned char> bytes, int fontIndex)
 {
-	*m_impl = Impl();
+	m_impl.reset (new Impl);   // un objet deplace n'a plus d'Impl
 
 	if (const char* rejected = unsupportedFormatName (bytes))
 	{
@@ -251,56 +271,30 @@ bool Font::loadFromMemory (std::vector<unsigned char> bytes, int fontIndex)
 		                                          : KerningStatus::None;
 	}
 
+	m_impl->capHeight = measureCapHeight (m_impl->info);
+
 	m_impl->valid = true;
 	return true;
 }
 
-bool Font::isValid () const           { return m_impl->valid; }
-int  Font::numFonts () const          { return m_impl->valid ? m_impl->fontCount : 0; }
-int  Font::numGlyphs () const         { return m_impl->valid ? m_impl->info.numGlyphs : 0; }
-int  Font::unitsPerEm () const        { return m_impl->valid ? m_impl->upem : 0; }
-KerningStatus Font::kerningStatus () const { return m_impl->kernStatus; }
-std::size_t   Font::kernPairCount () const { return m_impl->kernPairs.size(); }
+bool Font::isValid () const           { return m_impl && m_impl->valid; }
+int  Font::numFonts () const          { return isValid() ? m_impl->fontCount : 0; }
+int  Font::numGlyphs () const         { return isValid() ? m_impl->info.numGlyphs : 0; }
+int  Font::unitsPerEm () const        { return isValid() ? m_impl->upem : 0; }
+int  Font::capHeight () const         { return isValid() ? m_impl->capHeight : 0; }
+KerningStatus Font::kerningStatus () const { return m_impl ? m_impl->kernStatus : KerningStatus::None; }
+std::size_t   Font::kernPairCount () const { return m_impl ? m_impl->kernPairs.size() : 0; }
 
 void Font::vMetrics (int& ascender, int& descender, int& lineGap) const
 {
 	ascender = descender = lineGap = 0;
-	if (!m_impl->valid) return;
+	if (!isValid()) return;
 	stbtt_GetFontVMetrics (&m_impl->info, &ascender, &descender, &lineGap);
-}
-
-int Font::capHeight () const
-{
-	if (!m_impl->valid) return 0;
-	if (m_impl->capHeight >= 0) return m_impl->capHeight;
-
-	// Capitales a sommet PLAT, dans l'ordre de preference : le 'H' est la
-	// reference typographique, les suivantes ne servent qu'aux polices qui ne le
-	// portent pas. Aucune ronde ici -- un 'O' ou un 'S' depasse la ligne des
-	// capitales par debord optique.
-	static const char32_t kFlatTopped[] = { U'H', U'E', U'I', U'X', U'T' };
-
-	int found = 0;
-	for (const char32_t cp : kFlatTopped)
-	{
-		const int glyph = glyphIndex (cp);
-		// 0 = .notdef : le point de code est absent de la police.
-		if (glyph <= 0) continue;
-
-		int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-		if (!stbtt_GetGlyphBox (&m_impl->info, glyph, &x0, &y0, &x1, &y1)) continue;
-		// y1 est le sommet, la ligne de base valant 0. Un glyphe blanc rend une
-		// bbox vide, donc un sommet nul ou negatif : il n'apprend rien.
-		if (y1 > 0) { found = y1; break; }
-	}
-
-	m_impl->capHeight = found;
-	return found;
 }
 
 int Font::glyphIndex (char32_t codepoint) const
 {
-	if (!m_impl->valid) return 0;
+	if (!isValid()) return 0;
 	// stb prend un int : au-dela du plan 0x10FFFF il n'y a rien a chercher.
 	if (codepoint > 0x10FFFFu) return 0;
 	return stbtt_FindGlyphIndex (&m_impl->info, (int)codepoint);
@@ -312,7 +306,7 @@ int Font::glyphIndex (char32_t codepoint) const
 // publique et prend un int nu.
 bool Font::hasGlyph (int glyph) const
 {
-	return m_impl->valid && glyph >= 0 && glyph < m_impl->info.numGlyphs;
+	return isValid() && glyph >= 0 && glyph < m_impl->info.numGlyphs;
 }
 
 int Font::advance (int glyph) const
@@ -333,7 +327,7 @@ int Font::lsb (int glyph) const
 
 int Font::kern (int glyph1, int glyph2) const
 {
-	if (m_impl->kernPairs.empty()) return 0;
+	if (!m_impl || m_impl->kernPairs.empty()) return 0;
 	const auto it = m_impl->kernPairs.find (kernKey (glyph1, glyph2));
 	return (it != m_impl->kernPairs.end()) ? it->second : 0;
 }

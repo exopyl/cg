@@ -36,6 +36,9 @@ BoundingSphere BoundingSphereOfBox(const float bboxMin[3], const float bboxMax[3
 /// direction de vue est colineaire a `up`, c'est-a-dire sur une vue de dessus
 /// dans un monde Z-up.
 ///
+/// L'etat reste fini : une manipulation qui recoit ou produirait une valeur non
+/// finie (NaN, infini) est ignoree.
+///
 /// Aucune dependance graphique : la classe est du calcul pur et se teste hors
 /// contexte GL.
 class OrbitCamera {
@@ -53,8 +56,8 @@ public:
     // ========================================================================
 
     const TVector3<float>& GetPivot() const { return m_pivot; }
-    void SetPivot(const TVector3<float>& pivot) { m_pivot = pivot; }
-    void SetPivot(float x, float y, float z) { m_pivot.Set(x, y, z); }
+    void SetPivot(const TVector3<float>& pivot) { SetPivot(pivot.x, pivot.y, pivot.z); }
+    void SetPivot(float x, float y, float z);
 
     float GetDistance() const { return m_distance; }
 
@@ -126,9 +129,14 @@ public:
     /// `viewportHeight` sert aux DEUX axes : les pixels sont carres.
     void PanScreen(float dx, float dy, int viewportHeight);
 
+    /// Distance d'oeil telle qu'une sphere de rayon `radius` centree sur le pivot
+    /// tienne dans le champ vertical, avec 20 % de marge. Seule source de la
+    /// distance de cadrage.
+    float FramingDistance(float radius) const;
+
     /// Cadre une boite englobante : pivot au centre, distance telle que la
     /// sphere circonscrite tienne dans le champ vertical, avec 20 % de marge.
-    /// Une boite degeneree laisse l'etat inchange.
+    /// Une boite degeneree, inversee ou non finie laisse l'etat inchange.
     void Frame(const float bboxMin[3], const float bboxMax[3]);
 
     // ========================================================================

@@ -27,3 +27,15 @@ TEST(TEST_cgmath_triangle, GetIntersectionWithRay)
     EXPECT_FLOAT_EQ(n[1], -.707107f);
     EXPECT_EQ(n[2], 0.f);
 }
+
+TEST(TEST_cgmath_triangle, MovingAVertexShrinksTheBoundingBox)
+{
+    Triangle tri;
+    tri.Init(1.f, 1.f, 1.f, 2.f, 1.f, 1.f, 100.f, 100.f, 100.f);
+
+    tri.SetVertex(2, 1.f, 2.f, 3.f);
+
+    ASSERT_NE(tri.GetAABox (), nullptr);
+    EXPECT_EQ(tri.GetAABox ()->parameters[0], Vector3(1.f, 1.f, 1.f));
+    EXPECT_EQ(tri.GetAABox ()->parameters[1], Vector3(2.f, 2.f, 3.f));
+}

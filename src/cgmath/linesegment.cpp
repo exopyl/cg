@@ -88,7 +88,7 @@ Segment::get_point_from_position (double position, Vector3f &par_point)
 * distances
 */
 double
-Segment::distance_with (Vector3f &v)
+Segment::distance_with (Vector3f & /*v*/)
 {
 	//assert (0);
 	return 0.0;
@@ -96,14 +96,14 @@ Segment::distance_with (Vector3f &v)
 
 // compute the closest point from the line
 void
-Segment::closest_point (Vector3f &pt_on_line, Vector3f &pt)
+Segment::closest_point (Vector3f & /*pt_on_line*/, Vector3f & /*pt*/)
 {
 	assert (0);
 }
 
 // compute the closest position on the line (give the relative position with the origin)
 float
-Segment::closest_position (Vector3f &pt)
+Segment::closest_position (Vector3f & /*pt*/)
 {
 	assert (0);
 	return 0.0;

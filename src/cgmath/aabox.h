@@ -1,12 +1,19 @@
 #pragma once
 
+#include <limits>
+
 #include "TVector3.h"
 #include "ray.h"
 class Triangle;
 
 class AABox {
 public:
-	AABox() { AddVertex (0., 0., 0.); }
+	// Empty box: contains nothing, and the first AddVertex sets both corners.
+	AABox() {
+		const float inf = std::numeric_limits<float>::infinity ();
+		parameters[0].Set (inf, inf, inf);
+		parameters[1].Set (-inf, -inf, -inf);
+	}
 	AABox(float x, float y, float z) {
 		parameters[0].x = x;
 		parameters[0].y = y;
@@ -23,6 +30,7 @@ public:
 
 	void AddVertex (float x, float y, float z);
 	bool contains (float x, float y, float z) const;
+	bool empty (void) const; // true as long as no vertex has been added
 
 	void Dump (void);
 
@@ -32,6 +40,6 @@ public:
 	bool contains (const Triangle &) const;
 	bool intersection (Triangle &) const;
 	
-	// corners
+	// corners: min, max (+inf, -inf when the box is empty)
 	Vector3 parameters[2];
 };

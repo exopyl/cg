@@ -5,11 +5,8 @@
 #include "../src/cgmath/cgmath.h"
 
 //
-// Plane construction & fitting. These tests previously did not exist, which is
-// exactly why two bugs survived:
-//   - plane.cpp:29 : typo in the normal cross-product (a wrong normal makes v2/v3
-//     no longer satisfy the plane equation);
-//   - plane.cpp:124 : the fitted distance was |centroid| instead of -(n.centroid).
+// Plane construction & fitting: the plane contains the points that define it,
+// and a fitted plane passes through their centroid.
 //
 
 // All three defining points must lie on the plane (signed distance == 0).

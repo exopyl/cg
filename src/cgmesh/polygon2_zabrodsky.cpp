@@ -72,7 +72,6 @@ Polygon2::search_symmetry_zabrodsky (float *xc, float *yc, float *slope)
   /* output */
   //output_1array (angle, n, "zab_angle.dat");
   //output_1array (coeff, n, "zab_coeff.dat");
-  //sort_2arrays (angle, coeff, n);
   
   /* looking for the minimum */
   int imin = 0;

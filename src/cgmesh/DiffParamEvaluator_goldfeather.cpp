@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <vector>
 
 #include "DiffParamEvaluator.h"
@@ -14,9 +17,7 @@ bool MeshAlgoTensorEvaluator::ApplyGoldfeather (const Context *ctx)
 	const float *vn = m_pModel->m_pMesh->GetVertexNormals ().data();
 	int i,j,k,l;
 
-	// Tampons REUTILISES d'un sommet a l'autre (debt_cgmesh.md B#4) : A, B,
-	// m1, m2 et result etaient alloues par malloc a chaque sommet ; `result`
-	// n'etait jamais libere, et un echec du solveur les faisait tous fuir.
+	// Tampons REUTILISES d'un sommet a l'autre (debt_cgmesh.md B#4).
 	std::vector<float> Abuf, Bbuf;
 	for (i=0; i<nv; i++)
     {
@@ -34,6 +35,15 @@ bool MeshAlgoTensorEvaluator::ApplyGoldfeather (const Context *ctx)
 		Vector3f v_current (v[3*i], v[3*i+1], v[3*i+2]);
 		Vector3f n (vn[3*i], vn[3*i+1], vn[3*i+2]);
 		n.Normalize ();
+
+		// Une normale nulle ou non finie ne definit pas de plan tangent.
+		const float n_length2 = n.getLength2 ();
+		if (!std::isfinite (n_length2) || n_length2 == 0.f)
+		{
+			SetTensorAt (i, nullptr);
+			continue;
+		}
+
 		float D = - v_current.DotProduct (n);
 
 		// local basis
@@ -56,22 +66,16 @@ bool MeshAlgoTensorEvaluator::ApplyGoldfeather (const Context *ctx)
 		// compute the rotation we will apply on the normales
 		Vector3f axis (n[1], -n[0], 0.0);
 		//axis.normalize ();
-		float theta = acos (n[2]);
+		// L'arrondi de Normalize peut porter n[2] juste au-dela de 1.
+		float theta = acos (std::clamp (n[2], -1.f, 1.f));
 		Quaternionf rot (axis, theta);
 
 		// allocate memory for the matrices
 		//
 		// n_neighbours dimensionne A (21 flottants par voisin) et B (3), mais la
-		// marche du ring plus bas n'etait bornee que par la topologie. Deux cas
-		// ecrivaient hors des tampons (cpp:S3519,
-		// DiffParamEvaluator_goldfeather.cpp:88) :
-		//
-		//   - un compte nul, qui alloue zero octet alors que le do-while s'execute
-		//     au moins une fois ;
-		//   - un ring reellement plus long que le compte annonce.
-		//
-		// Le garde-fou `iwalk != n_neighbours` existait deja mais ne s'appliquait
-		// qu'APRES les ecritures : il rejetait le sommet, pas le debordement.
+		// marche du ring plus bas n'est bornee que par la topologie. Deux cas sont
+		// donc rejetes : un compte nul, alors que le do-while s'execute au moins
+		// une fois, et un ring reellement plus long que le compte annonce.
 		int n_neighbours = m_pModel->get_n_neighbours (i);
 		if (n_neighbours <= 0)
 		{
@@ -169,12 +173,14 @@ bool MeshAlgoTensorEvaluator::ApplyGoldfeather (const Context *ctx)
 		// compute m1 = A^t*A
 		float m1[7*7];
 		for (j=0; j<7; j++)
+		{
 			for (k=0; k<7; k++)
 			{
 				m1[7*j+k] = 0.0;
 				for (l=0; l<3*n_neighbours; l++)
 					m1[7*j+k] += A[7*l+j] * A[7*l+k];
 			}
+		}
 			
 			// compute m2 = A^t*B
 			float m2[7];
@@ -187,11 +193,13 @@ bool MeshAlgoTensorEvaluator::ApplyGoldfeather (const Context *ctx)
 			
 			// solve linear system
 			SquareMatrixf sm (7, m1);
-			//Csquare_matrix *sm = new Csquare_matrix (7, m1);
-			//sm->dump ();
 			float result[7];
 			float a, b, c;
-			if (sm.SolveLinearSystem (m2, result, SOLVE_LINEAR_SYSTEM_LU_DECOMPOSITION))
+			// Une solution non finie est un echec, au meme titre qu'un systeme
+			// singulier : un voisin a normale nulle ou orthogonale a n rend le second
+			// membre non fini.
+			if (sm.SolveLinearSystem (m2, result, SOLVE_LINEAR_SYSTEM_LU_DECOMPOSITION)
+				&& std::isfinite (result[0]) && std::isfinite (result[1]) && std::isfinite (result[2]))
 			{
 				// find the parameters of the interpolated surface
 				a = result[0];
@@ -226,10 +234,6 @@ bool MeshAlgoTensorEvaluator::ApplyGoldfeather (const Context *ctx)
 				// end check result //
 			}
 			
-			// (m1, m2, result : sur la pile ; A, B : tampons reutilises.)
-			// NB: `sm` is a stack SquareMatrixf (line ~153); no delete (it would
-			// free its internal buffer via operator TValue*, then double-free at scope exit).
-
 			//
 			// principal curvatures
 			//

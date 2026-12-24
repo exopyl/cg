@@ -198,12 +198,6 @@ Line::closest_point (Vector3f &pt, Vector3f &pt_on_line)
 	m_lineImpl->closest_point (pt, pt_on_line);
 }
 
-void
-Line::init_shortest_distance (Line* line1, Line* line2)
-{
-	m_lineImpl->init_shortest_distance (line1, line2);
-}
-
 /* Projections on planes */
 void
 Line::projection_on_oxy (void)

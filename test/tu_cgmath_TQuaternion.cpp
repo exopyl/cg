@@ -459,10 +459,7 @@ TEST(TEST_cgmath_TQuaternion, EqualityOnConstOperands)
 }
 
 // ---------------------------------------------------------------------------
-//  slerp, inverse, axe-angle (debt_cgmath.md n° 3). Avant le 2026-12-01 :
-//  slerp rangeait les composantes en (z, x, y, w) et ne prenait pas le plus
-//  court chemin ; GetInverse divisait par |q| au lieu de |q|^2 ;
-//  get_axis_angle recevait l'axe par valeur et normalisait q en place.
+//  slerp, inverse, axe-angle
 // ---------------------------------------------------------------------------
 
 TEST(TEST_cgmath_TQuaternion, SlerpHalfwayAroundXKeepsComponentsInPlace)
@@ -504,7 +501,7 @@ TEST(TEST_cgmath_TQuaternion, SlerpOfNearlyEqualQuaternionsInterpolates)
 	Quaternionf p (axisY, 0.f);
 	Quaternionf q (axisY, 0.0004f);
 	Quaternionf r;
-	r.slerp (&p, &q, 1.f);   // t = 1 : q, et non p comme avant
+	r.slerp (&p, &q, 1.f);   // t = 1 : q
 	EXPECT_NEAR (r.y, q.y, 1e-6f);
 	EXPECT_NEAR (r.w, q.w, 1e-6f);
 }
@@ -545,4 +542,51 @@ TEST(TEST_cgmath_TQuaternion, GetAxisAngleReturnsAxisAndLeavesQuaternionUntouche
 	EXPECT_NEAR (out.z, 0.8f, 1e-4f);
 	EXPECT_EQ (q.x, before.x);
 	EXPECT_EQ (q.w, before.w);
+}
+
+TEST(TEST_cgmath_TQuaternion, NormalizeOfZeroQuaternionIsZero)
+{
+	Quaternionf q (0.f, 0.f, 0.f, 0.f);
+	q.Normalize ();
+	EXPECT_TRUE (q == Quaternionf (0.f, 0.f, 0.f, 0.f));
+}
+
+TEST(TEST_cgmath_TQuaternion, GetAxisAngleInvertsTheAxisAngleConstructor)
+{
+	const TVector3<float> axis (0.f, 0.6f, 0.8f);
+	for (float angle : { 1e-6f, 4e-4f, 1e-2f, 1.f, 3.f, 6.f })
+	{
+		SCOPED_TRACE (angle);
+		TVector3<float> out;
+		float alpha = 0.f;
+		Quaternionf (axis, angle).get_axis_angle (out, &alpha);
+		EXPECT_NEAR (alpha, angle, 1e-5f * angle);
+		EXPECT_NEAR (out.getDistance (axis), 0.f, 1e-5f);
+	}
+}
+
+// La matrice est rangee par lignes : p'[ligne] = somme de m[4*ligne+colonne] p[colonne].
+TEST(TEST_cgmath_TQuaternion, MatrixRotationIsRowMajor)
+{
+	const Quaternionf q (TVector3<float> (1.f, 2.f, 3.f), 0.7f);
+	const TVector3<float> p (4.f, -5.f, 6.f);
+	float m[16];
+	q.get_matrix_rotation (m);
+	TVector3<float> rotated;
+	q.rotate (rotated, p);
+	for (int i = 0; i < 3; i++)
+		EXPECT_NEAR (m[4*i] * p.x + m[4*i+1] * p.y + m[4*i+2] * p.z, rotated[i], 1e-5f);
+}
+
+TEST(TEST_cgmath_TQuaternion, CompoundOperatorsReturnTheObject)
+{
+	const Quaternionf one (1.f, 1.f, 1.f, 1.f);
+	const Quaternionf k (0.f, 0.f, 1.f, 0.f);
+	Quaternionf q (1.f, 2.f, 3.f, 4.f);
+	(q += one) += one;
+	EXPECT_TRUE (q == Quaternionf (3.f, 4.f, 5.f, 6.f));
+	(q -= one) -= one;
+	EXPECT_TRUE (q == Quaternionf (1.f, 2.f, 3.f, 4.f));
+	(q *= k) *= k;   // k k = -1
+	EXPECT_TRUE (q == Quaternionf (-1.f, -2.f, -3.f, -4.f));
 }

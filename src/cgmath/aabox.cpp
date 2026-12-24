@@ -28,6 +28,13 @@ void AABox::AddVertex (float x, float y, float z)
 			parameters[1].z = z;
 }
 
+bool AABox::empty (void) const
+{
+	return ((parameters[0].x > parameters[1].x) ||
+			(parameters[0].y > parameters[1].y) ||
+			(parameters[0].z > parameters[1].z));
+}
+
 bool AABox::contains (float x, float y, float z) const
 {
 	return ((x >= parameters[0].x) && (x <= parameters[1].x) &&
@@ -99,12 +106,10 @@ bool AABox::contains (const Triangle &tri) const
   if(x2<min) min=x2;\
   if(x2>max) max=x2;
 
-// Les trois arguments sont des Vector3f chez l'unique appelant (ligne 248). Les
-// declarer `float[3]` obligeait a passer par la conversion implicite de TVector3,
-// qui publie `&x` comme base d'un tableau : les lectures en [1] et [2] sortaient
-// alors de l'objet designe (cpp:S3519, aabox.cpp:108). En prenant des references
-// on garde l'ecriture indicielle -- TVector3::operator[] fait de la selection de
-// membre, pas de l'arithmetique de pointeur -- sans quitter l'objet.
+// Les trois arguments sont pris par reference et non en `float[3]` : la conversion
+// implicite de TVector3 publie `&x` comme base d'un tableau, dont les lectures en
+// [1] et [2] sortent de l'objet designe (cpp:S3519). TVector3::operator[] fait de
+// la selection de membre, pas de l'arithmetique de pointeur.
 static int planeBoxOverlap(const Vector3f& normal, const Vector3f& vert, const Vector3f& maxbox)
 {
   int q;
@@ -177,6 +182,10 @@ static int planeBoxOverlap(const Vector3f& normal, const Vector3f& vert, const V
 
 bool AABox::intersection (Triangle &tri) const
 {
+	// an empty box has no finite center nor half size
+	if (empty ())
+		return false;
+
 	//float boxcenter[3],float boxhalfsize[3],float triverts[3][3]
 
   /*    use separating axis theorem to test overlap between triangle and box */

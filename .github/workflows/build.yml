@@ -90,6 +90,37 @@ jobs:
 
 
 
+  cgmath-sanitizers:
+    name: ci-linux-cgmath-asan
+    runs-on: ubuntu-latest
+
+    # Ce que ce job prouve : la suite cgmath passe sans depassement memoire,
+    # comportement indefini ni FUITE. ci-linux-asan ne tourne qu'a la demande et
+    # avec detect_leaks=0.
+    #
+    # Compilation directe, sans CMake : la configuration du depot exige les
+    # tierces, dont cgmath n'a pas besoin. Les sources sont prises par motif, un
+    # nouveau fichier n'est donc pas a declarer ici.
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          mkdir -p build/cgmath-asan
+          export GTEST=extern/googletest-1.15.2/googletest
+          export SAN="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all"
+          ls src/cgmath/*.cpp test/tu_cgmath_*.cpp "$GTEST"/src/gtest-all.cc "$GTEST"/src/gtest_main.cc |
+            xargs -P "$(nproc)" -I{} sh -c 'g++ -std=gnu++17 $SAN -isystem $GTEST/include -I$GTEST -Isrc -c {} -o build/cgmath-asan/$(basename {}).o'
+          g++ $SAN build/cgmath-asan/*.o -o build/cgmath-asan/TU_cgmath
+
+      - name: Test under ASan + UBSan + LSan
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: build/cgmath-asan/TU_cgmath --gtest_brief=1
+
   sanitizers:
     name: ci-linux-asan
     runs-on: ubuntu-latest

@@ -1,5 +1,6 @@
 #include <cmath>
 #include <gtest/gtest.h>
+#include <initializer_list>
 
 #include "../src/cgmath/TMatrix2.h"
 
@@ -7,9 +8,6 @@
 // Real tests for the 2x2 matrix operations the cgmesh code relies on:
 //   - symmetric eigensystem (curvature tensors, polygon PCA)
 //   - 2D rotation (surface_architecture)
-// These replace a former no-assertion "ghost" test and pin the behavior across
-// the mat2 -> TMatrix2 migration. TMatrix2::SolveEigensystem is the exact
-// equivalent of the removed mat2_solve_eigensystem.
 //
 
 TEST(TEST_cgmath_TMatrix2, SolveEigensystemDiagonal) {
@@ -45,4 +43,69 @@ TEST(TEST_cgmath_TMatrix2, RotationTransform) {
     Vector2f r = rot * Vector2f(1.f, 0.f);
     EXPECT_NEAR(r[0], 0.f, 1e-6f);
     EXPECT_NEAR(r[1], 1.f, 1e-6f);
+}
+
+// Chaque paire verifie A v = lambda v avec |v| = 1, oriente vers les x positifs.
+static void ExpectEigenPairs (Matrix2d m)
+{
+    Vector2d v[2], evals;
+    ASSERT_TRUE(m.SolveEigensystem(v[0], v[1], evals));
+    for (int k = 0; k < 2; k++)
+    {
+        SCOPED_TRACE(k);
+        const Vector2d r = m * v[k] - v[k] * evals[k];
+        EXPECT_NEAR(v[k].getLength(), 1., 1e-12);
+        EXPECT_NEAR(r.getLength(), 0., 1e-12);
+        EXPECT_GE(v[k].x, 0.);
+    }
+}
+
+TEST(TEST_cgmath_TMatrix2, SolveEigensystemNonSymmetric) {
+    ExpectEigenPairs(Matrix2d(2., 0., 1., 1.));    // triangulaire inferieure
+    ExpectEigenPairs(Matrix2d(1., 0., 1., 2.));
+    ExpectEigenPairs(Matrix2d(1., 0., -3., 2.));
+    ExpectEigenPairs(Matrix2d(2., 1., 0., 1.));    // triangulaire superieure
+    ExpectEigenPairs(Matrix2d(1., 2., 3., 4.));
+    ExpectEigenPairs(Matrix2d(2., 0., 1., 2.));    // defective
+}
+
+// Terme hors diagonale si petit que la pente du vecteur propre n'est pas
+// representable.
+TEST(TEST_cgmath_TMatrix2, SolveEigensystemNearlyDiagonal) {
+    Matrix2f m(3.f, 1e-30f, 1e-30f, 1.f);
+    Vector2f ev1, ev2, evals;
+    ASSERT_TRUE(m.SolveEigensystem(ev1, ev2, evals));
+    EXPECT_FLOAT_EQ(std::fabs(ev1[0]), 1.f);
+    EXPECT_FLOAT_EQ(std::fabs(ev2[1]), 1.f);
+}
+
+// Un terme hors diagonale reduit au bruit d'arrondi laisse les vecteurs propres
+// sur les axes, dans les deux ordres de la diagonale.
+TEST(TEST_cgmath_TMatrix2, SolveEigensystemSmallOffDiagonal) {
+    for (float b : {1e-3f, 1e-4f, 1e-5f, 1e-6f, 1e-7f, -1e-6f}) {
+        for (bool swapped : {false, true}) {
+            const float a = swapped ? 0.9f : 1.7f, d = swapped ? 1.7f : 0.9f;
+            SCOPED_TRACE(testing::Message() << "a " << a << " b " << b);
+            Matrix2f m(a, b, b, d);
+            Vector2f v[2], evals;
+            ASSERT_TRUE(m.SolveEigensystem(v[0], v[1], evals));
+            for (int k = 0; k < 2; k++) {
+                EXPECT_NEAR(a * v[k][0] + b * v[k][1], evals[k] * v[k][0], 1e-6f);
+                EXPECT_NEAR(b * v[k][0] + d * v[k][1], evals[k] * v[k][1], 1e-6f);
+            }
+        }
+    }
+}
+
+TEST(TEST_cgmath_TMatrix2, SolveEigensystemSmallOffDiagonalNonSymmetric) {
+    Matrix2f m(2.f, 1e-9f, 1.f, 1.f);
+    Vector2f ev1, ev2, evals;
+    ASSERT_TRUE(m.SolveEigensystem(ev1, ev2, evals));
+    EXPECT_NEAR(ev1[0], std::sqrt(0.5f), 1e-6f);
+    EXPECT_NEAR(ev1[1], std::sqrt(0.5f), 1e-6f);
+}
+
+TEST(TEST_cgmath_TMatrix2, SingularMatrixHasNoInverse) {
+    Matrix2f m(1.f, 2.f, 2.f, 4.f), inverse;
+    EXPECT_FALSE(m.GetInverse(inverse));
 }

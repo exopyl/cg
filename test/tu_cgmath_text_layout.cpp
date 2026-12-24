@@ -4,6 +4,7 @@
 
 #include <cfloat>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -275,6 +276,47 @@ TEST(TEST_cgmath_text_layout, letter_spacing_applies_between_glyphs_only)
 	EXPECT_FLOAT_EQ (width (single), 0.5f) << "un glyphe seul ne traine pas d'espacement";
 }
 
+// L'emprise contient toutes les lignes et l'avance entiere de tous les glyphes,
+// quels que soient les espacements demandes.
+TEST(TEST_cgmath_text_layout, bbox_encloses_the_text_for_any_spacing)
+{
+	const StubMetrics m;
+	const float inf = std::numeric_limits<float>::infinity();
+	const float nan = std::numeric_limits<float>::quiet_NaN();
+
+	for (float spacing : { -inf, -100.f, -1.f, -0.4f, 0.f, 2.f, inf, nan })
+	{
+		SCOPED_TRACE (spacing);
+		TextLayoutOptions opt;
+		opt.lineSpacing   = spacing;
+		opt.letterSpacing = spacing;
+
+		const TextLayout l = layoutText ("AiAV\nAA\nA", m, opt);
+		ASSERT_EQ (l.glyphs.size(), 7u);
+		EXPECT_GE (height (l), 1.f) << "au moins la hauteur d'une ligne";
+		for (const PlacedGlyph& g : l.glyphs)
+		{
+			EXPECT_GE (g.pen.x, l.bboxMin.x);
+			EXPECT_LE (g.pen.x + (float)m.advance (g.glyphIndex) * l.scale, l.bboxMax.x + 1e-6f);
+			EXPECT_GE (g.pen.y - 0.2f, l.bboxMin.y - 1e-6f);
+			EXPECT_LE (g.pen.y + 0.8f, l.bboxMax.y + 1e-6f);
+		}
+	}
+}
+
+TEST(TEST_cgmath_text_layout, a_moderate_negative_letter_spacing_is_applied_as_is)
+{
+	const StubMetrics m;
+	TextLayoutOptions opt;
+	opt.letterSpacing = -0.1f;
+
+	const TextLayout l = layoutText ("AiA", m, opt);
+	ASSERT_EQ (l.glyphs.size(), 3u);
+	EXPECT_FLOAT_EQ (l.glyphs[1].pen.x, 0.4f);
+	EXPECT_FLOAT_EQ (l.glyphs[2].pen.x, 0.5f);
+	EXPECT_FLOAT_EQ (width (l), 1.0f);
+}
+
 // ---------------------------------------------------------------------------
 // UTF-8 et cas degrades
 // ---------------------------------------------------------------------------
@@ -306,15 +348,55 @@ TEST(TEST_cgmath_text_layout, invalid_utf8_degrades_to_a_replacement_glyph)
 	EXPECT_EQ (l.glyphs[2].glyphIndex, (int)U'B');
 }
 
-TEST(TEST_cgmath_text_layout, a_truncated_sequence_does_not_loop)
+TEST(TEST_cgmath_text_layout, a_truncated_sequence_gives_one_replacement_per_byte)
 {
 	const StubMetrics m;
 	TextLayoutOptions opt;
 
 	// Tete de sequence a 3 octets, mais la chaine s'arrete.
 	const TextLayout l = layoutText ("A\xE2\x86", m, opt);
-	ASSERT_EQ (l.glyphs.size(), 2u);
+	ASSERT_EQ (l.glyphs.size(), 3u);
+	EXPECT_EQ (l.glyphs[0].glyphIndex, (int)U'A');
 	EXPECT_EQ (l.glyphs[1].glyphIndex, 0xFFFD);
+	EXPECT_EQ (l.glyphs[2].glyphIndex, 0xFFFD);
+}
+
+// « fee » en Latin-1 : l'octet E9 annonce une sequence de trois octets que la fin
+// de la chaine tronque, mais le dernier « e » est valide.
+TEST(TEST_cgmath_text_layout, characters_after_a_truncated_sequence_are_kept)
+{
+	const StubMetrics m;
+	TextLayoutOptions opt;
+
+	const TextLayout l = layoutText ("f\xE9" "e", m, opt);
+	ASSERT_EQ (l.glyphs.size(), 3u);
+	EXPECT_EQ (l.glyphs[0].glyphIndex, (int)U'f');
+	EXPECT_EQ (l.glyphs[1].glyphIndex, 0xFFFD);
+	EXPECT_EQ (l.glyphs[2].glyphIndex, (int)U'e');
+}
+
+// Une forme surlongue code un caractere sur plus d'octets que necessaire : C0 8A
+// n'est pas un saut de ligne.
+TEST(TEST_cgmath_text_layout, overlong_sequences_are_rejected)
+{
+	const StubMetrics m;
+	TextLayoutOptions opt;
+
+	for (const std::string overlong : { "\xC0\x8A", "\xC1\xBF", "\xE0\x9F\xBF", "\xF0\x8F\xBF\xBF" })
+	{
+		const TextLayout l = layoutText (overlong, m, opt);
+		EXPECT_EQ (l.lineCount, 1);
+		ASSERT_EQ (l.glyphs.size(), overlong.size());
+		for (const PlacedGlyph& g : l.glyphs)
+			EXPECT_EQ (g.glyphIndex, 0xFFFD);
+	}
+
+	// Le plus petit point de code de chaque longueur reste valide.
+	const TextLayout l = layoutText ("\xC2\x80\xE0\xA0\x80\xF0\x90\x80\x80", m, opt);
+	ASSERT_EQ (l.glyphs.size(), 3u);
+	EXPECT_EQ (l.glyphs[0].glyphIndex, 0x80);
+	EXPECT_EQ (l.glyphs[1].glyphIndex, 0x800);
+	EXPECT_EQ (l.glyphs[2].glyphIndex, 0x10000);
 }
 
 TEST(TEST_cgmath_text_layout, an_empty_string_lays_out_to_nothing)

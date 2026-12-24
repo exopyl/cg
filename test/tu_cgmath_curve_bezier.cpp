@@ -163,3 +163,20 @@ TEST(TEST_cgmath_curve_bezier, DynamicGrowth)
 
 	EXPECT_EQ(curve.getDegree(), 9);
 }
+
+TEST(TEST_cgmath_curve_bezier, EvenlySpacedCollinearPointsGiveTheIdentityAtAnyDegree)
+{
+	// Precision lineaire : les points i/n donnent x(t) = t, quel que soit n.
+	for (int degree : { 3, 20, 21, 25, 60 })
+	{
+		CurveBezier curve;
+		for (int i = 0; i <= degree; i++)
+			curve.addControlPoint ((float)i / (float)degree, 0.f, 0.f);
+		for (float t : { 0.f, 0.1f, 0.5f, 0.9f, 1.f })
+		{
+			Vector3f p;
+			ASSERT_TRUE (curve.eval (t, p));
+			EXPECT_NEAR (p.x, t, 1e-5f) << "degree=" << degree << " t=" << t;
+		}
+	}
+}

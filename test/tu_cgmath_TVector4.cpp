@@ -1,11 +1,19 @@
 #include <gtest/gtest.h>
+#include <type_traits>
 
 #include "../src/cgmath/TVector4.h"
 
-//
-// Minimal real coverage for TVector4 (previously only exercised by a
-// no-assertion "ghost" test that has been removed).
-//
+// Un scalaire seul est ambigu (quatre composantes, ou x seulement) : refuse.
+static_assert(!std::is_constructible<Vector4f, float>::value, "TVector4(scalaire) doit rester interdit");
+static_assert(!std::is_convertible<float, Vector4f>::value, "TVector4(scalaire) doit rester interdit");
+
+TEST(TEST_cgmath_TVector4, Construction)
+{
+	EXPECT_TRUE(Vector4f() == Vector4f(0.f, 0.f, 0.f, 0.f));
+	EXPECT_TRUE(Vector4f(1.f, 2.f) == Vector4f(1.f, 2.f, 0.f, 0.f));
+	EXPECT_TRUE(Vector4f(Vector3f(1.f, 2.f, 3.f)) == Vector4f(1.f, 2.f, 3.f, 1.f));
+	EXPECT_TRUE(Vector4f(Vector3f(1.f, 2.f, 3.f), 0.f) == Vector4f(1.f, 2.f, 3.f, 0.f));
+}
 
 TEST(TEST_cgmath_TVector4, ConstructAndAccess)
 {
@@ -53,4 +61,29 @@ TEST(TEST_cgmath_TVector4, EqualityOnConstOperands)
     EXPECT_FALSE(c == m);
     EXPECT_TRUE(c != m);
     EXPECT_TRUE(a == a);
+}
+
+// Les operateurs composes rendent l'objet lui-meme : un enchainement s'y accumule.
+TEST(TEST_cgmath_TVector4, CompoundOperatorsReturnTheObject)
+{
+	const Vector4f one(1.f, 1.f, 1.f, 1.f);
+	Vector4f v(1.f, 2.f, 3.f, 4.f);
+
+	(v -= one) -= one;
+	EXPECT_TRUE(v == Vector4f(-1.f, 0.f, 1.f, 2.f));
+	(v *= 2.f) *= 3.f;
+	EXPECT_TRUE(v == Vector4f(-6.f, 0.f, 6.f, 12.f));
+	(v /= 2.f) /= 3.f;
+	EXPECT_TRUE(v == Vector4f(-1.f, 0.f, 1.f, 2.f));
+	v.Clamp(0.f, 1.f) += one;
+	EXPECT_TRUE(v == Vector4f(1.f, 1.f, 2.f, 2.f));
+}
+
+TEST(TEST_cgmath_TVector4, DivisionByZero)
+{
+	const Vector4f v(1.f, 2.f, 3.f, 4.f);
+	EXPECT_TRUE(v / 0.f == Vector4f());
+	Vector4f w(v);
+	w /= 0.f;
+	EXPECT_TRUE(w == v);
 }

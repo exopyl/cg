@@ -91,18 +91,31 @@ OrbitCamera::OrbitCamera()
     , m_fovY(kPi / 4.f)
 {}
 
+void OrbitCamera::SetPivot(float x, float y, float z)
+{
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+        return;
+    m_pivot.Set(x, y, z);
+}
+
 void OrbitCamera::SetDistance(float distance)
 {
+    if (!std::isfinite(distance))
+        return;
     m_distance = std::max(distance, kMinDistance);
 }
 
 void OrbitCamera::SetFovY(float fovYRadians)
 {
+    if (!std::isfinite(fovYRadians))
+        return;
     m_fovY = fovYRadians;
 }
 
 void OrbitCamera::SetRotation(const float m[16])
 {
+    if (!std::all_of(m, m + 16, [](float value) { return std::isfinite(value); }))
+        return;
     m_rotation = TMatrix4<float>(m);
 }
 
@@ -179,7 +192,7 @@ void OrbitCamera::RayFromNdc(float ndcX, float ndcY, float aspectRatio,
 void OrbitCamera::Orbit(const float axis[3], float angleRad)
 {
     const float length = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
-    if (length < kMinAxisLength)
+    if (!std::isfinite(length) || length < kMinAxisLength || !std::isfinite(angleRad))
         return;
 
     const float x = axis[0] / length;
@@ -214,23 +227,31 @@ void OrbitCamera::PanScreen(float dx, float dy, int viewportHeight)
     const float sy = k * dy;
 
     // R^t . (sx, sy, 0) : la composante i vaut somme_k R(k,i).screen[k].
-    m_pivot.x += m_rotation.at(0, 0) * sx + m_rotation.at(1, 0) * sy;
-    m_pivot.y += m_rotation.at(0, 1) * sx + m_rotation.at(1, 1) * sy;
-    m_pivot.z += m_rotation.at(0, 2) * sx + m_rotation.at(1, 2) * sy;
+    SetPivot(m_pivot.x + (m_rotation.at(0, 0) * sx + m_rotation.at(1, 0) * sy),
+             m_pivot.y + (m_rotation.at(0, 1) * sx + m_rotation.at(1, 1) * sy),
+             m_pivot.z + (m_rotation.at(0, 2) * sx + m_rotation.at(1, 2) * sy));
+}
+
+float OrbitCamera::FramingDistance(float radius) const
+{
+    const float sinHalfFov = std::sin(m_fovY * 0.5f);
+    const float distance = (sinHalfFov > kMinSinHalfFov ? radius / sinHalfFov
+                                                        : radius * 3.f);
+    return distance * kRadiusMargin;
 }
 
 void OrbitCamera::Frame(const float bboxMin[3], const float bboxMax[3])
 {
     const BoundingSphere sphere = BoundingSphereOfBox(bboxMin, bboxMax);
-    if (sphere.radius <= 0.f)
+    const float distance = FramingDistance(sphere.radius);
+    if (!(sphere.radius > 0.f) || !std::isfinite(distance))
         return;
+    for (int i = 0; i < 3; ++i)
+        if (bboxMin[i] > bboxMax[i] || !std::isfinite(sphere.center[i]))
+            return;
 
-    m_pivot.Set(sphere.center[0], sphere.center[1], sphere.center[2]);
-
-    const float sinHalfFov = std::sin(m_fovY * 0.5f);
-    const float distance = (sinHalfFov > kMinSinHalfFov ? sphere.radius / sinHalfFov
-                                                        : sphere.radius * 3.f);
-    SetDistance(distance * kRadiusMargin);
+    SetPivot(sphere.center[0], sphere.center[1], sphere.center[2]);
+    SetDistance(distance);
 }
 
 void OrbitCamera::ClipPlanes(const float sceneCenter[3], float sceneRadius,

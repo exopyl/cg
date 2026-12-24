@@ -173,3 +173,32 @@ TEST(TEST_cgmath_TVector2, EqualityOnConstOperands)
     EXPECT_TRUE(c != m);
     EXPECT_TRUE(a == a);
 }
+
+TEST(TEST_cgmath_TVector2, GetAngleIsDefinedForNullAndCollinearVectors)
+{
+    const Vector2f null(0.f, 0.f), ex(1.f, 0.f), ey(0.f, 2.f);
+    EXPECT_EQ(null.getAngle(ex), 0.f);
+    EXPECT_EQ(ex.getAngle(null), 0.f);
+    EXPECT_NEAR(ex.getAngle(ey), std::acos(0.f), 1e-6f);
+
+    // L'arrondi porte le rapport au-dela de 1 pour une partie de ces vecteurs.
+    for (int i = 1; i < 200; i++)
+    {
+        const Vector2f v(0.1f * i, 0.37f);
+        EXPECT_NEAR(v.getAngle(v), 0.f, 1e-3f) << i;
+        EXPECT_NEAR(v.getAngle(v * -1.f), std::acos(-1.f), 1e-3f) << i;
+    }
+}
+
+TEST(TEST_cgmath_TVector2, DivisionByZero)
+{
+    const Vector2f v(1.f, 2.f);
+    EXPECT_TRUE(v / 0.f == Vector2f(0.f, 0.f));
+    Vector2f w(v);
+    w /= 0.f;
+    EXPECT_TRUE(w == v);
+}
+
+// Evaluation constante : operandes const et constexpr.
+static_assert(Vector2f(1.f, 2.f) * 2.f == Vector2f(2.f, 4.f), "TVector2 constexpr");
+static_assert(Vector2f(1.f, 2.f) * Vector2f(3.f, 4.f) == 11.f, "TVector2 constexpr");

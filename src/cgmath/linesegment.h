@@ -8,9 +8,6 @@ class Segment : public Line
 public:
 	Segment ();
 
-	// initialize the line with the shortest length between the two lines
-	void init_shortest_distance (Line* line1, Line* line2);
-
 	// getters / setters
 	void get_extremities	(double &par_begin, double &par_end);
 	void get_begin		(double &par_begin);

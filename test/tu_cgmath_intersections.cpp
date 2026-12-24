@@ -31,6 +31,18 @@ TEST(TEST_cgmath_intersections, Seg2Seg2_Disjoint)
 	EXPECT_EQ(code, 0u);
 }
 
+// Parallel segments one length apart stay distinct at any scale: here the
+// orientation determinant, ~1e-46, is below the smallest float.
+TEST(TEST_cgmath_intersections, Seg2Seg2_DisjointAtTinyScale)
+{
+	const float e = 1e-23f;
+	seg2 s1, s2;
+	s1.vs[0] = 0; s1.vs[1] = 0; s1.ve[0] = e; s1.ve[1] = 0;
+	s2.vs[0] = 0; s2.vs[1] = e; s2.ve[0] = e; s2.ve[1] = e;
+	float res[2];
+	EXPECT_EQ(seg2_seg2_intersection(s1, s2, res), 0u);
+}
+
 TEST(TEST_cgmath_intersections, LineEllipse_TwoPoints)
 {
 	// Horizontal line through the center of the unit circle: hits (-1,0) and (1,0).

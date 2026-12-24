@@ -7,8 +7,6 @@
 
 #include "TVector3.h"
 
-#include "lineintersect_utils.h"
-
 enum line_type {LINE_POINT_DIRECTION, LINE_PLUECKER};
 
 class Line;
@@ -40,7 +38,6 @@ public:
 	virtual double distance_with (Line &line) = 0;
 	virtual double distance_with (Vector3f &v) = 0;
 	virtual	void   closest_point (Vector3f &pt, Vector3f &pt_on_line) = 0;
-	virtual void   init_shortest_distance (Line* line1, Line* line2) = 0;
 
 	// dump
 	virtual void dump (void) = 0;
@@ -92,7 +89,6 @@ public:
 	double distance_with (Line &line) override;
 	double distance_with (Vector3f &pt) override;
 	void   closest_point (Vector3f &pt, Vector3f &pt_on_line) override;
-	void   init_shortest_distance (Line* line1, Line* line2) override;
 
 	// dump
 	void dump (void) override;
@@ -138,7 +134,6 @@ public:
 	double distance_with (Line &line) override;
 	double distance_with (Vector3f &pt) override;
 	void   closest_point (Vector3f &pt, Vector3f &pt_on_line) override;
-	void   init_shortest_distance (Line* line1, Line* line2) override;
 
 	// dump
 	void dump (void) override;
@@ -181,7 +176,6 @@ public:
 	void init_point_point (Vector3f point1, Vector3f point2);				//!< initialize a LINE_POINT_DIRECTION
 	void init_pluecker (double l1, double l2, double l3,
 						double l4, double l5, double l6);					//!< initialize a LINE_PLUECKER
-	void init_shortest_distance (Line* line1, Line* line2);				//!< initialize the line with the shortest length between the two lines
 	//@}
 
 	/**

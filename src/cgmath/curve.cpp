@@ -5,7 +5,7 @@
 
 // finite-difference step in parameter space
 static const float kFdStep = 1.0e-3f;
-// full-turn parameter mapping for the analytic sample curves: t in [0,1] -> [0,2pi]
+// full turn, for the circular section of the exported tube
 static const float kTwoPi = 6.28318530718f;
 
 // evaluate position, clamping the parameter so finite-difference neighbours
@@ -169,36 +169,4 @@ void IAnalyticCurve::Export (const char *filename) const
 	}
 
 	fclose (ptr);
-}
-
-//
-// Curve01
-//
-bool Curve01::eval (float t, Vector3f &p) const
-{
-	float a = kTwoPi * t;
-	p.Set (m_r * cosf (a), m_r * sinf (a), m_a * cosf (m_m * a));
-	return true;
-}
-
-//
-// CurveHelical
-//
-bool CurveHelical::eval (float t, Vector3f &p) const
-{
-	float a = kTwoPi * t;
-	p.Set (cosf (m * a), sinf (m * a), n * a);
-	return true;
-}
-
-//
-// CurveWindingLineOnTorus
-//
-bool CurveWindingLineOnTorus::eval (float t, Vector3f &r) const
-{
-	float a = kTwoPi * t;
-	r.Set ((p + q * cosf (n * a)) * cosf (m * a),
-	       (p + q * cosf (n * a)) * sinf (m * a),
-	       q * sinf (n * a));
-	return true;
 }

@@ -1,7 +1,6 @@
 #include <stdio.h>
 
 #include <cmath>
-#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -85,23 +84,42 @@ std::size_t CountObjVertices (const char *filename)
 	return n;
 }
 
+// (r cos a, r sin a, h cos (m a)), a = 2 pi t
+class Curve01 : public IAnalyticCurve
+{
+public:
+	bool eval (float t, Vector3f &p) const override
+	{
+		const float r = 6.f, m = 12.f, h = 1.f;
+		const float a = 2.f * static_cast<float> (M_PI) * t;
+		p.Set (r * std::cos (a), r * std::sin (a), h * std::cos (m * a));
+		return true;
+	}
+};
+
+// ref : http://www.maplesoft.com/applications/view.aspx?SID=4019&view=html
+class CurveWindingLineOnTorus : public IAnalyticCurve
+{
+public:
+	bool eval (float t, Vector3f &p) const override
+	{
+		const float R = 4.f, r = 1.f; // rayons du tore
+		const float m = 2.f, n = 10.f; // tours autour de l'axe et de la section
+		const float a = 2.f * static_cast<float> (M_PI) * t;
+		p.Set ((R + r * std::cos (n * a)) * std::cos (m * a),
+		       (R + r * std::cos (n * a)) * std::sin (m * a),
+		       r * std::sin (n * a));
+		return true;
+	}
+};
+
 } // namespace
 
 //
 //
 //
-float kappa (float s) { return 8; };
-float tau (float s) { return sin(s)+3*sin(2*s); };
 TEST(TEST_cgmesh_shapes, curves)
 {
-	// courbe definie par sa courbure et sa torsion : elle les rend telles quelles
-	CurveKappaTau kt;
-	kt.set_kappa (&kappa);
-	kt.set_tau (&tau);
-	EXPECT_FLOAT_EQ (kt.curvature (0.25f), 8.f);
-	kt.Export ((char*)"./shapes_curve_kappatau.obj");
-	EXPECT_GT (CountObjVertices ("./shapes_curve_kappatau.obj"), 0u);
-
 	// enroulement sur le tore de rayons 4 et 1 : (rho - 4)^2 + z^2 = 1
 	CurveWindingLineOnTorus wlot;
 	std::vector<Vector3f> pts;
@@ -242,61 +260,4 @@ TEST(TEST_cgmesh_shapes, strange_attractors)
 		++n;
 	}
 	EXPECT_EQ (n, 5000u);
-}
-
-TEST(TEST_cgmesh_shapes, frame)
-{
-	ProfilePolyline profil;
-	unsigned int nVertices = 0;
-	float* pVertices = nullptr;
-	unsigned int nFaces = 0, * pFaces = nullptr;
-	ASSERT_EQ (profil.import_obj((char*)"./test/data/curve.obj"), 0);
-	profil.generate_frame(40, 30, &nVertices, &pVertices, &nFaces, &pFaces);
-	std::unique_ptr<float, decltype(&free)> verticesOwner (pVertices, &free);
-	std::unique_ptr<unsigned int, decltype(&free)> facesOwner (pFaces, &free);
-
-	// quatre coins par point du profil (5 points dans curve.obj), un quadrangle chacun
-	EXPECT_EQ (nVertices, 4u * 5u);
-	EXPECT_EQ (nFaces, 4u * 5u);
-	Mesh frame;
-	frame.SetVertices(nVertices, pVertices);
-	frame.SetFaces(nFaces, 4, pFaces);
-	ExpectSoundMesh (frame, "frame");
-	ExpectSavedAndReloaded (frame, "frame.obj");
-}
-
-TEST(TEST_cgmesh_shapes, revolution_surface)
-{
-	ProfilePolyline profil;
-	ASSERT_EQ (profil.import_obj ((char*)"./test/data/curve.obj"), 0);
-	float *pVertices = nullptr;
-	unsigned int nVertices = 0;
-	unsigned int *pFaces = nullptr;
-	unsigned int nFaces = 0;
-	const int nSlices = 90;
-	profil.generate_surface_revolution (nSlices, &nVertices, &pVertices, &nFaces, &pFaces);
-	std::unique_ptr<float, decltype(&free)> verticesOwner (pVertices, &free);
-	std::unique_ptr<unsigned int, decltype(&free)> facesOwner (pFaces, &free);
-
-	// 5 points de profil : 5 anneaux de 90 sommets, 4 bandes de 90 quadrangles
-	ASSERT_EQ (nVertices, 5u * nSlices);
-	ASSERT_EQ (nFaces, 4u * nSlices);
-
-	// revolution autour de z : rayon de chaque anneau = |x| du point de profil
-	// (0, 0, 2, 3, 3), hauteur conservee (0, 1, 1, 2, 0)
-	const float radius[5] = {0.f, 0.f, 2.f, 3.f, 3.f};
-	const float height[5] = {0.f, 1.f, 1.f, 2.f, 0.f};
-	for (unsigned i = 0; i < nVertices; ++i)
-	{
-		const unsigned ring = i / nSlices;
-		EXPECT_NEAR (std::hypot (pVertices[3*i], pVertices[3*i+1]), radius[ring], 1e-5f) << i;
-		EXPECT_FLOAT_EQ (pVertices[3*i+2], height[ring]) << i;
-	}
-	for (unsigned i = 0; i < 4 * nFaces; ++i)
-		ASSERT_LT (pFaces[i], nVertices) << i;
-
-	Mesh tasse;
-	tasse.SetVertices (nVertices, pVertices);
-	tasse.SetFaces (nFaces, 4, pFaces);
-	ExpectSavedAndReloaded (tasse, "./shapes_tasse.obj");
 }

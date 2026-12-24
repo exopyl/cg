@@ -32,14 +32,8 @@ static constexpr int binomialCoefficients[21][21] = {{1, -1, -1, -1, -1, -1, -1,
 */
 int binomialCoefficient (int n, int k)
 {
-	// BORNES, et elles manquaient : la table est [21][21], donc tout n ou k au-dela
-	// de 20 lisait hors d'elle. Ce n'etait pas theorique -- une courbe de Bezier a
-	// 22 points de controle y arrive, et la lecture rendait une valeur quelconque
-	// au lieu d'echouer.
-	//
-	// -1 est la valeur que la table elle-meme donne aux couples invalides (n < k) :
-	// le refus s'exprime donc dans la convention deja en place, sans en inventer
-	// une seconde.
+	// Hors de la table [21][21], le refus prend la valeur que la table elle-meme
+	// donne aux couples invalides (n < k) : -1.
 	if (n < 0 || k < 0 || n > kMaxBinomialDegree || k > kMaxBinomialDegree)
 		return -1;
 	return binomialCoefficients[n][k];

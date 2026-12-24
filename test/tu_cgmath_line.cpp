@@ -89,11 +89,8 @@ TEST(TEST_cgmath_line, ConvertToPlueckerAndBackPreservesLineThroughOrigin)
 //  fit (Line**) : l'implementation se demande a la ligne, pas a son adresse
 // ===========================================================================
 //
-// Le corps transtypait `lines[i]` -- un `Line*` -- directement en
-// `LineImplPluecker*`, et lisait donc les coordonnees de Plucker a partir de
-// l'adresse d'un `Line`. Comportement indefini, silencieux, dans du code que
-// rien n'exercait. Ces cas exercent les deux branches du correctif : la ligne
-// qui PORTE une implementation de Plucker, et celle qui n'en porte pas.
+// `lines[i]` est un `Line*`, pas une implementation. Deux cas : la ligne qui PORTE
+// une implementation de Plucker, et celle qui n'en porte pas.
 
 namespace {
 
@@ -130,9 +127,8 @@ TEST (TEST_cgmath_line, fitting_pluecker_through_pluecker_lines_runs_on_their_im
 
 TEST (TEST_cgmath_line, fitting_pluecker_ignores_lines_held_in_another_representation)
 {
-	// LE CAS QUE LE TRANSTYPAGE EN C NE POUVAIT PAS VOIR. Une ligne rangee en
-	// point + direction n'a aucune coordonnee de Plucker a offrir ; le
-	// dynamic_cast le constate et la saute, au lieu de reinterpreter ses octets.
+	// Une ligne rangee en point + direction n'a aucune coordonnee de Plucker a
+	// offrir : elle est sautee.
 	Line pointDirection;
 	pointDirection.init_point_direction (0.f, 0.f, 0.f, 1.f, 0.f, 0.f);
 	Line pluecker;

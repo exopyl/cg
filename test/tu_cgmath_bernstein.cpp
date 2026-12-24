@@ -6,13 +6,8 @@
 //  binomialCoefficient : la table est bornee, et le refus le dit
 // ===========================================================================
 //
-// La table interne est [21][21]. Avant correction, `binomialCoefficient` y
-// indexait sans verifier : tout degre au-dela de 20 lisait HORS de la table et
-// rendait une valeur quelconque, sans le moindre signal. Ce n'etait pas un cas
-// theorique — une courbe de Bezier a 22 points de controle y arrive.
-//
-// La convention de refus n'est pas inventee ici : la table donne deja -1 aux
-// couples invalides (n < k), et le bornage s'exprime dans la meme.
+// La table interne est [21][21] : hors d'elle, le refus rend -1, la valeur que la
+// table donne aux couples invalides (n < k).
 
 TEST (TEST_cgmath_bernstein, the_table_is_read_correctly_inside_its_bounds)
 {
@@ -33,13 +28,12 @@ TEST (TEST_cgmath_bernstein, an_invalid_pair_below_the_diagonal_is_refused)
 
 TEST (TEST_cgmath_bernstein, a_degree_past_the_table_is_refused_instead_of_read_outside)
 {
-	// LE CAS QUI MOTIVE LE CORRECTIF. 21 est le premier degre hors table ; c'est
-	// aussi celui d'une courbe a 22 points de controle.
+	// 21 est le premier degre hors table.
 	EXPECT_EQ (binomialCoefficient (21, 0), -1);
 	EXPECT_EQ (binomialCoefficient (21, 21), -1);
 	EXPECT_EQ (binomialCoefficient (100, 50), -1);
 
-	// Et les negatifs, qui indexaient AVANT le debut de la table.
+	// Et les negatifs.
 	EXPECT_EQ (binomialCoefficient (-1, 0), -1);
 	EXPECT_EQ (binomialCoefficient (5, -2), -1);
 }

@@ -37,16 +37,13 @@
 #include "icurve.h"
 #include "curve.h"
 #include "curve_bezier.h"
-#include "curve_kappatau.h"
 #include "curve_nurbs.h"
-#include "polyline.h"
 
 #include "geometry.h"
 #include "aabox.h"
 #include "ray.h"
 #include "line.h"
 #include "linesegment.h"
-#include "lineintersect_utils.h"
 #include "algebra_intersections.h"
 
 #include "random_generator.h"

@@ -15,10 +15,9 @@
 // finale, sans quoi la finesse dependrait de l'em de la police plutot que de la
 // taille demandee (cf. bezier_flatten.h).
 //
-// stbtt_fontinfo n'apparait PAS dans cet en-tete : extern/ est un include
-// PRIVATE de cgmath, donc une fuite ici casserait la compilation de tout
-// consommateur de la bibliotheque. D'ou le pimpl -- garde-fou verifie par le
-// compilateur, pas simple affaire de style.
+// stbtt_fontinfo n'apparait PAS dans cet en-tete : seul font.cpp inclut
+// stb_truetype, par chemin relatif, et cgmath n'expose aucun repertoire
+// d'inclusion tiers. D'ou le pimpl : aucun consommateur ne depend de stb.
 //
 // Cet en-tete n'est volontairement PAS inclus par l'ombrelle cgmath.h : il
 // s'inclut explicitement.
@@ -78,7 +77,8 @@ public:
 
 	// Le buffer d'octets est POSSEDE par la classe : stb_truetype n'en garde
 	// qu'un pointeur, il ne peut donc etre ni temporaire ni copie a la legere.
-	// D'ou le deplacement seul, sans copie.
+	// D'ou le deplacement seul, sans copie. Une police deplacee se comporte comme
+	// une police non chargee, et peut etre rechargee.
 	Font (const Font&) = delete;
 	Font& operator= (const Font&) = delete;
 	Font (Font&&) noexcept;
@@ -128,7 +128,7 @@ public:
 	// sont essayees ('H', 'E', 'I', 'X', 'T') : un 'O' depasse la ligne des
 	// capitales par debord optique, il surestimerait la hauteur de 1 a 2 %.
 	//
-	// Memoisee : une page en regle la cote a chaque deplacement de curseur.
+	// Constatee au chargement : la lecture ne modifie pas l'objet.
 	int  capHeight () const;
 
 	KerningStatus kerningStatus () const;

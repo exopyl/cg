@@ -69,24 +69,17 @@
 #define FLT_EPSILON 1.1920928955078125e-07
 #endif
 
-// (Retirees le 2026-12-01, debt_cgmath.md n° 4 : les macros globales ABS, MIN,
-//  MAX, MIN3, MAX3, CLAMP, SWAP, SAFE_DELETE, SAFE_ARRAY_DELETE, SAFE_FREE,
-//  DASSERT, DPRINTF, DEGTORAD, RADTODEG et EPSILON. Diffusees par cgmath.h dans
-//  la plupart des unites de cgmesh, cgimg et cgarchi, elles reecrivaient tout
-//  identifiant homonyme -- un `static constexpr float EPSILON` local, une
-//  enumeration MAX... Leurs usages sont passes a std::min, std::max,
-//  std::clamp, std::abs, FLT_EPSILON et a l'expression en clair (x*M_PI/180.).
-//  Les constantes M_* sont toutes gardees par #ifndef : definies a la meme
-//  valeur par <cmath> sous _USE_MATH_DEFINES, elles ne se redefinissent plus.)
+// Aucune macro utilitaire ici (ABS, MIN, MAX, CLAMP, EPSILON...) : cet en-tete
+// est inclus presque partout, une macro y reecrirait tout identifiant homonyme.
+// Utiliser std::min, std::max, std::clamp, std::abs et FLT_EPSILON.
+// Les constantes M_* sont toutes gardees par #ifndef : <cmath> les definit a la
+// meme valeur sous _USE_MATH_DEFINES.
 
-static inline int sign(float number)
+// -1, 0 or 1, evaluated in the type of the argument (0 for a NaN).
+template <typename T>
+inline int sign(T number)
 {
-	if (number > 0.0f)
-		return 1;
-	if (number < 0.0f)
-		return -1;
-	else
-		return 0;
+	return (number > T(0)) - (number < T(0));
 }
 
 // interpolations
@@ -101,15 +94,11 @@ extern float filter_raised_cosine_filter (float T, float alpha, float x);
 
 // output
 extern void output_1array (float *signal, int size, const char *filename);
-extern void output_2array (float *signal1, float *signal2, int size, char *filename);
 
-// sort
+// Indices of `array` in ascending order of value. Total order: equal values are
+// ranked by index, NaNs come last. The caller releases the result with free().
+// Returns nullptr on allocation failure or negative size.
 extern int* quicksort_indices (float *array, int size);
-
-extern void sort (int *array, int n);
-
-// sort array1 and update array2
-extern void sort_2arrays (float *array1, float *array2, int n);
 
 float search_min (float *array, int n);
 float search_max (float *array, int n);
@@ -121,21 +110,6 @@ inline float rsq (float x)
 {
 	return 1.0f / sqrt (x);
 }
-
-// unique IDs generator (singleton)
-class IDGenerator
-{
-private:
-	IDGenerator () : m_iCurrentId(0) {};
-	~IDGenerator () {};
-public:
-	static IDGenerator* getInstance (void) { return m_pInstance; }
-
-	unsigned int newId (void) { return m_iCurrentId++; };
-private:
-	unsigned int m_iCurrentId;
-	static IDGenerator *m_pInstance;
-};
 
 #ifdef _MSC_VER
 
@@ -157,8 +131,7 @@ private:
     #endif
 #endif
 
-// (Removed `#define isnan(x) ((x) != (x))`: as a macro it shadowed and broke
-//  std::isnan for every consumer of common.h. Callers now use std::isnan.)
+// No isnan macro here: it would shadow and break std::isnan.
 
 #else
 

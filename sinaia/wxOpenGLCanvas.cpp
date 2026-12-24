@@ -891,9 +891,7 @@ void MyGLCanvas::FrameCamera(const BoundingBox& target)
 		m_hasSceneBounds = true;
 	}
 
-	const float halfFovy = (m_fFovy * 0.5f) * 3.14159265f / 180.f;
-	const float sinHalf  = sinf(halfFovy);
-	const float distance = (sinHalf > 1e-4f ? framing.radius / sinHalf : framing.radius * 3.f) * 1.2f;
+	const float distance = m_pTrackball->camera().FramingDistance(framing.radius);
 
 	// Les deux spheres partent EN PREMIER : set_zoom borne la distance d'oeil
 	// contre le rayon de cadrage, donc les publier apres le zoom bornerait le
@@ -2643,7 +2641,7 @@ void MyGLCanvas::ResetProjectionMode()
         // Une fenetre reduite rapporte une hauteur nulle : sans garde, le ratio
         // vaut NaN et empoisonne la matrice de projection.
         const float aspect = (m_fWindowHeight > 0.f)? m_fWindowWidth/m_fWindowHeight : 1.f;
-        gluPerspective(m_fFovy, aspect, m_fNear, m_fFar);
+        gluPerspective(m_pTrackball->get_fov_y_deg (), aspect, m_fNear, m_fFar);
         glMatrixMode(GL_MODELVIEW);
         glLoadIdentity();
 

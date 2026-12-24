@@ -68,8 +68,6 @@ Polygon2::matching_arkin (Polygon2 *pol, int nn)
 		if (v3[2] >= 0.0) thetaB[i] = thetaB[i-1] + deviation;
 		else              thetaB[i] = thetaB[i-1] - deviation;
 	}
-	output_1array (thetaA, nn, "thetaA.dat");
-	output_1array (thetaB, nn, "thetaB.dat");
 	
 	/* compute the function d to minimize */
 	float *d = (float*)malloc(nn*sizeof(float));
@@ -108,7 +106,6 @@ Polygon2::matching_arkin (Polygon2 *pol, int nn)
 		//assert (term1 - term2 >= 0);
 		d[t] = sqrt (fabs(term1 - term2));
 	}
-	output_1array (d, nn, "d.dat");
 	
 	int index = search_min (d, nn);
 	printf ("t = %d\n", index);

@@ -8,11 +8,9 @@ template <class TValue>
 class TVector3
 {
 public:
-	// Listes d'initialisation plutot qu'affectations dans le corps : sans elles ces
-	// constructeurs `constexpr` sont purement decoratifs en C++17 -- affecter un
-	// membre non initialise n'est autorise en evaluation constante que depuis
-	// C++20, et le projet est en C++17 (CMakeLists.txt:5). Autrement dit
-	// `constexpr Vector3f v {1,2,3};` ne compilait pas.
+	// Listes d'initialisation plutot qu'affectations dans le corps : en C++17,
+	// affecter un membre non initialise n'est pas autorise en evaluation constante,
+	// et `constexpr Vector3f v {1,2,3};` ne compilerait pas.
 	constexpr TVector3 (TValue _x = 0, TValue _y = 0, TValue _z = 0) noexcept
 		: x (_x), y (_y), z (_z) {}
 
@@ -50,6 +48,8 @@ public:
 		return (x*(TValue)right.x + y*(TValue)right.y + z*(TValue)right.z);
 	}
 
+	// Division par zero : rend le vecteur nul, sans signal. L'appelant qui doit
+	// distinguer ce cas teste s avant.
 	inline constexpr TVector3<TValue>  operator / (const TValue s) const noexcept
 	{
 		return s ? TVector3<TValue>(x/s, y/s, z/s) : TVector3<TValue>(0, 0, 0);
@@ -97,6 +97,8 @@ public:
 		return *this;
 	}
 
+	// Division par zero : laisse le vecteur inchange, sans signal. L'appelant qui doit
+	// distinguer ce cas teste s avant.
 	inline constexpr TVector3<TValue> &operator /= (const TValue s) noexcept
 	{
 		if (s)
@@ -120,10 +122,8 @@ public:
 	inline operator const TValue*() const noexcept { return &x; }
 	inline operator TValue*() noexcept { return &x; }
 	// Selection de membre, et non arithmetique de pointeur : `&x` ne designe qu'un
-	// seul TValue, donc `((TValue*)&x)[i]` lisait au-dela de l'objet -- un acces
-	// hors bornes que l'analyse statique signalait a CHACUN des sites d'appel.
-	// Un indice hors [0,2] rabat desormais sur z (comportement defini) au lieu de
-	// sortir de l'objet. Utilisable en evaluation constante, ce que ne permettrait
+	// seul TValue, donc `((TValue*)&x)[i]` lirait au-dela de l'objet. Un indice hors
+	// [0,2] rabat sur z. Utilisable en evaluation constante, ce que ne permettrait
 	// pas une union (lire un membre inactif n'est jamais une expression constante).
 	inline constexpr const TValue operator[](int i) const noexcept
 	{ return (i == 0) ? x : ((i == 1) ? y : z); }
@@ -267,9 +267,7 @@ public:
 	}
 
 	// DISTANCE AU CARRE. Comparer des distances ne demande pas de racine : elle
-	// est monotone, donc l'ordre est le meme. Elle manquait, et des boucles de
-	// plus proche voisin -- k-means de cgimg, notamment -- payaient un sqrt par
-	// candidat pour une comparaison qui n'en a pas besoin.
+	// est monotone, donc l'ordre est le meme.
 	template <class S>
 	inline const TValue getSquaredDistance(const TVector3<S> &v2) const noexcept
 	{

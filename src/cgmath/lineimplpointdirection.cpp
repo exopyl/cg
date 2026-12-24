@@ -120,7 +120,7 @@ void LineImplPointDirection::fit (Vector3f *array, int n)
 	*/
 }
 
-void LineImplPointDirection::fit (Line **lines, int n)
+void LineImplPointDirection::fit (Line ** /*lines*/, int /*n*/)
 {
 }
 
@@ -157,7 +157,7 @@ LineImplPointDirection::get_point (double &x, double &y, double &z)
 * position
 */
 int
-LineImplPointDirection::get_position_with (Line* line)
+LineImplPointDirection::get_position_with (Line* /*line*/)
 {
 	assert (0);
 	return 0;
@@ -192,7 +192,7 @@ LineImplPointDirection::distance_with (Line &line)
 }
 
 double
-LineImplPointDirection::distance_with (Vector3f &pt)
+LineImplPointDirection::distance_with (Vector3f & /*pt*/)
 {
 	/*
 	CVector3d h, pth;
@@ -214,40 +214,6 @@ LineImplPointDirection::closest_point (Vector3f &pt, Vector3f &pt_on_line)
 	pt_on_line.Set (m_pt.x + position * m_dir.x,
 					 m_pt.y + position * m_dir.y,
 					 m_pt.z + position * m_dir.z);
-}
-
-void
-LineImplPointDirection::init_shortest_distance (Line* line1, Line* line2)
-{
-  double A1x, A1y, A1z, A2x, A2y, A2z, B1x, B1y, B1z, B2x, B2y, B2z;
-  float a[3], b[3], inter[3], vect[3];
-  bool true_intersection;
-  
-  Vector3f tmp1, tmp2;
-  bool infinite_lines = true;
-  float epsilon = 0.0001;
-
-  line1->get_point (A1x, A1y, A1z);
-  line1->get_direction (tmp2);
-  A2x = A1x + tmp2.x;
-  A2y = A1y + tmp2.y;
-  A2z = A1z + tmp2.z;
-  
-  line2->get_point (B1x, B1y, B1z);
-  line2->get_direction (tmp2);
-  B2x = B1x + tmp2.x;
-  B2y = B1y + tmp2.y;
-  B2z = B1z + tmp2.z;
-
-  IntersectLineSegments (A1x, A1y, A1z, A2x, A2y, A2z,
-			 B1x, B1y, B1z, B2x, B2y, B2z,
-			 infinite_lines, epsilon,
-			 a[0], a[1], a[2], b[0], b[1], b[2],
-			 inter[0], inter[1], inter[2], vect[0], vect[1], vect[2],
-			 true_intersection);
-
-  m_pt.Set (a[0], a[1], a[2]);
-  m_dir.Set (vect[0], vect[1], vect[2]);
 }
 
 /**

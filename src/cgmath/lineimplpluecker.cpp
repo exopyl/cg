@@ -105,16 +105,10 @@ void LineImplPluecker::fit (Line **lines, int n)
 
 	for (int i=0; i<n; i++)
 	{
-		// LE CAST PORTAIT SUR LE MAUVAIS OBJET : `lines[i]` est un `Line*`, pas une
-		// implementation, et le transtyper en C vers `LineImplPluecker*` lisait les
-		// champs de Pluecker a partir de l'adresse d'un Line -- comportement
-		// indefini, silencieux, dans du code non teste.
-		//
 		// L'implementation se demande a la ligne, et le transtypage est VERIFIE :
 		// une ligne rangee dans une autre representation (point + direction) n'a
-		// pas de coordonnees de Plucker a lire. On l'ignore plutot que de lire
-		// n'importe quoi -- c'est la seule reponse juste sans conversion prealable,
-		// que cette methode n'a pas mandat de declencher.
+		// pas de coordonnees de Plucker a lire. Elle est ignoree : la convertir
+		// n'est pas du ressort de cette methode.
 		LineImplPluecker *line_walk =
 			lines[i] != nullptr ? dynamic_cast<LineImplPluecker*> (lines[i]->m_lineImpl)
 			                    : nullptr;
@@ -143,7 +137,7 @@ void LineImplPluecker::fit (Line **lines, int n)
 		l23 += line_walk->m_l2 * line_walk->m_l3;
 	}
 
-	float data[36] = {	l44, l45, l46, l14, l24, l34,
+	[[maybe_unused]] float data[36] = {	l44, l45, l46, l14, l24, l34,
 		l45, l55, l56, l15, l25, l35,
 		l46, l56, l66, l16, l26, l36,
 		l14, l15, l16, l11, l12, l13,
@@ -242,27 +236,21 @@ LineImplPluecker::get_position_with (Line* line)
 * compute the closest point from the line
 */
 double
-LineImplPluecker::distance_with (Line &line)
+LineImplPluecker::distance_with (Line & /*line*/)
 {
 	assert (0);
 	return 0.0;
 }
 
 double
-LineImplPluecker::distance_with (Vector3f &pt)
+LineImplPluecker::distance_with (Vector3f & /*pt*/)
 {
 	assert (0);
 	return 0.0;
 }
 
 void
-LineImplPluecker::closest_point (Vector3f &pt, Vector3f &pt_on_line)
-{
-	assert (0);
-}
-
-void
-LineImplPluecker::init_shortest_distance (Line* line1, Line* line2)
+LineImplPluecker::closest_point (Vector3f & /*pt*/, Vector3f & /*pt_on_line*/)
 {
 	assert (0);
 }

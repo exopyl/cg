@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cfloat>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <vector>
 
@@ -650,4 +652,67 @@ TEST(TEST_cgmath_orbit_camera, framing_one_model_targets_it_and_not_the_whole_sc
 	ProjectToPixels(other, TVector3<float>(500.f, 0.f, 0.f), W, H, &bx, &by);
 	std::cout << "[ FRAME    ] cadre sur A : centre B -> " << bx << " px\n";
 	EXPECT_GT(std::fabs(bx - 0.5f * W), 1.5f * W);
+}
+
+// La sphere cadree tient dans le champ vertical avec 20 % de marge, quel que soit
+// le champ, et Frame place l'oeil a cette distance.
+TEST(TEST_cgmath_orbit_camera, framing_distance_is_the_one_frame_applies)
+{
+	const float bMin[3] = { 1.f, -2.f, 3.f };
+	const float bMax[3] = { 5.f,  7.f, 4.f };
+	const float radius = BoundingSphereOfBox(bMin, bMax).radius;
+
+	for (float fovDeg : { 20.f, 45.f, 90.f })
+	{
+		OrbitCamera cam;
+		cam.SetFovY(fovDeg * PI / 180.f);
+		cam.Frame(bMin, bMax);
+
+		EXPECT_EQ(cam.GetDistance(), cam.FramingDistance(radius));
+		EXPECT_NEAR(std::asin(1.2f * radius / cam.GetDistance()), 0.5f * cam.GetFovY(), 1e-5f);
+	}
+}
+
+// Une valeur non finie laisserait la matrice de vue inexploitable jusqu'a la fin
+// de la session : elle est ignoree.
+TEST(TEST_cgmath_orbit_camera, non_finite_inputs_leave_the_state_unchanged)
+{
+	const OrbitCamera reference = MakeOffCenterCamera(100.f);
+	const float inf = std::numeric_limits<float>::infinity();
+	const float nan = std::numeric_limits<float>::quiet_NaN();
+
+	const float box[3] = { 1.f, 1.f, 1.f };
+	const float inverted[3] = { -1.f, -1.f, -1.f };
+	const float emptyMin[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
+	const float emptyMax[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+
+	for (float bad : { nan, inf, -inf })
+	{
+		OrbitCamera cam = reference;
+		const float axis[3] = { 0.f, 1.f, 0.f };
+		const float badAxis[3] = { 0.f, bad, 0.f };
+		const float badBox[3] = { 0.f, bad, 0.f };
+		float rotation[16] = { 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f,
+		                       0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f };
+		rotation[5] = bad;
+
+		cam.SetDistance(bad);
+		cam.SetFovY(bad);
+		cam.SetPivot(0.f, bad, 0.f);
+		cam.SetPivot(TVector3<float>(bad, 0.f, 0.f));
+		cam.SetRotation(rotation);
+		cam.Orbit(axis, bad);
+		cam.Orbit(badAxis, 1.f);
+		cam.PanScreen(bad, 0.f, 100);
+		cam.Frame(badBox, box);
+		cam.Frame(inverted, badBox);
+		cam.Frame(box, inverted);
+		cam.Frame(emptyMin, emptyMax);
+
+		EXPECT_EQ(cam.GetDistance(), reference.GetDistance());
+		EXPECT_EQ(cam.GetFovY(), reference.GetFovY());
+		for (int row = 0; row < 4; ++row)
+			for (int col = 0; col < 4; ++col)
+				EXPECT_EQ(cam.GetViewMatrix().at(row, col), reference.GetViewMatrix().at(row, col));
+	}
 }

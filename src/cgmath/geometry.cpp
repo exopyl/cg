@@ -77,19 +77,14 @@ float point_triangle_distance2 (const float *p, const float *a, const float *b, 
 	return dx*dx + dy*dy + dz*dz;
 }
 
-Geometry::Geometry()
-{
-	m_pAABox = nullptr;
-}
-
 //
 //
 bool Geometry::GetIntersectionBboxWithRay (const Vector3f &o, const Vector3f &d) const
 {
-	if (m_pAABox)
+	if (m_aabox)
 	{
 		Ray r (Vector3 (o[0], o[1], o[2]), Vector3 (d[0], d[1], d[2]));
-		return m_pAABox->intersection (r, 0., 100.);
+		return m_aabox->intersection (r, 0., 100.);
 	}
 	else
 		return true;
@@ -658,8 +653,8 @@ int Triangle::GetIntersectionWithRay (const Vector3f &vO, const Vector3f &vD, fl
 	u = m_v[1] - m_v[0];
 	v = m_v[2] - m_v[0];
 	n = (u).CrossProduct (v);
-    if ((n).getLength () == 0.)      // triangle is degenerate
-        return -1;                  // do not deal with this case
+	if ((n).getLength () == 0.)      // triangle is degenerate
+		return -1;                  // do not deal with this case
 	(n).Normalize ();
 
 	w0 = vO -  m_v[0];
@@ -671,8 +666,8 @@ int Triangle::GetIntersectionWithRay (const Vector3f &vO, const Vector3f &vD, fl
             return 2;
         else return 0;              // ray disjoint from plane
     }
-	if (b >= 0.) // culling : triangle doesn't face the ray
-		return 0;
+    if (b >= 0.) // culling : triangle doesn't face the ray
+        return 0;
 
     // get intersect point of ray with triangle plane
     r = a / b;
@@ -702,8 +697,8 @@ int Triangle::GetIntersectionWithRay (const Vector3f &vO, const Vector3f &vD, fl
     if (s < 0.0 || s > 1.0)         // I is outside T
         return 0;
     t = (uv * wu - uu * wv) / D;
-    if (t < 0.0 || (s + t) > 1.0)  // I is outside T
-        return 0;
+	if (t < 0.0 || (s + t) > 1.0)  // I is outside T
+		return 0;
 
 	*_t = r;
 

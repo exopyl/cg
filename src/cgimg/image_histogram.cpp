@@ -111,9 +111,6 @@ void ImgHistogram::equalize_bezier (Img& img, CurveBezier *bezier)
 	     bezier->eval_on_x ((float)i, pt);
 	     bezier_interpolated[i] = pt.y;
      }
-     output_1array (bezier_interpolated, 256, "output.dat");
-
-     bezier->export_interpolated ((char*)"bezier.dat", 256);
 
      // image mapping
      for (unsigned int j=0; j<img.m_iHeight; j++)

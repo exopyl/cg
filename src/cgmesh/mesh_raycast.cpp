@@ -12,16 +12,10 @@ namespace {
 // `tri` est passe en parametre pour que l'appelant le reutilise d'une iteration a
 // l'autre, et ses sommets sont ecrits DIRECTEMENT plutot que par Triangle::Init.
 //
-// Init construit une AABox par `make_unique`, soit une allocation et une
-// liberation par triangle ET par rayon -- le cout dominant de ce fichier. Or
-// GetIntersectionWithRay (cgmath/geometry.cpp) ne lit que `m_v` : la boite
-// n'etait ni consultee ici, ni ailleurs sur ce chemin. On paie donc un tas pour
-// une donnee que personne ne regarde.
-//
-// Le motif est celui qu'Octree::Split applique deja au meme type
-// (octree.cpp:305-314), pour la meme raison et avec le meme commentaire : un
-// Triangle construit par defaut garde m_pAABox == nullptr, et remplir m_v ne le
-// cree pas.
+// Init calcule aussi la boite du triangle, que GetIntersectionWithRay
+// (cgmath/geometry.cpp) ne consulte pas : elle ne lit que `m_v`. Un Triangle
+// construit par defaut n'a pas de boite, et remplir m_v ne la cree pas. Octree::Split
+// suit le meme motif.
 void TestTriangle (Triangle &tri, const Mesh &mesh,
                    unsigned int a, unsigned int b, unsigned int c,
                    const Vector3f &vOrig, const Vector3f &vDirection,

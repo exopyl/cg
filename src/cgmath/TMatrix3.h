@@ -23,17 +23,17 @@ public:
 	// Constructors
 	//
 
-	TMatrix3<TValue>()
+	TMatrix3()
 	{
 		SetIdentity();
 	}
 
-	TMatrix3<TValue>(TValue *mat)
+	TMatrix3(TValue *mat)
 	{
 		std::memcpy( m_Mat, mat, 9*sizeof(TValue) );
 	}
 
-	TMatrix3<TValue>(
+	TMatrix3(
 				TValue m0, TValue m3, TValue m6,
 				TValue m1, TValue m4, TValue m7,
 				TValue m2, TValue m5, TValue m8
@@ -46,8 +46,7 @@ public:
 
 	// Rule of zero: m_Mat is a plain array, so the implicit destructor, copy/move
 	// ctors and copy/move assignment are all correct and keep TMatrix3 trivially
-	// copyable. (A user empty ~TMatrix3 + hand-written operator= used to defeat
-	// that for no reason.)
+	// copyable.
 
 	//
 	// Operators
@@ -162,13 +161,6 @@ public:
 		m_Mat[1][0]=m1; m_Mat[1][1]=m4; m_Mat[1][2]=m7;
 		m_Mat[2][0]=m2; m_Mat[2][1]=m5; m_Mat[2][2]=m8;
 	}
-
-	// Multiply(TValue*) A ETE RETIRE : il rendait un pointeur vers `res`, une
-	// variable LOCALE detruite au retour -- comportement indefini arme, dans une
-	// methode que personne n'appelait. Le cast final vers TMatrix3 n'avait pas
-	// davantage de sens. La multiplication en place se fait par `*this = *this * m`,
-	// que l'operateur * couvre et que les tests exercent.
-
 
 	//
 	// ROTATION
@@ -421,10 +413,6 @@ public:
 	{
 		// Compute the inverse into OutMatrix, leaving *this unchanged.
 		// Returns false if the matrix is singular.
-		// (Previously the body was entirely commented out: OutMatrix was left at
-		//  identity and the function returned true, so callers such as
-		//  bundle.cpp / regions_vertices_cylinders.cpp / vmeshes.cpp silently got a
-		//  wrong "inverse". Now delegates to the working in-place Inverse().)
 		OutMatrix = *this;
 		return OutMatrix.Inverse();
 	}
@@ -589,7 +577,7 @@ bool QLalgorithm (TValue diag[3], TValue subd[3])
 /**
 * Used by the method solving the eigensystem.
 */
-void decreasingsort (TValue diag[3], TValue subd[3])
+void decreasingsort (TValue diag[3])
 {
   int i0, i1, i2;
 
@@ -644,7 +632,7 @@ int SolveEigensystem (TVector3<TValue>& e1, TVector3<TValue>& e2, TVector3<TValu
   // NOTE: a singular (det == 0) symmetric matrix is still diagonalizable — its
   // smallest eigenvalue is simply 0. This is precisely the case of a perfectly
   // planar point set in least-squares plane fitting, so we must NOT bail out on
-  // det == 0 (doing so left the eigenvectors uninitialized for callers).
+  // det == 0.
   if (isSymmetric ())
   {
 	  TMatrix3<TValue> tmp (*this);
@@ -653,7 +641,7 @@ int SolveEigensystem (TVector3<TValue>& e1, TVector3<TValue>& e2, TVector3<TValu
 	  TValue subd[3] = {0.0, 0.0, 0.0};
 	  tmp.tridiagonal    (diag, subd);
 	  const bool converged = tmp.QLalgorithm (diag, subd);
-	  tmp.decreasingsort (diag, subd);
+	  tmp.decreasingsort (diag);
 
 	  e1.Set (tmp.m_Mat[0][0], tmp.m_Mat[1][0], tmp.m_Mat[2][0]);
 	  e2.Set (tmp.m_Mat[0][1], tmp.m_Mat[1][1], tmp.m_Mat[2][1]);
@@ -666,10 +654,6 @@ int SolveEigensystem (TVector3<TValue>& e1, TVector3<TValue>& e2, TVector3<TValu
 	  return false;
   }
 }
-
-	// (A second, non-const Cramer solver `SolveLinearsystem(TVector3, TVector3&)`
-	//  used to live here — an unused duplicate of the const SolveLinearSystem
-	//  above; removed.)
 
 	//
 	// IOstream
