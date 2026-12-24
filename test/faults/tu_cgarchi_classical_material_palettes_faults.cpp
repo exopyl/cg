@@ -84,8 +84,9 @@ TEST(TEST_cgarchi_classical_material_palettes_faults, an_allocation_failure_leav
         const std::uint64_t revision = mesh->GetRevision();
 
         bool threw = false;
-        ArmThreadAllocationFailure(k);
         const ThreadAllocationPeak memory = MeasureThreadAllocationPeak([&] {
+            // Arme ici : la construction du std::function peut elle-meme allouer.
+            ArmThreadAllocationFailure(k);
             try
             {
                 ApplyClassMaterials(*mesh, ranges.data(), ranges.size(), palette);
