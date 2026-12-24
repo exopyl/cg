@@ -1,11 +1,11 @@
 // ============================================================================
-//  3ds Max (.max) import -- PARTIEL : Editable Poly + materiau Standard
+//  3ds Max (.max) import -- PARTIEL
 // ============================================================================
 //
 // Deux points d'entree (mesh_io.h), comme pour le FBX :
 //
-//   * MeshIO::import_max_parts : un Mesh par noeud portant un Editable Poly.
-//     C'est ce que sert VMeshesIO::load ;
+//   * MeshIO::import_max_parts : un Mesh par noeud lu. C'est ce que sert
+//     VMeshesIO::load ;
 //   * MeshIO::import_max : tous ces noeuds fusionnes en un seul Mesh. C'est ce
 //     que sert Mesh::load (natif).
 //
@@ -13,8 +13,21 @@
 // ce lecteur a ete ecrit a partir de l'OBSERVATION de fichiers .max (format de
 // donnees, aucun code ni SDK Autodesk). Il ne lit que ce qui est STOCKE tel
 // quel dans le fichier ; ce que 3ds Max recalcule a l'ouverture est hors de
-// portee. Couvert / non couvert :
+// portee. Le conteneur est commun (max_file.h) ; la suite depend de la version,
+// donnee par le nom de la table des classes.
 //
+// 3ds Max R1 et R2, 1997-1999 (ClassDirectory, ClassDirectory2) -- max_legacy.cpp
+// et max_legacy_materials.cpp :
+//   lu       : MeshObject (sommets, faces, UV, ID de materiau, groupes de
+//              lissage), transformations du noeud et de ses parents APPLIQUEES,
+//              materiaux Standard et Multi/Sub-Object en MaterialPbr, cartes de
+//              diffuse et d'opacite (Bitmap, Mask, Composite) cherchees a cote du
+//              .max puis dans maps/ ;
+//   SIGNALE  : autres classes d'objets (cameras, lumieres, assistants), autres
+//              canaux de carte dont le relief, autres classes de carte,
+//              animation, textures absentes.
+//
+// Versions suivantes (ClassDirectory3) -- ce fichier :
 //   lu       : Editable Poly (sommets, polygones triangules), nom du noeud,
 //              materiau Standard (nom + couleur diffuse du shader Blinn/Phong) ;
 //   SIGNALE  : tout noeud dont l'objet n'est pas un Editable Poly (primitives,
@@ -23,541 +36,51 @@
 //              base ; idem pour une transformation non identite (non appliquee)
 //              et un materiau autre que Standard (gris par defaut) ;
 //   absent   : textures et UV, Multi/Sub-Object (ID de materiau par face
-//              ignore), unites systeme (les coordonnees sont reprises telles
-//              quelles, 1 unite Max = 1 mm du depot), animation.
+//              ignore), animation.
 //
-// Valide sur un seul fichier reel (3ds Max 2018, un Editable Poly, un Standard)
-// et sur des fichiers synthetiques (test/data/max/). Voir test/tu_cgmesh_io_max.cpp.
+// Unites : les coordonnees sont reprises telles quelles, 1 unite Max = 1 mm du
+// depot.
 //
-// ---------- Conteneur ---------------------------------------------------------
-//
-// Un .max est un Compound File Binary (OLE2, [MS-CFB]). Flux utilises :
-//   ClassDirectory3 : table des classes (ClassID, SuperClassID, nom) ;
-//   Scene           : un bloc conteneur 0x2023 dont chaque enfant est un OBJET
-//                     de la scene ; l'id du bloc enfant est l'index de sa
-//                     classe dans ClassDirectory3, son rang est son index objet.
-//
-// Bloc : u16 id, u32 taille (en-tete compris, bit 31 = conteneur) ; une taille
-// nulle annonce un u64 (bit 63 = conteneur), en-tete de 14 octets.
-//
-// Les classes sont reconnues par (ClassID, SuperClassID), jamais par leur nom :
-// celui-ci vient des greffons et peut etre traduit.
+// Valide sur quatre fichiers reels R1 et R2, un seul fichier reel de version
+// posterieure (3ds Max 2018, un Editable Poly, un Standard) et des fichiers
+// synthetiques (test/data/max/). Voir test/tu_cgmesh_io_max.cpp.
 // ============================================================================
 
 #include "mesh_io.h"
 #include "mesh.h"
 #include "material.h"
+#include "max_file.h"
+#include "max_legacy.h"
 
-#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
-#include <fstream>
-#include <iterator>
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
 
-// ---------- Lecture bornee ----------------------------------------------------
-
-bool rd16 (const std::vector<uint8_t>& b, size_t off, uint16_t& v)
-{
-	if (off > b.size () || b.size () - off < 2)
-		return false;
-	v = (uint16_t)(b[off] | (b[off + 1] << 8));
-	return true;
-}
-
-bool rd32 (const uint8_t* p, size_t size, size_t off, uint32_t& v)
-{
-	if (off > size || size - off < 4)
-		return false;
-	v = (uint32_t)p[off] | ((uint32_t)p[off + 1] << 8) | ((uint32_t)p[off + 2] << 16) | ((uint32_t)p[off + 3] << 24);
-	return true;
-}
-
-bool rd32 (const std::vector<uint8_t>& b, size_t off, uint32_t& v)
-{
-	return rd32 (b.data (), b.size (), off, v);
-}
-
-bool rd64 (const uint8_t* p, size_t size, size_t off, uint64_t& v)
-{
-	uint32_t lo, hi;
-	if (!rd32 (p, size, off, lo) || !rd32 (p, size, off + 4, hi))
-		return false;
-	v = ((uint64_t)hi << 32) | lo;
-	return true;
-}
-
-float asFloat (uint32_t u)
-{
-	float f;
-	std::memcpy (&f, &u, 4);
-	return f;
-}
-
-// ---------- Compound File Binary ----------------------------------------------
-
-class CompoundFile
-{
-public:
-	bool open (const char* filename, std::string& err)
-	{
-		std::ifstream in (filename, std::ios::binary);
-		if (!in)
-		{
-			err = "cannot open file";
-			return false;
-		}
-		data_.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char> ());
-
-		static const uint8_t kSig[8] = { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1 };
-		if (data_.size () < 512 || std::memcmp (data_.data (), kSig, 8) != 0)
-		{
-			err = "not a Compound File (OLE2) container";
-			return false;
-		}
-		uint16_t sshift, mshift;
-		rd16 (data_, 0x1E, sshift);
-		rd16 (data_, 0x20, mshift);
-		if ((sshift != 9 && sshift != 12) || mshift != 6)
-		{
-			err = "unsupported sector size";
-			return false;
-		}
-		ssz_ = (size_t)1 << sshift;
-		mssz_ = (size_t)1 << mshift;
-
-		uint32_t nFat, firstDir, cutoff, firstMiniFat, nMiniFat, firstDifat, nDifat;
-		rd32 (data_, 0x2C, nFat);
-		rd32 (data_, 0x30, firstDir);
-		rd32 (data_, 0x38, cutoff);
-		rd32 (data_, 0x3C, firstMiniFat);
-		rd32 (data_, 0x40, nMiniFat);
-		rd32 (data_, 0x44, firstDifat);
-		rd32 (data_, 0x48, nDifat);
-		cutoff_ = cutoff;
-
-		// DIFAT : 109 entrees dans l'en-tete, puis une chaine de secteurs.
-		std::vector<uint32_t> fatSectors;
-		for (size_t i = 0; i < 109; ++i)
-		{
-			uint32_t s;
-			rd32 (data_, 0x4C + 4 * i, s);
-			if (s < kMaxRegSect)
-				fatSectors.push_back (s);
-		}
-		uint32_t s = firstDifat;
-		for (uint32_t k = 0; k < nDifat && s < kMaxRegSect; ++k)
-		{
-			const size_t base = offsetOf (s);
-			const size_t perSector = ssz_ / 4;
-			for (size_t i = 0; i + 1 < perSector; ++i)
-			{
-				uint32_t v;
-				if (!rd32 (data_, base + 4 * i, v))
-				{
-					err = "truncated DIFAT";
-					return false;
-				}
-				if (v < kMaxRegSect)
-					fatSectors.push_back (v);
-			}
-			if (!rd32 (data_, base + ssz_ - 4, s))
-			{
-				err = "truncated DIFAT";
-				return false;
-			}
-		}
-		if (fatSectors.size () > nFat)
-			fatSectors.resize (nFat);
-
-		for (uint32_t fs : fatSectors)
-		{
-			const size_t base = offsetOf (fs);
-			for (size_t i = 0; i < ssz_ / 4; ++i)
-			{
-				uint32_t v;
-				if (!rd32 (data_, base + 4 * i, v))
-				{
-					err = "truncated FAT";
-					return false;
-				}
-				fat_.push_back (v);
-			}
-		}
-
-		std::vector<uint8_t> dir;
-		if (!chain (fat_, firstDir, dir, err))
-			return false;
-		for (size_t off = 0; off + 128 <= dir.size (); off += 128)
-		{
-			Entry e;
-			uint16_t nameLen;
-			rd16 (dir, off + 0x40, nameLen);
-			for (size_t i = 0; i + 2 < nameLen && i < 64; i += 2)
-				e.name.push_back ((char16_t)(dir[off + i] | (dir[off + i + 1] << 8)));
-			e.type = dir[off + 0x42];
-			rd32 (dir, off + 0x44, e.left);
-			rd32 (dir, off + 0x48, e.right);
-			rd32 (dir, off + 0x4C, e.child);
-			rd32 (dir, off + 0x74, e.start);
-			uint64_t size;
-			rd64 (dir.data (), dir.size (), off + 0x78, size);
-			e.size = ssz_ == 512 ? (size & 0xFFFFFFFFu) : size;
-			entries_.push_back (e);
-		}
-		if (entries_.empty () || entries_[0].type != 5)
-		{
-			err = "missing root entry";
-			return false;
-		}
-
-		if (nMiniFat > 0)
-		{
-			std::vector<uint8_t> mf;
-			if (!chain (fat_, firstMiniFat, mf, err))
-				return false;
-			miniFat_.resize (mf.size () / 4);
-			for (size_t i = 0; i < miniFat_.size (); ++i)
-				rd32 (mf, 4 * i, miniFat_[i]);
-		}
-		if (entries_[0].size > 0)
-		{
-			if (!chain (fat_, entries_[0].start, miniStream_, err))
-				return false;
-			if (miniStream_.size () > entries_[0].size)
-				miniStream_.resize ((size_t)entries_[0].size);
-		}
-		return true;
-	}
-
-	// Flux de premier niveau, par nom (ASCII).
-	bool read (const char* name, std::vector<uint8_t>& out, std::string& err) const
-	{
-		const Entry* e = findChild (entries_[0].child, name, 0);
-		if (!e || e->type != 2)
-		{
-			err = std::string ("missing stream ") + name;
-			return false;
-		}
-		bool ok;
-		if (e->size < cutoff_)
-			ok = miniChain (e->start, out, err);
-		else
-			ok = chain (fat_, e->start, out, err);
-		if (!ok)
-			return false;
-		if (out.size () < e->size)
-		{
-			err = std::string ("truncated stream ") + name;
-			return false;
-		}
-		out.resize ((size_t)e->size);
-		return true;
-	}
-
-private:
-	static constexpr uint32_t kMaxRegSect = 0xFFFFFFFAu;
-	static constexpr uint32_t kNone       = 0xFFFFFFFFu;
-
-	struct Entry
-	{
-		std::u16string name;
-		uint8_t type = 0;
-		uint32_t left = kNone, right = kNone, child = kNone, start = 0;
-		uint64_t size = 0;
-	};
-
-	size_t offsetOf (uint32_t sector) const
-	{
-		return ((size_t)sector + 1) * ssz_;
-	}
-
-	bool chain (const std::vector<uint32_t>& fat, uint32_t s, std::vector<uint8_t>& out, std::string& err) const
-	{
-		out.clear ();
-		size_t guard = 0;
-		while (s < kMaxRegSect)
-		{
-			const size_t off = offsetOf (s);
-			if (s >= fat.size () || off > data_.size () || ++guard > fat.size ())
-			{
-				err = "corrupt sector chain";
-				return false;
-			}
-			const size_t n = std::min (ssz_, data_.size () - off);
-			out.insert (out.end (), data_.begin () + off, data_.begin () + off + n);
-			s = fat[s];
-		}
-		return true;
-	}
-
-	bool miniChain (uint32_t s, std::vector<uint8_t>& out, std::string& err) const
-	{
-		out.clear ();
-		size_t guard = 0;
-		while (s < kMaxRegSect)
-		{
-			const size_t off = (size_t)s * mssz_;
-			if (s >= miniFat_.size () || off + mssz_ > miniStream_.size () || ++guard > miniFat_.size ())
-			{
-				err = "corrupt mini sector chain";
-				return false;
-			}
-			out.insert (out.end (), miniStream_.begin () + off, miniStream_.begin () + off + mssz_);
-			s = miniFat_[s];
-		}
-		return true;
-	}
-
-	// Parcours de l'arbre rouge-noir des freres (gauche / droite).
-	const Entry* findChild (uint32_t idx, const char* name, int depth) const
-	{
-		if (idx >= entries_.size () || depth > 64)
-			return nullptr;
-		const Entry& e = entries_[idx];
-		bool same = e.name.size () == std::strlen (name);
-		for (size_t i = 0; same && i < e.name.size (); ++i)
-			same = e.name[i] == (char16_t)(unsigned char)name[i];
-		if (same)
-			return &e;
-		if (const Entry* l = findChild (e.left, name, depth + 1))
-			return l;
-		return findChild (e.right, name, depth + 1);
-	}
-
-	std::vector<uint8_t> data_;
-	size_t ssz_ = 512, mssz_ = 64;
-	uint32_t cutoff_ = 4096;
-	std::vector<uint32_t> fat_, miniFat_;
-	std::vector<uint8_t> miniStream_;
-	std::vector<Entry> entries_;
-};
-
-// ---------- Blocs ---------------------------------------------------------------
-
-struct Chunk
-{
-	uint16_t id = 0;
-	bool container = false;
-	const uint8_t* data = nullptr;   // charge utile (feuille), dans le flux
-	size_t size = 0;
-	std::vector<Chunk> children;
-
-	const Chunk* find (uint16_t cid) const
-	{
-		for (const Chunk& c : children)
-			if (c.id == cid)
-				return &c;
-		return nullptr;
-	}
-	bool u32 (size_t off, uint32_t& v) const { return rd32 (data, size, off, v); }
-};
-
-bool parseChunks (const uint8_t* p, size_t size, std::vector<Chunk>& out, int depth)
-{
-	if (depth > 64)
-		return false;
-	size_t off = 0;
-	while (off < size)
-	{
-		if (size - off < 6)
-			return false;
-		Chunk c;
-		c.id = (uint16_t)(p[off] | (p[off + 1] << 8));
-		uint32_t sz32;
-		rd32 (p, size, off + 2, sz32);
-		uint64_t sz;
-		size_t hdr = 6;
-		if (sz32 == 0)
-		{
-			if (!rd64 (p, size, off + 6, sz))
-				return false;
-			hdr = 14;
-			c.container = (sz >> 63) != 0;
-			sz &= ~(1ull << 63);
-		}
-		else
-		{
-			c.container = (sz32 & 0x80000000u) != 0;
-			sz = sz32 & 0x7FFFFFFFu;
-		}
-		if (sz < hdr || sz > size - off)
-			return false;
-		if (c.container)
-		{
-			if (!parseChunks (p + off + hdr, (size_t)sz - hdr, c.children, depth + 1))
-				return false;
-		}
-		else
-		{
-			c.data = p + off + hdr;
-			c.size = (size_t)sz - hdr;
-		}
-		out.push_back (std::move (c));
-		off += (size_t)sz;
-	}
-	return true;
-}
-
-std::string utf16ToUtf8 (const Chunk* c)
-{
-	std::string s;
-	if (!c || c->container)
-		return s;
-	for (size_t i = 0; i + 1 < c->size; i += 2)
-	{
-		uint32_t u = c->data[i] | (c->data[i + 1] << 8);
-		if (u == 0)
-			break;
-		if (u >= 0xD800 && u < 0xDC00 && i + 3 < c->size)
-		{
-			const uint32_t lo = c->data[i + 2] | (c->data[i + 3] << 8);
-			if (lo >= 0xDC00 && lo < 0xE000)
-			{
-				u = 0x10000 + ((u - 0xD800) << 10) + (lo - 0xDC00);
-				i += 2;
-			}
-		}
-		if (u < 0x80)
-			s += (char)u;
-		else if (u < 0x800)
-		{
-			s += (char)(0xC0 | (u >> 6));
-			s += (char)(0x80 | (u & 0x3F));
-		}
-		else if (u < 0x10000)
-		{
-			s += (char)(0xE0 | (u >> 12));
-			s += (char)(0x80 | ((u >> 6) & 0x3F));
-			s += (char)(0x80 | (u & 0x3F));
-		}
-		else
-		{
-			s += (char)(0xF0 | (u >> 18));
-			s += (char)(0x80 | ((u >> 12) & 0x3F));
-			s += (char)(0x80 | ((u >> 6) & 0x3F));
-			s += (char)(0x80 | (u & 0x3F));
-		}
-	}
-	return s;
-}
+using cgmax::asFloat;
+using cgmax::Chunk;
+using cgmax::ClassKey;
+using cgmax::isNode;
+using cgmax::isStandardMtl;
+using cgmax::loadScene;
+using cgmax::refList;
+using cgmax::refMap;
+using cgmax::Scene;
+using cgmax::utf16ToUtf8;
 
 // ---------- Classes reconnues ---------------------------------------------------
 
-struct ClassKey
-{
-	uint32_t a = 0, b = 0, super = 0;
-	std::string name;
-	bool is (uint32_t ca, uint32_t cb, uint32_t sc) const { return a == ca && b == cb && super == sc; }
-};
-
-constexpr uint32_t kSuperNode     = 0x0001;
 constexpr uint32_t kSuperGeom     = 0x0010;
-constexpr uint32_t kSuperMaterial = 0x0C00;
 constexpr uint32_t kSuperShader   = 0x10B0;
 constexpr uint32_t kSuperPB2      = 0x0082;
 
-bool isNode (const ClassKey& k)         { return k.is (1, 0, kSuperNode); }
 bool isEditablePoly (const ClassKey& k) { return k.is (0x1BF8338D, 0x192F6098, kSuperGeom); }
-bool isStandardMtl (const ClassKey& k)  { return k.is (2, 0, kSuperMaterial); }
-
-// Objet de la scene : bloc + classe.
-struct Scene
-{
-	std::vector<uint8_t> stream;          // possede les octets pointes par les blocs
-	std::vector<Chunk> objects;
-	std::vector<ClassKey> classes;
-
-	const ClassKey* classOf (size_t i) const
-	{
-		if (i >= objects.size () || objects[i].id >= classes.size ())
-			return nullptr;
-		return &classes[objects[i].id];
-	}
-	const Chunk* object (int64_t i) const
-	{
-		return i >= 0 && (size_t)i < objects.size () ? &objects[(size_t)i] : nullptr;
-	}
-};
-
-// Liste de references 0x2034 : index d'objet par emplacement (-1 = vide).
-std::vector<int32_t> refList (const Chunk& o)
-{
-	std::vector<int32_t> r;
-	if (const Chunk* c = o.find (0x2034))
-		for (size_t off = 0; off + 4 <= c->size; off += 4)
-		{
-			uint32_t v;
-			c->u32 (off, v);
-			r.push_back ((int32_t)v);
-		}
-	return r;
-}
-
-// Liste de references creuse 0x2035 : [nb emplacements, (emplacement, index)...].
-std::map<uint32_t, int32_t> refMap (const Chunk& o)
-{
-	std::map<uint32_t, int32_t> r;
-	if (const Chunk* c = o.find (0x2035))
-		for (size_t off = 4; off + 8 <= c->size; off += 8)
-		{
-			uint32_t slot, idx;
-			c->u32 (off, slot);
-			c->u32 (off + 4, idx);
-			r[slot] = (int32_t)idx;
-		}
-	return r;
-}
-
-bool loadScene (const char* filename, Scene& scene, std::string& err)
-{
-	CompoundFile cf;
-	if (!cf.open (filename, err))
-		return false;
-
-	std::vector<uint8_t> dir;
-	if (!cf.read ("ClassDirectory3", dir, err))
-		return false;
-	std::vector<Chunk> entries;
-	if (!parseChunks (dir.data (), dir.size (), entries, 0))
-	{
-		err = "corrupt ClassDirectory3";
-		return false;
-	}
-	for (const Chunk& e : entries)
-	{
-		ClassKey k;
-		const Chunk* hdr = e.find (0x2060);
-		uint32_t dll;
-		if (!hdr || !hdr->u32 (0, dll) || !hdr->u32 (4, k.a) || !hdr->u32 (8, k.b) || !hdr->u32 (12, k.super))
-		{
-			err = "corrupt class entry";
-			return false;
-		}
-		k.name = utf16ToUtf8 (e.find (0x2042));
-		scene.classes.push_back (k);
-	}
-
-	if (!cf.read ("Scene", scene.stream, err))
-		return false;
-	std::vector<Chunk> top;
-	if (!parseChunks (scene.stream.data (), scene.stream.size (), top, 0) || top.size () != 1
-	    || top[0].id != 0x2023 || !top[0].container)
-	{
-		// Certaines versions compressent le flux Scene : non gere.
-		err = "unsupported or compressed Scene stream";
-		return false;
-	}
-	scene.objects = std::move (top[0].children);
-	return true;
-}
 
 // ---------- Editable Poly --------------------------------------------------------
 
@@ -860,18 +383,20 @@ std::unique_ptr<Material> convertMaterial (const Scene& scene, int32_t idx, cons
 
 // ---------- Scene -> pieces ----------------------------------------------------------
 
-bool readParts (const char* filename, std::vector<Part>& parts, const char* caller)
+bool openScene (const char* filename, Scene& scene, const char* caller)
 {
 	if (!filename)
 		return false;
-	Scene scene;
 	std::string err;
-	if (!loadScene (filename, scene, err))
-	{
-		std::fprintf (stderr, "%s: %s: %s\n", caller, filename, err.c_str ());
-		return false;
-	}
+	if (loadScene (filename, scene, err))
+		return true;
+	std::fprintf (stderr, "%s: %s: %s\n", caller, filename, err.c_str ());
+	return false;
+}
 
+bool readParts (const Scene& scene, const char* filename, std::vector<Part>& parts, const char* caller)
+{
+	std::string err;
 	for (size_t i = 0; i < scene.objects.size (); ++i)
 	{
 		const ClassKey* k = scene.classOf (i);
@@ -959,12 +484,97 @@ Mesh* buildMesh (std::vector<Part*> parts)
 	return mesh;
 }
 
+// ---------- Scenes R1 et R2 -----------------------------------------------------------
+
+// Pose les pieces dans `mesh`, sommets et materiaux concatenes. Les materiaux de
+// `model` designes par les pieces sont CLONES : les images restent partagees.
+void fillLegacyMesh (Mesh& mesh, const std::vector<const cgmax::LegacyPart*>& parts, const cgmax::LegacyModel& model)
+{
+	std::vector<float> positions, normals, uvs;
+	std::vector<unsigned int> corners;
+	size_t nVertices = 0, nCorners = 0;
+	bool anyUv = false;
+	for (const cgmax::LegacyPart* p : parts)
+	{
+		nVertices += p->positions.size () / 3;
+		nCorners += p->corners.size ();
+		anyUv = anyUv || !p->uvs.empty ();
+	}
+	positions.reserve (3 * nVertices);
+	normals.reserve (3 * nVertices);
+	corners.reserve (nCorners);
+	if (anyUv)
+		uvs.reserve (2 * nVertices);
+	for (const cgmax::LegacyPart* p : parts)
+	{
+		const unsigned int offset = (unsigned int)(positions.size () / 3);
+		positions.insert (positions.end (), p->positions.begin (), p->positions.end ());
+		normals.insert (normals.end (), p->normals.begin (), p->normals.end ());
+		for (unsigned int v : p->corners)
+			corners.push_back (v + offset);
+		if (anyUv)
+		{
+			uvs.insert (uvs.end (), p->uvs.begin (), p->uvs.end ());
+			uvs.resize (2 * (positions.size () / 3), 0.f);   // piece sans UV
+		}
+	}
+
+	mesh.Init ((unsigned int)nVertices, 0);
+	mesh.SetVertices (std::move (positions));
+	mesh.SetTriangleFaces (std::move (corners));
+
+	constexpr unsigned int kUnset = 0xFFFFFFFFu;
+	std::vector<unsigned int> materialOf (model.materials.size (), kUnset);
+	unsigned int tri = 0;
+	for (const cgmax::LegacyPart* p : parts)
+		for (unsigned int m : p->triMaterial)
+		{
+			if (materialOf[m] == kUnset)
+				materialOf[m] = mesh.Material_Add (model.materials[m]->clone ().release ());
+			auto face = mesh.FaceAt (tri++);
+			face->SetMaterialId ((int)materialOf[m]);
+			// UV paralleles aux sommets : les indices de coin sont ceux des sommets.
+			if (!p->uvs.empty ())
+			{
+				face->SetUsesTextureCoordinates (true);
+				face->InitTexCoord ();
+			}
+		}
+	if (anyUv)
+		mesh.SetTextureCoordinates (std::move (uvs), (unsigned int)nVertices);
+
+	// ComputeNormals pose les normales de FACE ; celles des sommets portent les
+	// groupes de lissage du fichier.
+	mesh.ComputeNormals ();
+	mesh.SetVertexNormals (std::move (normals));
+}
+
 }  // namespace
 
 bool MeshIO::import_max_parts (const char* filename, std::vector<Mesh*>& meshes)
 {
+	constexpr const char* caller = "MeshIO::import_max_parts";
+	Scene scene;
+	if (!openScene (filename, scene, caller))
+		return false;
+	if (scene.release != cgmax::Release::modern)
+	{
+		cgmax::Reporter report (caller);
+		cgmax::LegacyModel model;
+		if (!cgmax::readLegacyScene (scene, filename, report, model))
+			return false;
+		for (const cgmax::LegacyPart& p : model.parts)
+		{
+			auto mesh = std::make_unique<Mesh> ();
+			fillLegacyMesh (*mesh, { &p }, model);
+			mesh->SetName (p.name);
+			meshes.push_back (mesh.release ());
+		}
+		return true;
+	}
+
 	std::vector<Part> parts;
-	if (!readParts (filename, parts, "MeshIO::import_max_parts"))
+	if (!readParts (scene, filename, parts, caller))
 		return false;
 	for (Part& p : parts)
 		if (Mesh* m = buildMesh ({ &p }))
@@ -974,8 +584,25 @@ bool MeshIO::import_max_parts (const char* filename, std::vector<Mesh*>& meshes)
 
 int MeshIO::import_max (Mesh& mesh, const char* filename)
 {
+	constexpr const char* caller = "MeshIO::import_max";
+	Scene scene;
+	if (!openScene (filename, scene, caller))
+		return -1;
+	if (scene.release != cgmax::Release::modern)
+	{
+		cgmax::Reporter report (caller);
+		cgmax::LegacyModel model;
+		if (!cgmax::readLegacyScene (scene, filename, report, model))
+			return -1;
+		std::vector<const cgmax::LegacyPart*> all;
+		for (const cgmax::LegacyPart& p : model.parts)
+			all.push_back (&p);
+		fillLegacyMesh (mesh, all, model);
+		return 0;
+	}
+
 	std::vector<Part> parts;
-	if (!readParts (filename, parts, "MeshIO::import_max"))
+	if (!readParts (scene, filename, parts, caller))
 		return -1;
 	std::vector<Part*> all;
 	for (Part& p : parts)

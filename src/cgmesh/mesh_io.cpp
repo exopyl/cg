@@ -103,6 +103,8 @@ int MeshIO::save (const Mesh& mesh, const char *filename)
 		return MeshIO::export_ply(mesh, filename);
 	else if (strcmp(filename + (strlen(filename) - 4), ".stl") == 0)
 		return MeshIO::export_stl(mesh, filename);
+	else if (strcmp(filename + (strlen(filename) - 4), ".glb") == 0)
+		return MeshIO::export_glb(mesh, filename);
 
 	return -1;
 }

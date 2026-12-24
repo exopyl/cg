@@ -1,10 +1,10 @@
-"""Genere test/data/max/pyramid.max, fichier .max SYNTHETIQUE pour tu_cgmesh_io_max.cpp.
+"""Genere les fichiers .max SYNTHETIQUES de tu_cgmesh_io_max.cpp, et leurs textures.
 
 Ecrit a la main (aucun logiciel Autodesk) selon la structure lue par
 src/cgmesh/mesh_io_max.cpp : conteneur OLE2 version 3 (secteurs de 512 octets,
 mini-flux pour les petits flux), flux ClassDirectory3 et Scene.
 
-Contenu :
+pyramid.max :
   * noeud "Pyramid" : Editable Poly, 5 sommets, base carree (quadrangle a
     diagonale explicite) + 4 triangles (ID de materiau, groupe de lissage),
     materiau Standard "Stone" (diffuse 0.25 0.5 0.75 dans le ParamBlock2 du
@@ -13,11 +13,30 @@ Contenu :
   * un objet de remplissage de 6000 octets, pour que le flux Scene depasse le
     seuil du mini-flux et soit lu par la FAT.
 
+legacy_r1.max (ClassDirectory) et legacy_r2.max (ClassDirectory2), la meme scene
+selon max_legacy.cpp et max_legacy_materials.cpp ; un cube [0, 2]^3 commun a :
+  * "Slab", enfant de "Pivot" (Dummy, tourne de +90 degres autour de Z) : rotation
+    de +90 degres autour de X, echelle (-1, 2, 1), decalage d'objet, materiau
+    Multi/Sub-Object ;
+  * "Wall", materiau "Brick" direct ;
+  * "Orphan", son propre parent, texture absente.
+  Le quaternion du fichier est l'INVERSE de la rotation (max_quat).
+maps/brick.png et maps/grille.png : leurs textures, de casse differente dans le .max.
+
+legacy_maps.max (R2) : un carre [0, 1]^2 par materiau, UV = (x, y) a un facteur pres,
+chaque noeud portant le nom de son materiau (Composite, Mask, inversion, quantites partielles,
+miroir, placements differents, cuissons hors gabarit). Le maillage partage a un
+sommet non designe et non fini.
+legacy_repeated.max (R1) : 60 ko, un maillage de 2000 faces repete 1001 fois, au-dela
+du plafond de triangles repetes.
+
 Usage : python make_synthetic_max.py [dossier_de_sortie]
 """
+import math
 import os
 import struct
 import sys
+import zlib
 
 # ---------- blocs Max ----------
 
@@ -103,6 +122,180 @@ def scene():
         node(C['ParamBlock2'], leaf(0x0001, bytes(6000))),                              # 8
     ]
     return node(0x2023, *objects)
+
+# ---------- scene R1 / R2 ----------
+
+LEGACY = [  # (nom, ClassID a, ClassID b, SuperClassID)
+    ('Node', 1, 0, 0x0001), ('RootNode', 2, 0, 0x0001), ('MeshObject', 9, 0, 0x0010),
+    ('Dummy', 0x876234, 0, 0x0050), ('PRS', 0x2005, 0, 0x9008),
+    ('Position', 0x2002, 0, 0x9003), ('Rotation', 0x2003, 0, 0x9004), ('Scale', 0x2004, 0, 0x9005),
+    ('Float', 0x2001, 0, 0x9007), ('Standard', 2, 0, 0x0C00), ('Multi', 0x200, 0, 0x0C00),
+    ('Texmaps', 0x1200, 0, 0x1080), ('Bitmap', 0x240, 0, 0x0C10), ('Placement', 0x100, 0, 0x0C20),
+    ('Output', 0x100, 0, 0x0C40), ('ParamBlock', 8, 0, 8),
+    ('Mask', 0x220, 0, 0x0C10), ('Composite', 0x280, 0, 0x0C10),
+]
+L = {name: i for i, (name, *_rest) in enumerate(LEGACY)}
+
+
+def max_quat(axis, degrees):
+    """Rotation usuelle (vecteurs colonnes, sens direct) -> quaternion du fichier."""
+    h = math.radians(degrees) / 2
+    return tuple(-math.sin(h) * a for a in axis) + (math.cos(h),)
+
+
+def cube():
+    V = [(x, y, z) for z in (0, 2) for y in (0, 2) for x in (0, 2)]
+    # (4 sommets en sens direct vus de l'exterieur, groupes de lissage, ID)
+    quads = [((1, 3, 7, 5), 1, 0), ((3, 2, 6, 7), 3, 0), ((2, 0, 4, 6), 2, 0),
+             ((0, 1, 5, 4), 0, 0), ((4, 5, 7, 6), 0, 3), ((0, 2, 3, 1), 0, 0)]
+    faces, tfaces = [], []
+    for q, smoothing, mid in quads:
+        for t in ((0, 1, 2), (0, 2, 3)):
+            faces.append(u32s(*[q[i] for i in t], smoothing, mid << 16 | 7))
+            tfaces.append(u32s(*t))
+    T = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    return node(L['MeshObject'], node(0x08FE,
+                leaf(0x0914, u32s(len(V)) + b''.join(f32s(*v) for v in V)),
+                leaf(0x0912, u32s(len(faces)) + b''.join(faces)),
+                leaf(0x0916, u32s(len(T)) + b''.join(f32s(*t) for t in T)),
+                leaf(0x0918, b''.join(tfaces))))
+
+
+def param_block(*values):
+    return node(L['ParamBlock'], *[
+        node(0x0002, leaf(0x0003, u32s(i)),
+             leaf(0x0102, f32s(*v)) if isinstance(v, tuple) else leaf(0x0100, f32s(v)))
+        for i, v in enumerate(values)])
+
+
+def legacy_tools(r2):
+    """Liste des objets d'une scene, et fonctions qui y ajoutent en rendant l'index."""
+    objects = [node(L['RootNode'], leaf(0x2034, b''))]
+
+    def add(cls, *children):
+        objects.append(children[0] if cls is None else node(L[cls], *children))
+        return len(objects) - 1
+
+    def bitmap(path, offset=(0.0, 0.0), scale=(1.0, 1.0), angle=0.0, inverted=False, tiling=3):
+        u, v = offset
+        su, sv = scale
+        pb = add(None, param_block(u, v, su, sv, *((0.0, 0.0, angle) + (1.0, 0.0, 1.0, 1.0, 0.0, 0.0) if r2
+                                                   else (angle, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0))))
+        placement = add('Placement', leaf(0x2034, u32s(pb)), leaf(0x9002, u32s(0x40000000 | tiling)))
+        out_pb = add(None, param_block(1.0, 0.0, 1.0))
+        output = add('Output', leaf(0x2034, u32s(out_pb)), leaf(0x0002, u32s(2 if inverted else 0)))
+        return add('Bitmap', leaf(0x2034, u32s(placement, output)), node(0x5010, leaf(0x1230, utf16(path))))
+
+    def standard(name, diffuse, channels):
+        slots, amounts = [-1] * 24, []
+        for c, m, *rest in channels:
+            amount = rest[0] if rest else 1.0
+            slots[2 * c], slots[2 * c + 1] = add('Float', leaf(0x2501, f32s(amount))), m
+            amounts.append(leaf(0x5100 + c, f32s(amount)))
+        maps = add('Texmaps', leaf(0x2034, u32s(*slots)),
+                   leaf(0x5003, u32s(sum(1 << c for c, *_ in channels))), *amounts)
+        pb = add(None, param_block((0.1, 0.1, 0.1), diffuse, (0.9, 0.9, 0.9), 0.4, 0.5, 0.0, 1.0))
+        return add('Standard', leaf(0x2034, u32s(pb, maps)), node(0x4000, leaf(0x4001, utf16(name))),
+                   leaf(0x5000, u32s(0x10 if name == 'Grille' else 0)))
+
+    def legacy_node(name, parent, obj, mtl, pos, quat=(0, 0, 0, 1), scale=(1, 1, 1), offset=(0, 0, 0)):
+        prs = add('PRS', leaf(0x2034, u32s(add('Position', leaf(0x2503, f32s(*pos))),
+                                           add('Rotation', leaf(0x2504, f32s(*quat))),
+                                           add('Scale', leaf(0x2505, f32s(*scale, 0, 0, 0, 1))))))
+        me = len(objects)
+        refs = leaf(0x2035, u32s(16, 0, prs, 1, obj, 3, mtl)) if r2 else leaf(0x2034, u32s(prs, obj, -1, mtl))
+        return add('Node', refs, leaf(0x0960, u32s(me if parent is None else parent, 0)),
+                   leaf(0x0962, utf16(name)), leaf(0x096A, f32s(*offset)),
+                   leaf(0x096B, f32s(0, 0, 0, 1)), leaf(0x096C, f32s(1, 1, 1, 0, 0, 0, 1)))
+
+    return objects, add, bitmap, standard, legacy_node
+
+
+def legacy_scene(r2):
+    objects, add, bitmap, standard, legacy_node = legacy_tools(r2)
+    brick_map = bitmap('C:\\OLD\\MAPS\\BRICK.PNG', (0.25, 0.0), (2.0, 1.0), 0.0, False)
+    brick = standard('Brick', (0.5, 0.5, 0.5), [(1, brick_map), (8, brick_map)])
+    grille = standard('Grille', (1.0, 0.5, 0.0),
+                      [(6, bitmap('Grille.png', (0.0, 0.0), (1.0, 1.0), math.pi / 2, True))])
+    lost = standard('Lost', (1.0, 0.0, 0.0), [(1, bitmap('D:\\absent.jpg', (0.0, 0.0), (1.0, 1.0), 0.0, False))])
+    multi = add('Multi', leaf(0x2034, u32s(brick, grille)), leaf(0x4002, u32s(2)))
+    mesh = add(None, cube())
+    pivot = legacy_node('Pivot', 0, add('Dummy', leaf(0x0100, f32s(1.0))), -1, (100, 0, 0), max_quat((0, 0, 1), 90))
+    legacy_node('Slab', pivot, mesh, multi, (10, 20, 30), max_quat((1, 0, 0), 90), (-1, 2, 1), (1, 0, 0))
+    legacy_node('Wall', 0, mesh, brick, (0, 100, 0))
+    legacy_node('Orphan', None, mesh, lost, (-50, 0, 0))
+    return node(0x2003 if r2 else 0x2001, *objects)
+
+
+def square(uv_scale=1.0):
+    V = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (float('nan'),) * 3]
+    T = [(x * uv_scale, y * uv_scale, 0) for x, y, _ in V[:4]]
+    F = [(0, 1, 2), (0, 2, 3)]
+    return node(L['MeshObject'], node(0x08FE,
+                leaf(0x0914, u32s(len(V)) + b''.join(f32s(*v) for v in V)),
+                leaf(0x0912, u32s(len(F)) + b''.join(u32s(*f, 0, 0) for f in F)),
+                leaf(0x0916, u32s(len(T)) + b''.join(f32s(*t) for t in T)),
+                leaf(0x0918, b''.join(u32s(*f) for f in F))))
+
+
+def maps_scene():
+    objects, add, bitmap, standard, legacy_node = legacy_tools(True)
+
+    def composite(*layers):
+        return add('Composite', leaf(0x2034, u32s(*layers)))
+
+    def mask(image, stencil):
+        return add('Mask', leaf(0x2034, u32s(image, stencil)))
+
+    def quad():
+        return bitmap('quad.png')
+
+    def masked(**placement):
+        """quad.png sous flat.png, celle-ci vue par le pochoir grille.png."""
+        return [(1, composite(quad(), mask(bitmap('flat.png'), bitmap('grille.png', **placement))))]
+
+    unit, twice, wide, huge = [add(None, square(s)) for s in (1.0, 2.0, 4000.0, 3e38)]
+    red = (1.0, 0.0, 0.0)
+    slant = math.radians(30)
+    for i, (name, mesh, channels) in enumerate([
+            ('Layers', unit, masked()),
+            ('LayersInverted', unit, masked(inverted=True)),
+            ('SoftMask', unit, [(1, composite(quad(), mask(bitmap('flat.png'), bitmap('soft.png'))))]),
+            ('MaskOnly', unit, [(1, mask(quad(), bitmap('soft.png')))]),
+            ('Half', unit, [(1, quad(), 0.5)]),
+            ('HalfOpacity', unit, [(1, quad()), (6, bitmap('soft.png'), 0.5)]),
+            ('Mirror', twice, [(1, bitmap('quad.png', tiling=6))]),
+            ('Scaled', unit, masked(scale=(0.5, 1.0))),
+            ('Slanted', unit, masked(angle=slant)),
+            ('Reduced', unit, masked(scale=(2000.0, 1.0))),
+            ('Unrepeatable', wide, masked(angle=slant)),
+            ('Overflow', huge, [(1, bitmap('quad.png', scale=(1000.0, 1000.0)))])]):
+        legacy_node(name, 0, mesh, standard(name, red, channels), (2.0 * i, 0, 0))
+    return node(0x2003, *objects)
+
+
+def repeated_scene():
+    objects, add, *_ = legacy_tools(False)
+    mesh = add('MeshObject', node(0x08FE, leaf(0x0914, u32s(3) + f32s(0, 0, 0, 1, 0, 0, 0, 1, 0)),
+                                  leaf(0x0912, u32s(2000) + u32s(0, 1, 2, 0, 0) * 2000)))
+    for _ in range(1001 + 1):
+        add('Node', leaf(0x2034, u32s(-1, mesh)))
+    return node(0x2001, *objects)
+
+
+def legacy_directory():
+    return b''.join(node(0x2040, leaf(0x2060, struct.pack('<iIII', -1, a, b, sc)), leaf(0x2042, utf16(name)))
+                    for name, a, b, sc in LEGACY)
+
+
+def png(width, height, pixel):
+    """RGB, 8 bits."""
+    raw = b''.join(b'\0' + bytes(c for x in range(width) for c in pixel(x, y)) for y in range(height))
+
+    def chunk(tag, data):
+        return struct.pack('>I', len(data)) + tag + data + struct.pack('>I', zlib.crc32(tag + data))
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
 
 # ---------- conteneur OLE2 (version 3) ----------
 
@@ -191,3 +384,26 @@ if __name__ == '__main__':
     with open(os.path.join(outdir, 'not_a_max.max'), 'w') as f:
         f.write('this is not a 3ds Max file\n')
     print('pyramid.max', len(data), 'bytes')
+
+    for name, directory, content in (('legacy_r1.max', 'ClassDirectory', legacy_scene(False)),
+                                     ('legacy_r2.max', 'ClassDirectory2', legacy_scene(True)),
+                                     ('legacy_maps.max', 'ClassDirectory2', maps_scene()),
+                                     ('legacy_repeated.max', 'ClassDirectory', repeated_scene())):
+        data = compound_file({directory: legacy_directory(), 'Scene': content})
+        with open(os.path.join(outdir, name), 'wb') as f:
+            f.write(data)
+        print(name, len(data), 'bytes')
+    os.makedirs(os.path.join(outdir, 'maps'), exist_ok=True)
+    with open(os.path.join(outdir, 'maps', 'brick.png'), 'wb') as f:
+        f.write(png(4, 2, lambda x, y: (200, 40 * x, 90 * y)))
+    # Moitie gauche blanche, moitie droite noire.
+    with open(os.path.join(outdir, 'maps', 'grille.png'), 'wb') as f:
+        f.write(png(8, 8, lambda x, y: (255, 255, 255) if x < 4 else (0, 0, 0)))
+    # Quadrants : rouge et vert en haut, bleu et gris en bas.
+    with open(os.path.join(outdir, 'maps', 'quad.png'), 'wb') as f:
+        f.write(png(4, 4, lambda x, y: ((200, 0, 0), (0, 160, 0), (0, 0, 240), (80, 80, 80))[y // 2 * 2 + x // 2]))
+    with open(os.path.join(outdir, 'maps', 'flat.png'), 'wb') as f:
+        f.write(png(4, 4, lambda x, y: (250, 240, 10)))
+    # Gris 0,2 0,4 0,6 0,8 de gauche a droite.
+    with open(os.path.join(outdir, 'maps', 'soft.png'), 'wb') as f:
+        f.write(png(4, 4, lambda x, y: (51 * (x + 1),) * 3))

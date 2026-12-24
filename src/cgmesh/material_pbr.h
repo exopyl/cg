@@ -82,9 +82,8 @@ struct TextureRef
 	std::uint8_t         uvSet      = 0;
 
 	// Octets d'un fichier PNG ou JPEG ENTIER, tels quels, pour un ecrivain qui
-	// les embarque sans les reencoder : cgimg n'a d'encodeur pour aucun des deux
-	// formats. Independant de `image` : ni l'un ni l'autre ne se deduit de
-	// l'autre, et HasMap () ne regarde que `image`. PARTAGE et immuable comme
+	// les embarque sans les reencoder. Independant de `image` : ni l'un ni l'autre
+	// ne se deduit de l'autre, et HasMap () ne regarde que `image`. PARTAGE et immuable comme
 	// elle : copier un materiau ne copie pas les octets.
 	//
 	// Seul lecteur : l'export GLB, pour la carte MapSlot::base_color

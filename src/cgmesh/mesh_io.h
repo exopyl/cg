@@ -114,13 +114,18 @@ public:
 	// d'un MaterialPbr qui porte ses octets encodes (cgpbr::TextureRef::encoded),
 	// repetee en U et V, avec mipmaps ; une meme image n'est ecrite qu'une fois. Si
 	// le maillage n'a pas le jeu d'UV qu'elle designe, le materiau sort avec ses
-	// seuls facteurs. cgimg n'ayant d'encodeur ni PNG ni JPEG, tout autre materiau
+	// seuls facteurs. L'ecrivain n'encode pas lui-meme : tout autre materiau
 	// texture sort avec sa teinte seule.
 	//
+	// `scale` multiplie l'echelle du NOEUD (0,001 : millimetres -> metres), pour un
+	// modele dont l'unite n'est pas le millimetre ; les sommets ecrits ne changent
+	// pas. 1 : aucun effet.
+	//
 	// Chaine vide / -1 quand le maillage n'a ni sommet ni face, ou quand des octets
-	// encodes ne sont ni un PNG ni un JPEG (message sur stderr).
-	static int export_glb (const Mesh& mesh, const char *filename);
-	static std::string export_glb_bytes (const Mesh& mesh);
+	// encodes ne sont ni un PNG ni un JPEG, ou quand `scale` n'est pas un nombre fini
+	// strictement positif (message sur stderr dans ces deux cas).
+	static int export_glb (const Mesh& mesh, const char *filename, double scale = 1.0);
+	static std::string export_glb_bytes (const Mesh& mesh, double scale = 1.0);
 
 	// FBX (binaire et ASCII) via ufbx -- mesh_io_fbx.cpp, compile en natif ET
 	// en WebAssembly. Repere converti en Z-up / millimetres, materiaux et carte
@@ -133,11 +138,16 @@ public:
 	static int import_fbx (Mesh& mesh, const char *filename);
 	static bool import_fbx_parts (const char *filename, std::vector<Mesh*>& meshes);
 
-	// 3ds Max (.max), PARTIEL -- mesh_io_max.cpp, natif seulement. Lit les
-	// Editable Poly (sans modificateurs) et la couleur diffuse des materiaux
-	// Standard ; tout le reste est ignore ET signale sur stderr. Coordonnees
-	// reprises telles quelles (unites systeme non lues). Memes conventions de
-	// retour que import_fbx / import_fbx_parts.
+	// 3ds Max (.max), PARTIEL -- mesh_io_max.cpp, natif seulement.
+	//   R1 et R2 (1997-1999) : maillages, transformations, UV, groupes de lissage,
+	//     Multi/Sub-Object ; materiaux Standard en MaterialPbr, texture de couleur
+	//     et d'opacite comprise (cherchee a cote du fichier puis dans maps/), prete
+	//     pour export_glb. Les materiaux ne sont pas dupliques par noeud ;
+	//   versions suivantes : Editable Poly (sans modificateurs) et couleur diffuse
+	//     des materiaux Standard.
+	// Tout le reste est ignore ET signale sur stderr. Coordonnees reprises telles
+	// quelles (unites systeme non lues). Memes conventions de retour que
+	// import_fbx / import_fbx_parts.
 	static int import_max (Mesh& mesh, const char *filename);
 	static bool import_max_parts (const char *filename, std::vector<Mesh*>& meshes);
 

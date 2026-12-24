@@ -826,3 +826,41 @@ TEST(TEST_cgmesh_io_gltf, an_embedded_image_comes_back_through_the_reader)
 		found.insert ({image.data ()[4 * p], image.data ()[4 * p + 1], image.data ()[4 * p + 2]});
 	EXPECT_EQ(found, expected);
 }
+
+// ---------------------------------------------------------------------------
+//  Facteur d'echelle
+// ---------------------------------------------------------------------------
+
+TEST(TEST_cgmesh_io_gltf, the_scale_factor_only_changes_the_node)
+{
+	const Mesh m = makeTriangles (3);
+	const std::string plain = MeshIO::export_glb_bytes (m);
+	ASSERT_FALSE(plain.empty ());
+	EXPECT_TRUE(plain == MeshIO::export_glb_bytes (m, 1.0));
+	const GlbChunks reference = splitGlb (plain);
+	EXPECT_EQ(json::parse (reference.json)["nodes"][0]["scale"], json::array ({0.001, 0.001, 0.001}));
+
+	const GlbChunks scaled = splitGlb (MeshIO::export_glb_bytes (m, 17.8));
+	ASSERT_TRUE(scaled.ok);
+	EXPECT_TRUE(scaled.bin == reference.bin);
+	json a = json::parse (reference.json), b = json::parse (scaled.json);
+	for (int k = 0; k < 3; ++k)
+		EXPECT_NEAR(b["nodes"][0]["scale"][k].get<double> (), 0.0178, 1e-12);
+	a["nodes"][0].erase ("scale");
+	b["nodes"][0].erase ("scale");
+	EXPECT_EQ(a, b);
+}
+
+TEST(TEST_cgmesh_io_gltf, an_invalid_scale_factor_is_refused)
+{
+	const Mesh m = makeTriangles (1);
+	for (const double scale : {0.0, -1.0, std::nan (""), HUGE_VAL, -HUGE_VAL, 5e-324})
+	{
+		::testing::internal::CaptureStderr ();
+		const bool refused = MeshIO::export_glb_bytes (m, scale).empty ();
+		const std::string err = ::testing::internal::GetCapturedStderr ();
+		EXPECT_TRUE(refused) << scale;
+		EXPECT_NE(err.find ("export_glb"), std::string::npos) << scale;
+		EXPECT_EQ(MeshIO::export_glb (m, "./tu_gltf_refused_scale.glb", scale), -1) << scale;
+	}
+}

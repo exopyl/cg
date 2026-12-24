@@ -42,12 +42,14 @@
 // dans XY, extrusion selon Z). glTF est Y-up et le metre y est l'unite de fait.
 // La conversion -- echelle 0,001 et rotation de -90 degres autour de X -- est
 // portee par le NOEUD et non cuite dans les sommets : les coordonnees ecrites
-// restent celles du maillage, donc identiques a celles de l'export OBJ.
+// restent celles du maillage, donc identiques a celles de l'export OBJ. Le facteur
+// facultatif de export_glb multiplie cette echelle de noeud, et rien d'autre.
 //
 // IMAGES : seulement celles qui arrivent DEJA ENCODEES
 // ---------------------------------------------------
-// cgimg n'a d'encodeur ni PNG ni JPEG (ImgIO::export_png est un `return -1`),
-// soit precisement les deux formats qu'un GLB accepte. Un MaterialPbr dont la
+// Cet ecrivain n'encode aucune image : c'est au producteur du materiau de fournir
+// un PNG ou un JPEG, les deux formats qu'un GLB accepte (cgpng::encode,
+// png_encoder.h, le fait pour les textures cuites). Un MaterialPbr dont la
 // carte de couleur de base porte ses octets encodes (cgpbr::TextureRef::encoded)
 // sort avec son image, octets recopies tels quels dans une vue de tampon ; la
 // meme image n'est ecrite qu'une fois. Toute autre image est perdue : un
@@ -158,7 +160,7 @@ std::string gltfMaterialName (const Material* mat, unsigned int index)
 // Les CARTES ne sont pas ecrites ici : attachEncodedBaseColor branche celle de la
 // couleur de base quand elle porte ses octets encodes. Les autres, et une carte
 // seulement decodee, ne sortent pas -- silencieusement, faute de canal pour le
-// dire (cgimg n'a d'encodeur ni PNG ni JPEG).
+// dire.
 tinygltf::Material pbrToGltfMaterial (const MaterialPbr& src, unsigned int index)
 {
 	const cgpbr::Factors& f = src.GetFactors();
@@ -311,8 +313,16 @@ void attachEncodedBaseColor (tinygltf::Model& model, std::vector<unsigned char>&
 
 } // namespace
 
-std::string MeshIO::export_glb_bytes (const Mesh& mesh)
+std::string MeshIO::export_glb_bytes (const Mesh& mesh, double scale)
 {
+	// Millimetres -> metres, puis le facteur de l'appelant. Le produit se controle
+	// aussi : un facteur minuscule ou immense peut l'annuler ou le faire deborder.
+	const double nodeScale = 0.001 * scale;
+	if (!(scale > 0.0) || !(nodeScale > 0.0) || !std::isfinite (nodeScale)) {
+		fprintf (stderr, "export_glb: facteur d'echelle %g refuse (fini et > 0 attendu)\n", scale);
+		return std::string();
+	}
+
 	// Un type MIME faux ou absent ferait un GLB invalide : refus.
 	for (unsigned int i = 0; i < mesh.GetNMaterials(); ++i) {
 		const cgpbr::TextureRef* ref = encodedBaseColor (mesh.GetMaterial (i));
@@ -499,8 +509,7 @@ std::string MeshIO::export_glb_bytes (const Mesh& mesh)
 	tinygltf::Node node;
 	node.mesh = 0;
 	node.name = "model";
-	// Millimetres -> metres.
-	node.scale = { 0.001, 0.001, 0.001 };
+	node.scale = { nodeScale, nodeScale, nodeScale };
 	// -90 degres autour de X : (x,y,z) monde -> (x,z,-y) glTF, donc notre Z
 	// d'epaisseur devient le Y-up de glTF.
 	// Quaternion (x,y,z,w) = (sin(-45 deg), 0, 0, cos(-45 deg)).
@@ -525,12 +534,12 @@ std::string MeshIO::export_glb_bytes (const Mesh& mesh)
 	return out.str();
 }
 
-int MeshIO::export_glb (const Mesh& mesh, const char *filename)
+int MeshIO::export_glb (const Mesh& mesh, const char *filename, double scale)
 {
 	if (!filename)
 		return -1;
 
-	const std::string bytes = export_glb_bytes (mesh);
+	const std::string bytes = export_glb_bytes (mesh, scale);
 	if (bytes.empty())
 		return -1;
 
