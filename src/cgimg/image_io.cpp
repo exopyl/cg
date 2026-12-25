@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <string>
 
@@ -35,7 +37,9 @@ int ImgIO::load (Img& img, char const *filename, char const *path)
 	else
 		fullPath = std::filesystem::path(filename);
 
+	// Sans egard a la casse : .JPG comme .jpg.
 	std::string ext = fullPath.extension().string();
+	std::transform (ext.begin(), ext.end(), ext.begin(), [] (unsigned char c) { return (char)std::tolower (c); });
 
 #ifdef CGIMG_WITH_PNG
 	if (ext == ".png")

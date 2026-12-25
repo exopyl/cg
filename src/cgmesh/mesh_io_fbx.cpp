@@ -54,6 +54,7 @@
 // lumieres, cartes autres que diffuse.
 // ============================================================================
 
+#include "io_path_guard.h"
 #include "mesh_io.h"
 #include "mesh.h"
 #include "material.h"
@@ -79,7 +80,7 @@ std::string toStd (const ufbx_string& s)
 std::string dirOf (const std::string& path)
 {
 	const size_t slash = path.find_last_of ("/\\");
-	return slash == std::string::npos ? std::string () : path.substr (0, slash);
+	return slash == std::string::npos ? std::string (".") : path.substr (0, slash);
 }
 
 std::string baseOf (const std::string& path)
@@ -131,18 +132,14 @@ std::shared_ptr<Img> loadTextureImage (const ufbx_texture* tex, const std::strin
 	const std::string resolved = toStd (tex->filename);
 	const std::string absolute = toStd (tex->absolute_filename);
 	const std::string relative = toStd (tex->relative_filename);
-	if (auto img = decodeFile (resolved))
-		return img;
-	if (auto img = decodeFile (absolute))
-		return img;
-	if (!fbxDir.empty ())
-	{
-		const std::string& named = !relative.empty () ? relative : absolute;
-		if (!named.empty ())
-			if (auto img = decodeFile (fbxDir + "/" + baseOf (named)))
-				return img;
-	}
-	return nullptr;
+	for (const std::string* path : { &resolved, &absolute })
+		if (auto img = decodeFile (*path))
+		{
+			io_guard::reportOutsideFile ("MeshIO::import_fbx", *path, fbxDir);
+			return img;
+		}
+	const std::string& named = !relative.empty () ? relative : absolute;
+	return named.empty () ? nullptr : decodeFile (fbxDir + "/" + baseOf (named));
 }
 
 float clamp01 (double v)

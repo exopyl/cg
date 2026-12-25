@@ -933,6 +933,9 @@ bool VMeshesIO::import_3ds(VMeshes& vm, const char* filename)
 					// model's directory (PNG now supported via cgimg).
 					auto pTex = new MaterialTexture(mat3ds.strFile,
 					                                modelDir.empty() ? nullptr : modelDir.c_str());
+					if (pTex->GetImage() && !io_guard::isContainedRelativePath(pTex->GetFilename()))
+						io_guard::reportOutsideFile("import_3ds",
+							(std::filesystem::path(modelDir) / pTex->GetFilename()).string(), modelDir);
 
 					// La MAP EST la couleur diffuse : ambiant et diffus passent a
 					// BLANC, et non au Kd/Ka du fichier.
@@ -1648,6 +1651,55 @@ static size_t GltfIndexAt(const unsigned char* base, int componentType, size_t k
     return v;
 }
 
+// Un GLB se reconnait a sa signature : l'extension ne dit rien d'un .glb en majuscules
+// ou mal nomme.
+static bool HasGlbSignature(const char* filename)
+{
+    char head[4] = {};
+    FILE* f = fopen(filename, "rb");
+    if (!f)
+        return false;
+    const size_t n = fread(head, 1, sizeof head, f);
+    fclose(f);
+    return n == sizeof head && memcmp(head, "glTF", sizeof head) == 0;
+}
+
+// Messages de tinygltf, une ligne chacun.
+static void PrintGltfMessages(const std::string& text)
+{
+    for (size_t at = 0; at < text.size();)
+    {
+        const size_t end = (std::min)(text.find('\n', at), text.size());
+        if (end > at)
+            fprintf(stderr, "import_gltf: %s\n", io_guard::forLog(text.substr(at, end - at)).c_str());
+        at = end + 1;
+    }
+}
+
+// Tampons et images externes lus hors du repertoire du modele. tinygltf cherche un nom
+// dans ce repertoire, puis dans le repertoire courant.
+static void ReportGltfOutsideFiles(const tinygltf::Model& model, const char* filename)
+{
+    const std::string dir = std::filesystem::path(filename).parent_path().string();
+    const auto check = [&dir](const std::string& uri)
+    {
+        std::string name;
+        if (uri.empty() || tinygltf::IsDataURI(uri) || !tinygltf::URIDecode(uri, &name, nullptr))
+            return;
+        name = io_guard::pathName(name);
+        const std::filesystem::path beside = std::filesystem::path(dir) / name;
+        std::error_code ec;
+        if (std::filesystem::exists(beside, ec))
+            io_guard::reportOutsideFile("import_gltf", beside.string(), dir);
+        else if (std::filesystem::exists(std::filesystem::path(name), ec))
+            io_guard::reportOutsideFile("import_gltf", name, dir);
+    };
+    for (const tinygltf::Buffer& buffer : model.buffers)
+        check(buffer.uri);
+    for (const tinygltf::Image& image : model.images)
+        check(image.uri);
+}
+
 bool VMeshesIO::import_gltf(VMeshes& vm, const char* filename)
 {
     tinygltf::Model model;
@@ -1656,16 +1708,14 @@ bool VMeshesIO::import_gltf(VMeshes& vm, const char* filename)
     std::string err;
     std::string warn;
 
-    int size = strlen(filename);
-    bool ret = false;
-    if (filename[size - 3] == 'g' && filename[size - 2] == 'l' && filename[size - 1] == 'b')
-        ret = loader.LoadBinaryFromFile(&model, &err, &warn, filename);
-    else
-        ret = loader.LoadASCIIFromFile(&model, &err, &warn, filename);
-
-    if (!ret || !DecodeGltfImages(model, err)) {
+    const bool read = HasGlbSignature(filename) ? loader.LoadBinaryFromFile(&model, &err, &warn, filename)
+                                                : loader.LoadASCIIFromFile(&model, &err, &warn, filename);
+    const bool decoded = read && DecodeGltfImages(model, err);
+    PrintGltfMessages(warn);
+    PrintGltfMessages(err);
+    if (!decoded)
         return false;
-    }
+    ReportGltfOutsideFiles(model, filename);
 
     // Une entree par (noeud, maillage) de la scene, chacune avec sa matrice
     // composee -- conversion glTF -> depot comprise. Cf. GltfSceneInstances.

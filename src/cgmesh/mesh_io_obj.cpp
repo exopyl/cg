@@ -171,6 +171,9 @@ int MeshIO::import_mtl (Mesh& mesh, const char *filename, const char *path)
 				continue;
 			}
 			MaterialTexture *tex = new MaterialTexture (name, path);
+			if (tex->GetImage () == nullptr)
+				fprintf (stderr, "MTL line %u: texture introuvable ou illisible : %s\n",
+					 line_count, io_guard::forLog (name).c_str());
 			if (mat)
 				tex->SetName (mat->GetName());
 			// La MAP EST la couleur diffuse : ambiant et diffus a BLANC, et non au
@@ -611,8 +614,11 @@ int MeshIO::import_obj (Mesh& mesh, const char *filename, ObjObjects *objects)
 		// refuse, et le modele se charge sans materiaux plutot que pas du tout.
 		if (io_guard::isContainedRelativePath (mtlfile.c_str ()))
 		{
-			auto dir = std::filesystem::path(filename).parent_path();
-			MeshIO::import_mtl(mesh, io_guard::pathName (mtlfile).c_str (), dir.string().c_str());
+			// Un nom sans repertoire a son compagnon dans le repertoire courant : un
+			// chemin vide donnerait « /<mtllib> », a la racine.
+			const std::string dir = std::filesystem::path (filename).parent_path ().string ();
+			if (MeshIO::import_mtl (mesh, io_guard::pathName (mtlfile).c_str (), dir.empty () ? nullptr : dir.c_str ()) != 0)
+				fprintf (stderr, "import_obj: mtllib introuvable : %s\n", io_guard::forLog (mtlfile).c_str ());
 		}
 		else
 			fprintf (stderr, "import_obj: mtllib refuse (sort du repertoire) : %s\n",

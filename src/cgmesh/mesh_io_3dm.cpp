@@ -106,6 +106,7 @@
 //
 // ============================================================================
 
+#include "io_path_guard.h"
 #include "mesh.h"
 #include "vmeshes.h"
 #include "vmeshes_io.h"
@@ -138,7 +139,7 @@ std::string utf8FromOnString(const ON_wString& w)
 std::string dirOf(const std::string& path)
 {
     const size_t i = path.find_last_of("/\\");
-    return i == std::string::npos ? std::string{} : path.substr(0, i);
+    return i == std::string::npos ? std::string{"."} : path.substr(0, i);
 }
 
 std::string baseOf(const std::string& path)
@@ -432,13 +433,13 @@ bool loadTexture(const ON_Texture& tex, const std::string& threeDmDir, LoadedIma
     const std::string full = utf8FromOnString(ref.FullPath());
     const std::string rel  = utf8FromOnString(ref.RelativePath());
 
-    if (loadImageRGBA(full, out))
-        return true;
-    if (!rel.empty() && !threeDmDir.empty() && loadImageRGBA(threeDmDir + "/" + rel, out))
-        return true;
-    if (!full.empty() && !threeDmDir.empty() && loadImageRGBA(threeDmDir + "/" + baseOf(full), out))
-        return true;
-    return false;
+    for (const std::string& path : {full, rel.empty() ? std::string{} : threeDmDir + "/" + rel})
+        if (loadImageRGBA(path, out))
+        {
+            io_guard::reportOutsideFile("import_3dm", path, threeDmDir);
+            return true;
+        }
+    return !full.empty() && loadImageRGBA(threeDmDir + "/" + baseOf(full), out);
 }
 
 struct Appearance

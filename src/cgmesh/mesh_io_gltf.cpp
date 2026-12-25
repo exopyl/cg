@@ -81,6 +81,7 @@
 #include <cstring>
 #include <filesystem>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <new>
@@ -918,12 +919,12 @@ struct NamedMesh
 
 std::string writeGlb (const std::vector<NamedMesh>& objects, double scale, ExportReport& report)
 {
-	// Millimetres -> metres, puis le facteur de l'appelant. Le produit se controle
-	// aussi : un facteur minuscule ou immense peut l'annuler ou le faire deborder.
+	// Millimetres -> metres, puis le facteur de l'appelant. Les lecteurs rangent
+	// l'echelle du noeud dans un float : elle doit y tenir, sans etre denormalisee.
 	const double nodeScale = 0.001 * scale;
-	if (!(scale > 0.0) || !(nodeScale > 0.0) || !std::isfinite (nodeScale)) {
-		char text[96];
-		std::snprintf (text, sizeof text, "facteur d'echelle %g refuse (fini et > 0 attendu)", scale);
+	if (!(nodeScale >= (std::numeric_limits<float>::min)()) || !(nodeScale <= (std::numeric_limits<float>::max)())) {
+		char text[128];
+		std::snprintf (text, sizeof text, "facteur d'echelle %g refuse (> 0 et representable en float attendu)", scale);
 		report.error = text;
 		return std::string();
 	}

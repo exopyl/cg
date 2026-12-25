@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdio>
 #include <filesystem>
 #include <string>
 #include <system_error>
@@ -163,6 +164,26 @@ inline std::string forLog (const char *s)
 inline std::string forLog (const std::string& s)
 {
 	return forLog (s.c_str());
+}
+
+// Vrai si `file` est dans `dir` (vide : le repertoire courant) ou au-dessous, une fois
+// les `..` et les liens resolus.
+inline bool isInsideDirectory (const std::filesystem::path& file, const std::filesystem::path& dir)
+{
+	std::error_code fileError, dirError;
+	const auto resolvedFile = std::filesystem::weakly_canonical (file, fileError);
+	const auto resolvedDir = std::filesystem::weakly_canonical (dir.empty() ? std::filesystem::path (".") : dir, dirError);
+	if (fileError || dirError)
+		return false;
+	const auto relative = resolvedFile.lexically_relative (resolvedDir);
+	return !relative.empty() && *relative.begin() != "..";
+}
+
+// Signale sur stderr un fichier qu'un modele a nomme et fait lire hors de son repertoire.
+inline void reportOutsideFile (const char *caller, const std::string& file, const std::string& modelDir)
+{
+	if (!isInsideDirectory (pathName (file), pathName (modelDir)))
+		fprintf (stderr, "%s: fichier lu hors du dossier du modele : %s\n", caller, forLog (file).c_str());
 }
 
 // `s` pour un message en UTF-8 : sans caractere de controle, borne, et valide.
