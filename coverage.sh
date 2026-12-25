@@ -3,6 +3,11 @@
 export CC=/usr/bin/clang
 export CXX=/usr/bin/clang++
 
+# Outils LLVM de la meme version que le compilateur : le format des profils en
+# depend. Un numero de version en dur casserait au changement d'image de la CI.
+LLVM_PROFDATA=$(${CXX} -print-prog-name=llvm-profdata)
+LLVM_COV=$(${CXX} -print-prog-name=llvm-cov)
+
 export BUILD_DIR=build_coverage
 
 echo "Configuration ... "
@@ -41,18 +46,18 @@ tu_status=0
 echo "TU exit status: ${tu_status}"
 
 echo "Launching 'llvm-profdata merge' ..."
-llvm-profdata-18 merge -output=$PWD/code.profdata $PWD/code-*.profraw
+"${LLVM_PROFDATA}" merge -output=$PWD/code.profdata $PWD/code-*.profraw
 echo "=> DONE"
 
 echo "Launching 'llvm-cov report' ..."
-llvm-cov-18 report ${CXX_EXECUTABLE} \
+"${LLVM_COV}" report ${CXX_EXECUTABLE} \
   -use-color \
   -instr-profile=$PWD/code.profdata \
   -ignore-filename-regex=test/*
 echo "=> DONE"
 
 echo "Launching 'llvm-cov show' ..."
-llvm-cov-18 show ${CXX_EXECUTABLE} \
+"${LLVM_COV}" show ${CXX_EXECUTABLE} \
   -instr-profile=$PWD/code.profdata > $PWD/coverage.txt
 echo "=> DONE"
 
@@ -66,7 +71,7 @@ COVERAGE_INFO=$PWD/coverage.info
 COVERAGE_TMP=$PWD/coverage.info.tmp
 rm -f "${COVERAGE_INFO}" "${COVERAGE_TMP}"
 export_status=0
-llvm-cov-18 export ${CXX_EXECUTABLE} \
+"${LLVM_COV}" export ${CXX_EXECUTABLE} \
   -format=lcov -instr-profile=$PWD/code.profdata > "${COVERAGE_TMP}" || export_status=$?
 if [ "${export_status}" -eq 0 ] && grep -q '^SF:' "${COVERAGE_TMP}"; then
   mv "${COVERAGE_TMP}" "${COVERAGE_INFO}"
