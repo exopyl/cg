@@ -176,13 +176,15 @@ def legacy_tools(r2):
         objects.append(children[0] if cls is None else node(L[cls], *children))
         return len(objects) - 1
 
-    def bitmap(path, offset=(0.0, 0.0), scale=(1.0, 1.0), angle=0.0, inverted=False, tiling=3):
+    def bitmap(path, offset=(0.0, 0.0), scale=(1.0, 1.0), angle=0.0, inverted=False, tiling=3, relief=None):
+        """`relief` : quantite de relief, parametre 2 de l'Output en R1, 2 et 3 en R2."""
         u, v = offset
         su, sv = scale
         pb = add(None, param_block(u, v, su, sv, *((0.0, 0.0, angle) + (1.0, 0.0, 1.0, 1.0, 0.0, 0.0) if r2
                                                    else (angle, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0))))
         placement = add('Placement', leaf(0x2034, u32s(pb)), leaf(0x9002, u32s(0x40000000 | tiling)))
-        out_pb = add(None, param_block(1.0, 0.0, 1.0))
+        amounts = (1.0,) if relief is None else (relief, relief) if r2 else (relief,)
+        out_pb = add(None, param_block(1.0, 0.0, *amounts))
         output = add('Output', leaf(0x2034, u32s(out_pb)), leaf(0x0002, u32s(2 if inverted else 0)))
         return add('Bitmap', leaf(0x2034, u32s(placement, output)), node(0x5010, leaf(0x1230, utf16(path))))
 
@@ -227,15 +229,18 @@ def legacy_scene(r2):
     return node(0x2003 if r2 else 0x2001, *objects)
 
 
-def square(uv_scale=1.0):
+def square(uv_scale=1.0, mapped=True, folded=False):
+    """`folded` : le second triangle est parametre en miroir du premier."""
     V = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (float('nan'),) * 3]
     T = [(x * uv_scale, y * uv_scale, 0) for x, y, _ in V[:4]]
+    if folded:
+        T[3] = T[1]
     F = [(0, 1, 2), (0, 2, 3)]
     return node(L['MeshObject'], node(0x08FE,
                 leaf(0x0914, u32s(len(V)) + b''.join(f32s(*v) for v in V)),
                 leaf(0x0912, u32s(len(F)) + b''.join(u32s(*f, 0, 0) for f in F)),
-                leaf(0x0916, u32s(len(T)) + b''.join(f32s(*t) for t in T)),
-                leaf(0x0918, b''.join(u32s(*f) for f in F))))
+                *([leaf(0x0916, u32s(len(T)) + b''.join(f32s(*t) for t in T)),
+                   leaf(0x0918, b''.join(u32s(*f) for f in F))] if mapped else [])))
 
 
 def maps_scene():
@@ -271,6 +276,61 @@ def maps_scene():
             ('Unrepeatable', wide, masked(angle=slant)),
             ('Overflow', huge, [(1, bitmap('quad.png', scale=(1000.0, 1000.0)))])]):
         legacy_node(name, 0, mesh, standard(name, red, channels), (2.0 * i, 0, 0))
+    return node(0x2003, *objects)
+
+
+def relief_scene(r2):
+    objects, add, bitmap, standard, legacy_node = legacy_tools(r2)
+
+    def soft(**k):
+        return bitmap('soft.png', **k)
+
+    unit, twice, bare, folded = [add(None, square(**k)) for k in (
+        {}, {'uv_scale': 2.0}, {'mapped': False}, {'folded': True})]
+    tiled = add(None, square(3.9))
+    def mask(image, **k):
+        return add('Mask', leaf(0x2034, u32s(image, bitmap('grille.png', **k))))
+
+    masked = add('Composite', leaf(0x2034, u32s(
+        soft(), add('Mask', leaf(0x2034, u32s(bitmap('flat.png'), bitmap('grille.png')))))))
+    for i, (name, mesh, channels) in enumerate([
+            ('Alone', unit, [(8, soft(), 0.5)]),
+            ('Inverted', unit, [(8, soft(inverted=True))]),
+            ('Gain', unit, [(8, soft(relief=0.5))]),
+            ('Constant', unit, [(8, bitmap('flat.png'))]),
+            ('Same', unit, [(1, bitmap('soft.png')), (8, soft(), 0.25)]),
+            ('Tight', unit, [(1, bitmap('quad.png')), (8, soft(scale=(2.0, 1.0)))]),
+            ('Turned', unit, [(1, bitmap('quad.png')), (8, soft(angle=math.pi / 2))]),
+            ('ColourTurned', unit, [(1, bitmap('quad.png', angle=math.pi / 2)), (8, soft())]),
+            ('ColourFlipped', unit, [(1, bitmap('quad.png', scale=(-1.0, 1.0), angle=math.pi / 2)), (8, soft())]),
+            ('Mirror', twice, [(1, bitmap('quad.png')), (8, soft(tiling=6))]),
+            ('Masked', unit, [(8, masked)]),
+            ('Cut', unit, [(8, mask(soft()))]),
+            ('MaskGain', unit, [(8, mask(soft(), relief=0.5))]),
+            ('Rows', unit, [(8, bitmap('rows.png'))]),
+            ('Negative', unit, [(8, soft(), -0.5)]),
+            ('TooHigh', unit, [(8, soft(), 50.0)]),
+            ('TooLow', unit, [(8, soft(), -50.0)]),
+            ('Single', unit, [(1, bitmap('quad.png')), (8, soft(tiling=0))]),
+            ('Far', tiled, [(8, soft(tiling=0))]),
+            ('Wide', tiled, [(1, bitmap('wide.png')), (8, soft(scale=(1.37, 1.37)))]),
+            ('Small', tiled, [(1, bitmap('quad.png')), (8, soft(scale=(1.37, 1.37)))]),
+            ('Bare', bare, [(8, soft())]),
+            ('Folded', folded, [(8, soft())])]):
+        legacy_node(name, 0, mesh, standard(name, (1.0, 0.0, 0.0), channels), (2.0 * i, 0, 0))
+    return node(0x2003 if r2 else 0x2001, *objects)
+
+
+def limits_scene():
+    """Cinq couleurs a cuire de 16 pixels ; reliefs de 16 (soft.png) et 32 (rows.png)."""
+    objects, add, bitmap, standard, legacy_node = legacy_tools(True)
+    unit = add(None, square())
+    for i, (name, colour, relief) in enumerate([
+            ('First', 'quad.png', 'soft.png'), ('Late', 'soft.png', 'soft.png'),
+            ('Second', 'quad.png', 'rows.png'), ('Third', 'quad.png', 'soft.png'),
+            ('Fourth', 'quad.png', 'soft.png')]):
+        channels = [(1, bitmap(colour, inverted=True)), (8, bitmap(relief))]
+        legacy_node(name, 0, unit, standard(name, (1.0, 0.0, 0.0), channels), (2.0 * i, 0, 0))
     return node(0x2003, *objects)
 
 
@@ -388,6 +448,9 @@ if __name__ == '__main__':
     for name, directory, content in (('legacy_r1.max', 'ClassDirectory', legacy_scene(False)),
                                      ('legacy_r2.max', 'ClassDirectory2', legacy_scene(True)),
                                      ('legacy_maps.max', 'ClassDirectory2', maps_scene()),
+                                     ('legacy_relief_r1.max', 'ClassDirectory', relief_scene(False)),
+                                     ('legacy_relief_r2.max', 'ClassDirectory2', relief_scene(True)),
+                                     ('legacy_relief_limits.max', 'ClassDirectory2', limits_scene()),
                                      ('legacy_repeated.max', 'ClassDirectory', repeated_scene())):
         data = compound_file({directory: legacy_directory(), 'Scene': content})
         with open(os.path.join(outdir, name), 'wb') as f:
@@ -407,3 +470,9 @@ if __name__ == '__main__':
     # Gris 0,2 0,4 0,6 0,8 de gauche a droite.
     with open(os.path.join(outdir, 'maps', 'soft.png'), 'wb') as f:
         f.write(png(4, 4, lambda x, y: (51 * (x + 1),) * 3))
+    # Gris 0,2 0,4 0,6 0,8 de haut en bas, deux fois plus large que haut.
+    with open(os.path.join(outdir, 'maps', 'rows.png'), 'wb') as f:
+        f.write(png(8, 4, lambda x, y: (51 * (y + 1),) * 3))
+    # Assez grande pour que la recuire sur 4 x 4 tuiles soit refuse.
+    with open(os.path.join(outdir, 'maps', 'wide.png'), 'wb') as f:
+        f.write(png(300, 300, lambda x, y: (x // 30 * 20, y // 30 * 20, 100)))

@@ -441,9 +441,14 @@ void MyGLCanvas::ApplyNormalization(bool normalize)
 		// facteur entre plusieurs Model.
 		for (auto* mesh : allMeshes)
 		{
+			const bool tangentsValid = mesh->AreTangentsValid();
 			mesh->translate(-m_normCenter[0], -m_normCenter[1], -m_normCenter[2]);
 			mesh->scale(m_normScale);
 			mesh->IncrementRevision();   // sans quoi le VBO garde l'ancienne geometrie
+			// Translation et echelle uniforme positive conservent les tangentes :
+			// seule leur estampille est a remettre a la revision courante.
+			if (tangentsValid)
+				mesh->SetVertexTangents(mesh->GetVertexTangents());
 		}
 	}
 

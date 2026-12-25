@@ -110,11 +110,11 @@ public:
 	// La conversion d'unite et d'orientation est portee par le NOEUD ; les
 	// coordonnees ecrites sont celles du maillage, comme a l'export OBJ.
 	//
-	// Images : seule est embarquee, octets inchanges, la carte de couleur de base
-	// d'un MaterialPbr qui porte ses octets encodes (cgpbr::TextureRef::encoded),
-	// repetee en U et V, avec mipmaps ; une meme image n'est ecrite qu'une fois. Si
-	// le maillage n'a pas le jeu d'UV qu'elle designe, le materiau sort avec ses
-	// seuls facteurs. L'ecrivain n'encode pas lui-meme : tout autre materiau
+	// Images : couleur de base et carte de normales d'un MaterialPbr, repetees en U et
+	// V, avec mipmaps ; une meme image n'est ecrite qu'une fois. Les octets encodes
+	// (cgpbr::TextureRef::encoded) sont recopies ; a defaut, une carte de normales est
+	// encodee en PNG si le build a zlib, une couleur de base n'est pas ecrite. Sans le
+	// jeu d'UV que la carte designe, elle n'est pas ecrite. Tout autre materiau
 	// texture sort avec sa teinte seule.
 	//
 	// `scale` multiplie l'echelle du NOEUD (0,001 : millimetres -> metres), pour un
@@ -141,8 +141,8 @@ public:
 	// 3ds Max (.max), PARTIEL -- mesh_io_max.cpp, natif seulement.
 	//   R1 et R2 (1997-1999) : maillages, transformations, UV, groupes de lissage,
 	//     Multi/Sub-Object ; materiaux Standard en MaterialPbr, texture de couleur
-	//     et d'opacite comprise (cherchee a cote du fichier puis dans maps/), prete
-	//     pour export_glb. Les materiaux ne sont pas dupliques par noeud ;
+	//     et d'opacite comprise (cherchee a cote du fichier puis dans maps/), relief
+	//     en carte de normales et tangentes, prets pour export_glb. Les materiaux ne sont pas dupliques par noeud ;
 	//   versions suivantes : Editable Poly (sans modificateurs) et couleur diffuse
 	//     des materiaux Standard.
 	// Tout le reste est ignore ET signale sur stderr. Coordonnees reprises telles

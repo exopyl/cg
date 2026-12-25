@@ -141,12 +141,15 @@ bool generateTangents (Mesh& mesh, unsigned int uvSet)
 			const float du2 = su[2] - su[0], dv2 = sv[2] - sv[0];
 
 			const float det = du1 * dv2 - du2 * dv1;
-			if (std::fabs (det) < kUvDetEpsilon)
+			// Ecrit pour rejeter aussi NaN et l'infini, que donnent des UV immenses.
+			if (!(std::fabs (det) >= kUvDetEpsilon) || !std::isfinite (det))
 				continue;
 			const float r = 1.f / det;
 
 			const Vec3 t = (e1 * dv2 - e2 * dv1) * r;
 			const Vec3 b = (e2 * du1 - e1 * du2) * r;
+			if (!std::isfinite (dot (t, t)) || !std::isfinite (dot (b, b)))
+				continue;
 
 			for (int j = 0; j < 3; ++j)
 			{
@@ -172,23 +175,24 @@ bool generateTangents (Mesh& mesh, unsigned int uvSet)
 			// le long de la normale. Sans cela la base n'est pas orthogonale et
 			// la carte de normales se lit de travers sur les surfaces courbes.
 			t = t - n * dot (n, t);
-			if (dot (t, t) < kLengthEpsilon2)
-				t = fallbackTangent (n);
+			const float len2 = dot (t, t);
+			if (len2 >= kLengthEpsilon2 && std::isfinite (len2))
+				t = t * (1.f / std::sqrt (len2));
 			else
-				t = t * (1.f / std::sqrt (dot (t, t)));
+				t = fallbackTangent (n);
 
-			// Signe de main : +1 si (N, T, B) est direct, -1 si la
-			// parametrisation est miroir. C'est ce que le nuanceur multiplie a
-			// cross (N, T) pour retrouver la bitangente reelle.
-			w = (dot (cross (n, t), tanV[i]) < 0.f) ? -1.f : 1.f;
+			// Signe de main : cross (N, T) * w doit monter dans l'IMAGE, donc
+			// aller a l'oppose de dP/dv, v descendant. +1 pour une texture vue
+			// a l'endroit, -1 pour une parametrisation miroir.
+			w = (dot (cross (n, t), tanV[i]) > 0.f) ? -1.f : 1.f;
 		}
 		else
 		{
 			const float len2 = dot (t, t);
-			if (len2 < kLengthEpsilon2)
-				t = { 1.f, 0.f, 0.f };
-			else
+			if (len2 >= kLengthEpsilon2 && std::isfinite (len2))
 				t = t * (1.f / std::sqrt (len2));
+			else
+				t = { 1.f, 0.f, 0.f };
 		}
 
 		out[4 * (std::size_t)i]     = t.x;

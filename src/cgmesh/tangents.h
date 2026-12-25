@@ -6,6 +6,10 @@
 // reconstruit la bitangente par cross (N, T) * w, ou w vaut +1 ou -1. C'est la
 // convention de glTF 2.0 (attribut TANGENT, VEC4) et celle de cgre2::VertexPBR.
 //
+// SENS DE LA BITANGENTE : vers le HAUT de l'image, la ou pointe le vert d'une carte
+// de normales glTF. L'origine des UV est en haut a gauche, v descend : la bitangente
+// est donc OPPOSEE a dP/dv. Les fichiers glTF qui portent TANGENT suivent ce sens.
+//
 // METHODE : accumulation par triangle des derivees de la parametrisation
 // (T = dP/du, B = dP/dv), puis orthogonalisation de Gram-Schmidt contre la
 // normale du sommet. C'est le noyau de MikkTSpace sans son etape de fusion par

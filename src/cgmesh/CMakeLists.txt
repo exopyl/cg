@@ -45,8 +45,8 @@ if (EMSCRIPTEN)
         # mesh_io_gltf_pbr.cpp reste EXCLU : la LECTURE d'un materiau glTF tire
         # tinygltf, et aucune unite de cette liste ne la reference.
         #
-        # tangents.cpp reste EXCLU pour la meme raison : son unique appelant est
-        # vmeshes_io.cpp, lui-meme exclu. mesh.cpp PORTE les tangentes mais ne
+        # tangents.cpp reste EXCLU pour la meme raison : ses seuls appelants sont
+        # vmeshes_io.cpp et mesh_io_max.cpp, exclus. mesh.cpp PORTE les tangentes mais ne
         # les CALCULE pas -- le calcul vit en fonctions libres, hors de Mesh.
         # Le jour ou une unite de cette liste appelle generateTangents, il faut
         # l'ajouter ici : elle compilerait sans LIER, et emsdk etant absent de
@@ -92,6 +92,10 @@ if (EMSCRIPTEN)
         # compilerait et ne LIERAIT pas.
         ${PROJECT_SOURCE_DIR}/tinygltf_impl.cpp
         ${PROJECT_SOURCE_DIR}/mesh_io_gltf.cpp
+        # OBLIGATOIRE : mesh_io_gltf.cpp appelle cgpng::encode. Sans zlib
+        # (ENABLE_ZLIB est a Off sous Emscripten), elle rend une chaine vide : une
+        # carte de normales seulement decodee n'est alors pas ecrite.
+        ${PROJECT_SOURCE_DIR}/png_encoder.cpp
         ${PROJECT_SOURCE_DIR}/extracted_line.cpp
         # generateurs de geometrie (parameterized_shapes.cpp les reference tous)
         ${PROJECT_SOURCE_DIR}/surface_basic.cpp

@@ -127,6 +127,45 @@ TEST (TEST_cgmesh_tangents, handedness_reports_a_mirrored_parameterization)
 	           mirrored.GetVertexTangents ()[3] < 0.f);
 }
 
+// Convention de glTF : la bitangente cross (N, T) * w monte dans l'IMAGE. V descend,
+// donc v = 1 - y pose l'image a l'endroit et la bitangente vaut +Y.
+TEST (TEST_cgmesh_tangents, the_bitangent_points_to_the_top_of_the_image)
+{
+	Mesh m;
+	MakeTexturedQuadXY (m);
+	const std::vector<float> upright = { 0.f, 1.f,  1.f, 1.f,  1.f, 0.f,  0.f, 0.f };
+	m.SetTextureCoordinates (upright, 4);
+	ASSERT_TRUE (generateTangents (m));
+	const std::vector<float> &t = m.GetVertexTangents ();
+	for (unsigned int i = 0; i < 4; ++i)
+	{
+		EXPECT_NEAR (t[4*i + 0], 1.f, kEps) << "sommet " << i;
+		EXPECT_EQ (t[4*i + 3], 1.f) << "sommet " << i;
+	}
+}
+
+// Des UV finies mais immenses font deborder le determinant : la face ne compte pas,
+// et la base reste unitaire, avec ou sans normales.
+TEST (TEST_cgmesh_tangents, huge_uvs_still_give_a_unit_basis)
+{
+	for (const bool withNormals : { true, false })
+		for (const float s : { 1e19f, 1e25f, 3e38f })
+		{
+			Mesh m;
+			MakeTexturedQuadXY (m);
+			if (!withNormals)
+				m.SetVertexNormals ({});
+			m.SetTextureCoordinates (std::vector<float> { 0.f, 0.f,  s, 0.f,  s, -s,  -s, s }, 4);
+			ASSERT_TRUE (generateTangents (m));
+			const std::vector<float> &t = m.GetVertexTangents ();
+			for (unsigned int i = 0; i < 4; ++i)
+			{
+				EXPECT_NEAR (t[4*i]*t[4*i] + t[4*i + 1]*t[4*i + 1] + t[4*i + 2]*t[4*i + 2], 1.f, 1e-4f) << s;
+				EXPECT_EQ (std::fabs (t[4*i + 3]), 1.f) << s;
+			}
+		}
+}
+
 TEST (TEST_cgmesh_tangents, tangents_are_orthogonal_to_the_normals)
 {
 	Mesh m;
@@ -745,9 +784,11 @@ void MakeRoundTripMesh (Mesh &m)
 	m.SetTextureCoordinates (
 		std::vector<float> { 0.f, 0.f,  1.f, 0.f,  1.f, 1.f,  0.f, 1.f }, 4);
 	m.ComputeNormals ();
-	ASSERT_TRUE (generateTangents (m));
 	ASSERT_EQ (m.SetTextureCoordinates1 (
 		std::vector<float> { .1f, .2f,  .3f, .4f,  .5f, .6f,  .7f, .8f }), 0);
+	// En dernier : toute ecriture ulterieure les perimerait, et l'export omet des
+	// tangentes perimees.
+	ASSERT_TRUE (generateTangents (m));
 }
 
 } // namespace
@@ -814,10 +855,11 @@ TEST (TEST_cgmesh_tangents, glb_round_trip_carries_tangents_and_the_second_uv_se
 	EXPECT_TRUE (back->AreTangentsValid ())
 		<< "tangentes du fichier declarees perimees des leur lecture";
 
-	// VALIDATION DE LA MONTURE : le maillage source porte bien +1, sans quoi le
+	// VALIDATION DE LA MONTURE : le maillage source porte bien -1 (v monte
+	// avec y, donc l'image est a l'envers), sans quoi le
 	// litteral attendu plus bas serait le mauvais oracle.
 	for (unsigned int i = 0; i < 4; ++i)
-		ASSERT_NEAR (m.GetVertexTangents ()[4*i + 3], 1.0f, 1e-6f)
+		ASSERT_NEAR (m.GetVertexTangents ()[4*i + 3], -1.0f, 1e-6f)
 			<< "monture : signe de main du maillage source, sommet " << i;
 
 	const std::vector<float>& t = back->GetVertexTangents ();
@@ -828,10 +870,10 @@ TEST (TEST_cgmesh_tangents, glb_round_trip_carries_tangents_and_the_second_uv_se
 		EXPECT_NEAR (t[4*i + 2], 0.f, 1e-3f) << "tangente, sommet " << i;
 		// La transformation d'aller-retour a un determinant POSITIF : elle
 		// n'est pas miroir, le signe de main traverse donc inchange. La
-		// valeur attendue est le LITTERAL +1, pas celle du maillage source :
+		// valeur attendue est le LITTERAL -1, pas celle du maillage source :
 		// une comparaison au source passerait si l'ecriture et la lecture
 		// inversaient toutes deux `w`.
-		EXPECT_NEAR (t[4*i + 3], 1.0f, 1e-6f)
+		EXPECT_NEAR (t[4*i + 3], -1.0f, 1e-6f)
 			<< "signe de main, sommet " << i;
 	}
 

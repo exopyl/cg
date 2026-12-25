@@ -22,10 +22,11 @@
 //              lissage), transformations du noeud et de ses parents APPLIQUEES,
 //              materiaux Standard et Multi/Sub-Object en MaterialPbr, cartes de
 //              diffuse et d'opacite (Bitmap, Mask, Composite) cherchees a cote du
-//              .max puis dans maps/ ;
+//              .max puis dans maps/ ; relief en carte de normales, avec les
+//              tangentes du maillage ;
 //   SIGNALE  : autres classes d'objets (cameras, lumieres, assistants), autres
-//              canaux de carte dont le relief, autres classes de carte,
-//              animation, textures absentes.
+//              canaux de carte, autres classes de carte, animation, textures
+//              absentes.
 //
 // Versions suivantes (ClassDirectory3) -- ce fichier :
 //   lu       : Editable Poly (sommets, polygones triangules), nom du noeud,
@@ -51,6 +52,8 @@
 #include "material.h"
 #include "max_file.h"
 #include "max_legacy.h"
+#include "material_pbr.h"
+#include "tangents.h"
 
 #include <cmath>
 #include <cstdint>
@@ -547,6 +550,14 @@ void fillLegacyMesh (Mesh& mesh, const std::vector<const cgmax::LegacyPart*>& pa
 	// groupes de lissage du fichier.
 	mesh.ComputeNormals ();
 	mesh.SetVertexNormals (std::move (normals));
+
+	// Les tangentes en dernier : elles se derivent des normales et des UV ci-dessus.
+	bool relief = false;
+	for (unsigned int m = 0; m < mesh.GetNMaterials (); ++m)
+		if (const auto* pbr = dynamic_cast<const MaterialPbr*> (mesh.GetMaterial (m)))
+			relief = relief || pbr->HasMap (cgpbr::MapSlot::normal);
+	if (relief)
+		generateTangents (mesh);
 }
 
 }  // namespace

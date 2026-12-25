@@ -172,7 +172,7 @@ private:
 	bool withinBudget () const;
 	bool readMesh (const Chunk& object, int32_t material, RawMesh& mesh, std::string& err);
 	void cornerNormals (const RawMesh& mesh, std::vector<float>& normals);
-	LegacyPart weld (RawMesh& mesh, const std::vector<unsigned int>& materialOf);
+	LegacyPart weld (RawMesh& mesh, const std::vector<unsigned int>& materialOf, const std::vector<char>& relief);
 
 	const Scene& m_scene;
 	Reporter& m_report;
@@ -484,8 +484,10 @@ void Reader::cornerNormals (const RawMesh& mesh, std::vector<float>& normals)
 	}
 }
 
-// Un sommet par (sommet du fichier, normale, UV) distincts.
-LegacyPart Reader::weld (RawMesh& mesh, const std::vector<unsigned int>& materialOf)
+// Un sommet par (sommet du fichier, normale, UV) distincts. Sous un materiau a
+// relief, un sommet ne sert qu'a UN materiau et a UN sens de parametrisation : la
+// tangente, stockee par sommet, serait sinon la moyenne de deux bases opposees.
+LegacyPart Reader::weld (RawMesh& mesh, const std::vector<unsigned int>& materialOf, const std::vector<char>& relief)
 {
 	std::vector<float> normals;
 	cornerNormals (mesh, normals);
@@ -495,11 +497,19 @@ LegacyPart Reader::weld (RawMesh& mesh, const std::vector<unsigned int>& materia
 	const bool hasUv = !mesh.uvs.empty ();
 	const size_t nf = mesh.smoothing.size ();
 	std::vector<unsigned int> head (mesh.positions.size () / 3, kNone), next;
+	std::vector<uint64_t> basis;   // par sommet produit ; 0 : sans relief
 	part.corners.resize (3 * nf);
 	part.triMaterial.resize (nf);
 	for (size_t f = 0; f < nf; ++f)
 	{
 		part.triMaterial[f] = materialOf[mesh.entries[f]];
+		uint64_t faceBasis = 0;
+		if (hasUv && relief[mesh.entries[f]])
+		{
+			const float* t = &mesh.uvs[6 * f];
+			const double area = ((double)t[2] - t[0]) * ((double)t[5] - t[1]) - ((double)t[4] - t[0]) * ((double)t[3] - t[1]);
+			faceBasis = 2 * (uint64_t)part.triMaterial[f] + (area < 0.0 ? 2 : 1);
+		}
 		for (size_t c = 0; c < 3; ++c)
 		{
 			const uint32_t v = mesh.corners[3 * f + c];
@@ -516,7 +526,7 @@ LegacyPart Reader::weld (RawMesh& mesh, const std::vector<unsigned int>& materia
 			for (; s != kNone; s = next[s])
 			{
 				const float* sn = &part.normals[3 * (size_t)s];
-				if (sn[0] == n[0] && sn[1] == n[1] && sn[2] == n[2]
+				if (basis[s] == faceBasis && sn[0] == n[0] && sn[1] == n[1] && sn[2] == n[2]
 				    && (!hasUv || (part.uvs[2 * (size_t)s] == uv[0] && part.uvs[2 * (size_t)s + 1] == uv[1])))
 					break;
 				if (++searched >= kMaxSlotSearch)
@@ -529,6 +539,7 @@ LegacyPart Reader::weld (RawMesh& mesh, const std::vector<unsigned int>& materia
 			{
 				s = (unsigned int)next.size ();
 				next.push_back (head[v]);
+				basis.push_back (faceBasis);
 				head[v] = s;
 				part.positions.insert (part.positions.end (), &mesh.positions[3 * (size_t)v], &mesh.positions[3 * (size_t)v] + 3);
 				part.normals.insert (part.normals.end (), n, n + 3);
@@ -620,9 +631,11 @@ bool Reader::read (LegacyModel& model)
 			used[e] = 1;
 	m_materials.convert ();
 	std::vector<unsigned int> materialOf (used.size (), 0);
+	std::vector<char> relief (used.size (), 0);
 	for (size_t e = 0; e < used.size (); ++e)
 		if (used[e])
 		{
+			relief[e] = m_materials.hasRelief ((unsigned int)e);
 			materialOf[e] = (unsigned int)model.materials.size ();
 			model.materials.push_back (m_materials.take ((unsigned int)e));
 		}
@@ -630,7 +643,7 @@ bool Reader::read (LegacyModel& model)
 	model.parts.reserve (meshes.size ());
 	for (RawMesh& mesh : meshes)
 	{
-		model.parts.push_back (weld (mesh, materialOf));
+		model.parts.push_back (weld (mesh, materialOf, relief));
 		mesh = RawMesh ();
 	}
 	return true;

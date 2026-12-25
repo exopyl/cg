@@ -23,7 +23,18 @@ namespace cgmax {
 class LegacyMaterials
 {
 public:
+	// Plafonds, en pixels, toutes textures d'un fichier : images decodees pour la
+	// couleur, images decodees pour le relief seul, textures cuites (la couleur
+	// d'abord).
+	struct Limits
+	{
+		uint64_t decodedColour = 256ull << 20;
+		uint64_t decodedRelief = 64ull << 20;
+		uint64_t baked         = 256ull << 20;
+	};
+
 	LegacyMaterials (const Scene& scene, const char* maxFilename, Reporter& report);
+	LegacyMaterials (const Scene& scene, const char* maxFilename, Reporter& report, const Limits& limits);
 	~LegacyMaterials ();
 	LegacyMaterials (const LegacyMaterials&) = delete;
 	LegacyMaterials& operator= (const LegacyMaterials&) = delete;
@@ -40,6 +51,9 @@ public:
 
 	// UV brute du fichier -> UV du maillage (V vers le bas).
 	void mapUv (unsigned int entry, float& u, float& v) const;
+
+	// Vrai si le materiau porte une carte de normales. Avant take.
+	bool hasRelief (unsigned int entry) const;
 
 	std::unique_ptr<Material> take (unsigned int entry);
 

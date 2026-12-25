@@ -638,6 +638,7 @@ TEST(TEST_cgmesh_io_gltf, the_tiger_exports_every_material_as_its_own_primitive)
 // si la conversion d'unite et la conversion d'axe s'annulaient par erreur entre
 // elles.
 
+#include "../src/cgmesh/tangents.h"
 #include "../src/cgmesh/vmeshes.h"
 #include "../src/cgmesh/vmeshes_io.h"
 
@@ -804,6 +805,133 @@ TEST(TEST_cgmesh_io_gltf, a_mesh_without_the_designated_uv_set_keeps_its_factors
 		EXPECT_TRUE(j["materials"][0]["pbrMetallicRoughness"].contains ("baseColorTexture"));
 		EXPECT_FALSE(j["materials"][1]["pbrMetallicRoughness"].contains ("baseColorTexture"));
 	}
+}
+
+// ---------------------------------------------------------------------------
+//  Cartes de normales
+// ---------------------------------------------------------------------------
+
+namespace {
+
+std::shared_ptr<Img> bluishImage ()
+{
+	auto image = std::make_shared<Img> (3, 2);
+	for (int p = 0; p < 6; ++p) {
+		const unsigned char rgba[4] = {(unsigned char)(120 + p), (unsigned char)(130 - p), 250, 255};
+		std::copy (rgba, rgba + 4, image->data () + 4 * p);
+	}
+	return image;
+}
+
+// Pose la carte sur le materiau `i`.
+void setNormalMap (Mesh& m, unsigned int i, cgpbr::TextureRef map, float scale = 1.f)
+{
+	auto* pbr = dynamic_cast<MaterialPbr*> (m.GetMaterial (i));
+	map.colorSpace = cgpbr::ColorSpace::linear;
+	pbr->SetMap (cgpbr::MapSlot::normal, std::move (map));
+	pbr->EditFactors ().normalScale = scale;
+}
+
+cgpbr::TextureRef normalRef (std::shared_ptr<Img> image, std::shared_ptr<const std::string> encoded, std::uint8_t uvSet = 0)
+{
+	cgpbr::TextureRef map;
+	map.name = "relief";
+	map.image = std::move (image);
+	map.encoded = std::move (encoded);
+	map.uvSet = uvSet;
+	return map;
+}
+
+} // namespace
+
+TEST(TEST_cgmesh_io_gltf, a_normal_map_is_written_with_its_scale_and_shares_equal_images)
+{
+	const auto png = shared (smallPng ());
+	Mesh m = encodedMesh ({png, nullptr, nullptr});
+	setNormalMap (m, 0, normalRef (nullptr, shared (smallPng ())), 0.25f);   // egale a la couleur
+	setNormalMap (m, 1, normalRef (nullptr, shared (jpegHeader ())));
+	const GlbChunks c = splitGlb (MeshIO::export_glb_bytes (m));
+	ASSERT_TRUE(c.ok);
+	const json j = json::parse (c.json);
+	ASSERT_EQ(j["images"].size (), 2u);
+	EXPECT_TRUE(imageBytes (c, j, 1) == jpegHeader ());
+	EXPECT_EQ(j["samplers"].size (), 1u);
+	const json& first = j["materials"][0];
+	EXPECT_EQ(first["normalTexture"]["index"], first["pbrMetallicRoughness"]["baseColorTexture"]["index"]);
+	EXPECT_NEAR(first["normalTexture"]["scale"].get<double> (), 0.25, 1e-6);
+	EXPECT_EQ(j["textures"].at (j["materials"][1]["normalTexture"]["index"].get<size_t> ())["source"], 1);
+	EXPECT_FALSE(j["materials"][1]["pbrMetallicRoughness"].contains ("baseColorTexture"));
+	EXPECT_FALSE(j["materials"][2].contains ("normalTexture"));
+}
+
+TEST(TEST_cgmesh_io_gltf, a_decoded_normal_map_is_encoded_once_and_comes_back)
+{
+	Mesh m = encodedMesh ({nullptr, nullptr});
+	const auto image = bluishImage ();
+	setNormalMap (m, 0, normalRef (image, nullptr));
+	setNormalMap (m, 1, normalRef (image, nullptr), 0.5f);
+	const json j = json::parse (splitGlb (MeshIO::export_glb_bytes (m)).json);
+	ASSERT_EQ(j["images"].size (), 1u);
+	EXPECT_EQ(j["images"][0]["mimeType"], "image/png");
+
+	const char* path = "./tu_gltf_normal.glb";
+	ASSERT_EQ(MeshIO::export_glb (m, path), 0);
+	VMeshes vm;
+	const bool ok = VMeshesIO::load (vm, path);
+	std::remove (path);
+	ASSERT_TRUE(ok);
+	const auto* pbr = dynamic_cast<const MaterialPbr*> (vm.GetMeshes ()[0]->GetMaterial (0));
+	ASSERT_NE(pbr, nullptr);
+	ASSERT_TRUE(pbr->HasMap (cgpbr::MapSlot::normal));
+	const cgpbr::TextureRef& back = pbr->GetMap (cgpbr::MapSlot::normal);
+	EXPECT_EQ(back.colorSpace, cgpbr::ColorSpace::linear);
+	ASSERT_EQ(back.image->width (), 3u);
+	ASSERT_EQ(back.image->height (), 2u);
+	EXPECT_TRUE(std::equal (image->data (), image->data () + 24, back.image->data ()));
+}
+
+TEST(TEST_cgmesh_io_gltf, a_normal_map_designates_its_own_uv_set)
+{
+	Mesh m = encodedMesh ({shared (smallPng ())});
+	m.SetTextureCoordinates1 ({0.f, 0.f, 1.f, 0.f, 0.f, 1.f});
+	setNormalMap (m, 0, normalRef (bluishImage (), nullptr, 1));
+	const json j = json::parse (splitGlb (MeshIO::export_glb_bytes (m)).json);
+	const json& mat = j["materials"][0];
+	ASSERT_TRUE(mat.contains ("normalTexture"));
+	EXPECT_EQ(mat["normalTexture"].value ("texCoord", 0), 1);
+	EXPECT_EQ(mat["pbrMetallicRoughness"]["baseColorTexture"].value ("texCoord", 0), 0);
+}
+
+TEST(TEST_cgmesh_io_gltf, stale_tangents_are_not_written)
+{
+	Mesh m = encodedMesh ({shared (smallPng ())});
+	m.ComputeNormals ();
+	ASSERT_TRUE(generateTangents (m));
+	const auto written = [&] {
+		const json j = json::parse (splitGlb (MeshIO::export_glb_bytes (m)).json);
+		return j["meshes"][0]["primitives"][0]["attributes"].contains ("TANGENT");
+	};
+	EXPECT_TRUE(written ());
+	m.scale_xyz (1.f, 2.f, 3.f);
+	EXPECT_EQ(m.GetNTangents (), m.GetNVertices ()) << "le tableau survit a l'edition";
+	EXPECT_FALSE(written ());
+	ASSERT_TRUE(generateTangents (m));
+	EXPECT_TRUE(written ());
+}
+
+TEST(TEST_cgmesh_io_gltf, a_normal_map_that_cannot_be_written_leaves_no_trace)
+{
+	const std::string plain = MeshIO::export_glb_bytes (encodedMesh ({nullptr}));
+	Mesh other = encodedMesh ({nullptr});
+	setNormalMap (other, 0, normalRef (bluishImage (), nullptr, 1));   // le maillage n'a que le jeu 0
+	EXPECT_TRUE(MeshIO::export_glb_bytes (other) == plain);
+	Mesh bare = encodedMesh ({nullptr}, false);
+	const std::string bareBytes = MeshIO::export_glb_bytes (bare);
+	setNormalMap (bare, 0, normalRef (bluishImage (), nullptr));
+	EXPECT_TRUE(MeshIO::export_glb_bytes (bare) == bareBytes);
+
+	setNormalMap (other, 0, normalRef (nullptr, shared ("BM")));
+	EXPECT_TRUE(MeshIO::export_glb_bytes (other).empty ());
 }
 
 TEST(TEST_cgmesh_io_gltf, an_embedded_image_comes_back_through_the_reader)

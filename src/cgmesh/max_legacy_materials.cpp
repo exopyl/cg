@@ -24,6 +24,10 @@
 //     colonnes et les poteaux d'un fichier R1 deviennent des panneaux pleins
 //     perces de fentes, contredits par la geometrie du meme modele en detail
 //     superieur].
+//     ParamBlock : 0 niveau RVB, 1 decalage RVB, 2 quantite de sortie, 3 quantite de
+//     relief, absente en R1 [H, etaye : 2 vaut 1 partout sauf sur des cartes de
+//     relief (5,0) d'un fichier R1 ; les memes cartes, enregistrees en R2, portent
+//     5,0 en 2 ET en 3. Le relief prend donc 3 s'il existe, 2 sinon, jamais les deux].
 //   Composite : references = couches, de bas en haut. Mask : 0 = carte, 1 =
 //     masque.
 //
@@ -48,7 +52,24 @@
 // images si elle existe, sinon l'etendue des UV employees. Le placement restant
 // passe dans les UV du maillage (mapUv), glTF n'en portant pas sans extension.
 //
-// Les canaux sont tous lus dans StandardData::channels ; seuls diffuse et opacite
+// RELIEF. L'arbre de cartes du relief donne une HAUTEUR (niveau de gris x quantite de
+// relief de chaque image ; clair = saillant), echantillonnee dans le repere UV de la
+// couleur puis derivee en carte de normales (normal_map.h). Un materiau sans image
+// de couleur prend le repere du relief. CONVENTIONS, pas des donnees de 3ds Max :
+//   - le blanc est a kReliefDepth texels au-dessus du noir, texels de la premiere
+//     image de relief posee a l'echelle 1, supposes CARRES sur la surface ; une
+//     texture resserree par son placement a donc des pentes plus fortes ;
+//   - la quantite du canal passe dans Factors::normalScale, qui multiplie exactement
+//     les pentes : elle reste lisible et modifiable dans le GLB, la carte garde toute
+//     la dynamique des 8 bits, et deux materiaux de meme relief partagent leur image.
+//
+// PRIORITE A LA COULEUR. Le relief ne change ni la presence ni la definition d'une
+// texture de couleur : les images et les cuissons qu'elle demande seule sont comptees
+// d'abord, le relief se contente du reste. Quand il ne se repete pas avec la tuile de
+// la couleur, celle-ci peut etre recuite sur une zone commune ; au-dela de
+// kMaxColourGrowth, elle reste telle quelle et le relief se repete avec elle.
+//
+// Les canaux sont tous lus dans StandardData::channels ; diffuse, opacite et relief
 // sont convertis, les autres sont signales.
 
 #include "max_legacy_materials.h"
@@ -56,6 +77,7 @@
 #include "io_path_guard.h"
 #include "material_convert.h"
 #include "material_pbr.h"
+#include "normal_map.h"
 #include "parallel_ranges.h"
 #include "png_encoder.h"
 
@@ -73,11 +95,9 @@ namespace cgmax {
 namespace {
 
 // Plafonds : le fichier choisit le nombre de cartes, leurs tailles et leurs
-// echelles.
+// echelles. Les totaux sont dans LegacyMaterials::Limits.
 constexpr uint64_t kMaxImageBytes   = 256ull << 20;   // fichier d'image
 constexpr uint64_t kMaxImagePixels  = 64ull << 20;    // une image decodee
-constexpr uint64_t kMaxDecodedTotal = 256ull << 20;   // pixels, toutes images
-constexpr uint64_t kMaxBakedTotal   = 256ull << 20;   // pixels, toutes cuissons
 constexpr double   kMaxBakePixels   = 16.0 * 1024 * 1024;
 constexpr double   kMaxBakeSide     = 8192.0;
 constexpr int      kMaxMapDepth     = 16;
@@ -89,6 +109,18 @@ constexpr double   kMaxPlacement    = 1e6;
 
 constexpr int kChannelDiffuse = 1;
 constexpr int kChannelOpacity = 6;
+constexpr int kChannelRelief  = 8;
+
+// REGLAGE GLOBAL du relief : hauteur du blanc au-dessus du noir, en texels, pour des
+// quantites de 1. Voir l'en-tete.
+constexpr double kReliefDepth = 2.0;
+constexpr double kMaxReliefAmount = 10.0;
+
+// Agrandissement permis a une image de couleur pour porter son relief : 4 fois ses
+// pixels (un miroir sur chaque axe), ou jusqu'a 512 x 512.
+constexpr uint64_t kMaxColourGrowth  = 4;
+constexpr uint64_t kSmallColourImage = 512ull * 512;
+
 constexpr const char* kChannelNames[] = {
 	"ambient", "diffuse", "specular", "shininess", "shininess strength",
 	"self-illumination", "opacity", "filter colour", "bump", "reflection", "refraction"
@@ -305,10 +337,15 @@ std::string lowerAscii (std::string s)
 // .max puis dans son sous-dossier maps. Le chemin du fichier est une donnee non
 // fiable : il n'est jamais ouvert, son dernier composant n'est que compare a la
 // liste des fichiers presents dans ces deux dossiers.
+//
+// Deux comptes de pixels decodes, couleur et relief. Une image demandee par les deux
+// est au compte de la couleur, et une image refusee au relief se redemande pour la
+// couleur : le relief n'en prive jamais la couleur.
 class ImageLibrary
 {
 public:
-	ImageLibrary (const char* maxFilename, Reporter& report) : m_report (report)
+	ImageLibrary (const char* maxFilename, const LegacyMaterials::Limits& limits, Reporter& report)
+		: m_left { limits.decodedColour, limits.decodedRelief }, m_report (report)
 	{
 		namespace fs = std::filesystem;
 		fs::path dir = fs::path (maxFilename).parent_path ();
@@ -321,20 +358,46 @@ public:
 			index (s, nullptr);
 	}
 
-	std::shared_ptr<const SourceImage> find (const std::string& storedPath)
+	std::shared_ptr<const SourceImage> find (const std::string& storedPath, bool forRelief)
 	{
 		const size_t sep = storedPath.find_last_of ("/\\:");
 		const std::string name = sep == std::string::npos ? storedPath : storedPath.substr (sep + 1);
 		const std::string key = lowerAscii (name);
 		const auto known = m_images.find (key);
-		if (known != m_images.end ())
-			return known->second;
-		std::shared_ptr<const SourceImage> image = load (name, key);
-		m_images[key] = image;
-		return image;
+		if (known != m_images.end () && (forRelief || !known->second.forRelief))
+			return known->second.image;
+
+		Cached& entry = m_images[key];
+		if (!entry.image)
+			entry.image = load (name, key, m_left[forRelief]);
+		else
+		{
+			// Lue pour le relief, demandee par la couleur : elle change de compte.
+			const uint64_t pixels = (uint64_t)entry.image->image->width () * entry.image->image->height ();
+			if (pixels > m_left[0])
+			{
+				refuseSize (name);
+				entry.image = nullptr;
+			}
+			else
+			{
+				m_left[0] -= pixels;
+				m_left[1] += pixels;
+			}
+		}
+		entry.forRelief = forRelief;
+		return entry.image;
 	}
 
 private:
+	struct Cached
+	{
+		std::shared_ptr<const SourceImage> image;   // nulle : absente ou refusee
+		bool forRelief = false;
+	};
+
+	void refuseSize (const std::string& name) { m_report.once ("texture " + logName (name) + ": image dimensions refused"); }
+
 	// Fichiers reguliers de `dir` ; un nom deja vu garde son premier chemin, deux
 	// noms qui ne different que par la casse se departagent par ordre de tri.
 	void index (const std::filesystem::path& dir, std::vector<std::filesystem::path>* subdirs)
@@ -355,7 +418,7 @@ private:
 			m_files.emplace (lowerAscii (f.filename ().u8string ()), f);
 	}
 
-	std::shared_ptr<const SourceImage> load (const std::string& name, const std::string& key)
+	std::shared_ptr<const SourceImage> load (const std::string& name, const std::string& key, uint64_t& left)
 	{
 		const auto file = m_files.find (key);
 		if (file == m_files.end ())
@@ -379,9 +442,9 @@ private:
 			m_report.once ("texture " + logName (name) + ": unknown image format");
 			return nullptr;
 		}
-		if (w == 0 || h == 0 || w > kMaxImagePixels / h || w * h > kMaxDecodedTotal - m_decoded)
+		if (w == 0 || h == 0 || w > kMaxImagePixels / h || w * h > left)
 		{
-			m_report.once ("texture " + logName (name) + ": image dimensions refused");
+			refuseSize (name);
 			return nullptr;
 		}
 		auto image = std::make_shared<Img> ();
@@ -392,7 +455,7 @@ private:
 			return nullptr;
 		}
 		const uint64_t pixels = (uint64_t)image->width () * image->height ();
-		m_decoded += std::min (pixels, kMaxDecodedTotal - m_decoded);
+		left -= std::min (pixels, left);
 
 		auto out = std::make_shared<SourceImage> ();
 		out->name = file->second.filename ().u8string ();
@@ -404,10 +467,10 @@ private:
 		return out;
 	}
 
+	uint64_t m_left[2];                      // pixels encore permis : couleur, relief
 	Reporter& m_report;
 	std::map<std::string, std::filesystem::path> m_files;
-	std::map<std::string, std::shared_ptr<const SourceImage>> m_images;
-	uint64_t m_decoded = 0;
+	std::map<std::string, Cached> m_images;
 };
 
 // ---------- Arbre de cartes ---------------------------------------------------------
@@ -415,6 +478,10 @@ private:
 enum class Wrap : uint8_t { none, repeat, mirror };
 
 struct Colour { double r = 0, g = 0, b = 0, a = 0; };
+
+// Ce que vaut une carte : une couleur, une hauteur (MapNode::gain), ou le taux de
+// melange d'une hauteur.
+enum class Role : uint8_t { colour, height, heightMask };
 
 struct MapNode
 {
@@ -426,6 +493,7 @@ struct MapNode
 	Affine placement;                       // UV brutes -> coordonnees de l'image, t vers le haut
 	Wrap wrap[2] = { Wrap::repeat, Wrap::repeat };
 	bool invert = false;
+	double gain = 1.0;                      // multiplie la valeur lue ; relief seulement
 
 	// mask : [carte, masque] ; composite : couches de bas en haut
 	std::vector<std::unique_ptr<MapNode>> children;
@@ -506,6 +574,9 @@ Colour sampleBitmap (const MapNode& node, double u, double v, bool nearest)
 		out.g = 1.0 - out.g;
 		out.b = 1.0 - out.b;
 	}
+	out.r *= node.gain;
+	out.g *= node.gain;
+	out.b *= node.gain;
 	return out;
 }
 
@@ -579,6 +650,23 @@ struct Region
 	double hi[2] = { 1, 1 };
 };
 
+// Zone cuite, et ce qu'elle vaut.
+struct Layout
+{
+	Region region;
+	bool exact = true;       // faux : motif ni repetable ni couvrable, une tuile approchee
+	double scale = 1.0;      // reduction qu'imposent les plafonds
+};
+
+// Texture de couleur d'un materiau SANS son relief.
+struct ColourPlan
+{
+	bool asIs = false;       // octets du fichier livres sans cuisson
+	Layout layout;
+	uint64_t pixels = 0;     // a cuire
+	bool granted = true;     // faux : refusee par le plafond
+};
+
 } // namespace
 
 struct LegacyMaterials::Entry
@@ -586,33 +674,41 @@ struct LegacyMaterials::Entry
 	StandardData data;
 	std::unique_ptr<MapNode> diffuse;
 	std::unique_ptr<MapNode> opacity;
+	std::unique_ptr<MapNode> relief;
 	Affine base;                 // UV brutes -> repere p
 	Region used;                 // en p ; ignoree si `anyUse` est faux
 	bool anyUse = false;
+	ColourPlan plan;
 	Region baked;                // en p : zone que couvre l'image du materiau
 	std::unique_ptr<Material> material;
 };
 
 struct LegacyMaterials::Baker
 {
-	Baker (const Scene& s, const char* maxFilename, Reporter& r)
-		: scene (s), report (r), images (maxFilename, r) {}
+	Baker (const Scene& s, const char* maxFilename, const Limits& limits, Reporter& r)
+		: scene (s), report (r), images (maxFilename, limits, r), pixelsLeft (limits.baked) {}
 
 	StandardData readStandard (int32_t object);
-	std::unique_ptr<MapNode> readMap (int32_t object, const std::string& material, int depth, int& budget);
-	std::unique_ptr<MapNode> readBitmap (const Chunk& o, const std::string& material);
+	std::unique_ptr<MapNode> readMap (int32_t object, const std::string& material, Role role, int depth, int& budget);
+	std::unique_ptr<MapNode> readBitmap (const Chunk& o, const std::string& material, Role role);
 	void readPlacement (int32_t object, const std::string& what, MapNode& node);
-	void readOutput (int32_t object, const std::string& what, MapNode& node);
+	void readOutput (int32_t object, const std::string& what, bool relief, MapNode& node);
 	void convert (Entry& e);
 	bool passThrough (const Entry& e) const;
-	void chooseRegion (const Entry& e, const std::vector<const MapNode*>& bitmaps,
-	                   Region& region, unsigned int size[2]);
+	void planColour (Entry& e);
+	Layout chooseLayout (const Entry& e, const std::vector<const MapNode*>& bitmaps) const;
+	void imageSize (const Entry& e, const std::vector<const MapNode*>& bitmaps, const Region& region,
+	                const std::string& what, unsigned int size[2]);
+	bool bakeColour (Entry& e, MaterialPbr& material, std::string& why);
+	void attachRelief (const Entry& e, MaterialPbr& material);
+	bool bakeRelief (const Entry& e, cgpbr::TextureRef& ref);
 	std::unique_ptr<MaterialPbr> flat (const StandardData& d) const;
 
 	const Scene& scene;
 	Reporter& report;
 	ImageLibrary images;
-	uint64_t bakedPixels = 0;
+	uint64_t pixelsLeft;                                // a cuire, toutes textures
+	std::map<std::string, cgpbr::TextureRef> reliefs;   // par reliefKey ; sans image : constant
 };
 
 // ---------- Lecture ---------------------------------------------------------------------
@@ -675,8 +771,9 @@ StandardData LegacyMaterials::Baker::readStandard (int32_t object)
 		if (!(value && value->f32 (0, 1, &amount)) && own)
 			own->f32 (0, 1, &amount);
 		d.channels[c].map = map;
-		d.channels[c].amount = clamp01 (amount);
-		if (c != kChannelDiffuse && c != kChannelOpacity)
+		d.channels[c].amount = c != kChannelRelief ? clamp01 (amount)
+			: std::isfinite (amount) ? std::max (-kMaxReliefAmount, std::min ((double)amount, kMaxReliefAmount)) : 0.0;
+		if (c != kChannelDiffuse && c != kChannelOpacity && c != kChannelRelief)
 			ignored += (ignored.empty () ? "" : ", ") + std::string (kChannelNames[c]);
 	}
 	if (!ignored.empty ())
@@ -685,7 +782,7 @@ StandardData LegacyMaterials::Baker::readStandard (int32_t object)
 }
 
 std::unique_ptr<MapNode> LegacyMaterials::Baker::readMap (int32_t object, const std::string& material,
-                                                          int depth, int& budget)
+                                                          Role role, int depth, int& budget)
 {
 	const Chunk* o = scene.object (object);
 	const ClassKey* k = o ? scene.classOf ((size_t)object) : nullptr;
@@ -698,25 +795,27 @@ std::unique_ptr<MapNode> LegacyMaterials::Baker::readMap (int32_t object, const 
 		return nullptr;
 	}
 	if (isBitmap (*k))
-		return readBitmap (*o, material);
+		return readBitmap (*o, material, role);
 
 	const auto refs = references (*o);
 	auto node = std::make_unique<MapNode> ();
 	if (isMask (*k))
 	{
 		node->kind = MapNode::Kind::mask;
-		auto map = readMap (refAt (refs, 0), material, depth + 1, budget);
+		auto map = readMap (refAt (refs, 0), material, role, depth + 1, budget);
 		if (!map)
 			return nullptr;
 		node->children.push_back (std::move (map));
-		node->children.push_back (readMap (refAt (refs, 1), material, depth + 1, budget));
+		// Un masque est un taux de melange, pas une hauteur.
+		node->children.push_back (readMap (refAt (refs, 1), material,
+		                                   role == Role::colour ? role : Role::heightMask, depth + 1, budget));
 		return node;
 	}
 	if (isComposite (*k))
 	{
 		node->kind = MapNode::Kind::composite;
 		for (const auto& r : refs)
-			if (auto layer = readMap (r.second, material, depth + 1, budget))
+			if (auto layer = readMap (r.second, material, role, depth + 1, budget))
 				node->children.push_back (std::move (layer));
 		return node->children.empty () ? nullptr : std::move (node);
 	}
@@ -724,7 +823,8 @@ std::unique_ptr<MapNode> LegacyMaterials::Baker::readMap (int32_t object, const 
 	return nullptr;
 }
 
-std::unique_ptr<MapNode> LegacyMaterials::Baker::readBitmap (const Chunk& o, const std::string& material)
+std::unique_ptr<MapNode> LegacyMaterials::Baker::readBitmap (const Chunk& o, const std::string& material,
+                                                             Role role)
 {
 	const Chunk* file = o.find (0x5010);
 	const std::string path = utf16ToUtf8 (file ? file->find (0x1230) : nullptr);
@@ -734,7 +834,7 @@ std::unique_ptr<MapNode> LegacyMaterials::Baker::readBitmap (const Chunk& o, con
 		return nullptr;
 	}
 	auto node = std::make_unique<MapNode> ();
-	node->source = images.find (path);
+	node->source = images.find (path, role != Role::colour);
 	if (!node->source)
 		return nullptr;
 
@@ -747,7 +847,7 @@ std::unique_ptr<MapNode> LegacyMaterials::Baker::readBitmap (const Chunk& o, con
 		if (isPlacement (*k))
 			readPlacement (r.second, what, *node);
 		else if (isOutput (*k))
-			readOutput (r.second, what, *node);
+			readOutput (r.second, what, role == Role::height, *node);
 		else if (isParamBlock (*k))
 		{
 			const ParamBlock crop = readParamBlock (scene, r.second);
@@ -804,7 +904,7 @@ void LegacyMaterials::Baker::readPlacement (int32_t object, const std::string& w
 		m.t[i] = 0.5 - m.a[i][0] * (0.5 + p[0]) - m.a[i][1] * (0.5 + p[1]);
 }
 
-void LegacyMaterials::Baker::readOutput (int32_t object, const std::string& what, MapNode& node)
+void LegacyMaterials::Baker::readOutput (int32_t object, const std::string& what, bool relief, MapNode& node)
 {
 	const Chunk& o = *scene.object (object);
 	uint32_t flags = 0;
@@ -812,7 +912,11 @@ void LegacyMaterials::Baker::readOutput (int32_t object, const std::string& what
 		c->u32 (0, flags);
 	node.invert = (flags & 2u) != 0;
 	const ParamBlock pb = readParamBlock (scene, refAt (references (o), 0));
-	if ((flags & ~2u) != 0 || pb.number (0, 1.0) != 1.0 || pb.number (1, 0.0) != 0.0 || pb.number (2, 1.0) != 1.0)
+	const uint32_t gain = pb.params.count (3) ? 3 : 2;
+	if (relief)
+		node.gain = std::max (-kMaxPlacement, std::min (pb.number (gain, 1.0), kMaxPlacement));
+	if ((flags & ~2u) != 0 || pb.number (0, 1.0) != 1.0 || pb.number (1, 0.0) != 0.0
+	    || (!relief && pb.number (2, 1.0) != 1.0))
 		report.once (what + ": output adjustments not converted");
 }
 
@@ -849,50 +953,63 @@ bool LegacyMaterials::Baker::passThrough (const Entry& e) const
 	return true;
 }
 
-// Zone a cuire, en p, et taille de l'image. Un motif ni repetable ni couvrable est
-// approche par une tuile, une image trop grande est reduite : les deux se signalent.
-void LegacyMaterials::Baker::chooseRegion (const Entry& e, const std::vector<const MapNode*>& bitmaps,
-                                           Region& region, unsigned int size[2])
+// Texels par unite de p, sur chaque axe, de la plus fine des images.
+void texelDensity (const std::vector<const MapNode*>& bitmaps, const Affine& toRaw, double density[2])
 {
-	const Affine toRaw = e.base.inverse ();
-	double density[2] = { 1.0, 1.0 };       // texels par unite de p
-	int period[2] = { 0, 0 };               // 0 : aucune
 	for (int j = 0; j < 2; ++j)
 	{
-		std::vector<std::array<double, 2>> steps;
+		density[j] = 1.0;
 		for (const MapNode* n : bitmaps)
 		{
 			const Affine m = n->placement.after (toRaw);
 			density[j] = std::max ({ density[j], std::fabs (m.a[0][j]) * n->source->image->width (),
 			                         std::fabs (m.a[1][j]) * n->source->image->height () });
-			steps.push_back ({ m.a[0][j], m.a[1][j] });
-		}
-		for (int k = 1; k <= kMaxPeriod && period[j] == 0; ++k)
-		{
-			bool ok = true;
-			for (size_t b = 0; ok && b < bitmaps.size (); ++b)
-				for (int i = 0; ok && i < 2; ++i)
-				{
-					const Wrap wrap = bitmaps[b]->wrap[i];
-					const double tile = wrap == Wrap::mirror ? 2.0 : 1.0;
-					const double shift = k * steps[b][(size_t)i] / tile;
-					const double nearest = wrap == Wrap::none ? 0.0 : std::round (shift);
-					ok = std::fabs (shift - nearest) < kPeriodTolerance;
-				}
-			if (ok)
-				period[j] = k;
 		}
 	}
+}
 
-	const auto pixels = [&] (const Region& r, int j) {
-		return std::max (1.0, std::ceil ((r.hi[j] - r.lo[j]) * density[j] - 1e-6));
-	};
-	// Facteur de reduction impose par les plafonds, 1 si la zone y tient.
-	const auto reduction = [&] (const Region& r) {
-		const double w = pixels (r, 0), h = pixels (r, 1);
-		const double side = std::min (1.0, kMaxBakeSide / std::max (w, h));
-		return std::min (side, std::sqrt (std::min (1.0, kMaxBakePixels / (w * h))));
-	};
+// Vrai si toutes les images se retrouvent identiques apres un pas de `step` le long
+// de l'axe `j` de p.
+bool repeatsAfter (const std::vector<const MapNode*>& bitmaps, const Affine& toRaw, int j, double step)
+{
+	for (const MapNode* n : bitmaps)
+	{
+		const Affine m = n->placement.after (toRaw);
+		for (int i = 0; i < 2; ++i)
+		{
+			const double shift = step * m.a[i][j] / (n->wrap[i] == Wrap::mirror ? 2.0 : 1.0);
+			const double nearest = n->wrap[i] == Wrap::none ? 0.0 : std::round (shift);
+			if (!(std::fabs (shift - nearest) < kPeriodTolerance))
+				return false;
+		}
+	}
+	return true;
+}
+
+double pixelsAlong (const Region& r, const double density[2], int j)
+{
+	return std::max (1.0, std::ceil ((r.hi[j] - r.lo[j]) * density[j] - 1e-6));
+}
+
+// Facteur de reduction impose par les plafonds, 1 si la zone y tient.
+double reduction (const Region& r, const double density[2])
+{
+	const double w = pixelsAlong (r, density, 0), h = pixelsAlong (r, density, 1);
+	const double side = std::min (1.0, kMaxBakeSide / std::max (w, h));
+	return std::min (side, std::sqrt (std::min (1.0, kMaxBakePixels / (w * h))));
+}
+
+// Zone a cuire, en p : une periode commune, sinon l'etendue employee, sinon une tuile.
+Layout LegacyMaterials::Baker::chooseLayout (const Entry& e, const std::vector<const MapNode*>& bitmaps) const
+{
+	const Affine toRaw = e.base.inverse ();
+	double density[2];
+	texelDensity (bitmaps, toRaw, density);
+	int period[2] = { 0, 0 };               // 0 : aucune
+	for (int j = 0; j < 2; ++j)
+		for (int k = 1; k <= kMaxPeriod && period[j] == 0; ++k)
+			if (repeatsAfter (bitmaps, toRaw, j, k))
+				period[j] = k;
 
 	Region tiled;
 	const bool periodic = period[0] > 0 && period[1] > 0;
@@ -908,144 +1025,400 @@ void LegacyMaterials::Baker::chooseRegion (const Entry& e, const std::vector<con
 	}
 
 	constexpr double kMinReduction = 0.25;
-	const double tiledScale = periodic ? reduction (tiled) : 0.0;
-	const double extentScale = reduction (extent);
-	const bool exact = std::max (tiledScale, extentScale) >= kMinReduction;
-	region = !exact || tiledScale >= 1.0 || tiledScale >= extentScale ? tiled : extent;
+	const double tiledScale = periodic ? reduction (tiled, density) : 0.0;
+	const double extentScale = reduction (extent, density);
+	Layout out;
+	out.exact = periodic || extentScale >= kMinReduction;
+	const bool covered = std::max (tiledScale, extentScale) >= kMinReduction;
+	out.region = !covered || tiledScale >= 1.0 || tiledScale >= extentScale ? tiled : extent;
+	out.scale = reduction (out.region, density);
+	return out;
+}
 
-	const std::string what = "material " + logName (e.data.name);
-	if (!exact && !periodic)
-		report.once (what + ": its layers have no common period and the UV range is too large to bake: "
-		             "one tile repeated, layers and masks approximate");
-	const double scale = reduction (region);
+// Taille de l'image qui rend `bitmaps` sur `region`, plafonds compris.
+void bakeSize (const std::vector<const MapNode*>& bitmaps, const Affine& toRaw, const Region& region, unsigned int size[2])
+{
+	double density[2];
+	texelDensity (bitmaps, toRaw, density);
+	const double scale = reduction (region, density);
 	for (int j = 0; j < 2; ++j)
-		size[j] = (unsigned int)std::max (1.0, std::floor (pixels (region, j) * scale + 1e-6));
-	if (scale < 1.0)
+		size[j] = (unsigned int)std::max (1.0, std::floor (pixelsAlong (region, density, j) * scale + 1e-6));
+}
+
+uint64_t bakePixels (const std::vector<const MapNode*>& bitmaps, const Affine& toRaw, const Region& region)
+{
+	unsigned int size[2];
+	bakeSize (bitmaps, toRaw, region, size);
+	return (uint64_t)size[0] * size[1];
+}
+
+// bakeSize, une reduction etant signalee.
+void LegacyMaterials::Baker::imageSize (const Entry& e, const std::vector<const MapNode*>& bitmaps, const Region& region,
+                                        const std::string& what, unsigned int size[2])
+{
+	const Affine toRaw = e.base.inverse ();
+	double density[2];
+	texelDensity (bitmaps, toRaw, density);
+	bakeSize (bitmaps, toRaw, region, size);
+	if (reduction (region, density) < 1.0)
 	{
 		// Borne pour la conversion en entier : les echelles viennent du fichier.
-		const auto needed = [&] (int j) { return std::to_string ((long long)std::min (pixels (region, j), 1e15)); };
+		const auto needed = [&] (int j) { return std::to_string ((long long)std::min (pixelsAlong (region, density, j), 1e15)); };
 		report.once (what + ": baked texture reduced to " + std::to_string (size[0]) + " x " + std::to_string (size[1])
 		             + ", " + needed (0) + " x " + needed (1) + " needed");
 	}
 }
 
+// UV brutes au point (fx, fy) de la zone, fy = 0 en haut de l'image.
+void rawAt (const Region& r, const Affine& toRaw, double fx, double fy, double& u, double& v)
+{
+	toRaw.apply (r.lo[0] + fx * (r.hi[0] - r.lo[0]), r.hi[1] - fy * (r.hi[1] - r.lo[1]), u, v);
+}
+
+// Decide la texture de couleur comme si le relief n'existait pas, et la compte.
+void LegacyMaterials::Baker::planColour (Entry& e)
+{
+	std::vector<const MapNode*> colour;
+	collectBitmaps (e.diffuse.get (), colour);
+	collectBitmaps (e.opacity.get (), colour);
+	if (colour.empty () || !e.anyUse)
+		return;
+	e.plan.asIs = passThrough (e);
+	if (e.plan.asIs)
+		return;
+	e.plan.layout = chooseLayout (e, colour);
+	e.plan.pixels = bakePixels (colour, e.base.inverse (), e.plan.layout.region);
+	e.plan.granted = e.plan.pixels <= pixelsLeft;
+	if (e.plan.granted)
+		pixelsLeft -= e.plan.pixels;
+}
+
 void LegacyMaterials::Baker::convert (Entry& e)
 {
 	auto material = flat (e.data);
-	if ((!e.diffuse && !e.opacity) || !e.anyUse)
+	std::vector<const MapNode*> colour, relief;
+	collectBitmaps (e.diffuse.get (), colour);
+	collectBitmaps (e.opacity.get (), colour);
+	collectBitmaps (e.relief.get (), relief);
+	if ((colour.empty () && relief.empty ()) || !e.anyUse)
 	{
 		e.material = std::move (material);
 		return;
 	}
 
-	// Repli : la teinte et l'opacite du materiau, sans image.
-	const auto colourOnly = [&] (const char* why) {
-		report.once ("material " + logName (e.data.name) + ": " + why + ", colour only");
-		e.baked = Region ();
-		e.material = flat (e.data);
-	};
+	const std::string what = "material " + logName (e.data.name);
+	const Affine toRaw = e.base.inverse ();
+	Layout layout = colour.empty () ? chooseLayout (e, relief) : e.plan.layout;
+	if (!layout.exact)
+		report.once (what + ": its layers have no common period and the UV range is too large to bake: "
+		             "one tile repeated, layers and masks approximate");
 
-	cgpbr::TextureRef ref;
-	ref.colorSpace = cgpbr::ColorSpace::srgb;
-	cgpbr::Factors& factors = material->EditFactors ();
-	if (passThrough (e))
+	// La zone de la couleur convient au relief si elle contient toutes les UV
+	// employees, ou s'il s'y repete aussi. Sinon la couleur est cuite sur une zone
+	// commune, tant qu'elle n'y perd pas en definition et que le surcout reste borne.
+	bool keepBytes = e.plan.asIs;
+	if (!colour.empty () && !relief.empty ())
 	{
+		bool fits = true;
+		for (int j = 0; j < 2; ++j)
+		{
+			const bool inside = e.used.lo[j] >= layout.region.lo[j] - kPeriodTolerance
+			                 && e.used.hi[j] <= layout.region.hi[j] + kPeriodTolerance;
+			fits = fits && (inside || repeatsAfter (relief, toRaw, j, layout.region.hi[j] - layout.region.lo[j]));
+		}
+		if (!fits)
+		{
+			std::vector<const MapNode*> all = colour;
+			all.insert (all.end (), relief.begin (), relief.end ());
+			const Layout common = chooseLayout (e, all);
+			double density[2];
+			texelDensity (colour, toRaw, density);
+			const uint64_t pixels = bakePixels (colour, toRaw, common.region);
+			const uint64_t own = bakePixels (colour, toRaw, layout.region);
+			const uint64_t extra = pixels > e.plan.pixels ? pixels - e.plan.pixels : 0;
+			if (common.exact && reduction (common.region, density) >= layout.scale && e.plan.granted
+			    && pixels <= std::max (kMaxColourGrowth * own, kSmallColourImage) && extra <= pixelsLeft)
+			{
+				pixelsLeft -= extra;
+				layout = common;
+				if (keepBytes)
+					report.once (what + ": colour image baked again over several tiles to match its relief");
+				keepBytes = false;
+			}
+			else
+				report.once (what + ": relief repeated with the colour tile, approximate");
+		}
+	}
+	e.baked = layout.region;
+
+	if (keepBytes)
+	{
+		cgpbr::TextureRef ref;
+		ref.colorSpace = cgpbr::ColorSpace::srgb;
 		ref.name = e.diffuse->source->name;
 		ref.image = e.diffuse->source->image;
 		ref.encoded = e.diffuse->source->encoded;
+		cgpbr::Factors& f = material->EditFactors ();
+		f.baseColor[0] = f.baseColor[1] = f.baseColor[2] = 1.f;
+		material->SetMap (cgpbr::MapSlot::base_color, std::move (ref));
 	}
-	else
+	else if (!colour.empty ())
 	{
-		std::vector<const MapNode*> bitmaps;
-		collectBitmaps (e.diffuse.get (), bitmaps);
-		collectBitmaps (e.opacity.get (), bitmaps);
-		unsigned int size[2] = { 1, 1 };
-		chooseRegion (e, bitmaps, e.baked, size);
-		const uint64_t pixels = (uint64_t)size[0] * size[1];
-		if (pixels > kMaxBakedTotal - bakedPixels)
+		std::string why;
+		if (!bakeColour (e, *material, why))
 		{
-			colourOnly ("texture budget exhausted");
-			return;
+			// Repli : la teinte et l'opacite du materiau, sans image.
+			report.once (what + ": " + why + ", colour only");
+			material = flat (e.data);
 		}
-		bakedPixels += pixels;
-
-		const Affine toRaw = e.base.inverse ();
-		const double colourAmount = e.data.channels[kChannelDiffuse].amount;
-		const double opacityAmount = e.data.channels[kChannelOpacity].amount;
-		const auto alphaAt = [&] (double u, double v, bool nearest) {
-			const Colour o = evaluate (*e.opacity, u, v, nearest);
-			const double k = opacityAmount * o.a;
-			return e.data.opacity * (1.0 - k) + intensity (o) * k;
-		};
-		const auto rawAt = [&] (double fx, double fy, double& u, double& v) {
-			// fy = 0 : premiere ligne de l'image, donc haut de la zone.
-			toRaw.apply (e.baked.lo[0] + fx * (e.baked.hi[0] - e.baked.lo[0]),
-			             e.baked.hi[1] - fy * (e.baked.hi[1] - e.baked.lo[1]), u, v);
-		};
-
-		auto image = std::make_shared<Img> (size[0], size[1]);
-		if (image->data () == nullptr)
-		{
-			colourOnly ("not enough memory to bake its texture");
-			return;
-		}
-		unsigned char* out = image->data ();
-		const auto byte = [] (double v) { return (unsigned char)(clamp01 (v) * 255.0 + 0.5); };
-		cgmesh_internal::ParallelRanges (size[1], 32u, [&] (unsigned int begin, unsigned int end) {
-			for (unsigned int y = begin; y < end; ++y)
-				for (unsigned int x = 0; x < size[0]; ++x)
-				{
-					double u = 0, v = 0;
-					rawAt ((x + 0.5) / size[0], (y + 0.5) / size[1], u, v);
-					Colour c;
-					if (e.diffuse)
-						c = evaluate (*e.diffuse, u, v, false);
-					const double k = e.diffuse ? colourAmount * c.a : 0.0;
-					unsigned char* p = out + 4 * ((size_t)y * size[0] + x);
-					p[0] = byte (e.data.diffuse[0] * (1.0 - k) + c.r * k);
-					p[1] = byte (e.data.diffuse[1] * (1.0 - k) + c.g * k);
-					p[2] = byte (e.data.diffuse[2] * (1.0 - k) + c.b * k);
-					p[3] = e.opacity ? byte (alphaAt (u, v, false)) : 255;
-				}
-		});
-
-		if (e.opacity)
-		{
-			// Lu au plus proche voisin : le filtrage cree des valeurs intermediaires
-			// au bord d'un pochoir pourtant binaire.
-			constexpr int kGrid = 256;
-			int middle = 0;
-			for (int y = 0; y < kGrid; ++y)
-				for (int x = 0; x < kGrid; ++x)
-				{
-					double u = 0, v = 0;
-					rawAt ((x + 0.5) / kGrid, (y + 0.5) / kGrid, u, v);
-					const double a = alphaAt (u, v, true);
-					middle += a > 0.125 && a < 0.875;
-				}
-			material->SetAlphaMode (4 * middle > kGrid * kGrid ? cgpbr::AlphaMode::blend : cgpbr::AlphaMode::mask);
-			factors.baseColor[3] = 1.f;
-		}
-
-		std::string png = cgpng::encode (image->data (), size[0], size[1], e.opacity != nullptr);
-		if (png.empty ())
-		{
-			colourOnly ("texture not encoded");
-			return;
-		}
-		ref.encoded = std::make_shared<const std::string> (std::move (png));
-		ref.name = e.data.name;
-		ref.image = std::move (image);
 	}
-	factors.baseColor[0] = factors.baseColor[1] = factors.baseColor[2] = 1.f;
-	material->SetMap (cgpbr::MapSlot::base_color, std::move (ref));
+	if (!relief.empty ())
+		attachRelief (e, *material);
 	e.material = std::move (material);
+}
+
+// Cuit diffuse et opacite sur e.baked. Rend faux, avec la raison, sans image.
+bool LegacyMaterials::Baker::bakeColour (Entry& e, MaterialPbr& material, std::string& why)
+{
+	std::vector<const MapNode*> bitmaps;
+	collectBitmaps (e.diffuse.get (), bitmaps);
+	collectBitmaps (e.opacity.get (), bitmaps);
+	unsigned int size[2] = { 1, 1 };
+	imageSize (e, bitmaps, e.baked, "material " + logName (e.data.name), size);
+	if (!e.plan.granted)
+	{
+		why = "texture budget exhausted";
+		return false;
+	}
+
+	const Affine toRaw = e.base.inverse ();
+	const double colourAmount = e.data.channels[kChannelDiffuse].amount;
+	const double opacityAmount = e.data.channels[kChannelOpacity].amount;
+	const auto alphaAt = [&] (double u, double v, bool nearest) {
+		const Colour o = evaluate (*e.opacity, u, v, nearest);
+		const double k = opacityAmount * o.a;
+		return e.data.opacity * (1.0 - k) + intensity (o) * k;
+	};
+
+	auto image = std::make_shared<Img> (size[0], size[1]);
+	if (image->data () == nullptr)
+	{
+		why = "not enough memory to bake its texture";
+		return false;
+	}
+	unsigned char* out = image->data ();
+	const auto byte = [] (double v) { return (unsigned char)(clamp01 (v) * 255.0 + 0.5); };
+	cgmesh_internal::ParallelRanges (size[1], 32u, [&] (unsigned int begin, unsigned int end) {
+		for (unsigned int y = begin; y < end; ++y)
+			for (unsigned int x = 0; x < size[0]; ++x)
+			{
+				double u = 0, v = 0;
+				rawAt (e.baked, toRaw, (x + 0.5) / size[0], (y + 0.5) / size[1], u, v);
+				Colour c;
+				if (e.diffuse)
+					c = evaluate (*e.diffuse, u, v, false);
+				const double k = e.diffuse ? colourAmount * c.a : 0.0;
+				unsigned char* p = out + 4 * ((size_t)y * size[0] + x);
+				p[0] = byte (e.data.diffuse[0] * (1.0 - k) + c.r * k);
+				p[1] = byte (e.data.diffuse[1] * (1.0 - k) + c.g * k);
+				p[2] = byte (e.data.diffuse[2] * (1.0 - k) + c.b * k);
+				p[3] = e.opacity ? byte (alphaAt (u, v, false)) : 255;
+			}
+	});
+
+	cgpbr::Factors& factors = material.EditFactors ();
+	if (e.opacity)
+	{
+		// Lu au plus proche voisin : le filtrage cree des valeurs intermediaires
+		// au bord d'un pochoir pourtant binaire.
+		constexpr int kGrid = 256;
+		int middle = 0;
+		for (int y = 0; y < kGrid; ++y)
+			for (int x = 0; x < kGrid; ++x)
+			{
+				double u = 0, v = 0;
+				rawAt (e.baked, toRaw, (x + 0.5) / kGrid, (y + 0.5) / kGrid, u, v);
+				const double a = alphaAt (u, v, true);
+				middle += a > 0.125 && a < 0.875;
+			}
+		material.SetAlphaMode (4 * middle > kGrid * kGrid ? cgpbr::AlphaMode::blend : cgpbr::AlphaMode::mask);
+		factors.baseColor[3] = 1.f;
+	}
+
+	std::string png = cgpng::encode (image->data (), size[0], size[1], e.opacity != nullptr);
+	if (png.empty ())
+	{
+		why = "texture not encoded";
+		return false;
+	}
+	cgpbr::TextureRef ref;
+	ref.colorSpace = cgpbr::ColorSpace::srgb;
+	ref.encoded = std::make_shared<const std::string> (std::move (png));
+	ref.name = e.data.name;
+	ref.image = std::move (image);
+	factors.baseColor[0] = factors.baseColor[1] = factors.baseColor[2] = 1.f;
+	material.SetMap (cgpbr::MapSlot::base_color, std::move (ref));
+	return true;
+}
+
+// Tout ce dont dependent les hauteurs et leurs pentes, sauf le nom du materiau et la
+// quantite du canal, qui n'entrent pas dans la carte. Doubles compares au bit pres.
+struct KeyWriter
+{
+	std::string bytes;
+
+	template <typename T> void add (const T& v) { bytes.append (reinterpret_cast<const char*> (&v), sizeof v); }
+	void addPlacement (const Affine& m)
+	{
+		for (int i = 0; i < 2; ++i)
+		{
+			add (m.a[i][0]);
+			add (m.a[i][1]);
+			add (m.t[i]);
+		}
+	}
+	void addTree (const MapNode* n)
+	{
+		add ((uint8_t)(n ? 1 : 0));
+		if (!n)
+			return;
+		add (n->kind);
+		add (n->source.get ());         // une image par nom, vivante autant que la bibliotheque
+		addPlacement (n->placement);
+		add (n->wrap[0]);
+		add (n->wrap[1]);
+		add (n->invert);
+		add (n->gain);
+		add (n->children.size ());
+		for (const auto& c : n->children)
+			addTree (c.get ());
+	}
+};
+
+std::string reliefKey (const MapNode* relief, const Affine& base, const Region& baked)
+{
+	KeyWriter key;
+	key.addPlacement (base);
+	for (int j = 0; j < 2; ++j)
+	{
+		key.add (baked.lo[j]);
+		key.add (baked.hi[j]);
+	}
+	key.addTree (relief);
+	return std::move (key.bytes);
+}
+
+// Pose sur `material` la carte de normales du relief, cuite une fois par relief
+// distinct.
+void LegacyMaterials::Baker::attachRelief (const Entry& e, MaterialPbr& material)
+{
+	const std::string key = reliefKey (e.relief.get (), e.base, e.baked);
+	auto known = reliefs.find (key);
+	if (known == reliefs.end ())
+	{
+		cgpbr::TextureRef map;
+		if (!bakeRelief (e, map))
+			return;
+		known = reliefs.emplace (key, std::move (map)).first;
+	}
+	if (!known->second.image)
+		return;
+	material.EditFactors ().normalScale = (float)e.data.channels[kChannelRelief].amount;
+	material.SetMap (cgpbr::MapSlot::normal, known->second);
+}
+
+// Carte de normales du relief sur e.baked ; sans image si le relief est constant.
+// Rend faux, apres un message, si elle n'a pas pu etre produite.
+bool LegacyMaterials::Baker::bakeRelief (const Entry& e, cgpbr::TextureRef& ref)
+{
+	const std::string what = "material " + logName (e.data.name) + ", relief";
+	std::vector<const MapNode*> bitmaps;
+	collectBitmaps (e.relief.get (), bitmaps);
+	unsigned int size[2] = { 1, 1 };
+	imageSize (e, bitmaps, e.baked, what, size);
+	const uint64_t pixels = (uint64_t)size[0] * size[1];
+	if (pixels > pixelsLeft)
+	{
+		report.once (what + ": texture budget exhausted, relief ignored");
+		return false;
+	}
+	pixelsLeft -= pixels;
+
+	const Affine toRaw = e.base.inverse ();
+	std::vector<float> heights ((size_t)pixels);
+	cgmesh_internal::ParallelRanges (size[1], 32u, [&] (unsigned int begin, unsigned int end) {
+		for (unsigned int y = begin; y < end; ++y)
+			for (unsigned int x = 0; x < size[0]; ++x)
+			{
+				double u = 0, v = 0;
+				rawAt (e.baked, toRaw, (x + 0.5) / size[0], (y + 0.5) / size[1], u, v);
+				const Colour c = evaluate (*e.relief, u, v, false);
+				heights[(size_t)y * size[0] + x] = (float)(intensity (c) * c.a);
+			}
+	});
+	const auto range = std::minmax_element (heights.begin (), heights.end ());
+	if (!(*range.second - *range.first > 1e-6f))
+		return true;
+
+	// Plan de la surface, en texels de la premiere image : G envoie un deplacement
+	// dans p sur un deplacement de ce plan. Le gradient s'y transporte par l'inverse
+	// transposee, puis se projette sur la tangente (image de l'axe U) et sur sa
+	// perpendiculaire, la base que reconstruit le nuanceur.
+	const Img& lead = *bitmaps.front ()->source->image;
+	const double texels[2] = { (double)lead.width (), (double)lead.height () };
+	Affine g;
+	for (int i = 0; i < 2; ++i)
+		for (int j = 0; j < 2; ++j)
+			g.a[i][j] = texels[i] * toRaw.a[i][j];
+	const double det = g.determinant (), tangentLength = std::hypot (g.a[0][0], g.a[1][0]);
+	if (!(std::fabs (det) > 0.0) || !(tangentLength > 0.0))
+		return true;
+	const double t[2] = { g.a[0][0] / tangentLength, g.a[1][0] / tangentLength };
+	const double side = det > 0.0 ? 1.0 : -1.0;
+	const double axes[2][2] = { { t[0], t[1] }, { -side * t[1], side * t[0] } };
+	const double inverseTransposed[2][2] = { { g.a[1][1] / det, -g.a[1][0] / det },
+	                                         { -g.a[0][1] / det, g.a[0][0] / det } };
+	NormalMapOptions options;
+	for (int i = 0; i < 2; ++i)
+		for (int j = 0; j < 2; ++j)
+		{
+			const double perTexel = size[j] / (e.baked.hi[j] - e.baked.lo[j]);
+			options.slope[i][j] = kReliefDepth * perTexel
+				* (axes[i][0] * inverseTransposed[0][j] + axes[i][1] * inverseTransposed[1][j]);
+		}
+	for (int j = 0; j < 2; ++j)
+		options.repeat[j] = repeatsAfter (bitmaps, toRaw, j, e.baked.hi[j] - e.baked.lo[j]);
+
+	const auto image = normalMapFromHeights (heights, size[0], size[1], options);
+	std::string png = image ? cgpng::encode (image->data (), size[0], size[1], false) : std::string ();
+	if (png.empty ())
+	{
+		report.once (what + ": texture not encoded, relief ignored");
+		return false;
+	}
+	ref.image = image;
+	ref.colorSpace = cgpbr::ColorSpace::linear;
+	ref.name = e.data.name + "_normal";
+	ref.encoded = std::make_shared<const std::string> (std::move (png));
+	// Deux descriptions differentes peuvent donner la meme carte.
+	for (const auto& known : reliefs)
+		if (known.second.encoded && *known.second.encoded == *ref.encoded)
+		{
+			ref = known.second;
+			break;
+		}
+	return true;
 }
 
 // ---------- LegacyMaterials ------------------------------------------------------------------
 
 LegacyMaterials::LegacyMaterials (const Scene& scene, const char* maxFilename, Reporter& report)
-	: m_scene (scene), m_report (report), m_baker (std::make_unique<Baker> (scene, maxFilename, report))
+	: LegacyMaterials (scene, maxFilename, report, Limits ())
+{
+}
+
+LegacyMaterials::LegacyMaterials (const Scene& scene, const char* maxFilename, Reporter& report, const Limits& limits)
+	: m_scene (scene), m_report (report), m_baker (std::make_unique<Baker> (scene, maxFilename, limits, report))
 {
 }
 
@@ -1110,22 +1483,27 @@ unsigned int LegacyMaterials::entryFor (int32_t object, uint32_t faceId, bool ha
 		e.data = m_baker->readStandard (standard);
 		const MapChannel& diffuse = e.data.channels[kChannelDiffuse];
 		const MapChannel& opacity = e.data.channels[kChannelOpacity];
+		const MapChannel& relief = e.data.channels[kChannelRelief];
 		if (hasUv)
 		{
 			int budget = kMaxMapNodes;
 			if (diffuse.amount > 0.0)
-				e.diffuse = m_baker->readMap (diffuse.map, e.data.name, 0, budget);
+				e.diffuse = m_baker->readMap (diffuse.map, e.data.name, Role::colour, 0, budget);
 			budget = kMaxMapNodes;
 			if (opacity.amount > 0.0)
-				e.opacity = m_baker->readMap (opacity.map, e.data.name, 0, budget);
+				e.opacity = m_baker->readMap (opacity.map, e.data.name, Role::colour, 0, budget);
+			budget = kMaxMapNodes;
+			if (relief.amount != 0.0)
+				e.relief = m_baker->readMap (relief.map, e.data.name, Role::height, 0, budget);
 			std::vector<const MapNode*> bitmaps;
 			collectBitmaps (e.diffuse.get (), bitmaps);
 			collectBitmaps (e.opacity.get (), bitmaps);
+			collectBitmaps (e.relief.get (), bitmaps);
 			// Repere p = UV brutes si le placement de la premiere image ecrase le plan.
 			if (!bitmaps.empty () && bitmaps.front ()->placement.invertible ())
 				e.base = bitmaps.front ()->placement;
 		}
-		else if (diffuse.map >= 0 || opacity.map >= 0)
+		else if (diffuse.map >= 0 || opacity.map >= 0 || relief.map >= 0)
 			m_report.once ("material " + logName (e.data.name) + ": used by a mesh without UVs, colour only there");
 	}
 	else
@@ -1155,6 +1533,8 @@ void LegacyMaterials::extend (unsigned int entry, float u, float v)
 void LegacyMaterials::convert ()
 {
 	for (Entry& e : m_entries)
+		m_baker->planColour (e);
+	for (Entry& e : m_entries)
 		m_baker->convert (e);
 }
 
@@ -1170,6 +1550,12 @@ void LegacyMaterials::mapUv (unsigned int entry, float& u, float& v) const
 		u = 0.f;
 	if (!std::isfinite (v))
 		v = 0.f;
+}
+
+bool LegacyMaterials::hasRelief (unsigned int entry) const
+{
+	const auto* pbr = dynamic_cast<const MaterialPbr*> (m_entries[entry].material.get ());
+	return pbr != nullptr && pbr->HasMap (cgpbr::MapSlot::normal);
 }
 
 std::unique_ptr<Material> LegacyMaterials::take (unsigned int entry)

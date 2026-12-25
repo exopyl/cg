@@ -45,21 +45,22 @@
 // restent celles du maillage, donc identiques a celles de l'export OBJ. Le facteur
 // facultatif de export_glb multiplie cette echelle de noeud, et rien d'autre.
 //
-// IMAGES : seulement celles qui arrivent DEJA ENCODEES
-// ---------------------------------------------------
-// Cet ecrivain n'encode aucune image : c'est au producteur du materiau de fournir
-// un PNG ou un JPEG, les deux formats qu'un GLB accepte (cgpng::encode,
-// png_encoder.h, le fait pour les textures cuites). Un MaterialPbr dont la
-// carte de couleur de base porte ses octets encodes (cgpbr::TextureRef::encoded)
-// sort avec son image, octets recopies tels quels dans une vue de tampon ; la
-// meme image n'est ecrite qu'une fois. Toute autre image est perdue : un
-// MATERIAL_TEXTURE sort avec sa teinte diffuse seule.
+// IMAGES : couleur de base et carte de normales d'un MaterialPbr
+// -------------------------------------------------------------
+// Les octets encodes fournis par le producteur (cgpbr::TextureRef::encoded, PNG ou
+// JPEG) sont recopies tels quels dans une vue de tampon ; la meme image n'est ecrite
+// qu'une fois, quel que soit son emplacement. Une carte de NORMALES seulement
+// decodee est encodee ici en PNG (cgpng::encode) ; sans zlib -- cible WASM -- elle
+// n'est pas ecrite. Une couleur de base seulement decodee ne l'est jamais, ni les
+// autres cartes ; un MATERIAL_TEXTURE sort avec sa teinte diffuse seule.
 //
 // ===========================================================================
 
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <map>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -70,6 +71,7 @@
 #include "material_pbr.h"
 #include "mesh.h"
 #include "mesh_io.h"
+#include "png_encoder.h"
 
 // TINYGLTF_NO_INCLUDE_JSON (pose par CMakeLists.txt) impose d'inclure nlohmann
 // avant l'en-tete. L'IMPLEMENTATION de tinygltf vit dans tinygltf_impl.cpp : la
@@ -157,9 +159,8 @@ std::string gltfMaterialName (const Material* mat, unsigned int index)
 // LINEAIRES des deux cotes. srgbToLinear ne s'applique qu'aux materiaux Phong
 // du depot, qui sont en sRGB.
 //
-// Les CARTES ne sont pas ecrites ici : attachEncodedBaseColor branche celle de la
-// couleur de base quand elle porte ses octets encodes. Les autres, et une carte
-// seulement decodee, ne sortent pas -- silencieusement, faute de canal pour le
+// Les CARTES ne sont pas ecrites ici : embedTexture les branche ensuite. Celles qui
+// ne sortent pas (cf. l'en-tete) le font silencieusement, faute de canal pour le
 // dire.
 tinygltf::Material pbrToGltfMaterial (const MaterialPbr& src, unsigned int index)
 {
@@ -176,10 +177,8 @@ tinygltf::Material pbrToGltfMaterial (const MaterialPbr& src, unsigned int index
 	out.emissiveFactor = { f.emissive[0], f.emissive[1], f.emissive[2] };
 
 	// normalScale et occlusionStrength appartiennent, dans le format, a la
-	// REFERENCE de texture qui les porte. Ni la carte de normales ni celle
-	// d'occlusion n'etant ecrites, tinygltf
-	// omet les deux objets et ces deux facteurs ne survivent pas au fichier.
-	// Les poser reste juste : ils seront ecrits le jour ou les cartes le seront.
+	// REFERENCE de texture qui les porte : tinygltf omet l'objet, donc le facteur,
+	// quand la carte n'est pas ecrite -- toujours, pour l'occlusion.
 	out.normalTexture.scale       = f.normalScale;
 	out.occlusionTexture.strength = f.occlusionStrength;
 	out.alphaCutoff               = f.alphaCutoff;
@@ -253,41 +252,52 @@ tinygltf::Material toGltfMaterial (const Material* mat, unsigned int index)
 	return out;
 }
 
-// Reference de carte de couleur de base qui porte des octets encodes ; nullptr
-// sinon.
-const cgpbr::TextureRef* encodedBaseColor (const Material* mat)
+// Images encodees d'un export : celles des materiaux, et les cartes de normales
+// encodees ici.
+class ImageWriter
 {
-	const MaterialPbr* pbr = dynamic_cast<const MaterialPbr*> (mat);
-	if (pbr == nullptr)
-		return nullptr;
-	const cgpbr::TextureRef& ref = pbr->GetMap (cgpbr::MapSlot::base_color);
-	return ref.encoded ? &ref : nullptr;
-}
+public:
+	using Bytes = std::shared_ptr<const std::string>;
 
-// Images encodees deja embarquees : octets -> indice de texture. Une image egale
-// a l'octet est la meme, partagee ou non.
-using EmbeddedTextures = std::vector<std::pair<const std::string*, int>>;
+	// Octets a embarquer pour l'emplacement `slot` de `mat` ; nul si la carte est
+	// absente ou n'est pas ecrite.
+	Bytes bytesOf (const Material* mat, cgpbr::MapSlot slot)
+	{
+		const MaterialPbr* pbr = dynamic_cast<const MaterialPbr*> (mat);
+		if (pbr == nullptr)
+			return nullptr;
+		const cgpbr::TextureRef& ref = pbr->GetMap (slot);
+		if (ref.encoded || slot != cgpbr::MapSlot::normal)
+			return ref.encoded;
+		const Img* image = ref.image.get();
+		if (image == nullptr || image->data() == nullptr || image->uses_palette())
+			return nullptr;
+		const auto known = m_encodedHere.find (image);
+		if (known != m_encodedHere.end())
+			return known->second;
+		std::string png = cgpng::encode (image->data(), image->width(), image->height(), false);
+		Bytes bytes = png.empty() ? nullptr : std::make_shared<const std::string> (std::move (png));
+		m_encodedHere.emplace (image, bytes);
+		return bytes;
+	}
 
-// Branche l'image de `ref` sur la couleur de base de `out`, en l'embarquant si
-// elle ne l'est pas encore. tinygltf n'est pas appele a ecrire l'image : une
-// image qui designe une vue de tampon, sans uri, est serialisee par sa reference
-// et son type MIME, sans passer par son rappel d'ecriture.
-void attachEncodedBaseColor (tinygltf::Model& model, std::vector<unsigned char>& bin,
-			     const cgpbr::TextureRef& ref, EmbeddedTextures& embedded,
-			     tinygltf::Material& out)
-{
-	int texture = -1;
-	for (const auto& entry : embedded)
-		if (*entry.first == *ref.encoded)
-			texture = entry.second;
+	// Indice de la texture glTF portant `bytes`, embarquee si elle ne l'est pas
+	// encore : une image egale a l'octet est la meme, partagee ou non. tinygltf
+	// n'est pas appele a ecrire l'image : une image qui designe une vue de tampon,
+	// sans uri, est serialisee par sa reference et son type MIME, sans passer par
+	// son rappel d'ecriture.
+	int embedTexture (tinygltf::Model& model, std::vector<unsigned char>& bin,
+			  const Bytes& bytes, const std::string& name)
+	{
+		for (const auto& entry : m_embedded)
+			if (*entry.first == *bytes)
+				return entry.second;
 
-	if (texture < 0) {
 		tinygltf::Image image;
-		image.name = ref.name;
-		image.mimeType = cgpbr::encodedImageMimeType (*ref.encoded);
+		image.name = name;
+		image.mimeType = cgpbr::encodedImageMimeType (*bytes);
 		// Sans cible : ce n'est ni un tampon de sommets ni un tampon d'indices.
-		image.bufferView = appendBufferView (model, bin, ref.encoded->data(),
-						     ref.encoded->size(), 0);
+		image.bufferView = appendBufferView (model, bin, bytes->data(), bytes->size(), 0);
 		model.images.push_back (image);
 
 		if (model.samplers.empty()) {
@@ -303,13 +313,16 @@ void attachEncodedBaseColor (tinygltf::Model& model, std::vector<unsigned char>&
 		tex.sampler = 0;
 		tex.source = (int)model.images.size() - 1;
 		model.textures.push_back (tex);
-		texture = (int)model.textures.size() - 1;
-		embedded.emplace_back (ref.encoded.get(), texture);
+		m_embedded.emplace_back (bytes, (int)model.textures.size() - 1);
+		return m_embedded.back().second;
 	}
 
-	out.pbrMetallicRoughness.baseColorTexture.index = texture;
-	out.pbrMetallicRoughness.baseColorTexture.texCoord = ref.uvSet;
-}
+private:
+	std::map<const Img*, Bytes> m_encodedHere;
+	std::vector<std::pair<Bytes, int>> m_embedded;
+};
+
+constexpr cgpbr::MapSlot kWrittenSlots[] = { cgpbr::MapSlot::base_color, cgpbr::MapSlot::normal };
 
 } // namespace
 
@@ -325,11 +338,16 @@ std::string MeshIO::export_glb_bytes (const Mesh& mesh, double scale)
 
 	// Un type MIME faux ou absent ferait un GLB invalide : refus.
 	for (unsigned int i = 0; i < mesh.GetNMaterials(); ++i) {
-		const cgpbr::TextureRef* ref = encodedBaseColor (mesh.GetMaterial (i));
-		if (ref != nullptr && cgpbr::encodedImageMimeType (*ref->encoded) == nullptr) {
-			fprintf (stderr, "export_glb: materiau %u, image \"%s\" ni PNG ni JPEG\n",
-				 i, ref->name.c_str());
-			return std::string();
+		const MaterialPbr* pbr = dynamic_cast<const MaterialPbr*> (mesh.GetMaterial (i));
+		for (const cgpbr::MapSlot slot : kWrittenSlots) {
+			if (pbr == nullptr)
+				continue;
+			const cgpbr::TextureRef& ref = pbr->GetMap (slot);
+			if (ref.encoded && cgpbr::encodedImageMimeType (*ref.encoded) == nullptr) {
+				fprintf (stderr, "export_glb: materiau %u, image \"%s\" ni PNG ni JPEG\n",
+					 i, ref.name.c_str());
+				return std::string();
+			}
 		}
 	}
 
@@ -397,8 +415,10 @@ std::string MeshIO::export_glb_bytes (const Mesh& mesh, double scale)
 		uv1Acc = appendFloatAccessor (model, view, nv, TINYGLTF_TYPE_VEC2);
 	}
 
+	// Des tangentes PERIMEES decrivent une geometrie qui n'existe plus : elles ne
+	// sortent pas non plus, le lecteur recalcule.
 	int tanAcc = -1;
-	if (rd.tangents.size() == nv * 4) {
+	if (mesh.AreTangentsValid() && rd.tangents.size() == nv * 4) {
 		const int view = appendBufferView (model, bin, rd.tangents.data(),
 						   rd.tangents.size() * sizeof(float),
 						   TINYGLTF_TARGET_ARRAY_BUFFER);
@@ -447,18 +467,33 @@ std::string MeshIO::export_glb_bytes (const Mesh& mesh, double scale)
 	// --- materiaux : un par materiau du maillage ----------------------------
 	// Meme table que l'ecrivain MTL, dans le meme ordre : l'indice d'un materiau
 	// glTF est celui du maillage, donc une plage le designe directement.
-	EmbeddedTextures embedded;
+	ImageWriter images;
 	for (unsigned int i = 0; i < mesh.GetNMaterials(); ++i) {
 		model.materials.push_back (toGltfMaterial (mesh.GetMaterial (i), i));
 		// Une texture sans le jeu d'UV qu'elle designe est invalide : le materiau
 		// sort alors avec ses seuls facteurs.
-		const cgpbr::TextureRef* ref = encodedBaseColor (mesh.GetMaterial (i));
-		const int uvSetAcc = ref == nullptr    ? -1
-				   : ref->uvSet == 0 ? uvAcc
-				   : ref->uvSet == 1 ? uv1Acc
-						     : -1;
-		if (uvSetAcc >= 0)
-			attachEncodedBaseColor (model, bin, *ref, embedded, model.materials.back());
+		const MaterialPbr* pbr = dynamic_cast<const MaterialPbr*> (mesh.GetMaterial (i));
+		for (const cgpbr::MapSlot slot : kWrittenSlots) {
+			if (pbr == nullptr)
+				continue;
+			const cgpbr::TextureRef& ref = pbr->GetMap (slot);
+			const int uvSetAcc = ref.uvSet == 0 ? uvAcc : ref.uvSet == 1 ? uv1Acc : -1;
+			if (uvSetAcc < 0)
+				continue;
+			const ImageWriter::Bytes bytes = images.bytesOf (pbr, slot);
+			if (!bytes)
+				continue;
+			const int texture = images.embedTexture (model, bin, bytes, ref.name);
+			tinygltf::Material& out = model.materials.back();
+			if (slot == cgpbr::MapSlot::normal) {
+				out.normalTexture.index = texture;
+				out.normalTexture.texCoord = ref.uvSet;
+			}
+			else {
+				out.pbrMetallicRoughness.baseColorTexture.index = texture;
+				out.pbrMetallicRoughness.baseColorTexture.texCoord = ref.uvSet;
+			}
+		}
 	}
 
 	// La plage MATERIAL_NONE, quand elle existe, prend un materiau de remplacement

@@ -16,6 +16,9 @@
 #include "../src/cgmesh/mesh.h"
 #include "../src/cgmesh/material.h"
 #include "../src/cgmesh/material_pbr.h"
+#include "../src/cgmesh/max_file.h"
+#include "../src/cgmesh/max_legacy.h"
+#include "../src/cgmesh/max_legacy_materials.h"
 #include "../src/cgmesh/mesh_io.h"
 #include "../src/cgmesh/png_encoder.h"
 
@@ -31,6 +34,8 @@
 //   * legacy_r1.max et legacy_r2.max, meme script : meme scene dans les deux
 //     formats anciens (max_legacy.cpp), avec les textures de maps/ ;
 //   * legacy_maps.max : un carre par arbre de cartes (max_legacy_materials.cpp) ;
+//   * legacy_relief_r1.max et _r2.max : un carre par cas de relief ;
+//   * legacy_relief_limits.max : couleurs et reliefs face aux plafonds ;
 //   * legacy_repeated.max : un maillage repete au-dela du plafond.
 
 namespace {
@@ -388,7 +393,8 @@ TEST_P (LegacyMax, what_is_not_converted_is_reported_once)
 	const int loaded = m.load (path ().c_str ());
 	const std::string err = ::testing::internal::GetCapturedStderr ();
 	ASSERT_EQ (loaded, 0);
-	for (const char* expected : { "material \"Brick\": maps not converted: bump", "\"absent.jpg\" not found",
+	EXPECT_EQ (err.find ("bump"), std::string::npos) << err;
+	for (const char* expected : { "\"absent.jpg\" not found",
 	                              "1 node(s) with object class \"Dummy\" not converted", "\"Orphan\": parent loop" })
 	{
 		const size_t at = err.find (expected);
@@ -639,6 +645,318 @@ TEST_F (TEST_cgmesh_io_max_maps, overflowing_uvs_become_zero)
 	ASSERT_FALSE (m->GetTextureCoordinates ().empty ());
 	for (float t : m->GetTextureCoordinates ())
 		EXPECT_TRUE (std::isfinite (t));
+}
+
+// ---------------------------------------------------------------------------
+//  Relief : hauteur soft.png, 0,2 0,4 0,6 0,8 de gauche a droite
+// ---------------------------------------------------------------------------
+//
+// Une pente de 0,2 par texel, sur 2 texels de profondeur (kReliefDepth) : pente 0,4,
+// normale (-0,4 ; 0 ; 1) / 1,0770, soit les octets 80, 128, 246.
+
+class LegacyRelief : public ::testing::TestWithParam<const char*>
+{
+protected:
+	void SetUp () override
+	{
+		::testing::internal::CaptureStderr ();
+		const bool ok = VMeshesIO::load (m_vm, (std::string ("./test/data/max/") + GetParam ()).c_str ());
+		m_err = ::testing::internal::GetCapturedStderr ();
+		ASSERT_TRUE (ok) << m_err;
+		ASSERT_EQ (m_vm.GetNMeshes (), 23u);
+	}
+
+	const MaterialPbr& material (const std::string& name) { return *pbrNamed (*partNamed (m_vm, name), name); }
+
+	const Img* normals (const std::string& name) { return material (name).GetMap (cgpbr::MapSlot::normal).image.get (); }
+
+	void expectTexel (const std::string& name, unsigned int width, unsigned int height,
+	                  unsigned int x, unsigned int y, const std::vector<int>& rgb)
+	{
+		const Img* n = normals (name);
+		ASSERT_NE (n, nullptr) << name;
+		ASSERT_EQ (n->width (), width) << name;
+		ASSERT_EQ (n->height (), height) << name;
+		for (size_t k = 0; k < 3; ++k)
+			EXPECT_NEAR (n->data ()[4 * (y * width + x) + k], rgb[k], 1) << name << " canal " << k;
+	}
+
+	VMeshes m_vm;
+	std::string m_err;
+};
+
+TEST_P (LegacyRelief, heights_become_normals_and_the_amount_the_scale)
+{
+	expectTexel ("Alone", 4, 4, 1, 2, { 80, 128, 246 });
+	expectTexel ("Alone", 4, 4, 2, 0, { 80, 128, 246 });
+	// Couture : l'image se repete, 0,8 revient a 0,2.
+	expectTexel ("Alone", 4, 4, 0, 1, { 175, 128, 246 });
+	EXPECT_FLOAT_EQ (material ("Alone").GetFactors ().normalScale, 0.5f);
+	const cgpbr::TextureRef& map = material ("Alone").GetMap (cgpbr::MapSlot::normal);
+	EXPECT_EQ (map.colorSpace, cgpbr::ColorSpace::linear);
+	ASSERT_TRUE (map.encoded);
+	EXPECT_STREQ (cgpbr::encodedImageMimeType (*map.encoded), "image/png");
+	EXPECT_FALSE (material ("Alone").HasMap (cgpbr::MapSlot::base_color));
+
+	expectTexel ("Inverted", 4, 4, 1, 2, { 175, 128, 246 });
+	// Quantite de sortie 0,5 : pente 0,2, comptee UNE fois en R2, qui l'ecrit deux.
+	expectTexel ("Gain", 4, 4, 1, 2, { 102, 128, 253 });
+	EXPECT_EQ (m_err.find ("bump"), std::string::npos) << m_err;
+	EXPECT_EQ (m_err.find ("\"Gain\", bitmap"), std::string::npos) << m_err;
+}
+
+TEST_P (LegacyRelief, a_constant_height_or_a_mesh_without_uv_gives_no_map)
+{
+	for (const char* name : { "Constant", "Bare" })
+	{
+		EXPECT_FALSE (material (name).HasMap (cgpbr::MapSlot::normal)) << name;
+		EXPECT_EQ (partNamed (m_vm, name)->GetNTangents (), 0u) << name;
+	}
+	EXPECT_NE (m_err.find ("\"Bare\""), std::string::npos) << m_err;
+}
+
+TEST_P (LegacyRelief, the_colour_image_is_left_alone_and_equal_reliefs_are_shared)
+{
+	EXPECT_TRUE (*material ("Same").GetMap (cgpbr::MapSlot::base_color).encoded == fileBytes ("./test/data/max/maps/soft.png"));
+	expectTexel ("Same", 4, 4, 1, 2, { 80, 128, 246 });
+	EXPECT_FLOAT_EQ (material ("Same").GetFactors ().normalScale, 0.25f);
+	EXPECT_EQ (normals ("Same"), normals ("Alone"));
+}
+
+// Le relief est derive dans le repere UV de la COULEUR.
+TEST_P (LegacyRelief, the_relief_placement_changes_the_slope)
+{
+	// Deux fois plus serre en U : pente doublee, 0,8.
+	expectTexel ("Tight", 8, 4, 3, 2, { 48, 128, 227 });
+	// Tourne de 90 degres : la hauteur croit vers le BAS, la normale monte.
+	expectTexel ("Turned", 4, 4, 2, 1, { 128, 175, 246 });
+	// Et reciproquement : c'est la couleur qui tourne sous un relief droit.
+	const Img* n = normals ("ColourTurned");
+	ASSERT_NE (n, nullptr);
+	const unsigned char* p = n->data () + 4 * (1 * n->width () + 2);
+	EXPECT_NEAR (p[0], 128, 1);
+	EXPECT_NEAR (std::abs (p[1] - 128), 47, 1);
+}
+
+TEST_P (LegacyRelief, a_mirrored_relief_reverses_its_slope)
+{
+	// La couleur est cuite sur la periode du relief.
+	const Img& colour = *material ("Mirror").GetMap (cgpbr::MapSlot::base_color).image;
+	EXPECT_EQ (colour.width (), 8u);
+	expectTexel ("Mirror", 8, 4, 1, 2, { 80, 128, 246 });
+	expectTexel ("Mirror", 8, 4, 6, 2, { 175, 128, 246 });
+}
+
+TEST_P (LegacyRelief, a_masked_layer_hides_the_height_below)
+{
+	// flat.png, constant, couvre la moitie gauche ; soft.png reste a droite.
+	expectTexel ("Masked", 8, 8, 1, 4, { 128, 128, 255 });
+	expectTexel ("Masked", 8, 8, 5, 4, { 80, 128, 246 });
+}
+
+// Hors du masque, la hauteur est nulle, pas celle de l'image cachee.
+TEST_P (LegacyRelief, a_height_counts_only_where_its_mask_shows)
+{
+	expectTexel ("Cut", 8, 8, 2, 4, { 80, 128, 246 });
+	expectTexel ("Cut", 8, 8, 5, 4, { 128, 128, 255 });
+	// La quantite de relief d'un MASQUE n'en change pas l'opacite.
+	expectTexel ("MaskGain", 8, 8, 2, 4, { 80, 128, 246 });
+}
+
+// Texels carres sur la surface : la pente ne depend pas des proportions de l'image.
+TEST_P (LegacyRelief, a_wide_image_keeps_square_texels)
+{
+	// La hauteur croit vers le bas : la normale penche vers le haut.
+	expectTexel ("Rows", 8, 4, 3, 1, { 128, 175, 246 });
+}
+
+TEST_P (LegacyRelief, the_amount_keeps_its_sign_and_is_bounded)
+{
+	EXPECT_FLOAT_EQ (material ("Negative").GetFactors ().normalScale, -0.5f);
+	EXPECT_FLOAT_EQ (material ("TooHigh").GetFactors ().normalScale, 10.f);
+	EXPECT_FLOAT_EQ (material ("TooLow").GetFactors ().normalScale, -10.f);
+}
+
+// Sans repetition, le bord se mesure d'un seul cote : pas de couture.
+TEST_P (LegacyRelief, a_single_tile_has_no_seam)
+{
+	expectTexel ("Single", 4, 4, 0, 1, { 80, 128, 246 });
+	expectTexel ("Single", 4, 4, 3, 1, { 80, 128, 246 });
+	// Le meme relief sur une plus grande etendue est une autre image.
+	ASSERT_NE (normals ("Far"), nullptr);
+	EXPECT_GT (normals ("Far")->width (), 12u);
+}
+
+// Un relief sans periode commune avec la couleur : une petite image est recuite, une
+// grande garde ses octets.
+TEST_P (LegacyRelief, a_large_colour_image_is_not_baked_again_for_its_relief)
+{
+	const cgpbr::TextureRef& wide = material ("Wide").GetMap (cgpbr::MapSlot::base_color);
+	ASSERT_TRUE (wide.encoded);
+	EXPECT_TRUE (*wide.encoded == fileBytes ("./test/data/max/maps/wide.png"));
+	EXPECT_NE (normals ("Wide"), nullptr);
+	EXPECT_NE (m_err.find ("\"Wide\": relief repeated with the colour tile, approximate"), std::string::npos) << m_err;
+
+	EXPECT_GT (material ("Small").GetMap (cgpbr::MapSlot::base_color).image->width (), 15u);
+	for (const char* name : { "Small", "Mirror" })
+	{
+		EXPECT_NE (m_err.find (std::string ("\"") + name + "\": colour image baked again"), std::string::npos) << m_err;
+		EXPECT_EQ (m_err.find (std::string ("\"") + name + "\": relief repeated"), std::string::npos) << m_err;
+	}
+}
+
+// Oracle GEOMETRIQUE, sans passer par les conventions d'image : la hauteur croit le
+// long de +X du monde, la normale perturbee penche donc vers -X.
+TEST_P (LegacyRelief, the_perturbed_normal_leans_away_from_the_high_side)
+{
+	for (const char* name : { "Alone", "ColourTurned", "ColourFlipped", "Tight" })
+	{
+		const Mesh& m = *partNamed (m_vm, name);
+		ASSERT_EQ (m.GetNTangents (), m.GetNVertices ()) << name;
+		EXPECT_TRUE (m.AreTangentsValid ()) << name;
+		const Img& n = *normals (name);
+		const unsigned char* p = n.data () + 4 * (1 * n.width () + n.width () / 2 - 1);
+		const double x = p[0] / 127.5 - 1.0, y = p[1] / 127.5 - 1.0;
+		// Normale +Z : la bitangente vaut w (-t.y, t.x).
+		const float* t = m.GetVertexTangents ().data ();
+		EXPECT_LT (x * t[0] - y * t[3] * t[1], -0.3) << name;
+		EXPECT_NEAR (x * t[1] + y * t[3] * t[0], 0.0, 0.02) << name;
+	}
+}
+
+TEST_P (LegacyRelief, a_vertex_never_averages_two_opposite_bases)
+{
+	Mesh& m = *partNamed (m_vm, "Folded");
+	EXPECT_EQ (m.GetNVertices (), 6u) << "la couture du miroir ne partage pas ses sommets";
+	ASSERT_EQ (m.GetNTangents (), 6u);
+	const std::vector<float>& t = m.GetVertexTangents ();
+	std::set<float> signs;
+	for (unsigned int f = 0; f < 2; ++f)
+	{
+		const size_t a = (size_t)m.GetFaceVertex (f, 0);
+		for (int k = 1; k < 3; ++k)
+			EXPECT_EQ (t[4 * a + 3], t[4 * (size_t)m.GetFaceVertex (f, k) + 3]);
+		signs.insert (t[4 * a + 3]);
+	}
+	EXPECT_EQ (signs.size (), 2u);
+	EXPECT_EQ (partNamed (m_vm, "Alone")->GetNVertices (), 4u);
+}
+
+TEST_P (LegacyRelief, the_relief_survives_a_glb_round_trip)
+{
+	const std::string glb = std::string ("./tu_max_") + GetParam () + ".glb";
+	ASSERT_EQ (MeshIO::export_glb (*partNamed (m_vm, "Tight"), glb.c_str ()), 0);
+	VMeshes back;
+	const bool ok = VMeshesIO::load (back, glb.c_str ());
+	std::remove (glb.c_str ());
+	ASSERT_TRUE (ok);
+	const auto* pbr = dynamic_cast<const MaterialPbr*> (back.GetMeshes ()[0]->GetMaterial (0));
+	ASSERT_NE (pbr, nullptr);
+	ASSERT_TRUE (pbr->HasMap (cgpbr::MapSlot::normal));
+	const Img& a = *normals ("Tight");
+	const Img& b = *pbr->GetMap (cgpbr::MapSlot::normal).image;
+	ASSERT_EQ (a.width (), b.width ());
+	ASSERT_EQ (a.height (), b.height ());
+	EXPECT_EQ (std::memcmp (a.data (), b.data (), (size_t)4 * a.width () * a.height ()), 0);
+	EXPECT_EQ (back.GetMeshes ()[0]->GetVertexTangents ()[3], partNamed (m_vm, "Tight")->GetVertexTangents ()[3]);
+}
+
+INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, LegacyRelief, ::testing::Values ("legacy_relief_r1.max", "legacy_relief_r2.max"),
+	[] (const ::testing::TestParamInfo<const char*>& info) { return std::string (info.param, 16); });
+
+// ---------------------------------------------------------------------------
+//  Plafonds : la couleur passe avant le relief
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct Converted
+{
+	std::map<std::string, std::unique_ptr<Material>> materials;
+	std::string err;
+
+	bool has (const std::string& name, cgpbr::MapSlot slot)
+	{
+		const auto* pbr = dynamic_cast<const MaterialPbr*> (materials[name].get ());
+		return pbr != nullptr && pbr->HasMap (slot);
+	}
+};
+
+// Tous les materiaux de legacy_relief_limits.max, employes sur l'UV [0, 1]^2.
+Converted convertWith (const cgmax::LegacyMaterials::Limits& limits)
+{
+	const char* path = "./test/data/max/legacy_relief_limits.max";
+	Converted out;
+	cgmax::Scene scene;
+	EXPECT_TRUE (cgmax::loadScene (path, scene, out.err)) << out.err;
+	::testing::internal::CaptureStderr ();
+	cgmax::Reporter report ("test");
+	cgmax::LegacyMaterials materials (scene, path, report, limits);
+	for (int32_t i = 0; scene.object (i) != nullptr; ++i)
+	{
+		const unsigned int entry = materials.entryFor (i, 0, true);
+		materials.extend (entry, 0.f, 0.f);
+		materials.extend (entry, 1.f, 1.f);
+	}
+	materials.convert ();
+	for (unsigned int e = 0; e < materials.size (); ++e)
+	{
+		auto m = materials.take (e);
+		const std::string name = m->GetName ();
+		out.materials[name] = std::move (m);
+	}
+	out.err = ::testing::internal::GetCapturedStderr ();
+	return out;
+}
+
+const char* const kLimited[] = { "First", "Second", "Third", "Fourth", "Late" };
+
+}  // namespace
+
+TEST (TEST_cgmesh_io_max, a_relief_never_takes_the_place_of_a_colour)
+{
+	cgmax::LegacyMaterials::Limits limits;
+	limits.baked = 5 * 16 + 8;      // les cinq couleurs, pas un relief de plus
+	Converted c = convertWith (limits);
+	for (const char* name : kLimited)
+	{
+		EXPECT_TRUE (c.has (name, cgpbr::MapSlot::base_color)) << name;
+		EXPECT_FALSE (c.has (name, cgpbr::MapSlot::normal)) << name;
+		EXPECT_NE (c.err.find (std::string ("\"") + name + "\", relief: texture budget exhausted"), std::string::npos) << c.err;
+	}
+}
+
+TEST (TEST_cgmesh_io_max, the_same_relief_is_baked_once)
+{
+	cgmax::LegacyMaterials::Limits limits;
+	limits.baked = 5 * 16 + 16;     // la place d'UN relief soft.png
+	Converted c = convertWith (limits);
+	for (const char* name : kLimited)
+	{
+		EXPECT_TRUE (c.has (name, cgpbr::MapSlot::base_color)) << name;
+		EXPECT_EQ (c.has (name, cgpbr::MapSlot::normal), std::string (name) != "Second") << name;
+	}
+}
+
+TEST (TEST_cgmesh_io_max, an_image_refused_to_the_relief_still_serves_the_colour)
+{
+	cgmax::LegacyMaterials::Limits limits;
+	limits.decodedColour = 32;      // quad.png et soft.png, sans un pixel de reste
+	limits.decodedRelief = 0;
+	Converted c = convertWith (limits);
+	EXPECT_FALSE (c.has ("First", cgpbr::MapSlot::normal));
+	for (const char* name : kLimited)
+		EXPECT_TRUE (c.has (name, cgpbr::MapSlot::base_color)) << name;
+
+	// Lue d'abord pour le relief, soft.png passe au compte de la couleur : il reste
+	// place pour rows.png, 32 pixels.
+	limits.decodedRelief = 32;
+	c = convertWith (limits);
+	for (const char* name : kLimited)
+	{
+		EXPECT_TRUE (c.has (name, cgpbr::MapSlot::base_color)) << name;
+		EXPECT_TRUE (c.has (name, cgpbr::MapSlot::normal)) << name;
+	}
 }
 
 TEST (TEST_cgmesh_io_max, a_mesh_repeated_beyond_the_budget_is_refused)
