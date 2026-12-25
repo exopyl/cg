@@ -7,6 +7,7 @@
 #include "../src/cgmath/turntable.h"
 #include "../src/cgmesh/bounding_box.h"
 #include "../src/cgmesh/cgmesh.h"
+#include "../src/cgmesh/export_report.h"
 #include "../src/cgmesh/mesh_data_manager.h"
 
 #include "wxOpenGLCanvas.h"
@@ -1643,7 +1644,7 @@ bool MyGLCanvas::ReloadModel(Model* mdl)
 	return true;
 }
 
-bool MyGLCanvas::SaveModel(const wxString& filename)
+bool MyGLCanvas::SaveModel(const wxString& filename, ExportReport& report)
 {
 #ifdef LINUX
 	locale_t loc;
@@ -1651,22 +1652,18 @@ bool MyGLCanvas::SaveModel(const wxString& filename)
 	uselocale(loc);
 #endif // LINUX
 
-	//cout << ((filename).mb_str(wxConvUTF8)) << endl;
-	//printf ("%s\n", (char*) ((filename).mb_str(wxConvUTF8)).data());
-
+	report = ExportReport();
 	VMeshes* vm = GetTargetMeshes();
 	if (!vm)
 	{
-		if (m_CtrlLog)
-			*m_CtrlLog << (IsTargetAmbiguous()
-				? _T("Save As : plusieurs fichiers dans cette vue et aucun n'est ")
-				  _T("selectionne -- choisissez le modele a enregistrer dans le ")
-				  _T("panneau Models, ou en cliquant dessus dans la vue 3D.\n")
-				: _T("Save As : aucun modele a enregistrer.\n"));
+		report.error = IsTargetAmbiguous()
+			? "several models in this view and none selected: choose the one to save in the Models panel"
+			: "no model to save";
 		return false;
 	}
 
-	return VMeshesIO::save(*vm, (char*)((filename).mb_str(wxConvUTF8)).data());
+	// UTF-8 : la page de code du processus sous Windows (sinaia.manifest).
+	return VMeshesIO::save(*vm, filename.utf8_string().c_str(), &report);
 }
 
 // Parcourt les fichiers (Model) VISIBLES, puis leurs maillages. Le renderer

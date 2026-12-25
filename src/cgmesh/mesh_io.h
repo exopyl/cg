@@ -4,6 +4,7 @@
 #include <vector>
 
 class Mesh;
+struct ExportReport;   // export_report.h
 
 // Import / export (serialization) logic for Mesh.
 //
@@ -66,14 +67,21 @@ public:
 	// decales objet par objet. VMeshesIO::load redecoupe ce fichier par `o` :
 	// l'aller-retour redonne un maillage par objet.
 	//
-	// 0, ou -1 si un fichier ne s'ouvre pas ou qu'une ecriture echoue.
+	// 0, ou -1 si un fichier ne s'ouvre pas ou qu'une ecriture echoue. Les deux fichiers
+	// sont ecrits a cote puis renommes (part_file.h) : un echec laisse les anciens, sauf
+	// le cas residuel enonce dans export_obj. `report` recoit la cause et les pertes ;
+	// il n'est pas remis a zero.
 	struct ObjExportObject
 	{
 		const Mesh *mesh = nullptr;
 		std::string name;
 	};
 	static int export_obj (const std::vector<ObjExportObject>& objects, const char *filename,
-			       bool emitObjectGroups = false);
+			       bool emitObjectGroups = false, ExportReport* report = nullptr);
+
+	// Chemin du .mtl compagnon : les trois derniers caracteres, remplaces. Un nom plus
+	// court est rendu tel quel.
+	static std::string mtlFilename (const std::string& objFilename);
 
 	// Le SEUL .obj, en memoire. `basename` (sans extension) nomme le fichier
 	// virtuel, et de lui derive la ligne `mtllib <basename>.mtl` quand le
@@ -110,22 +118,41 @@ public:
 	// La conversion d'unite et d'orientation est portee par le NOEUD ; les
 	// coordonnees ecrites sont celles du maillage, comme a l'export OBJ.
 	//
-	// Images : couleur de base et carte de normales d'un MaterialPbr, repetees en U et
-	// V, avec mipmaps ; une meme image n'est ecrite qu'une fois. Les octets encodes
-	// (cgpbr::TextureRef::encoded) sont recopies ; a defaut, une carte de normales est
-	// encodee en PNG si le build a zlib, une couleur de base n'est pas ecrite. Sans le
-	// jeu d'UV que la carte designe, elle n'est pas ecrite. Tout autre materiau
-	// texture sort avec sa teinte seule.
+	// Images : les cinq cartes d'un MaterialPbr et la texture d'un MaterialTexture,
+	// repetees en U et V, avec mipmaps ; une meme image n'est ecrite qu'une fois. Les
+	// octets encodes (cgpbr::TextureRef::encoded) sont recopies s'ils sont un PNG ou un
+	// JPEG ; a defaut, l'image est encodee en PNG, si le build a zlib. Une carte sans
+	// image, ou sans le jeu d'UV qu'elle designe, n'est pas ecrite.
 	//
-	// `scale` multiplie l'echelle du NOEUD (0,001 : millimetres -> metres), pour un
+	// `scale` multiplie l'echelle des NOEUDS (0,001 : millimetres -> metres), pour un
 	// modele dont l'unite n'est pas le millimetre ; les sommets ecrits ne changent
 	// pas. 1 : aucun effet.
 	//
-	// Chaine vide / -1 quand le maillage n'a ni sommet ni face, ou quand des octets
-	// encodes ne sont ni un PNG ni un JPEG, ou quand `scale` n'est pas un nombre fini
-	// strictement positif (message sur stderr dans ces deux cas).
-	static int export_glb (const Mesh& mesh, const char *filename, double scale = 1.0);
-	static std::string export_glb_bytes (const Mesh& mesh, double scale = 1.0);
+	// `report`, vide a l'entree, recoit ce que le fichier ne porte pas et le motif d'un
+	// echec. Sans lui, les memes messages vont sur stderr.
+	//
+	// Chaine vide / -1 quand il n'y a aucun triangle a ecrire, quand `scale` n'est pas un
+	// nombre fini strictement positif, quand la scene depasse 2 Gio ou la memoire
+	// disponible, ou quand l'ecriture echoue. Un echec laisse intact le fichier qui
+	// portait deja ce nom : l'ecriture se fait dans un fichier neuf,
+	// `<filename>.<n>.part`, renomme a la fin.
+	static int export_glb (const Mesh& mesh, const char *filename, double scale = 1.0,
+			       ExportReport* report = nullptr);
+	static std::string export_glb_bytes (const Mesh& mesh, double scale = 1.0, ExportReport* report = nullptr);
+
+	// Plusieurs maillages dans UN .glb : un maillage et un noeud glTF par objet, dans
+	// l'ordre, tous deux nommes `name`. Images et materiaux egaux sont ecrits une fois
+	// pour toute la scene. Un maillage nul, sans triangle ou dont une position n'est
+	// pas finie est ignore et signale.
+	struct GlbObject
+	{
+		const Mesh *mesh = nullptr;
+		std::string name;
+	};
+	static int export_glb (const std::vector<GlbObject>& objects, const char *filename, double scale = 1.0,
+			       ExportReport* report = nullptr);
+	static std::string export_glb_bytes (const std::vector<GlbObject>& objects, double scale = 1.0,
+					     ExportReport* report = nullptr);
 
 	// FBX (binaire et ASCII) via ufbx -- mesh_io_fbx.cpp, compile en natif ET
 	// en WebAssembly. Repere converti en Z-up / millimetres, materiaux et carte

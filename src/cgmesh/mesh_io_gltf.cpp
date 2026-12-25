@@ -45,32 +45,62 @@
 // restent celles du maillage, donc identiques a celles de l'export OBJ. Le facteur
 // facultatif de export_glb multiplie cette echelle de noeud, et rien d'autre.
 //
-// IMAGES : couleur de base et carte de normales d'un MaterialPbr
-// -------------------------------------------------------------
+// SCENE : un maillage et un noeud glTF par maillage recu
+// -----------------------------------------------------
+// Les noeuds sont tous a la racine et portent chacun la conversion ci-dessus.
+// Tampon, images et materiaux sont communs a tout le fichier.
+//
+// IMAGES
+// ------
 // Les octets encodes fournis par le producteur (cgpbr::TextureRef::encoded, PNG ou
-// JPEG) sont recopies tels quels dans une vue de tampon ; la meme image n'est ecrite
-// qu'une fois, quel que soit son emplacement. Une carte de NORMALES seulement
-// decodee est encodee ici en PNG (cgpng::encode) ; sans zlib -- cible WASM -- elle
-// n'est pas ecrite. Une couleur de base seulement decodee ne l'est jamais, ni les
-// autres cartes ; un MATERIAL_TEXTURE sort avec sa teinte diffuse seule.
+// JPEG) sont recopies tels quels ; a defaut, l'image decodee est encodee en PNG. Les
+// pixels passent sans conversion : glTF attend le meme espace que le depot, sRGB pour
+// la couleur et l'emission, lineaire pour les autres cartes, et la premiere ligne de
+// l'image en haut, V vers le bas.
+//
+// MATERIAL_TEXTURE : la texture, multipliee par la teinte diffuse, comme au rendu. Le
+// rendu n'applique pas l'alpha de l'image : le canal est conserve dans le PNG, mais
+// alphaMode ne suit que l'alpha de la teinte.
+//
+// Ce qui ne peut pas etre ecrit -- carte sans son jeu d'UV, image non encodable, faute
+// de zlib par exemple -- est omis et signale (ExportReport).
+//
+// VALEURS INVALIDES
+// -----------------
+// Le JSON n'a ni NaN ni infini, et la specification les interdit dans les attributs.
+// Une position non finie fait ignorer le maillage ; un facteur, un UV ou une couleur
+// non finis prennent une valeur neutre ; des tangentes non finies ne sortent pas. Tout
+// cela est signale. Une normale nulle ou non finie n'a pas de direction a perdre :
+// (0,0,1) la remplace, sans message. Si aucune normale n'a de direction, elles n'ont
+// pas ete calculees : NORMAL ne sort pas, et le lecteur calcule des normales de face.
 //
 // ===========================================================================
 
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
+#include <new>
+#include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
+#include "export_report.h"
+#include "io_path_guard.h"
 #include "material.h"
 #include "material_convert.h"
 #include "material_pbr.h"
 #include "mesh.h"
 #include "mesh_io.h"
+#include "part_file.h"
 #include "png_encoder.h"
 
 // TINYGLTF_NO_INCLUDE_JSON (pose par CMakeLists.txt) impose d'inclure nlohmann
@@ -131,18 +161,19 @@ int appendFloatAccessor (tinygltf::Model& model, int bufferView, size_t count, i
 	return (int)model.accessors.size() - 1;
 }
 
-// Un materiau du maillage -> un materiau glTF.
-//
-// `mat` nul designe la plage MATERIAL_NONE : elle recoit un gris EXPLICITE et non
-// l'absence de materiau, qui renverrait au defaut du lecteur -- lequel est
-// metallique, donc noir.
+// `name` en UTF-8, que le JSON impose.
+std::string jsonName (const std::string& name) { return io_guard::utf8Text (name); }
+
+// `name` pour un message : sans caractere de controle, et en UTF-8.
+std::string logName (const std::string& name) { return io_guard::logText (name); }
+
 // Nom de materiau tel qu'ECRIT dans le fichier : celui du materiau, ou son
 // indice a defaut. Un materiau glTF sans nom est licite, mais illisible dans un
 // editeur.
 std::string gltfMaterialName (const Material* mat, unsigned int index)
 {
 	if (mat != nullptr && !mat->GetName().empty())
-		return mat->GetName();
+		return jsonName (mat->GetName());
 	char buf[32];
 	std::snprintf (buf, sizeof(buf), "material_%u", index);
 	return buf;
@@ -159,9 +190,7 @@ std::string gltfMaterialName (const Material* mat, unsigned int index)
 // LINEAIRES des deux cotes. srgbToLinear ne s'applique qu'aux materiaux Phong
 // du depot, qui sont en sRGB.
 //
-// Les CARTES ne sont pas ecrites ici : embedTexture les branche ensuite. Celles qui
-// ne sortent pas (cf. l'en-tete) le font silencieusement, faute de canal pour le
-// dire.
+// Les CARTES ne sont pas ecrites ici : GlbWriter::addMaterial les branche ensuite.
 tinygltf::Material pbrToGltfMaterial (const MaterialPbr& src, unsigned int index)
 {
 	const cgpbr::Factors& f = src.GetFactors();
@@ -178,7 +207,7 @@ tinygltf::Material pbrToGltfMaterial (const MaterialPbr& src, unsigned int index
 
 	// normalScale et occlusionStrength appartiennent, dans le format, a la
 	// REFERENCE de texture qui les porte : tinygltf omet l'objet, donc le facteur,
-	// quand la carte n'est pas ecrite -- toujours, pour l'occlusion.
+	// quand la carte n'est pas ecrite.
 	out.normalTexture.scale       = f.normalScale;
 	out.occlusionTexture.strength = f.occlusionStrength;
 	out.alphaCutoff               = f.alphaCutoff;
@@ -195,6 +224,11 @@ tinygltf::Material pbrToGltfMaterial (const MaterialPbr& src, unsigned int index
 	return out;
 }
 
+// Un materiau du maillage -> un materiau glTF.
+//
+// `mat` nul designe la plage MATERIAL_NONE : elle recoit un gris EXPLICITE et non
+// l'absence de materiau, qui renverrait au defaut du lecteur -- lequel est
+// metallique, donc noir.
 tinygltf::Material toGltfMaterial (const Material* mat, unsigned int index)
 {
 	// Un materiau deja PBR ne se projette pas : il s'ecrit.
@@ -220,8 +254,7 @@ tinygltf::Material toGltfMaterial (const Material* mat, unsigned int index)
 		a = (ext->GetDiffuse()[3] > 0.f) ? ext->GetDiffuse()[3] : 1.0;
 	}
 	else if (const MaterialTexture* tex = dynamic_cast<const MaterialTexture*> (mat)) {
-		// L'IMAGE n'est pas embarquee (cf. l'en-tete) : seule sa teinte
-		// diffuse traverse, blanche par defaut.
+		// La teinte, blanche par defaut, MULTIPLIE la texture branchee ensuite.
 		r = tex->GetDiffuse()[0];
 		g = tex->GetDiffuse()[1];
 		b = tex->GetDiffuse()[2];
@@ -252,117 +285,430 @@ tinygltf::Material toGltfMaterial (const Material* mat, unsigned int index)
 	return out;
 }
 
-// Images encodees d'un export : celles des materiaux, et les cartes de normales
-// encodees ici.
+// Remplace chaque facteur non fini par le defaut du format, commun au depot
+// (cgpbr::Factors). Rend vrai s'il y en avait un.
+bool repairFactors (tinygltf::Material& m)
+{
+	const cgpbr::Factors defaults;
+	bool repaired = false;
+	const auto repair = [&repaired] (double& v, double by) {
+		if (!std::isfinite (v)) {
+			v = by;
+			repaired = true;
+		}
+	};
+	for (size_t k = 0; k < 4; ++k)
+		repair (m.pbrMetallicRoughness.baseColorFactor[k], defaults.baseColor[k]);
+	for (size_t k = 0; k < 3; ++k)
+		repair (m.emissiveFactor[k], defaults.emissive[k]);
+	repair (m.pbrMetallicRoughness.metallicFactor, defaults.metallic);
+	repair (m.pbrMetallicRoughness.roughnessFactor, defaults.roughness);
+	repair (m.normalTexture.scale, defaults.normalScale);
+	repair (m.occlusionTexture.strength, defaults.occlusionStrength);
+	repair (m.alphaCutoff, defaults.alphaCutoff);
+	return repaired;
+}
+
+bool allFinite (const std::vector<float>& values)
+{
+	for (const float v : values)
+		if (!std::isfinite (v))
+			return false;
+	return true;
+}
+
+// Remplace les valeurs non finies par `by`. Rend vrai s'il y en avait.
+bool replaceNonFinite (std::vector<float>& values, float by)
+{
+	bool replaced = false;
+	for (float& v : values)
+		if (!std::isfinite (v)) {
+			v = by;
+			replaced = true;
+		}
+	return replaced;
+}
+
+// Une normale nulle ou non finie devient (0,0,1) : le format n'admet que des vecteurs
+// unitaires. Le tableau se vide si aucune n'a de direction.
+void repairNormals (std::vector<float>& normals)
+{
+	bool any = false;
+	for (size_t i = 0; i + 2 < normals.size(); i += 3) {
+		const double x = normals[i], y = normals[i + 1], z = normals[i + 2];
+		const double squared = x * x + y * y + z * z;
+		if (!(squared > 0.0) || !std::isfinite (squared)) {
+			normals[i] = normals[i + 1] = 0.f;
+			normals[i + 2] = 1.f;
+		}
+		else
+			any = true;
+	}
+	if (!any)
+		normals.clear();
+}
+
+// Speculaire de Phong d'un materiau qui en a un.
+const float* specularOf (const Material* mat)
+{
+	if (const MaterialColorExt* ext = dynamic_cast<const MaterialColorExt*> (mat))
+		return ext->GetSpecular();
+	if (const MaterialTexture* tex = dynamic_cast<const MaterialTexture*> (mat))
+		return tex->GetSpecular();
+	return nullptr;
+}
+
+// Une carte d'un materiau, quel que soit le type de celui-ci.
+struct MapSource
+{
+	cgpbr::MapSlot slot = cgpbr::MapSlot::base_color;
+	const Img* image = nullptr;
+	std::shared_ptr<const std::string> encoded;   // PNG ou JPEG ; nul sinon
+	std::string name;
+	unsigned int uvSet = 0;
+	bool badBytes = false;                        // octets fournis, ni PNG ni JPEG
+};
+
+const char* slotLabel (cgpbr::MapSlot slot)
+{
+	switch (slot) {
+	case cgpbr::MapSlot::normal:             return "carte de normales";
+	case cgpbr::MapSlot::metallic_roughness: return "carte metal/rugosite";
+	case cgpbr::MapSlot::occlusion:          return "carte d'occlusion";
+	case cgpbr::MapSlot::emissive:           return "carte d'emission";
+	default:                                 return "texture de couleur";
+	}
+}
+
+// Les cartes a ecrire, dans l'ordre des emplacements. Une texture dont le fichier
+// n'a pas ete lu figure dans la liste sans image ni octets, pour etre signalee.
+std::vector<MapSource> mapsOf (const Material* mat)
+{
+	std::vector<MapSource> maps;
+	if (const MaterialPbr* pbr = dynamic_cast<const MaterialPbr*> (mat)) {
+		for (unsigned int i = 0; i < (unsigned int)cgpbr::MapSlot::count; ++i) {
+			const cgpbr::MapSlot slot = (cgpbr::MapSlot)i;
+			const cgpbr::TextureRef& ref = pbr->GetMap (slot);
+			if (!ref.image && !ref.encoded)
+				continue;
+			// Un type MIME faux ou absent ferait un GLB invalide : ces octets sont
+			// ecartes, l'image decodee les remplace s'il y en a une.
+			const bool bad = ref.encoded && cgpbr::encodedImageMimeType (*ref.encoded) == nullptr;
+			maps.push_back ({ slot, ref.image.get(), bad ? nullptr : ref.encoded, ref.name, ref.uvSet, bad });
+		}
+	}
+	else if (const MaterialTexture* tex = dynamic_cast<const MaterialTexture*> (mat)) {
+		if (tex->GetImage() != nullptr || !tex->GetFilename().empty())
+			maps.push_back ({ cgpbr::MapSlot::base_color, tex->GetImage(), nullptr, tex->GetFilename(), 0 });
+	}
+	return maps;
+}
+
+// Branche la texture `index` a son emplacement.
+void setTexture (tinygltf::Material& out, cgpbr::MapSlot slot, int index, int texCoord)
+{
+	const auto set = [&] (auto& info) { info.index = index; info.texCoord = texCoord; };
+	switch (slot) {
+	case cgpbr::MapSlot::normal:             set (out.normalTexture); break;
+	case cgpbr::MapSlot::metallic_roughness: set (out.pbrMetallicRoughness.metallicRoughnessTexture); break;
+	case cgpbr::MapSlot::occlusion:          set (out.occlusionTexture); break;
+	case cgpbr::MapSlot::emissive:           set (out.emissiveTexture); break;
+	default:                                 set (out.pbrMetallicRoughness.baseColorTexture); break;
+	}
+}
+
+// Images d'un export. Deux images egales au pixel pres, ou deux fichiers encodes
+// egaux a l'octet, ne donnent qu'une texture.
 class ImageWriter
 {
 public:
-	using Bytes = std::shared_ptr<const std::string>;
+	ImageWriter (tinygltf::Model& model, std::vector<unsigned char>& bin) : m_model (model), m_bin (bin) {}
 
-	// Octets a embarquer pour l'emplacement `slot` de `mat` ; nul si la carte est
-	// absente ou n'est pas ecrite.
-	Bytes bytesOf (const Material* mat, cgpbr::MapSlot slot)
+	// Indice de la texture glTF qui porte la carte ; -1 si elle n'a pas pu etre
+	// ecrite. Les octets encodes du producteur passent avant l'image decodee.
+	int textureOf (const MapSource& map)
 	{
-		const MaterialPbr* pbr = dynamic_cast<const MaterialPbr*> (mat);
-		if (pbr == nullptr)
-			return nullptr;
-		const cgpbr::TextureRef& ref = pbr->GetMap (slot);
-		if (ref.encoded || slot != cgpbr::MapSlot::normal)
-			return ref.encoded;
-		const Img* image = ref.image.get();
-		if (image == nullptr || image->data() == nullptr || image->uses_palette())
-			return nullptr;
-		const auto known = m_encodedHere.find (image);
-		if (known != m_encodedHere.end())
+		// Une carte de normales n'a pas d'alpha : le canal est toujours ecarte.
+		const bool noAlpha = map.slot == cgpbr::MapSlot::normal;
+		const void* source = map.encoded ? (const void*)map.encoded.get() : (const void*)map.image;
+		const auto known = m_known.find ({ source, noAlpha });
+		if (known != m_known.end())
 			return known->second;
-		std::string png = cgpng::encode (image->data(), image->width(), image->height(), false);
-		Bytes bytes = png.empty() ? nullptr : std::make_shared<const std::string> (std::move (png));
-		m_encodedHere.emplace (image, bytes);
-		return bytes;
+		const int texture = map.encoded ? embed (*map.encoded, map.name)
+						: map.image != nullptr ? encodeAndEmbed (*map.image, noAlpha, map.name) : -1;
+		m_known[{ source, noAlpha }] = texture;
+		return texture;
 	}
 
-	// Indice de la texture glTF portant `bytes`, embarquee si elle ne l'est pas
-	// encore : une image egale a l'octet est la meme, partagee ou non. tinygltf
-	// n'est pas appele a ecrire l'image : une image qui designe une vue de tampon,
-	// sans uri, est serialisee par sa reference et son type MIME, sans passer par
-	// son rappel d'ecriture.
-	int embedTexture (tinygltf::Model& model, std::vector<unsigned char>& bin,
-			  const Bytes& bytes, const std::string& name)
+private:
+	struct Encoded { const Img* image; bool keepAlpha; int texture; };
+
+	// `img` en RGBA8. Rend `img` telle quelle, ou `expanded` si elle a une palette ;
+	// nul si elle est vide ou illisible.
+	static const unsigned char* rgbaOf (const Img& img, std::vector<unsigned char>& expanded)
 	{
-		for (const auto& entry : m_embedded)
-			if (*entry.first == *bytes)
-				return entry.second;
+		const size_t pixels = (size_t)img.width() * img.height();
+		if (pixels == 0 || img.data() == nullptr)
+			return nullptr;
+		if (!img.uses_palette())
+			return img.data();
+		expanded.resize (4 * pixels);
+		unsigned char* p = expanded.data();
+		for (unsigned int j = 0; j < img.height(); ++j)
+			for (unsigned int i = 0; i < img.width(); ++i, p += 4)
+				if (!img.get_pixel (i, j, p, p + 1, p + 2, p + 3))
+					return nullptr;
+		return expanded.data();
+	}
 
+	int encodeAndEmbed (const Img& img, bool noAlpha, const std::string& name)
+	{
+		std::vector<unsigned char> expanded;
+		const unsigned char* rgba = rgbaOf (img, expanded);
+		if (rgba == nullptr)
+			return -1;
+		const size_t pixels = (size_t)img.width() * img.height();
+		bool keepAlpha = false;
+		for (size_t i = 0; i < pixels && !noAlpha && !keepAlpha; ++i)
+			keepAlpha = rgba[4 * i + 3] != 255;
+
+		// Comparer les pixels avant d'encoder : chaque materiau d'un OBJ relit son
+		// fichier, et l'encodage coute bien plus que la comparaison.
+		if (!img.uses_palette())
+			for (const Encoded& e : m_encoded)
+				if (e.keepAlpha == keepAlpha && e.image->width() == img.width() && e.image->height() == img.height()
+				    && std::memcmp (e.image->data(), rgba, 4 * pixels) == 0)
+					return e.texture;
+
+		const std::string png = cgpng::encode (rgba, img.width(), img.height(), keepAlpha);
+		const int texture = png.empty() ? -1 : embed (png, name);
+		if (texture >= 0 && !img.uses_palette())
+			m_encoded.push_back ({ &img, keepAlpha, texture });
+		return texture;
+	}
+
+	// tinygltf n'est pas appele a ecrire l'image : une image qui designe une vue de
+	// tampon, sans uri, est serialisee par sa reference et son type MIME, sans passer
+	// par son rappel d'ecriture.
+	int embed (const std::string& bytes, const std::string& name)
+	{
+		for (size_t t = 0; t < m_model.textures.size(); ++t) {
+			const tinygltf::BufferView& view = m_model.bufferViews[(size_t)m_model.images[t].bufferView];
+			if (view.byteLength == bytes.size()
+			    && std::memcmp (m_bin.data() + view.byteOffset, bytes.data(), bytes.size()) == 0)
+				return (int)t;
+		}
+
+		const char* mime = cgpbr::encodedImageMimeType (bytes);
+		if (mime == nullptr)
+			return -1;
 		tinygltf::Image image;
-		image.name = name;
-		image.mimeType = cgpbr::encodedImageMimeType (*bytes);
+		image.name = jsonName (name);
+		image.mimeType = mime;
 		// Sans cible : ce n'est ni un tampon de sommets ni un tampon d'indices.
-		image.bufferView = appendBufferView (model, bin, bytes->data(), bytes->size(), 0);
-		model.images.push_back (image);
+		image.bufferView = appendBufferView (m_model, m_bin, bytes.data(), bytes.size(), 0);
+		m_model.images.push_back (image);
 
-		if (model.samplers.empty()) {
+		if (m_model.samplers.empty()) {
 			tinygltf::Sampler sampler;
 			sampler.magFilter = TINYGLTF_TEXTURE_FILTER_LINEAR;
 			sampler.minFilter = TINYGLTF_TEXTURE_FILTER_LINEAR_MIPMAP_LINEAR;
 			sampler.wrapS = TINYGLTF_TEXTURE_WRAP_REPEAT;
 			sampler.wrapT = TINYGLTF_TEXTURE_WRAP_REPEAT;
-			model.samplers.push_back (sampler);
+			m_model.samplers.push_back (sampler);
 		}
 
+		// Une texture par image, au meme indice.
 		tinygltf::Texture tex;
 		tex.sampler = 0;
-		tex.source = (int)model.images.size() - 1;
-		model.textures.push_back (tex);
-		m_embedded.emplace_back (bytes, (int)model.textures.size() - 1);
-		return m_embedded.back().second;
+		tex.source = (int)m_model.images.size() - 1;
+		m_model.textures.push_back (tex);
+		return (int)m_model.textures.size() - 1;
+	}
+
+	tinygltf::Model& m_model;
+	std::vector<unsigned char>& m_bin;
+	std::map<std::pair<const void*, bool>, int> m_known;
+	std::vector<Encoded> m_encoded;
+};
+
+// Tout ce qui distingue deux materiaux ecrits. `ownName` est le nom du materiau du
+// depot, vide s'il n'en a pas : le nom de remplacement, un indice local au maillage,
+// ne separe pas deux materiaux egaux.
+std::string materialKey (const std::string& ownName, const tinygltf::Material& m)
+{
+	std::string key = ownName + '\0' + m.alphaMode + '\0' + (m.doubleSided ? '2' : '1');
+	const auto add = [&key] (double v) { key.append (reinterpret_cast<const char*> (&v), sizeof v); };
+	const tinygltf::PbrMetallicRoughness& pbr = m.pbrMetallicRoughness;
+	for (const double v : pbr.baseColorFactor) add (v);
+	for (const double v : m.emissiveFactor)    add (v);
+	add (pbr.metallicFactor);
+	add (pbr.roughnessFactor);
+	add (m.normalTexture.scale);
+	add (m.occlusionTexture.strength);
+	add (m.alphaCutoff);
+	const auto addTexture = [&add] (const auto& info) { add (info.index); add (info.texCoord); };
+	addTexture (pbr.baseColorTexture);
+	addTexture (pbr.metallicRoughnessTexture);
+	addTexture (m.normalTexture);
+	addTexture (m.occlusionTexture);
+	addTexture (m.emissiveTexture);
+	return key;
+}
+
+// Construit UN fichier a partir d'un ou plusieurs maillages.
+class GlbWriter
+{
+public:
+	GlbWriter (double nodeScale, ExportReport& report)
+		: m_nodeScale (nodeScale), m_report (report), m_images (m_model, buffer (m_model))
+	{
+		m_model.asset.version = "2.0";
+		m_model.asset.generator = "cgmesh MeshIO::export_glb";
+	}
+
+	// Un maillage glTF et le noeud qui le pose. Un maillage sans triangle n'ecrit
+	// rien et se signale ; `label` le nomme dans le compte rendu.
+	void add (const Mesh& mesh, const std::string& meshName, const std::string& nodeName, const std::string& label);
+
+	bool empty() const { return m_model.meshes.empty(); }
+	std::string finish();
+
+	// Une perte identique en tout point -- objet, materiau, message -- n'est dite
+	// qu'une fois.
+	void issue (ExportIssue::Kind kind, const std::string& object, const std::string& material, const std::string& message)
+	{
+		if (m_said.insert ({ object, material, message }).second)
+			m_report.issues.push_back ({ kind, object, material, message });
 	}
 
 private:
-	std::map<const Img*, Bytes> m_encodedHere;
-	std::vector<std::pair<Bytes, int>> m_embedded;
+	static std::vector<unsigned char>& buffer (tinygltf::Model& model)
+	{
+		model.buffers.resize (1);
+		return model.buffers[0].data;
+	}
+
+	int addMaterial (const Material* mat, unsigned int index, bool used, int uvAcc, int uv1Acc,
+			 const std::string& label, std::map<std::string, int>& fresh);
+
+	double m_nodeScale;
+	ExportReport& m_report;
+	tinygltf::Model m_model;
+	ImageWriter m_images;
+	std::map<std::string, int> m_materials;   // materialKey -> indice, maillages precedents
+	std::set<std::tuple<std::string, std::string, std::string>> m_said;
 };
 
-constexpr cgpbr::MapSlot kWrittenSlots[] = { cgpbr::MapSlot::base_color, cgpbr::MapSlot::normal };
-
-} // namespace
-
-std::string MeshIO::export_glb_bytes (const Mesh& mesh, double scale)
+// Indice glTF du materiau. Il se partage avec les maillages PRECEDENTS seulement :
+// dans un meme maillage, un materiau glTF par materiau, dans le meme ordre, comme
+// l'ecrivain MTL. `fresh` recoit les materiaux ajoutes par ce maillage. Un materiau
+// qu'aucune face n'emploie (`used` faux) s'ecrit aussi, mais ne perd rien a l'image :
+// il ne se signale pas.
+int GlbWriter::addMaterial (const Material* mat, unsigned int index, bool used, int uvAcc, int uv1Acc,
+			    const std::string& label, std::map<std::string, int>& fresh)
 {
-	// Millimetres -> metres, puis le facteur de l'appelant. Le produit se controle
-	// aussi : un facteur minuscule ou immense peut l'annuler ou le faire deborder.
-	const double nodeScale = 0.001 * scale;
-	if (!(scale > 0.0) || !(nodeScale > 0.0) || !std::isfinite (nodeScale)) {
-		fprintf (stderr, "export_glb: facteur d'echelle %g refuse (fini et > 0 attendu)\n", scale);
-		return std::string();
-	}
+	tinygltf::Material out = toGltfMaterial (mat, index);
+	const std::string name = logName (out.name);
+	// Un nom de remplacement ne designe un materiau que dans son maillage.
+	const bool unnamed = mat == nullptr || mat->GetName().empty();
+	const std::string owner = unnamed ? label : std::string();
+	const std::string who = (unnamed ? "maillage \"" + label + "\", " : std::string()) + "materiau \"" + name + "\"";
+	const auto lose = [&] (ExportIssue::Kind kind, const std::string& object, const std::string& material,
+			       const std::string& message) {
+		if (used)
+			issue (kind, object, material, message);
+	};
 
-	// Un type MIME faux ou absent ferait un GLB invalide : refus.
-	for (unsigned int i = 0; i < mesh.GetNMaterials(); ++i) {
-		const MaterialPbr* pbr = dynamic_cast<const MaterialPbr*> (mesh.GetMaterial (i));
-		for (const cgpbr::MapSlot slot : kWrittenSlots) {
-			if (pbr == nullptr)
-				continue;
-			const cgpbr::TextureRef& ref = pbr->GetMap (slot);
-			if (ref.encoded && cgpbr::encodedImageMimeType (*ref.encoded) == nullptr) {
-				fprintf (stderr, "export_glb: materiau %u, image \"%s\" ni PNG ni JPEG\n",
-					 i, ref.name.c_str());
-				return std::string();
-			}
+	if (repairFactors (out))
+		lose (ExportIssue::Kind::approximated, owner, name,
+		      who + " : facteur non fini remplace par sa valeur par defaut");
+
+	for (const MapSource& map : mapsOf (mat)) {
+		const std::string what = who + ", " + slotLabel (map.slot)
+			+ (map.name.empty() ? std::string() : " \"" + logName (map.name) + "\"");
+		// Une texture sans le jeu d'UV qu'elle designe est invalide : le materiau
+		// sort alors sans elle.
+		if ((map.uvSet == 0 ? uvAcc : map.uvSet == 1 ? uv1Acc : -1) < 0) {
+			lose (ExportIssue::Kind::texture_omitted, label, name,
+			      what + " omise : le maillage \"" + label + "\" n'a pas le jeu d'UV " + std::to_string (map.uvSet));
+			continue;
 		}
+		const int texture = m_images.textureOf (map);
+		if (texture < 0) {
+			const char* why = " omise : encodage PNG impossible";
+			if (map.image == nullptr || map.image->data() == nullptr)
+				why = map.badBytes ? " omise : octets ni PNG ni JPEG, et aucune image decodee"
+						   : " omise : aucune image chargee";
+#ifndef CG_HAS_ZLIB
+			else
+				why = " omise : ce programme est bati sans encodeur PNG (zlib)";
+#endif
+			lose (ExportIssue::Kind::texture_omitted, owner, name, what + why);
+			continue;
+		}
+		setTexture (out, map.slot, texture, (int)map.uvSet);
 	}
 
+	if (const MaterialTexture* tex = dynamic_cast<const MaterialTexture*> (mat))
+		if (tex->HasReflectionMap())
+			lose (ExportIssue::Kind::texture_omitted, owner, name,
+			      who + ", carte de reflexion \"" + logName (tex->GetReflectionFilename())
+			      + "\" omise : sans equivalent en glTF");
+	if (const MaterialColorExt* ext = dynamic_cast<const MaterialColorExt*> (mat)) {
+		const float* e = ext->GetEmission();
+		if (e[0] > 0.f || e[1] > 0.f || e[2] > 0.f)
+			lose (ExportIssue::Kind::approximated, owner, name, who + " : emission non ecrite");
+	}
+	if (const float* ks = specularOf (mat))
+		if (ks[0] > 0.f || ks[1] > 0.f || ks[2] > 0.f)
+			lose (ExportIssue::Kind::approximated, std::string(), std::string(),
+			      "reflets speculaires (Ks, brillance) remplaces par un materiau mat");
+
+	const std::string key = materialKey (mat != nullptr ? mat->GetName() : std::string(), out);
+	const auto shared = m_materials.find (key);
+	if (shared != m_materials.end())
+		return shared->second;
+	m_model.materials.push_back (std::move (out));
+	const int written = (int)m_model.materials.size() - 1;
+	fresh.emplace (key, written);
+	return written;
+}
+
+void GlbWriter::add (const Mesh& mesh, const std::string& meshName, const std::string& nodeName, const std::string& label)
+{
 	Mesh::PolygonRenderData rd = mesh.BuildPolygonRenderData (false);
-	if (rd.positions.empty() || rd.indices.empty() || rd.materialRanges.empty())
-		return std::string();
+	if (rd.positions.empty() || rd.indices.empty() || rd.materialRanges.empty()) {
+		issue (ExportIssue::Kind::object_skipped, label, std::string(),
+		       "maillage \"" + label + "\" ignore : aucun triangle a ecrire");
+		return;
+	}
+	if (!allFinite (rd.positions)) {
+		issue (ExportIssue::Kind::object_skipped, label, std::string(),
+		       "maillage \"" + label + "\" ignore : position de sommet non finie");
+		return;
+	}
+	repairNormals (rd.normals);
+	const bool uvRepaired  = replaceNonFinite (rd.texCoords, 0.f);
+	const bool uv1Repaired = replaceNonFinite (rd.texCoords1, 0.f);
+	if (uvRepaired || uv1Repaired)
+		issue (ExportIssue::Kind::approximated, label, std::string(),
+		       "maillage \"" + label + "\" : coordonnees de texture non finies remplacees par 0");
+	if (replaceNonFinite (rd.colors, 1.f))
+		issue (ExportIssue::Kind::approximated, label, std::string(),
+		       "maillage \"" + label + "\" : couleurs de sommet non finies remplacees par 1");
+	if (!rd.ambientOcclusion.empty())
+		issue (ExportIssue::Kind::attribute_omitted, label, std::string(),
+		       "maillage \"" + label + "\" : occlusion ambiante par sommet non ecrite");
+	if (mesh.GetNLines() > 0 || mesh.GetNPoints() > 0)
+		issue (ExportIssue::Kind::attribute_omitted, label, std::string(),
+		       "maillage \"" + label + "\" : " + std::to_string (mesh.GetNLines()) + " segments et "
+		       + std::to_string (mesh.GetNPoints()) + " points isoles non ecrits");
 
 	const size_t nv = rd.positions.size() / 3;
 	const size_t ni = rd.indices.size();
 
-	tinygltf::Model model;
-	model.asset.version = "2.0";
-	model.asset.generator = "cgmesh MeshIO::export_glb";
-
-	model.buffers.resize (1);
+	tinygltf::Model& model = m_model;
 	std::vector<unsigned char>& bin = model.buffers[0].data;
 
 	// --- attributs, partages par TOUTES les primitives ---------------------
@@ -387,7 +733,7 @@ std::string MeshIO::export_glb_bytes (const Mesh& mesh, double scale)
 	}
 
 	int normAcc = -1;
-	if (rd.normals.size() == rd.positions.size()) {
+	if (!rd.normals.empty() && rd.normals.size() == rd.positions.size()) {
 		const int view = appendBufferView (model, bin, rd.normals.data(),
 						   rd.normals.size() * sizeof(float),
 						   TINYGLTF_TARGET_ARRAY_BUFFER);
@@ -418,7 +764,13 @@ std::string MeshIO::export_glb_bytes (const Mesh& mesh, double scale)
 	// Des tangentes PERIMEES decrivent une geometrie qui n'existe plus : elles ne
 	// sortent pas non plus, le lecteur recalcule.
 	int tanAcc = -1;
-	if (mesh.AreTangentsValid() && rd.tangents.size() == nv * 4) {
+	if (!rd.tangents.empty() && !mesh.AreTangentsValid())
+		issue (ExportIssue::Kind::attribute_omitted, label, std::string(),
+		       "maillage \"" + label + "\" : tangentes perimees non ecrites");
+	else if (!allFinite (rd.tangents))
+		issue (ExportIssue::Kind::attribute_omitted, label, std::string(),
+		       "maillage \"" + label + "\" : tangentes non finies non ecrites");
+	else if (rd.tangents.size() == nv * 4) {
 		const int view = appendBufferView (model, bin, rd.tangents.data(),
 						   rd.tangents.size() * sizeof(float),
 						   TINYGLTF_TARGET_ARRAY_BUFFER);
@@ -464,37 +816,15 @@ std::string MeshIO::export_glb_bytes (const Mesh& mesh, double scale)
 	const int idxView = appendBufferView (model, bin, packed.data(), packed.size(),
 					      TINYGLTF_TARGET_ELEMENT_ARRAY_BUFFER);
 
-	// --- materiaux : un par materiau du maillage ----------------------------
-	// Meme table que l'ecrivain MTL, dans le meme ordre : l'indice d'un materiau
-	// glTF est celui du maillage, donc une plage le designe directement.
-	ImageWriter images;
-	for (unsigned int i = 0; i < mesh.GetNMaterials(); ++i) {
-		model.materials.push_back (toGltfMaterial (mesh.GetMaterial (i), i));
-		// Une texture sans le jeu d'UV qu'elle designe est invalide : le materiau
-		// sort alors avec ses seuls facteurs.
-		const MaterialPbr* pbr = dynamic_cast<const MaterialPbr*> (mesh.GetMaterial (i));
-		for (const cgpbr::MapSlot slot : kWrittenSlots) {
-			if (pbr == nullptr)
-				continue;
-			const cgpbr::TextureRef& ref = pbr->GetMap (slot);
-			const int uvSetAcc = ref.uvSet == 0 ? uvAcc : ref.uvSet == 1 ? uv1Acc : -1;
-			if (uvSetAcc < 0)
-				continue;
-			const ImageWriter::Bytes bytes = images.bytesOf (pbr, slot);
-			if (!bytes)
-				continue;
-			const int texture = images.embedTexture (model, bin, bytes, ref.name);
-			tinygltf::Material& out = model.materials.back();
-			if (slot == cgpbr::MapSlot::normal) {
-				out.normalTexture.index = texture;
-				out.normalTexture.texCoord = ref.uvSet;
-			}
-			else {
-				out.pbrMetallicRoughness.baseColorTexture.index = texture;
-				out.pbrMetallicRoughness.baseColorTexture.texCoord = ref.uvSet;
-			}
-		}
-	}
+	// --- materiaux ----------------------------------------------------------
+	std::map<std::string, int> fresh;
+	std::vector<int> materialOf (mesh.GetNMaterials());
+	std::vector<bool> used (mesh.GetNMaterials(), false);
+	for (const Mesh::MaterialRange& range : rd.materialRanges)
+		if (range.materialId < used.size() && range.count > 0)
+			used[range.materialId] = true;
+	for (unsigned int i = 0; i < mesh.GetNMaterials(); ++i)
+		materialOf[i] = addMaterial (mesh.GetMaterial (i), i, used[i], uvAcc, uv1Acc, label, fresh);
 
 	// La plage MATERIAL_NONE, quand elle existe, prend un materiau de remplacement
 	// AJOUTE en fin de table -- omettre `material` renverrait au defaut du lecteur,
@@ -503,7 +833,7 @@ std::string MeshIO::export_glb_bytes (const Mesh& mesh, double scale)
 
 	// --- primitives : une par plage ----------------------------------------
 	tinygltf::Mesh gltfMesh;
-	gltfMesh.name = "mesh";
+	gltfMesh.name = jsonName (meshName);
 
 	for (const Mesh::MaterialRange& range : rd.materialRanges)
 	{
@@ -525,26 +855,24 @@ std::string MeshIO::export_glb_bytes (const Mesh& mesh, double scale)
 		if (tanAcc >= 0)  prim.attributes["TANGENT"] = tanAcc;
 		if (colAcc >= 0)  prim.attributes["COLOR_0"] = colAcc;
 
-		if (range.materialId < mesh.GetNMaterials())
-			prim.material = (int)range.materialId;
+		if (range.materialId < materialOf.size())
+			prim.material = materialOf[range.materialId];
 		else {
-			if (fallbackMaterial < 0) {
-				model.materials.push_back (
-					toGltfMaterial (nullptr, mesh.GetNMaterials()));
-				fallbackMaterial = (int)model.materials.size() - 1;
-			}
+			if (fallbackMaterial < 0)
+				fallbackMaterial = addMaterial (nullptr, mesh.GetNMaterials(), true, uvAcc, uv1Acc, label, fresh);
 			prim.material = fallbackMaterial;
 		}
 
 		gltfMesh.primitives.push_back (prim);
 	}
 	model.meshes.push_back (gltfMesh);
+	m_materials.insert (fresh.begin(), fresh.end());
 
-	// --- noeud, scene -------------------------------------------------------
+	// --- noeud --------------------------------------------------------------
 	tinygltf::Node node;
-	node.mesh = 0;
-	node.name = "model";
-	node.scale = { nodeScale, nodeScale, nodeScale };
+	node.mesh = (int)model.meshes.size() - 1;
+	node.name = jsonName (nodeName);
+	node.scale = { m_nodeScale, m_nodeScale, m_nodeScale };
 	// -90 degres autour de X : (x,y,z) monde -> (x,z,-y) glTF, donc notre Z
 	// d'epaisseur devient le Y-up de glTF.
 	// Quaternion (x,y,z,w) = (sin(-45 deg), 0, 0, cos(-45 deg)).
@@ -554,34 +882,174 @@ std::string MeshIO::export_glb_bytes (const Mesh& mesh, double scale)
 		node.rotation = { s, 0.0, 0.0, c };
 	}
 	model.nodes.push_back (node);
+}
+
+// Taille maximale du tampon binaire. Les longueurs d'un GLB tiennent sur 32 bits, mais
+// un std::ostringstream de MSVC s'arrete a 2 Gio ; la marge est pour le JSON.
+const size_t kMaxBuffer = 0x7FFFFFFFu - (16u << 20);
+
+std::string GlbWriter::finish()
+{
+	if (m_model.buffers[0].data.size() > kMaxBuffer) {
+		m_report.error = "scene trop volumineuse pour un GLB (2 Gio)";
+		return std::string();
+	}
 
 	tinygltf::Scene scene;
-	scene.nodes.push_back (0);
-	model.scenes.push_back (scene);
-	model.defaultScene = 0;
+	for (size_t i = 0; i < m_model.nodes.size(); ++i)
+		scene.nodes.push_back ((int)i);
+	m_model.scenes.push_back (scene);
+	m_model.defaultScene = 0;
 
 	std::ostringstream out;
 	tinygltf::TinyGLTF writer;
-	if (!writer.WriteGltfSceneToStream (&model, out, /*prettyPrint=*/false,
-					    /*writeBinary=*/true))
+	if (!writer.WriteGltfSceneToStream (&m_model, out, /*prettyPrint=*/false, /*writeBinary=*/true)) {
+		m_report.error = "ecriture du GLB impossible";
 		return std::string();
-
+	}
 	return out.str();
 }
 
-int MeshIO::export_glb (const Mesh& mesh, const char *filename, double scale)
+struct NamedMesh
 {
-	if (!filename)
-		return -1;
+	const Mesh* mesh;
+	std::string meshName, nodeName, label;
+};
 
-	const std::string bytes = export_glb_bytes (mesh, scale);
+std::string writeGlb (const std::vector<NamedMesh>& objects, double scale, ExportReport& report)
+{
+	// Millimetres -> metres, puis le facteur de l'appelant. Le produit se controle
+	// aussi : un facteur minuscule ou immense peut l'annuler ou le faire deborder.
+	const double nodeScale = 0.001 * scale;
+	if (!(scale > 0.0) || !(nodeScale > 0.0) || !std::isfinite (nodeScale)) {
+		char text[96];
+		std::snprintf (text, sizeof text, "facteur d'echelle %g refuse (fini et > 0 attendu)", scale);
+		report.error = text;
+		return std::string();
+	}
+
+	GlbWriter writer (nodeScale, report);
+	for (const NamedMesh& object : objects) {
+		if (object.mesh != nullptr)
+			writer.add (*object.mesh, object.meshName, object.nodeName, object.label);
+		else
+			writer.issue (ExportIssue::Kind::object_skipped, object.label, std::string(),
+				      "maillage \"" + object.label + "\" ignore : pointeur nul");
+	}
+	if (writer.empty()) {
+		report.error = "aucun triangle a ecrire";
+		return std::string();
+	}
+	return writer.finish();
+}
+
+std::vector<NamedMesh> singleMesh (const Mesh& mesh)
+{
+	// "#NoName#" : nom que Mesh::Init donne a un maillage jamais nomme.
+	const std::string own = mesh.GetName();
+	return { { &mesh, "mesh", "model", own.empty() || own == "#NoName#" ? "mesh" : logName (own) } };
+}
+
+std::vector<NamedMesh> sceneMeshes (const std::vector<MeshIO::GlbObject>& objects)
+{
+	std::vector<NamedMesh> out;
+	for (const MeshIO::GlbObject& o : objects)
+		out.push_back ({ o.mesh, o.name, o.name, logName (o.name) });
+	return out;
+}
+
+// Appelant sans compte rendu : tout va sur stderr.
+class ReportOrStderr
+{
+public:
+	explicit ReportOrStderr (ExportReport* given) : m_given (given) {}
+	~ReportOrStderr()
+	{
+		if (m_given != nullptr)
+			return;
+		for (const ExportIssue& i : m_own.issues)
+			fprintf (stderr, "export_glb: %s\n", i.message.c_str());
+		if (!m_own.error.empty())
+			fprintf (stderr, "export_glb: %s\n", m_own.error.c_str());
+	}
+	ExportReport& get() { return m_given != nullptr ? *m_given : m_own; }
+
+private:
+	ExportReport* m_given;
+	ExportReport m_own;
+};
+
+// Ecrit a cote puis renomme : un echec, disque plein compris, laisse le fichier
+// precedent intact et rien d'autre.
+int writeFile (const std::string& bytes, const char* filename, ExportReport& report)
+{
 	if (bytes.empty())
 		return -1;
+	PartFile part (filename);
+	part.write (bytes);
+	part.replace();
+	if (!part.why())
+		return 0;
+	report.error = part.failureText();
+	return -1;
+}
 
-	FILE *fp = fopen (filename, "wb");
-	if (!fp)
-		return -1;
-	const size_t written = fwrite (bytes.data(), 1, bytes.size(), fp);
-	fclose (fp);
-	return (written == bytes.size()) ? 0 : -1;
+// Corps commun des exports. Remet le compte rendu a zero et convertit un manque de
+// memoire en echec ordinaire : `failure`.
+template <class Result, class Body>
+Result guarded (ExportReport& report, const Result& failure, const Body& body)
+{
+	report = ExportReport();
+	try {
+		return body();
+	}
+	catch (const std::bad_alloc&) {
+		report.error = "memoire insuffisante pour ecrire le GLB";
+	}
+	catch (const std::length_error&) {
+		report.error = "memoire insuffisante pour ecrire le GLB";
+	}
+	return failure;
+}
+
+std::string glbBytes (const std::function<std::vector<NamedMesh>()>& meshes, double scale, ExportReport& report)
+{
+	return guarded (report, std::string(), [&] { return writeGlb (meshes(), scale, report); });
+}
+
+int glbFile (const std::function<std::vector<NamedMesh>()>& meshes, const char* filename, double scale, ExportReport& report)
+{
+	return guarded (report, -1, [&] {
+		if (filename == nullptr || *filename == '\0') {
+			report.error = "nom de fichier absent";
+			return -1;
+		}
+		return writeFile (writeGlb (meshes(), scale, report), filename, report);
+	});
+}
+
+} // namespace
+
+std::string MeshIO::export_glb_bytes (const Mesh& mesh, double scale, ExportReport* report)
+{
+	ReportOrStderr r (report);
+	return glbBytes ([&] { return singleMesh (mesh); }, scale, r.get());
+}
+
+std::string MeshIO::export_glb_bytes (const std::vector<GlbObject>& objects, double scale, ExportReport* report)
+{
+	ReportOrStderr r (report);
+	return glbBytes ([&] { return sceneMeshes (objects); }, scale, r.get());
+}
+
+int MeshIO::export_glb (const Mesh& mesh, const char *filename, double scale, ExportReport* report)
+{
+	ReportOrStderr r (report);
+	return glbFile ([&] { return singleMesh (mesh); }, filename, scale, r.get());
+}
+
+int MeshIO::export_glb (const std::vector<GlbObject>& objects, const char *filename, double scale, ExportReport* report)
+{
+	ReportOrStderr r (report);
+	return glbFile ([&] { return sceneMeshes (objects); }, filename, scale, r.get());
 }

@@ -26,6 +26,7 @@ class wxListCtrl;
 class wxScrolledWindow;
 class wxStaticText;
 class PropertyPanel;
+struct ExportReport;
 class CurvaturePanel;
 class DecimationPanel;
 class IParameterized;
@@ -215,6 +216,11 @@ public:
     // Active 3D canvas of the foreground notebook page, or nullptr if no
     // model is open. Used by the remote console.
     MyGLCanvas* GetActiveCanvas();
+
+    // Enregistre le modele cible de l'onglet courant : corps commun de File >
+    // Save As et de la commande `save`. Sans dialogue ; journalise le resultat et
+    // les pertes. false : `report.error` dit pourquoi.
+    bool SaveActiveModel(const wxString& filename, ExportReport& report);
 
     // Mode de rotation du bouton gauche choisi dans Options > 3D Panel >
     // Trackballs, persiste sous /View/RotationMode. Chaque canvas le recoit a

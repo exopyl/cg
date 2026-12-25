@@ -12,8 +12,10 @@
 long CountThreadAllocations (const std::function<void ()> &f);
 
 // La countdown-ieme allocation suivante du thread appelant leve std::bad_alloc,
-// une fois. DisarmThreadAllocationFailure rend vrai si elle a eu lieu.
-void ArmThreadAllocationFailure (long countdown);
+// une fois. DisarmThreadAllocationFailure rend vrai si elle a eu lieu. Seules celles
+// d'au moins `minBytes` octets comptent : pour un code qui passe par une bibliotheque
+// dont les destructeurs allouent (nlohmann::json), ou un echec finit en std::terminate.
+void ArmThreadAllocationFailure (long countdown, std::size_t minBytes = 0);
 bool DisarmThreadAllocationFailure ();
 
 // Pic des octets demandes et des blocs vivants du thread appelant pendant f (), puis ce

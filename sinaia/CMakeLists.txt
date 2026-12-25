@@ -56,6 +56,8 @@ add_executable(${APP_TARGET} WIN32 ${srcs})
 # Windows y affiche l'icone generique des executables.
 if (WIN32)
     target_sources(${APP_TARGET} PRIVATE sinaia.rc)
+    # Fusionne par l'editeur de liens : chemins etroits lus en UTF-8.
+    target_sources(${APP_TARGET} PRIVATE sinaia.manifest)
 endif()
 
 if (ENABLE_SINAIA_TREATMENTS)

@@ -35,6 +35,7 @@ using namespace cgarchi;   // fichier de test de cgarchi seul
 namespace
 {
     thread_local long tlCountdown = 0;     // > 0 : l'allocation qui le fait passer a 0 leve
+    thread_local std::size_t tlMinBytes = 0;   // les allocations plus petites ne sont pas decomptees
     thread_local bool tlPersistent = false; // apres elle, toutes les allocations levent
     thread_local bool tlFailing = false;
     thread_local long tlCount = 0;         // allocations comptees
@@ -58,6 +59,7 @@ namespace
     void disarm()
     {
         tlCountdown = 0;
+        tlMinBytes = 0;
         tlPersistent = false;
         tlFailing = false;
     }
@@ -75,7 +77,7 @@ void *operator new (std::size_t size)
         ++tlCount;
     if (tlFailing)
         throw std::bad_alloc();
-    if (tlCountdown > 0 && --tlCountdown == 0)
+    if (tlCountdown > 0 && size >= tlMinBytes && --tlCountdown == 0)
     {
         tlFailing = tlPersistent;
         throw std::bad_alloc();
@@ -238,10 +240,11 @@ long CountThreadAllocations (const std::function<void ()> &f)
     return allocationsDuring(f);
 }
 
-void ArmThreadAllocationFailure (long countdown)
+void ArmThreadAllocationFailure (long countdown, std::size_t minBytes)
 {
     disarm();
     tlCountdown = countdown;
+    tlMinBytes = minBytes;
 }
 
 bool DisarmThreadAllocationFailure ()

@@ -1,4 +1,5 @@
 #include "material.h"
+#include "io_path_guard.h"
 
 #include <string>
 #include <utility>
@@ -140,7 +141,7 @@ void MaterialColorExt::Init_From_Library (MaterialColorExtType index)
 static std::shared_ptr<Img> LoadTextureImage (char const *filename, char const *path,
                                               std::string &name)
 {
-	name = std::string (filename ? filename : "");
+	name = io_guard::pathName (filename ? filename : "");
 	if (name.empty())
 		return nullptr;
 

@@ -25,6 +25,7 @@
 #include "io_path_guard.h"   // io_guard::forLog
 #include "parallel_ranges.h"
 #include "parse_number.h"
+#include "part_file.h"
 #include <cgmath/cgmath.h>
 #include "endianness.h"
 
@@ -2007,7 +2008,8 @@ int MeshIO::export_stl (const Mesh& mesh, const char *filename)
 	if (solidName.empty()) solidName = "mesh";
 	solidName = io_guard::forLog (solidName);   // cf. la note ci-dessus
 
-	FILE *fp = fopen(filename, "w");
+	PartFile part (filename, PartFile::Mode::text);
+	FILE *fp = part.file ();
 	if (!fp) return -1;
 
 	fprintf(fp, "solid %s\n", solidName.c_str());
@@ -2047,8 +2049,10 @@ int MeshIO::export_stl (const Mesh& mesh, const char *filename)
 	}
 
 	fprintf(fp, "endsolid %s\n", solidName.c_str());
-	fclose(fp);
-	return 0;
+	part.close ();
+	part.checkTarget ();
+	part.replace ();
+	return part.why () ? -1 : 0;
 }
 
 //
@@ -2066,7 +2070,8 @@ int MeshIO::export_stl_binary (const Mesh& mesh, const char *filename)
 {
 	if (!filename) return -1;
 
-	FILE *fp = fopen(filename, "wb");
+	PartFile part (filename);
+	FILE *fp = part.file ();
 	if (!fp) return -1;
 
 	// 80-byte header. Use the filename stem, NUL-padded.
@@ -2130,8 +2135,10 @@ int MeshIO::export_stl_binary (const Mesh& mesh, const char *filename)
 		fwrite(&attr, sizeof(uint16_t), 1, fp);
 	}
 
-	fclose(fp);
-	return 0;
+	part.close ();
+	part.checkTarget ();
+	part.replace ();
+	return part.why () ? -1 : 0;
 }
 
 

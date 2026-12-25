@@ -962,7 +962,14 @@ Mesh::PolygonRenderData Mesh::BuildRenderData(bool flat, const CreaseNormals* cr
     {
         out.positions.assign(m_pVertices.begin(),           m_pVertices.end());
         if (hasNormals) out.normals.assign  (m_vertexNormals.begin(),       m_vertexNormals.end());
-        if (hasUV)      out.texCoords.assign(m_texCoords.begin(),  m_texCoords.end());
+        if (hasUV)
+        {
+            // No corner has a UV index of its own here: pair v goes with vertex v.
+            // The mesh may hold more or fewer pairs than vertices (OBJ); the output
+            // stays parallel to the positions, (0,0) for a vertex without a pair.
+            out.texCoords.assign(m_texCoords.begin(),  m_texCoords.end());
+            out.texCoords.resize(out.positions.size() / 3 * 2, 0.0f);
+        }
         if (hasUV1)     out.texCoords1.assign(m_texCoords1.begin(), m_texCoords1.end());
         if (hasTangents) out.tangents.assign(m_vertexTangents.begin(), m_vertexTangents.end());
         if (hasColors)  out.colors.assign   (m_vertexColors.begin(),        m_vertexColors.end());

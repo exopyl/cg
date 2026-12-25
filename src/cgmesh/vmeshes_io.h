@@ -1,6 +1,7 @@
 #pragma once
 
 class VMeshes;
+struct ExportReport;   // export_report.h
 
 // Import / export (serialization) logic for VMeshes.
 //
@@ -12,7 +13,17 @@ class VMeshesIO
 {
 public:
 	static bool load(VMeshes& vm, const char* filename);
-	static bool save(VMeshes& vm, const char* filename);
+
+	// Format selon l'extension : .obj, .stl (binaire) ou .glb. `report` : cf.
+	// export_report.h ; remis a zero, il recoit le motif d'un echec ou ce que le fichier
+	// ne porte pas. Un echec laisse intact le fichier deja present (part_file.h).
+	static bool save(VMeshes& vm, const char* filename, ExportReport* report = nullptr);
+
+	// GLB de toute la scene (MeshIO::export_glb, liste) : un noeud par maillage, sous
+	// son nom, `object_<i>` a defaut. La geometrie est ecrite telle qu'elle est : une
+	// scene normalisee sort normalisee.
+	static bool export_glb(VMeshes& vm, const char* filename, double scale = 1.0,
+	                       ExportReport* report = nullptr);
 
 private:
 	// OBJ import splitting each object ('o', or 'g' when the file has no 'o')
@@ -42,9 +53,9 @@ private:
 	// noeud. Delegue a MeshIO::import_max_parts (mesh_io_max.cpp).
 	static bool import_max(VMeshes& vm, const char* filename);
 
-	static bool export_obj(VMeshes& vm, const char* filename);
+	static bool export_obj(VMeshes& vm, const char* filename, ExportReport* report);
 	static bool export_stl(VMeshes& vm, const char* filename);          // ASCII STL : one solid block per Mesh
-	static bool export_stl_binary(VMeshes& vm, const char* filename);   // Binary STL : single concatenated solid
+	static bool export_stl_binary(VMeshes& vm, const char* filename, ExportReport* report);   // Binary STL : single concatenated solid
 	static bool export_ply(VMeshes& vm, const char* filename);
 	static bool export_3ds(VMeshes& vm, const char* filename);
 };

@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <set>
 #include <memory>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <string>
@@ -25,9 +26,12 @@
 #include "material_pbr.h"
 #include "mesh.h"
 #include "mesh_io.h"
+#include "export_losses.h"
+#include "export_report.h"
 #include "io_path_guard.h"
 #include "parallel_ranges.h"
 #include "parse_number.h"
+#include "part_file.h"
 #include <cgmath/cgmath.h>
 #include "zip_manager.h"
 
@@ -608,7 +612,7 @@ int MeshIO::import_obj (Mesh& mesh, const char *filename, ObjObjects *objects)
 		if (io_guard::isContainedRelativePath (mtlfile.c_str ()))
 		{
 			auto dir = std::filesystem::path(filename).parent_path();
-			MeshIO::import_mtl(mesh, mtlfile.c_str (), dir.string().c_str());
+			MeshIO::import_mtl(mesh, io_guard::pathName (mtlfile).c_str (), dir.string().c_str());
 		}
 		else
 			fprintf (stderr, "import_obj: mtllib refuse (sort du repertoire) : %s\n",
@@ -921,6 +925,15 @@ int MeshIO::import_obj (Mesh& mesh, const char *filename, ObjObjects *objects)
 
 namespace
 {
+	// Nom a citer dans `map_Kd` : celui de la texture si l'image est la, a cote du
+	// .mtl ; vide sinon.
+	std::string mtlTextureName (const MaterialTexture &texture, const std::filesystem::path &mtlDir)
+	{
+		const std::string name = io_guard::pathName (texture.GetFilename());
+		std::error_code ec;
+		return !name.empty() && std::filesystem::exists (mtlDir / name, ec) && !ec ? name : std::string ();
+	}
+
 	// Un materiau du .mtl : `newmtl <name>` et ses termes. Rien pour un type
 	// sans representation MTL.
 	void writeMtlMaterial (FILE *fp, const Material *pMaterial, const std::string &name,
@@ -991,10 +1004,8 @@ namespace
 		// cet ecrivain n'en livre aucune, et un map_Kd non resolu ne
 		// provoque aucune erreur chez un lecteur -- le modele sort
 		// blanc, en silence.
-		const std::string texName = pMaterialTexture->GetFilename();
-		std::error_code ec;
-		if (!texName.empty() &&
-		    std::filesystem::exists (mtlDir / texName, ec) && !ec)
+		const std::string texName = mtlTextureName (*pMaterialTexture, mtlDir);
+		if (!texName.empty())
 			fprintf (fp, "map_Kd %s\n", texName.c_str());
 		fprintf (fp, "\n");
 	}
@@ -1032,6 +1043,122 @@ namespace
 	}
 	}
 
+	const char *mapLabel (cgpbr::MapSlot slot)
+	{
+		switch (slot)
+		{
+		case cgpbr::MapSlot::normal:             return "carte de normales";
+		case cgpbr::MapSlot::metallic_roughness: return "carte metal/rugosite";
+		case cgpbr::MapSlot::occlusion:          return "carte d'occlusion";
+		case cgpbr::MapSlot::emissive:           return "carte d'emission";
+		default:                                 return "texture de couleur";
+		}
+	}
+
+	// Pertes d'un couple .obj/.mtl ecrit. Une perte identique n'est dite qu'une fois ;
+	// celles qui tiennent au format lui-meme, une fois pour tout le fichier. Les
+	// normales ne se signalent pas : le lecteur les recalcule.
+	void reportObjLosses (const std::vector<MeshIO::ObjExportObject> &objects,
+			      const std::filesystem::path &mtlDir, ExportReport &report)
+	{
+		using Kind = ExportIssue::Kind;
+		std::set<std::string> said;
+		const auto lose = [&] (Kind kind, const std::string &object, const std::string &material, const std::string &message)
+		{
+			if (said.insert (message).second)
+				report.issues.push_back ({kind, object, material, message});
+		};
+		bool pbrFactors = false, texturedSpecular = false;
+		unsigned int uv1 = 0, tangents = 0, painted = 0, occlusion = 0;
+
+		for (size_t o = 0; o < objects.size (); o++)
+		{
+			if (!objects[o].mesh)
+				continue;
+			const Mesh &mesh = *objects[o].mesh;
+			uv1 += !mesh.GetTextureCoordinates1 ().empty ();
+			tangents += mesh.GetNTangents () > 0;
+			painted += export_losses::isPainted (mesh);
+			occlusion += mesh.IsVertexAmbientOcclusionValid ();
+
+			const std::vector<bool> used = export_losses::usedMaterials (mesh);
+			for (unsigned int i = 0; i < used.size (); i++)
+			{
+				const Material *material = mesh.GetMaterial (i);
+				if (!used[i] || !material)
+					continue;
+				// Un materiau sans nom ne se designe que dans son maillage.
+				const bool unnamed = material->GetName ().empty ();
+				const std::string name = unnamed ? "material_" + std::to_string (i) : io_guard::logText (material->GetName ());
+				const std::string object = !unnamed ? std::string ()
+					: objects[o].name.empty () ? "object_" + std::to_string (o) : io_guard::logText (objects[o].name);
+				const std::string who = (unnamed ? "maillage \"" + object + "\", " : std::string ()) + "materiau \"" + name + "\"";
+				const auto quoted = [] (const std::string &file) {
+					return file.empty () ? std::string () : " \"" + io_guard::logText (file) + "\"";
+				};
+				const auto tint = [&] (const float *rgba) {
+					if (rgba[0] != 1.f || rgba[1] != 1.f || rgba[2] != 1.f || rgba[3] != 1.f)
+						lose (Kind::approximated, object, name, who + " : teinte et opacite de la texture non ecrites");
+				};
+				const auto emission = [&] (const float *rgb) {
+					if (rgb[0] > 0.f || rgb[1] > 0.f || rgb[2] > 0.f)
+						lose (Kind::approximated, object, name, who + " : emission non ecrite");
+				};
+
+				if (const MaterialPbr *pbr = dynamic_cast<const MaterialPbr*> (material))
+				{
+					pbrFactors = true;
+					for (unsigned int s = 0; s < (unsigned int)cgpbr::MapSlot::count; s++)
+					{
+						const cgpbr::MapSlot slot = (cgpbr::MapSlot)s;
+						const cgpbr::TextureRef &map = pbr->GetMap (slot);
+						if (!map.image && !map.encoded)
+							continue;
+						const std::string what = who + ", " + mapLabel (slot) + quoted (map.name) + " omise : ";
+						if (slot != cgpbr::MapSlot::base_color)
+							lose (Kind::texture_omitted, object, name, what + "sans equivalent en MTL");
+						else if (!map.image || mtlTextureName (MaterialTexture (map.name, map.image), mtlDir).empty ())
+							lose (Kind::texture_omitted, object, name,
+							      what + "image embarquee dans le modele, aucun fichier de ce nom a cote du .mtl");
+					}
+					if (pbr->HasMap (cgpbr::MapSlot::base_color))
+						tint (pbr->GetFactors ().baseColor);
+					emission (pbr->GetFactors ().emissive);
+				}
+				else if (const MaterialTexture *texture = dynamic_cast<const MaterialTexture*> (material))
+				{
+					if ((texture->GetImage () || !texture->GetFilename ().empty ()) && mtlTextureName (*texture, mtlDir).empty ())
+						lose (Kind::texture_omitted, object, name,
+						      who + ", texture de couleur" + quoted (texture->GetFilename ())
+						      + " omise : aucun fichier de ce nom a cote du .mtl");
+					if (texture->HasReflectionMap ())
+						lose (Kind::texture_omitted, object, name,
+						      who + ", carte de reflexion" + quoted (texture->GetReflectionFilename ()) + " omise : non ecrite en MTL");
+					tint (texture->GetDiffuse ());
+					const float *ks = texture->GetSpecular ();
+					texturedSpecular = texturedSpecular || ks[0] > 0.f || ks[1] > 0.f || ks[2] > 0.f;
+				}
+				else if (const MaterialColorExt *color = dynamic_cast<const MaterialColorExt*> (material))
+					emission (color->GetEmission ());
+			}
+		}
+
+		if (pbrFactors)
+			lose (Kind::approximated, "", "", "materiaux PBR (metal, rugosite) ramenes a une couleur et un reflet");
+		if (texturedSpecular)
+			lose (Kind::approximated, "", "", "reflets speculaires (Ks, brillance) des materiaux textures non ecrits");
+		const auto omitted = [&] (unsigned int count, const char *what)
+		{
+			if (count > 0)
+				lose (Kind::attribute_omitted, "", "", std::string (what) + " : sans equivalent en OBJ (maillages : "
+				      + std::to_string (count) + ")");
+		};
+		omitted (uv1, "second jeu de coordonnees de texture non ecrit");
+		omitted (tangents, "tangentes non ecrites");
+		omitted (painted, "couleurs par sommet non ecrites");
+		omitted (occlusion, "occlusion ambiante par sommet non ecrite");
+	}
+
 	// Nom d'objet OBJ : sans espace (le lecteur coupe au premier blanc), jamais vide.
 	std::string objObjectName (const std::string &name, size_t index)
 	{
@@ -1060,14 +1187,27 @@ int MeshIO::export_obj (const Mesh& mesh, const char *filename, bool emitObjectG
 	return export_obj (std::vector<ObjExportObject> {{&mesh, std::string ()}}, filename, emitObjectGroups);
 }
 
+std::string MeshIO::mtlFilename (const std::string& objFilename)
+{
+	std::string out = objFilename;
+	if (out.size () >= 3)
+		out.replace (out.size () - 3, 3, "mtl");
+	return out;
+}
+
 // Ecrivain commun. Un objet de nom non vide ouvre son bloc par `o <nom>` ; les
 // indices de sommets et d'UV sont decales objet par objet, les materiaux de
 // tous les objets vont dans le meme .mtl sous des noms rendus uniques.
 int MeshIO::export_obj (const std::vector<ObjExportObject>& objects, const char *filename,
-			bool emitObjectGroups)
+			bool emitObjectGroups, ExportReport *report)
 {
 	if (!filename)
 		return -1;
+	const auto failed = [report] (const PartFile &part) {
+		if (report)
+			report->error = part.failureText ();
+		return -1;
+	};
 
 	// Noms : objets uniques entre eux, materiaux uniques dans le .mtl.
 	std::vector<std::string> objectNames (objects.size ());
@@ -1088,17 +1228,18 @@ int MeshIO::export_obj (const std::vector<ObjExportObject>& objects, const char 
 
 	unsigned long long nVertices = 0, nFaces = 0;
 	bool hasMaterials = false;
-	for (const ObjExportObject &obj : objects)
-		if (obj.mesh)
+	for (const ObjExportObject &object : objects)
+		if (object.mesh)
 		{
-			nVertices += obj.mesh->GetNVertices ();
-			nFaces += obj.mesh->GetNFaces ();
-			hasMaterials = hasMaterials || obj.mesh->GetNMaterials () > 0;
+			nVertices += object.mesh->GetNVertices ();
+			nFaces += object.mesh->GetNFaces ();
+			hasMaterials = hasMaterials || object.mesh->GetNMaterials () > 0;
 		}
 
-	FILE *fp = fopen (filename, "w");
+	PartFile obj (filename, PartFile::Mode::text);
+	FILE *fp = obj.file ();
 	if (fp == nullptr)
-		return -1;
+		return failed (obj);
 
 	// some comments
 	fprintf (fp, "#\n");
@@ -1113,11 +1254,7 @@ int MeshIO::export_obj (const std::vector<ObjExportObject>& objects, const char 
 	std::string filematname;
 	if (hasMaterials)
 	{
-		filematname = filename;
-		// Remplace l'extension sur place : exactement les 3 derniers caracteres,
-		// et rien du tout pour un nom plus court.
-		if (filematname.size() >= 3)
-			filematname.replace (filematname.size() - 3, 3, "mtl");
+		filematname = mtlFilename (filename);
 
 		// `mtllib` doit designer le .mtl par son NOM SEUL : il est ecrit a cote du
 		// .obj, et un chemin absolu ne resoudrait plus des que le couple est
@@ -1132,20 +1269,20 @@ int MeshIO::export_obj (const std::vector<ObjExportObject>& objects, const char 
 	//
 	// vertices, puis UV, de tous les objets dans l'ordre
 	//
-	for (const ObjExportObject &obj : objects)
+	for (const ObjExportObject &object : objects)
 	{
-		if (!obj.mesh)
+		if (!object.mesh)
 			continue;
-		const Mesh &mesh = *obj.mesh;
+		const Mesh &mesh = *object.mesh;
 		for (unsigned int i = 0; i < mesh.GetNVertices (); i++)
 			fprintf (fp, "v %f %f %f\n",
 				 mesh.GetVertices ()[3*i], mesh.GetVertices ()[3*i+1], mesh.GetVertices ()[3*i+2]);
 	}
-	for (const ObjExportObject &obj : objects)
+	for (const ObjExportObject &object : objects)
 	{
-		if (!obj.mesh)
+		if (!object.mesh)
 			continue;
-		const Mesh &mesh = *obj.mesh;
+		const Mesh &mesh = *object.mesh;
 		for (unsigned int i = 0; i < mesh.GetNTextureCoordinates (); i++)
 			fprintf (fp, "vt %f %f\n", mesh.GetTextureCoordinates ()[2*i], mesh.GetTextureCoordinates ()[2*i+1]);
 	}
@@ -1159,11 +1296,11 @@ int MeshIO::export_obj (const std::vector<ObjExportObject>& objects, const char 
 	// titre que le `map_Kd` non resolu du .mtl. Un consommateur qui a besoin
 	// de ces attributs doit passer par le GLB (MeshIO::export_glb_bytes), qui
 	// les ecrit tous deux.
-	for (const ObjExportObject &obj : objects)
+	for (const ObjExportObject &object : objects)
 	{
-		if (!obj.mesh)
+		if (!object.mesh)
 			continue;
-		const Mesh &mesh = *obj.mesh;
+		const Mesh &mesh = *object.mesh;
 		if (!mesh.GetTextureCoordinates1 ().empty())
 			fprintf (fp, "# PERTE : second jeu d'UV (%u entrees) non ecrit --"
 				     " le format OBJ ne represente qu'un jeu.\n",
@@ -1226,27 +1363,25 @@ int MeshIO::export_obj (const std::vector<ObjExportObject>& objects, const char 
 		uvBase += mesh.GetNTextureCoordinates ();
 	}
 
-	const bool written = !ferror (fp);
-	if (fclose (fp) != 0 || !written)
-		return -1;
+	obj.close ();
 
 	//
 	// materials
 	//
+	std::optional<PartFile> mtl;
+	// Repertoire du .mtl : c'est LA que les noms de fichiers qu'il cite -- map_Kd --
+	// sont resolus par un lecteur.
+	const std::filesystem::path mtlDir = std::filesystem::path (hasMaterials ? filematname : std::string ()).parent_path ();
 	if (hasMaterials)
 	{
-		fp = fopen(filematname.c_str(),"w");
+		mtl.emplace (filematname, PartFile::Mode::text);
+		fp = mtl->file ();
 		if (fp == nullptr)
-			return -1;
+			return failed (*mtl);
 
 		fprintf (fp, "\n");
 		fprintf (fp, "# Wavefront material file\n");
 		fprintf (fp, "\n");
-
-		// Repertoire du .mtl : c'est LA que les noms de fichiers qu'il cite --
-		// map_Kd -- sont resolus par un lecteur.
-		const std::filesystem::path mtlDir =
-			std::filesystem::path (filematname).parent_path ();
 
 		for (size_t o = 0; o < objects.size (); o++)
 		{
@@ -1258,11 +1393,26 @@ int MeshIO::export_obj (const std::vector<ObjExportObject>& objects, const char 
 					writeMtlMaterial (fp, pMaterial, materialNames[o][i], mtlDir);
 		}
 
-		const bool mtlWritten = !ferror (fp);
-		if (fclose (fp) != 0 || !mtlWritten)
-			return -1;
+		mtl->close ();
 	}
 
+	// Les deux temporaires sont ecrits et les deux destinations controlees AVANT le
+	// premier renommage. Cas residuel : le .mtl a pris sa place et le renommage du .obj
+	// echoue, un autre programme l'ayant ouvert entre-temps. L'ancien .obj est alors
+	// intact, mais a cote du nouveau .mtl.
+	if (mtl)
+		mtl->checkTarget ();
+	obj.checkTarget ();
+	if (mtl && !obj.why ())
+		mtl->replace ();
+	if (mtl && mtl->why ())
+		return failed (*mtl);
+	obj.replace ();
+	if (obj.why ())
+		return failed (obj);
+
+	if (report)
+		reportObjLosses (objects, mtlDir, *report);
 	return 0;
 }
 

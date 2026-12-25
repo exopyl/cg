@@ -19,6 +19,7 @@
 
 class Mesh;
 class BoundingBox;
+struct ExportReport;   // export_report.h
 
 // Format de glisser-déposer INTERNE : une LISTE de chemins de modèles issus du
 // panneau des fichiers de sinaia, séparés par '\n' (un seul chemin = liste à un
@@ -90,9 +91,9 @@ public:
 	// false si m_path est vide, le fichier est introuvable, ou le rechargement échoue.
 	bool ReloadModel(Model* mdl);
 	// Enregistre les maillages du modele CIBLE ; le format suit l'extension
-	// (VMeshesIO::save : .obj, .stl). false si rien n'est cible, si le format
-	// n'est pas pris en charge ou si l'ecriture echoue -- le journal dit pourquoi.
-	bool SaveModel(const wxString& filename);
+	// (ExportFormats.h). `report` recoit le motif d'un echec (false : rien n'est
+	// cible, ou l'ecriture echoue) et ce que le fichier ecrit ne porte pas.
+	bool SaveModel(const wxString& filename, ExportReport& report);
 
 	Mesh* GetMesh(void);
 	void  SetMesh(Mesh *pMesh);

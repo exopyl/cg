@@ -42,6 +42,8 @@
 #include "save.xpm"
 #include "icons.h"
 #include "SupportedFormats.h"
+#include "ExportFormats.h"
+#include "../src/cgmesh/mesh_io.h"
 
 #include "SinaiaFrame.h"
 #include "ExplorerSync.h"
@@ -1005,6 +1007,13 @@ MyFrame::MyFrame(wxWindow* parent,
 
     m_pWndLogging = CreateTextCtrl(wxT("Logging...\n"));
     m_mgr.AddPane(m_pWndLogging, wxAuiPaneInfo().Name(wxT("Logging Window")).Caption(wxT("Logging Window")).Bottom());
+#ifdef _WIN32
+    // Le manifeste demande UTF-8 ; un Windows trop ancien, ou un exe sans lui, l'ignore.
+    if (::GetACP() != CP_UTF8)
+        *m_pWndLogging << wxString::Format(
+            _T("Warning: file names with accents or non-Latin characters cannot be opened or saved correctly ")
+            _T("(ANSI code page %u, UTF-8 expected: Windows 10 1903 or later).\n"), ::GetACP());
+#endif
     /*
     m_mgr.AddPane(m_pWndLogging, wxAuiPaneInfo().
                   Name(wxT("test10")).Caption(wxT("Logging Window")).
@@ -3006,47 +3015,109 @@ void MyFrame::OnSave(wxCommandEvent& WXUNUSED(event))
 	*m_pWndLogging << _T("OnSave\n");
 }
 
+namespace
+{
+// Texte rendu par cgmesh. FromUTF8 rend une chaine VIDE si un seul octet est
+// invalide, par exemple un nom coupe au milieu d'un caractere : le texte passe
+// alors octet par octet plutot que de disparaitre.
+wxString TextOfUtf8(const std::string& text)
+{
+	const wxString decoded = wxString::FromUTF8(text);
+	return decoded.empty() && !text.empty() ? wxString::From8BitData(text.data(), text.size()) : decoded;
+}
+}
+
 void MyFrame::OnSaveAs(wxCommandEvent& WXUNUSED(event))
 {
-	MyGLCanvas *pGLCanvas = CanvasOfPage(m_pCtrl->GetPage(m_pCtrl->GetSelection ()));
+	MyGLCanvas *pGLCanvas = GetActiveCanvas();
 	if (!pGLCanvas)
 		return;
 
-	// Formats ecrits par VMeshesIO::save, dans l'ordre du filtre.
-	static const wxString kExtensions[] = {_T("obj"), _T("stl")};
+	Model* const model = pGLCanvas->GetTargetModel();
 	wxString defaultName;
-	if (Model* mdl = pGLCanvas->GetTargetModel())
-		defaultName = wxFileName(wxString::FromUTF8(mdl->m_name)).GetName();
+	if (model)
+		defaultName = wxFileName(wxString::FromUTF8(model->m_name)).GetName();
 	wxFileDialog fd(this, _("Save model as"), wxEmptyString, defaultName,
-		_("Wavefront OBJ (*.obj)|*.obj|Binary STL (*.stl)|*.stl"),
+		wxString::FromUTF8(sinaia::BuildSaveWildcardText()),
 		wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
-	if (fd.ShowModal() != wxID_OK)
+
+	// Pendant une boite de dialogue, la console peut changer d'onglet ou de modele :
+	// ce qui serait enregistre n'est plus ce que l'utilisateur a choisi. Les adresses
+	// d'avant sont comparees, jamais suivies.
+	const auto targetChanged = [&]() {
+		MyGLCanvas* const now = GetActiveCanvas();
+		if (now == pGLCanvas && now->GetTargetModel() == model)
+			return false;
+		wxMessageBox(_("The active model changed while the dialog was open. Nothing was saved."),
+		             _("Save As"), wxOK | wxICON_ERROR, this);
+		return true;
+	};
+	if (fd.ShowModal() != wxID_OK || targetChanged())
 		return;
 
 	// Sans extension, celle du filtre choisi (le dialogue ne l'ajoute pas partout).
+	// Le nom complete n'a alors pas passe la question d'ecrasement du dialogue.
 	wxFileName path(fd.GetPath());
-	const int filter = fd.GetFilterIndex();
-	if (path.GetExt().empty() && filter >= 0 && filter < (int)WXSIZEOF(kExtensions))
-		path.SetExt(kExtensions[filter]);
-	const wxString strFilename = path.GetFullPath();
-	const wxString ext = path.GetExt().Lower();
-	if (ext != _T("obj") && ext != _T("stl"))
-	{
-		*m_pWndLogging << _T("Save As: unsupported format '.") << path.GetExt() << _T("' (obj, stl)\n");
-		wxMessageBox(_("Unsupported format: use .obj or .stl."), _("Save As"), wxOK | wxICON_ERROR, this);
-		return;
-	}
+	const bool complete = !path.GetExt().empty();
+	if (!complete)
+		path.SetExt(wxString::FromUTF8(sinaia::ExportExtensionOfFilter(fd.GetFilterIndex())));
 
-	*m_pWndLogging << _T("Saving as ") << strFilename << _T("\n");
-	wxBusyCursor busy;
-	if (pGLCanvas->SaveModel(strFilename))
-		*m_pWndLogging << _T("Saved ") << strFilename << _T("\n");
+	bool materials = false;
+	if (VMeshes* meshes = pGLCanvas->GetTargetMeshes())
+		for (const Mesh* m : meshes->GetMeshes())
+			materials = materials || (m && m->GetNMaterials() > 0);
+	const wxFileName companion(wxString::FromUTF8(MeshIO::mtlFilename(path.GetFullPath().utf8_string())));
+	wxString replaced;
+	switch (sinaia::OverwriteToConfirm(path.FileExists(), complete,
+	                                   materials && path.GetExt().IsSameAs(wxT("obj"), false), companion.FileExists()))
+	{
+	case sinaia::OverwriteQuestion::Target:    replaced = path.GetFullName(); break;
+	case sinaia::OverwriteQuestion::Companion: replaced = companion.GetFullName(); break;
+	case sinaia::OverwriteQuestion::None:      break;
+	}
+	if (!replaced.empty()
+	    && (wxMessageBox(wxString::Format(_("%s already exists.\nDo you want to replace it?"), replaced),
+	                     _("Save As"), wxYES_NO | wxNO_DEFAULT | wxICON_WARNING, this) != wxYES
+	        || targetChanged()))
+		return;
+
+	const wxString filename = path.GetFullPath();
+	ExportReport report;
+	if (!SaveActiveModel(filename, report))
+		wxMessageBox(wxString::Format(_("Failed to save %s.\n\n%s"), filename, TextOfUtf8(report.error)),
+		             _("Save As"), wxOK | wxICON_ERROR, this);
+}
+
+bool MyFrame::SaveActiveModel(const wxString& filename, ExportReport& report)
+{
+	report = ExportReport();
+	MyGLCanvas* canvas = GetActiveCanvas();
+	const std::string ext = wxFileName(filename).GetExt().utf8_string();
+	bool saved = false;
+	if (!canvas)
+		report.error = "no active view";
+	else if (!sinaia::IsExportExtension(ext))
+		report.error = sinaia::UnsupportedExportText(ext);
 	else
 	{
-		*m_pWndLogging << _T("Save As: failed to write ") << strFilename << _T("\n");
-		wxMessageBox(wxString::Format(_("Failed to save %s."), strFilename), _("Save As"),
-		             wxOK | wxICON_ERROR, this);
+		*m_pWndLogging << _T("Saving as ") << filename << _T("\n");
+		wxBusyCursor busy;
+		saved = canvas->SaveModel(filename, report);
 	}
+
+	if (!saved)
+	{
+		*m_pWndLogging << _T("Save As failed: ") << filename << _T("\n  ") << TextOfUtf8(report.error) << _T("\n");
+		return false;
+	}
+	*m_pWndLogging << _T("Saved ") << filename << _T("\n");
+	if (!report.issues.empty())
+	{
+		*m_pWndLogging << _T("  Not carried over by this file:\n");
+		for (const std::string& line : sinaia::ExportLossLines(report))
+			*m_pWndLogging << _T("  - ") << TextOfUtf8(line) << _T("\n");
+	}
+	return true;
 }
 
 void MyFrame::OnExportImage(wxCommandEvent& WXUNUSED(event))

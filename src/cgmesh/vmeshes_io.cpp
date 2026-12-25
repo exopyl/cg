@@ -34,12 +34,20 @@
 #include "mesh_io_rply.h"
 #include "mesh_io_3ds.h"
 #include "io_path_guard.h"   // io_guard::forLog
+#include "export_losses.h"
+#include "export_report.h"
+#include "part_file.h"
 
-bool VMeshesIO::save(VMeshes& vm, const char *filename)
+bool VMeshesIO::save(VMeshes& vm, const char *filename, ExportReport* report)
 {
 	bool res = false;
 
-	if (!filename) return false;
+	if (report) *report = ExportReport();
+	if (!filename)
+	{
+		if (report) report->error = "nom de fichier absent";
+		return false;
+	}
 
 	// Format : extension, sans egard a la casse (.OBJ comme .obj).
 	std::string ext;
@@ -54,7 +62,7 @@ bool VMeshesIO::save(VMeshes& vm, const char *filename)
 
 	// obj
 	if (ext == "obj")
-		res = export_obj(vm, filename);
+		res = export_obj(vm, filename, report);
 	// stl : BINAIRE.
 	//
 	// C'est le STL de fait -- compact (50 o/triangle contre ~250 en ASCII), lu
@@ -66,8 +74,15 @@ bool VMeshesIO::save(VMeshes& vm, const char *filename)
 	// binaire -- ecrite, testee, meilleure -- ne l'etait pas. A exposer si un choix
 	// de variante devient necessaire.
 	else if (ext == "stl")
-		res = export_stl_binary(vm, filename);
+		res = export_stl_binary(vm, filename, report);
+	// glb
+	else if (ext == "glb")
+		res = export_glb(vm, filename, 1.0, report);
+	else if (report)
+		report->error = "format d'ecriture non pris en charge : " + io_guard::forLog(ext);
 
+	if (!res && report && report->error.empty())
+		report->error = "ecriture impossible : " + io_guard::logText(filename);
 	return res;
 }
 
@@ -170,10 +185,29 @@ bool VMeshesIO::load(VMeshes& vm, const char* filename)
 	return false;
 }
 
+namespace
+{
+	// Nom d'un maillage dans un fichier, `object_<i>` s'il n'en a pas.
+	// "#NoName#" : nom que Mesh::Init donne a un maillage jamais nomme.
+	std::string objectName(const Mesh* m, size_t i)
+	{
+		const std::string own = m ? m->GetName() : std::string();
+		return (own.empty() || own == "#NoName#") ? "object_" + std::to_string(i) : own;
+	}
+}
+
+bool VMeshesIO::export_glb(VMeshes& vm, const char* filename, double scale, ExportReport* report)
+{
+	std::vector<MeshIO::GlbObject> objects;
+	for (const Mesh* m : vm.GetMeshes())
+		objects.push_back({m, objectName(m, objects.size())});
+	return MeshIO::export_glb(objects, filename, scale, report) == 0;
+}
+
 // Un objet `o` par maillage (MeshIO::export_obj, liste), nomme comme le
 // maillage, ou object_<i> s'il n'a pas de nom : import_obj redecoupe ainsi le
 // fichier en autant de maillages. Les maillages vides sont omis.
-bool VMeshesIO::export_obj(VMeshes& vm, const char* filename)
+bool VMeshesIO::export_obj(VMeshes& vm, const char* filename, ExportReport* report)
 {
 	if (!filename) return false;
 	std::vector<MeshIO::ObjExportObject> objects;
@@ -181,15 +215,14 @@ bool VMeshesIO::export_obj(VMeshes& vm, const char* filename)
 	{
 		if (!m || (m->GetNFaces() == 0 && m->GetNVertices() == 0))
 			continue;
-		// "#NoName#" : nom que Mesh::Init donne a un maillage jamais nomme.
-		const std::string& own = m->GetName();
-		const std::string name = (own.empty() || own == "#NoName#")
-			? "object_" + std::to_string(objects.size()) : own;
-		objects.push_back({m, name});
+		objects.push_back({m, objectName(m, objects.size())});
 	}
 	if (objects.empty())
+	{
+		if (report) report->error = "aucun maillage a ecrire";
 		return false;
-	return MeshIO::export_obj(objects, filename) == 0;
+	}
+	return MeshIO::export_obj(objects, filename, false, report) == 0;
 }
 
 namespace
@@ -538,6 +571,44 @@ namespace
 		}
 		return tris;
 	}
+
+	// Le STL ne porte que des triangles. Tout le reste tient en UNE perte, qui ne cite
+	// que ce que la scene porte ; rien si elle ne porte rien de plus.
+	void reportStlLosses(const std::vector<Mesh*> &meshes, ExportReport &report)
+	{
+		size_t objects = 0;
+		bool materials = false, maps = false, uvs = false, names = false, painted = false, loose = false;
+		for (const Mesh *m : meshes)
+		{
+			if (!m) continue;
+			objects += m->GetNFaces() > 0;
+			names = names || export_losses::hasOwnName(*m);
+			uvs = uvs || m->GetNTextureCoordinates() > 0;
+			painted = painted || export_losses::isPainted(*m);
+			loose = loose || m->GetNLines() > 0 || m->GetNPoints() > 0;
+			const std::vector<bool> used = export_losses::usedMaterials(*m);
+			for (unsigned int i = 0; i < used.size(); ++i)
+				if (used[i] && m->GetMaterial(i))
+				{
+					materials = true;
+					maps = maps || export_losses::hasAnyMap(m->GetMaterial(i));
+				}
+		}
+
+		std::string list;
+		const auto add = [&list] (bool present, const char *what) {
+			if (present) list += (list.empty() ? "" : ", ") + std::string(what);
+		};
+		add(materials, "materiaux");
+		add(maps, "textures");
+		add(uvs, "coordonnees de texture");
+		add(names, "noms");
+		add(objects > 1, "decoupage en objets");
+		add(painted, "couleurs par sommet");
+		add(loose, "segments et points isoles");
+		if (!list.empty())
+			report.issues.push_back({ExportIssue::Kind::attribute_omitted, "", "", "le STL ne porte que des triangles, non ecrits : " + list});
+	}
 }
 
 //
@@ -546,7 +617,8 @@ namespace
 bool VMeshesIO::export_stl(VMeshes& vm, const char* filename)
 {
 	if (!filename) return false;
-	FILE *fp = fopen(filename, "w");
+	PartFile part (filename, PartFile::Mode::text);
+	FILE *fp = part.file();
 	if (!fp) return false;
 
 	std::string name = stemFromPath(filename);
@@ -564,18 +636,25 @@ bool VMeshesIO::export_stl(VMeshes& vm, const char* filename)
 		fprintf(fp, "endfacet\n");
 	}
 	fprintf(fp, "endsolid %s\n", name.c_str());
-	fclose(fp);
-	return true;
+	part.close();
+	part.checkTarget();
+	part.replace();
+	return !part.why();
 }
 
 //
 // Export every Mesh's triangles as a single binary STL solid.
 //
-bool VMeshesIO::export_stl_binary(VMeshes& vm, const char* filename)
+bool VMeshesIO::export_stl_binary(VMeshes& vm, const char* filename, ExportReport* report)
 {
 	if (!filename) return false;
-	FILE *fp = fopen(filename, "wb");
-	if (!fp) return false;
+	const auto failed = [report] (const PartFile& p) {
+		if (report) report->error = p.failureText();
+		return false;
+	};
+	PartFile part (filename);
+	FILE *fp = part.file();
+	if (!fp) return failed (part);
 
 	char header[80] = {0};
 	{
@@ -602,7 +681,11 @@ bool VMeshesIO::export_stl_binary(VMeshes& vm, const char* filename)
 		fwrite(v, sizeof(float), 9, fp);
 		fwrite(&attr, sizeof(uint16_t), 1, fp);
 	}
-	fclose(fp);
+	part.close();
+	part.checkTarget();
+	part.replace();
+	if (part.why()) return failed (part);
+	if (report) reportStlLosses(vm.GetMeshes(), *report);
 	return true;
 }
 

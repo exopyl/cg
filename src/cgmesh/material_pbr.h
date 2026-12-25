@@ -86,9 +86,8 @@ struct TextureRef
 	// ne se deduit de l'autre, et HasMap () ne regarde que `image`. PARTAGE et immuable comme
 	// elle : copier un materiau ne copie pas les octets.
 	//
-	// L'export GLB (MeshIO::export_glb_bytes) les embarque pour les cartes
-	// MapSlot::base_color et MapSlot::normal. Le rendu et la lecture d'un glTF les
-	// ignorent.
+	// L'export GLB (MeshIO::export_glb_bytes) les embarque ; sans eux, il encode
+	// `image` en PNG. Le rendu et la lecture d'un glTF les ignorent.
 	std::shared_ptr<const std::string> encoded;
 };
 

@@ -16,6 +16,9 @@
 #include "../src/cgre/surface_program.h"
 #include "../src/cgre/ssao.h"
 #include "SsaoConsoleParse.h"
+#include "ExportFormats.h"
+#include "CallAndWait.h"
+#include "../src/cgmesh/io_path_guard.h"
 
 #include <wx/app.h>
 #include <wx/string.h>
@@ -39,22 +42,12 @@ namespace {
 // ----- main-thread marshaling -----------------------------------------------
 
 // Runs `fn` on the main wx thread and blocks the calling (worker) thread
-// until it returns. Template so we can return whatever type `fn` returns.
+// until it returns. Template so we can return whatever type `fn` returns. An
+// exception thrown by `fn` is rethrown here (see DispatchOrError).
 template <typename Fn>
 auto callOnMain(Fn&& fn) -> decltype(fn())
 {
-    using R = decltype(fn());
-    std::promise<R> prom;
-    auto fut = prom.get_future();
-    wxTheApp->CallAfter([&prom, &fn]() {
-        if constexpr (std::is_void_v<R>) {
-            fn();
-            prom.set_value();
-        } else {
-            prom.set_value(fn());
-        }
-    });
-    return fut.get();
+    return sinaia::CallAndWait([](auto&& task) { wxTheApp->CallAfter(task); }, std::forward<Fn>(fn));
 }
 
 std::string trim(const std::string& s)
@@ -630,6 +623,31 @@ std::string cmdAppend(MyFrame* frame, const std::string& path)
 
     std::ostringstream os;
     os << "appended " << path << "\nmodels " << r.count << "\nOK\n";
+    return os.str();
+}
+
+// ENREGISTRER le modele cible, par le meme code que File > Save As. Toutes les
+// pertes sont rendues, une par ligne : `loss <nature> <message>`.
+std::string cmdSave(MyFrame* frame, const std::string& path)
+{
+    if (!frame) return "ERR frame unavailable\n";
+    if (!io_guard::isUtf8(path))
+        return "ERR save failed: the path is not valid UTF-8: " + io_guard::logText(path) + "\n";
+
+    struct Res { bool ok; ExportReport report; };
+    const Res r = callOnMain([frame, &path]() -> Res {
+        Res res{};
+        res.ok = frame->SaveActiveModel(wxString::FromUTF8(path), res.report);
+        return res;
+    });
+
+    if (!r.ok)
+        return "ERR save failed: " + path + " -- " + r.report.error + "\n";
+    std::ostringstream os;
+    os << "saved " << path << "\n";
+    for (const ExportIssue& issue : r.report.issues)
+        os << "loss " << exportIssueKindName(issue.kind) << " " << issue.message << "\n";
+    os << "OK\n";
     return os.str();
 }
 
@@ -2396,6 +2414,9 @@ std::string cmdShader(MyFrame* frame, const std::string& arg)
 
 std::string cmdHelp()
 {
+    std::string formats;
+    for (const sinaia::ExportFormat& f : sinaia::ExportFormats())
+        formats += std::string(formats.empty() ? "." : ", .") + f.ext;
     return
         "Commands:\n"
         "  select [N|none]            choose the model the per-file commands act on\n"
@@ -2463,6 +2484,14 @@ std::string cmdHelp()
         "                             components (shared edges)\n"
         "  repair                     Treatments > Repair on the TARGET model: weld,\n"
         "                             remove degenerate and duplicate faces\n"
+        "  save PATH                  save the TARGET model, as File > Save As does.\n"
+        "                             Format from the extension: " + formats + ".\n"
+        "                             An existing file is replaced without asking; for\n"
+        "                             .obj, so is the .mtl of the same name next to it,\n"
+        "                             when the model has materials. A failure leaves the\n"
+        "                             existing files untouched.\n"
+        "                             One 'loss KIND MESSAGE' line for each thing the\n"
+        "                             file does not carry.\n"
         "  screenshot PATH            save current viewport to PATH as PNG\n"
         "  camera [show|reset|mode [turntable|trackball]|straighten|\n"
         "          orient AZ EL|orbit DX DY [PX PY] [STEPS]|azel AZ EL|zoom Z|dist D|\n"
@@ -2714,6 +2743,14 @@ cgnet::Reply dispatch(const std::string& rawLine, MyFrame* frame)
         if (path.empty()) return { "ERR usage: screenshot PATH\n", false };
         return { cmdScreenshot(frame, path), false };
     }
+    if (cmd == "save")
+    {
+        std::string path;
+        std::getline(iss, path);
+        path = trim(path);
+        if (path.empty()) return { "ERR usage: save PATH\n", false };
+        return { cmdSave(frame, path), false };
+    }
     if (cmd == "cuttingmat")
     {
         std::string arg;
@@ -2838,6 +2875,24 @@ cgnet::Reply dispatch(const std::string& rawLine, MyFrame* frame)
     return { "ERR unknown command: " + cmd + " (try 'help')\n", false };
 }
 
+// Toute exception d'une commande, celles du thread principal comprises, devient une
+// reponse ERR : le client en attend toujours une.
+cgnet::Reply DispatchOrError(const std::string& line, MyFrame* frame)
+{
+    try
+    {
+        return dispatch(line, frame);
+    }
+    catch (const std::exception& e)
+    {
+        return { "ERR command failed: " + io_guard::logText(e.what()) + "\n", false };
+    }
+    catch (...)
+    {
+        return { "ERR command failed: unknown exception\n", false };
+    }
+}
+
 } // namespace
 
 // ----- RemoteConsole impl ---------------------------------------------------
@@ -2857,7 +2912,7 @@ void RemoteConsole::Start(unsigned short port, MyFrame* frame)
     m_console.Start(port,
                     "sinaia remote console 1.0 \xE2\x80\x94 type 'help'\n",
                     [capturedFrame](const std::string& line) -> cgnet::Reply {
-                        return dispatch(line, capturedFrame);
+                        return DispatchOrError(line, capturedFrame);
                     });
 }
 

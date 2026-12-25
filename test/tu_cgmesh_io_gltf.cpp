@@ -768,15 +768,22 @@ TEST(TEST_cgmesh_io_gltf, the_same_encoded_image_is_embedded_once)
 	}
 }
 
-TEST(TEST_cgmesh_io_gltf, bytes_neither_png_nor_jpeg_are_refused)
+// Le materiau sort alors sans sa texture ; les autres gardent la leur.
+TEST(TEST_cgmesh_io_gltf, bytes_neither_png_nor_jpeg_are_not_embedded)
 {
 	const std::string png = smallPng ();
 	for (const std::string& bytes : {std::string (), std::string ("BM not an image"), png.substr (0, 8), png.substr (0, 20), png.substr (1)})
 	{
-		EXPECT_EQ(cgpbr::encodedImageMimeType (bytes), nullptr) << bytes.size ();
-		EXPECT_TRUE(MeshIO::export_glb_bytes (encodedMesh ({shared (png), shared (bytes)})).empty ()) << bytes.size ();
+		SCOPED_TRACE(bytes.size ());
+		EXPECT_EQ(cgpbr::encodedImageMimeType (bytes), nullptr);
+		const GlbChunks c = splitGlb (MeshIO::export_glb_bytes (encodedMesh ({shared (png), shared (bytes)})));
+		ASSERT_TRUE(c.ok);
+		const json j = json::parse (c.json);
+		ASSERT_EQ(j["images"].size (), 1u);
+		EXPECT_TRUE(imageBytes (c, j, 0) == png);
+		EXPECT_TRUE(j["materials"][0]["pbrMetallicRoughness"].contains ("baseColorTexture"));
+		EXPECT_FALSE(j["materials"][1]["pbrMetallicRoughness"].contains ("baseColorTexture"));
 	}
-	EXPECT_EQ(MeshIO::export_glb (encodedMesh ({shared ("BM")}), "./tu_gltf_refused.glb"), -1);
 }
 
 TEST(TEST_cgmesh_io_gltf, a_mesh_without_the_designated_uv_set_keeps_its_factors_only)
@@ -866,6 +873,9 @@ TEST(TEST_cgmesh_io_gltf, a_normal_map_is_written_with_its_scale_and_shares_equa
 
 TEST(TEST_cgmesh_io_gltf, a_decoded_normal_map_is_encoded_once_and_comes_back)
 {
+#ifndef CG_HAS_ZLIB
+	GTEST_SKIP() << "encodeur PNG absent : build sans zlib";
+#endif
 	Mesh m = encodedMesh ({nullptr, nullptr});
 	const auto image = bluishImage ();
 	setNormalMap (m, 0, normalRef (image, nullptr));
@@ -892,6 +902,9 @@ TEST(TEST_cgmesh_io_gltf, a_decoded_normal_map_is_encoded_once_and_comes_back)
 
 TEST(TEST_cgmesh_io_gltf, a_normal_map_designates_its_own_uv_set)
 {
+#ifndef CG_HAS_ZLIB
+	GTEST_SKIP() << "encodeur PNG absent : build sans zlib";
+#endif
 	Mesh m = encodedMesh ({shared (smallPng ())});
 	m.SetTextureCoordinates1 ({0.f, 0.f, 1.f, 0.f, 0.f, 1.f});
 	setNormalMap (m, 0, normalRef (bluishImage (), nullptr, 1));
@@ -931,7 +944,7 @@ TEST(TEST_cgmesh_io_gltf, a_normal_map_that_cannot_be_written_leaves_no_trace)
 	EXPECT_TRUE(MeshIO::export_glb_bytes (bare) == bareBytes);
 
 	setNormalMap (other, 0, normalRef (nullptr, shared ("BM")));
-	EXPECT_TRUE(MeshIO::export_glb_bytes (other).empty ());
+	EXPECT_TRUE(MeshIO::export_glb_bytes (other) == plain);
 }
 
 TEST(TEST_cgmesh_io_gltf, an_embedded_image_comes_back_through_the_reader)
