@@ -678,7 +678,7 @@ TEST (TEST_cgmesh_io_glb_scene, unusable_encoded_bytes_fall_back_to_the_decoded_
 	ASSERT_EQ (glb.j["images"].size (), 1u);
 	expectPixels (glb.png (0), kOpaque);
 	EXPECT_TRUE (glb.j["materials"][0]["pbrMetallicRoughness"].contains ("baseColorTexture"));
-	EXPECT_FALSE (glb.j["materials"][1]["pbrMetallicRoughness"].contains ("baseColorTexture"));
+	EXPECT_FALSE (glb.j["materials"][1].contains (json::json_pointer ("/pbrMetallicRoughness/baseColorTexture")));
 	ASSERT_EQ (report.issues.size (), 1u);
 	EXPECT_TRUE (said (report, Kind::texture_omitted, "\"lost\", texture de couleur \"photo.bmp\" omise : octets ni PNG ni JPEG"));
 }

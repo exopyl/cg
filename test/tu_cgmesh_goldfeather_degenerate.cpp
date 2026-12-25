@@ -30,7 +30,8 @@ void Load (Mesh_half_edge &he, std::vector<float> &v, std::vector<unsigned int> 
 }
 
 // Disque plat ferme, a deux nappes : centres 0 et 1, anneau hexagonal 2..7. Les
-// normales de l'anneau s'annulent.
+// normales de l'anneau sont posees nulles : les contributions des deux nappes ne
+// s'annulent au bit pres que sans contraction FMA.
 void MakeTwoSidedDisk (Mesh_half_edge &he)
 {
 	std::vector<float> v (6, 0.f);
@@ -43,6 +44,8 @@ void MakeTwoSidedDisk (Mesh_half_edge &he)
 		f.insert (f.end (), { 0u, a, b, 1u, b, a });
 	}
 	Load (he, v, f);
+	for (unsigned int i = 2; i < 8; i++)
+		he.m_pMesh->SetVertexNormal (i, 0.f, 0.f, 0.f);
 }
 
 // Tore de rayons 30 et 10 : toutes ses courbures sont inferieures a 1, au-dela
