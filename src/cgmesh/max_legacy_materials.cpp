@@ -73,6 +73,7 @@
 // sont convertis, les autres sont signales.
 
 #include "max_legacy_materials.h"
+#include "max_legacy_blocks.h"
 
 #include "io_path_guard.h"
 #include "material_convert.h"
@@ -103,6 +104,9 @@ constexpr double   kMaxBakeSide     = 8192.0;
 constexpr int      kMaxMapDepth     = 16;
 constexpr int      kMaxMapNodes     = 64;             // par canal
 constexpr int      kMaxSubMtlDepth  = 8;
+constexpr uint32_t kMaxParameters   = 64;             // d'un ParamBlock ; 13 au plus dans les fichiers
+constexpr int      kMaxBitmapParts  = 16;             // objets designes par une image, 3 dans les fichiers
+constexpr size_t   kMaxPathLength   = 4096;           // d'une image, en octets du fichier
 constexpr int      kMaxPeriod       = 64;             // tuiles de la premiere image
 constexpr double   kPeriodTolerance = 1e-4;
 constexpr double   kMaxPlacement    = 1e6;
@@ -138,36 +142,12 @@ bool isParamBlock (const ClassKey& k) { return k.is (8, 0, 8); }
 
 double clamp01 (double v) { return v > 0.0 ? (v < 1.0 ? v : 1.0) : 0.0; }   // NaN -> 0
 
-// References d'un objet, sous l'une ou l'autre forme ; les vides sont absentes.
-std::map<uint32_t, int32_t> references (const Chunk& o)
-{
-	std::map<uint32_t, int32_t> r;
-	if (o.find (0x2034))
-	{
-		const std::vector<int32_t> list = refList (o);
-		for (size_t i = 0; i < list.size (); ++i)
-			if (list[i] >= 0)
-				r[(uint32_t)i] = list[i];
-	}
-	else
-		for (const auto& e : refMap (o))
-			if (e.second >= 0)
-				r.insert (e);
-	return r;
-}
-
-int32_t refAt (const std::map<uint32_t, int32_t>& refs, uint32_t slot)
-{
-	const auto it = refs.find (slot);
-	return it == refs.end () ? -1 : it->second;
-}
-
 // ParamBlock : enfants 0x0002 { 0x0003 index, 0x0100 f32 | 0x0101 i32 | 0x0102
 // 3 x f32 }. Un parametre anime n'a pas de valeur en ligne.
 struct ParamBlock
 {
 	struct Value { std::array<float, 3> v {}; bool inlineValue = false; };
-	std::map<uint32_t, Value> params;
+	std::map<uint32_t, Value> params;   // rangs inferieurs a kMaxParameters
 
 	double number (uint32_t i, double fallback) const
 	{
@@ -188,7 +168,7 @@ ParamBlock readParamBlock (const Scene& scene, int32_t index)
 	{
 		uint32_t id = 0;
 		const Chunk* idc = c.id == 0x0002 ? c.find (0x0003) : nullptr;
-		if (!idc || !idc->u32 (0, id))
+		if (!idc || !idc->u32 (0, id) || id >= kMaxParameters)
 			continue;
 		ParamBlock::Value value;
 		uint32_t raw = 0;
@@ -686,11 +666,11 @@ struct LegacyMaterials::Entry
 struct LegacyMaterials::Baker
 {
 	Baker (const Scene& s, const char* maxFilename, const Limits& limits, Reporter& r)
-		: scene (s), report (r), images (maxFilename, limits, r), pixelsLeft (limits.baked) {}
+		: scene (s), report (r), views (s), images (maxFilename, limits, r), pixelsLeft (limits.baked) {}
 
 	StandardData readStandard (int32_t object);
 	std::unique_ptr<MapNode> readMap (int32_t object, const std::string& material, Role role, int depth, int& budget);
-	std::unique_ptr<MapNode> readBitmap (const Chunk& o, const std::string& material, Role role);
+	std::unique_ptr<MapNode> readBitmap (int32_t object, const std::string& material, Role role);
 	void readPlacement (int32_t object, const std::string& what, MapNode& node);
 	void readOutput (int32_t object, const std::string& what, bool relief, MapNode& node);
 	void convert (Entry& e);
@@ -704,8 +684,12 @@ struct LegacyMaterials::Baker
 	bool bakeRelief (const Entry& e, cgpbr::TextureRef& ref);
 	std::unique_ptr<MaterialPbr> flat (const StandardData& d) const;
 
+	const ParamBlock& parameters (int32_t object);
+
 	const Scene& scene;
 	Reporter& report;
+	ObjectViews views;
+	std::unordered_map<int32_t, ParamBlock> blocks;
 	ImageLibrary images;
 	uint64_t pixelsLeft;                                // a cuire, toutes textures
 	std::map<std::string, cgpbr::TextureRef> reliefs;   // par reliefKey ; sans image : constant
@@ -713,10 +697,16 @@ struct LegacyMaterials::Baker
 
 // ---------- Lecture ---------------------------------------------------------------------
 
+const ParamBlock& LegacyMaterials::Baker::parameters (int32_t object)
+{
+	const auto known = blocks.find (object);
+	return known != blocks.end () ? known->second : blocks.emplace (object, readParamBlock (scene, object)).first->second;
+}
+
 StandardData LegacyMaterials::Baker::readStandard (int32_t object)
 {
 	StandardData d;
-	const Chunk& o = *scene.object (object);
+	const ObjectViews::View& o = views[object];
 	if (const Chunk* base = o.find (0x4000))
 		d.name = utf16ToUtf8 (base->find (0x4001));
 	if (d.name.empty ())
@@ -728,8 +718,7 @@ StandardData LegacyMaterials::Baker::readStandard (int32_t object)
 		f->u32 (0, flags);
 	d.twoSided = (flags & 0x10) != 0;
 
-	const auto refs = references (o);
-	const ParamBlock pb = readParamBlock (scene, refAt (refs, 0));
+	const ParamBlock& pb = parameters (o.reference (0));
 	const auto colour = pb.params.find (1);
 	if (colour != pb.params.end () && colour->second.inlineValue)
 		for (int i = 0; i < 3; ++i)
@@ -744,19 +733,18 @@ StandardData LegacyMaterials::Baker::readStandard (int32_t object)
 		if (!p.second.inlineValue)
 			report.once (what + ": animated parameter " + std::to_string (p.first) + " ignored, default used");
 
-	const int32_t maps = refAt (refs, 1);
+	const int32_t maps = o.reference (1);
 	const ClassKey* mk = maps >= 0 ? scene.classOf ((size_t)maps) : nullptr;
 	if (!mk || !isTexmaps (*mk))
 		return d;
-	const Chunk& tm = *scene.object (maps);
-	const auto slots = references (tm);
+	const ObjectViews::View& tm = views[maps];
 	uint32_t enabled = 0xFFFFFFFFu;
 	if (const Chunk* c = tm.find (0x5003))
 		c->u32 (0, enabled);
 	std::string ignored;
 	for (int c = 0; c < kChannels; ++c)
 	{
-		const int32_t map = refAt (slots, 2 * (uint32_t)c + 1);
+		const int32_t map = tm.reference (2 * (uint32_t)c + 1);
 		if (map < 0)
 			continue;
 		if (!((enabled >> c) & 1u))
@@ -766,8 +754,7 @@ StandardData LegacyMaterials::Baker::readStandard (int32_t object)
 		}
 		float amount = 1.f;
 		const Chunk* own = tm.find ((uint16_t)(0x5100 + c));
-		const Chunk* controller = scene.object (refAt (slots, 2 * (uint32_t)c));
-		const Chunk* value = controller ? controller->find (0x2501) : nullptr;
+		const Chunk* value = views[tm.reference (2 * (uint32_t)c)].find (0x2501);
 		if (!(value && value->f32 (0, 1, &amount)) && own)
 			own->f32 (0, 1, &amount);
 		d.channels[c].map = map;
@@ -784,9 +771,7 @@ StandardData LegacyMaterials::Baker::readStandard (int32_t object)
 std::unique_ptr<MapNode> LegacyMaterials::Baker::readMap (int32_t object, const std::string& material,
                                                           Role role, int depth, int& budget)
 {
-	const Chunk* o = scene.object (object);
-	const ClassKey* k = o ? scene.classOf ((size_t)object) : nullptr;
-	if (!k)
+	if (object < 0)
 		return nullptr;
 	const std::string what = "material " + logName (material);
 	if (depth > kMaxMapDepth || --budget < 0)
@@ -794,53 +779,73 @@ std::unique_ptr<MapNode> LegacyMaterials::Baker::readMap (int32_t object, const 
 		report.once (what + ": map tree too deep or too large, remainder ignored");
 		return nullptr;
 	}
+	const ClassKey* k = scene.classOf ((size_t)object);
+	if (!k)
+		return nullptr;
 	if (isBitmap (*k))
-		return readBitmap (*o, material, role);
+		return readBitmap (object, material, role);
 
-	const auto refs = references (*o);
+	const ObjectViews::View& o = views[object];
 	auto node = std::make_unique<MapNode> ();
 	if (isMask (*k))
 	{
 		node->kind = MapNode::Kind::mask;
-		auto map = readMap (refAt (refs, 0), material, role, depth + 1, budget);
+		auto map = readMap (o.reference (0), material, role, depth + 1, budget);
 		if (!map)
 			return nullptr;
 		node->children.push_back (std::move (map));
 		// Un masque est un taux de melange, pas une hauteur.
-		node->children.push_back (readMap (refAt (refs, 1), material,
+		node->children.push_back (readMap (o.reference (1), material,
 		                                   role == Role::colour ? role : Role::heightMask, depth + 1, budget));
 		return node;
 	}
 	if (isComposite (*k))
 	{
 		node->kind = MapNode::Kind::composite;
-		for (const auto& r : refs)
+		for (const auto& r : o.references)
+		{
 			if (auto layer = readMap (r.second, material, role, depth + 1, budget))
 				node->children.push_back (std::move (layer));
+			if (budget < 0)
+				break;
+		}
 		return node->children.empty () ? nullptr : std::move (node);
 	}
 	report.once (what + ": map class " + logName (k->name) + " not converted");
 	return nullptr;
 }
 
-std::unique_ptr<MapNode> LegacyMaterials::Baker::readBitmap (const Chunk& o, const std::string& material,
+std::unique_ptr<MapNode> LegacyMaterials::Baker::readBitmap (int32_t object, const std::string& material,
                                                              Role role)
 {
+	const ObjectViews::View& o = views[object];
 	const Chunk* file = o.find (0x5010);
-	const std::string path = utf16ToUtf8 (file ? file->find (0x1230) : nullptr);
-	if (path.empty ())
-	{
-		report.once ("material " + logName (material) + ": bitmap without a file name");
+	const auto refuse = [&] (const char* why) {
+		report.once ("material " + logName (material) + ": " + why);
 		return nullptr;
-	}
+	};
+	if (file && file->children.size () > (size_t)kMaxBitmapParts)
+		return refuse ("bitmap ignored, too many blocks in 0x5010");
+	const Chunk* stored = file ? file->find (0x1230) : nullptr;
+	if (stored && stored->size > kMaxPathLength)
+		return refuse ("bitmap ignored, file name too long");
+	const std::string path = utf16ToUtf8 (stored);
+	if (path.empty ())
+		return refuse ("bitmap without a file name");
 	auto node = std::make_unique<MapNode> ();
 	node->source = images.find (path, role != Role::colour);
 	if (!node->source)
 		return nullptr;
 
 	const std::string what = "material " + logName (material) + ", bitmap " + logName (node->source->name);
-	for (const auto& r : references (o))
+	int parts = 0;
+	for (const auto& r : o.references)
 	{
+		if (++parts > kMaxBitmapParts)
+		{
+			report.once (what + ": too many references, remainder ignored");
+			break;
+		}
 		const ClassKey* k = scene.classOf ((size_t)r.second);
 		if (!k)
 			continue;
@@ -850,7 +855,7 @@ std::unique_ptr<MapNode> LegacyMaterials::Baker::readBitmap (const Chunk& o, con
 			readOutput (r.second, what, role == Role::height, *node);
 		else if (isParamBlock (*k))
 		{
-			const ParamBlock crop = readParamBlock (scene, r.second);
+			const ParamBlock& crop = parameters (r.second);
 			if (crop.number (0, 0) != 0.0 || crop.number (1, 0) != 0.0
 			    || crop.number (2, 1) != 1.0 || crop.number (3, 1) != 1.0)
 				report.once (what + ": cropping not converted");
@@ -861,7 +866,7 @@ std::unique_ptr<MapNode> LegacyMaterials::Baker::readBitmap (const Chunk& o, con
 
 void LegacyMaterials::Baker::readPlacement (int32_t object, const std::string& what, MapNode& node)
 {
-	const Chunk& o = *scene.object (object);
+	const ObjectViews::View& o = views[object];
 	uint32_t flags = 3;
 	if (const Chunk* c = o.find (0x9002))
 		c->u32 (0, flags);
@@ -878,7 +883,7 @@ void LegacyMaterials::Baker::readPlacement (int32_t object, const std::string& w
 				report.once (what + ": mapping source other than the UVs, or UV axes other than U and V, not converted");
 	}
 
-	const ParamBlock pb = readParamBlock (scene, refAt (references (o), 0));
+	const ParamBlock& pb = parameters (o.reference (0));
 	const bool threeAngles = pb.params.size () >= 13;
 	const double p[5] = {
 		pb.number (0, 0.0), pb.number (1, 0.0), pb.number (2, 1.0), pb.number (3, 1.0),
@@ -906,12 +911,12 @@ void LegacyMaterials::Baker::readPlacement (int32_t object, const std::string& w
 
 void LegacyMaterials::Baker::readOutput (int32_t object, const std::string& what, bool relief, MapNode& node)
 {
-	const Chunk& o = *scene.object (object);
+	const ObjectViews::View& o = views[object];
 	uint32_t flags = 0;
 	if (const Chunk* c = o.find (0x0002))
 		c->u32 (0, flags);
 	node.invert = (flags & 2u) != 0;
-	const ParamBlock pb = readParamBlock (scene, refAt (references (o), 0));
+	const ParamBlock& pb = parameters (o.reference (0));
 	const uint32_t gain = pb.params.count (3) ? 3 : 2;
 	if (relief)
 		node.gain = std::max (-kMaxPlacement, std::min (pb.number (gain, 1.0), kMaxPlacement));
@@ -1442,25 +1447,18 @@ int32_t LegacyMaterials::resolve (int32_t object, uint32_t faceId)
 			m_report.once ("material class " + logName (k->name) + " not converted, grey used");
 			return -1;
 		}
-		// Nombre d'emplacements, vides compris : c'est lui, le module.
-		uint32_t count = 0;
-		int32_t next = -1;
-		if (o->find (0x2034))
+		// Nombre d'emplacements, vides compris : c'est lui, le module. Une liste creuse
+		// peut en declarer davantage qu'elle n'en nomme.
+		const ObjectViews::View& multi = m_baker->views[object];
+		uint32_t count = multi.slots;
+		if (!multi.find (0x2034))
 		{
-			const std::vector<int32_t> subs = refList (*o);
-			count = (uint32_t)subs.size ();
-			if (count > 0)
-				next = subs[faceId % count];
+			uint32_t declared = 0;
+			const Chunk* c = multi.find (0x4002);
+			if (c && c->u32 (0, declared) && declared != 0)
+				count = declared;
 		}
-		else
-		{
-			const auto subs = refMap (*o);
-			const Chunk* declared = o->find (0x4002);
-			if ((!declared || !declared->u32 (0, count) || count == 0) && !subs.empty ())
-				count = subs.rbegin ()->first + 1;
-			if (count > 0)
-				next = refAt (subs, faceId % count);
-		}
+		const int32_t next = count > 0 ? multi.reference (faceId % count) : -1;
 		if (next < 0)
 			return -1;
 		object = next;

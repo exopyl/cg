@@ -118,9 +118,10 @@ bool VMeshesIO::load(VMeshes& vm, const char* filename)
 	if (ext == "fbx")
 		res = import_fbx(vm, filename);
 
-	// max (lecteur partiel, mesh_io_max.cpp)
+	// max (lecteur partiel, mesh_io_max.cpp) : le meme lecteur que Mesh::load, un refus
+	// n'est donc pas relu.
 	if (ext == "max")
-		res = import_max(vm, filename);
+		return import_max(vm, filename);
 
 	// gltf
 	if (ext == "gltf")

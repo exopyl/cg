@@ -1,5 +1,5 @@
 // ============================================================================
-//  3ds Max R1 et R2 : maillages et transformations
+//  3ds Max R1 et R2 : noeuds et maillages
 // ============================================================================
 //
 // Format OBSERVE sur des fichiers R1 et R2 (aucune specification publique, aucun
@@ -17,6 +17,13 @@
 //              dont les 16 bits hauts sont l'ID de materiau } ;
 //     0x0916 = u32 n, n x 3 f32 : UVW ;
 //     0x0918 = 3 u32 par face : indices d'UVW, sans compte.
+//   Objet a modificateurs (bloc 0x2032, hors de la table des classes) : un maillage ou une
+//     primitive sous des Edit Mesh, XForm et UVW Map se lit une fois la pile appliquee ;
+//     toute autre pile fait ecarter le noeud (max_legacy_edit_mesh.cpp).
+//   Box et Tube : refaits d'apres leurs parametres (max_legacy_primitives.cpp). Sans
+//     materiau, ils passent pour des reperes de construction et sont ecartes [H] : les cinq
+//     exemples sont des Box au nom par defaut, Box01. La regle ne vaut pas pour les
+//     maillages, dont beaucoup n'ont pas de materiau.
 //
 // REPERE. Monde = parent . T . R . (A S At) . decalage d'objet, en vecteurs
 // colonnes. Le quaternion de Max est l'INVERSE de la convention usuelle : il se
@@ -32,10 +39,14 @@
 // n'est pas un Position/Rotation/Scale vaut l'identite, et se signale.
 
 #include "max_legacy.h"
+#include "max_legacy_edit_mesh.h"
 #include "max_legacy_materials.h"
+#include "max_legacy_primitives.h"
+#include "max_legacy_transform.h"
 
 #include "io_path_guard.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -53,8 +64,19 @@ std::string logName (const std::string& name)
 
 void Reporter::once (const std::string& message)
 {
-	if (m_seen.insert (message).second)
-		std::fprintf (stderr, "%s: %s\n", m_caller.c_str (), message.c_str ());
+	if (m_seen.size () > kMaxMessages || !m_seen.insert (message).second)
+		return;
+	const std::string& line = m_seen.size () > kMaxMessages ? "too many messages, the next ones are not shown" : message;
+	if (m_held)
+		m_lines.push_back (line);
+	else
+		std::fprintf (stderr, "%s: %s\n", m_caller.c_str (), line.c_str ());
+}
+
+void Reporter::releaseTo (Reporter& target) const
+{
+	for (const std::string& line : m_lines)
+		target.once (line);
 }
 
 namespace {
@@ -71,90 +93,30 @@ constexpr int kMaxSmoothingSets = 256;
 // Doublons de sommet examines avant d'en ajouter un sans chercher davantage.
 constexpr int kMaxSlotSearch = 64;
 constexpr unsigned int kNone = 0xFFFFFFFFu;
+// Noeuds nommes, par classe d'objet non convertie.
+constexpr size_t kMaxNamedNodes = 5;
+// Lignes propres a un noeud, ecarte ou seulement annote ; les suivantes sont comptees.
+constexpr size_t kMaxSkippedLines = 1000, kMaxNoteLines = 500;
 
-// MeshObject ou Editable Mesh : seul l'identifiant de classe les distingue.
-bool isMeshObject (const ClassKey& k) { return k.is (9, 0, 0x0010) || k.is (0xE44F10B3, 0, 0x0010); }
-bool isPrs (const ClassKey& k)        { return k.is (0x2005, 0, 0x9008); }
-
-// ---------- Transformations -------------------------------------------------------
-
-using Matrix3 = std::array<std::array<double, 3>, 3>;
-
-struct Transform
-{
-	Matrix3 m {{ {{ 1, 0, 0 }}, {{ 0, 1, 0 }}, {{ 0, 0, 1 }} }};
-	std::array<double, 3> t {{ 0, 0, 0 }};
-};
-
-Matrix3 multiply (const Matrix3& a, const Matrix3& b)
-{
-	Matrix3 r {};
-	for (size_t i = 0; i < 3; ++i)
-		for (size_t j = 0; j < 3; ++j)
-			for (size_t k = 0; k < 3; ++k)
-				r[i][j] += a[i][k] * b[k][j];
-	return r;
-}
-
-Transform multiply (const Transform& a, const Transform& b)
-{
-	Transform r;
-	r.m = multiply (a.m, b.m);
-	for (size_t i = 0; i < 3; ++i)
-		r.t[i] = a.m[i][0] * b.t[0] + a.m[i][1] * b.t[1] + a.m[i][2] * b.t[2] + a.t[i];
-	return r;
-}
-
-double determinant (const Matrix3& m)
-{
-	return m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-	     - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-	     + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-}
-
-// Quaternion de Max (x, y, z, w) -> matrice en vecteurs colonnes : formule
-// standard appliquee au CONJUGUE. Un quaternion nul donne l'identite.
-Matrix3 rotation (const float q[4])
-{
-	const double n = std::sqrt ((double)q[0] * q[0] + (double)q[1] * q[1] + (double)q[2] * q[2] + (double)q[3] * q[3]);
-	if (!(n > 1e-12) || !std::isfinite (n))
-		return Transform ().m;
-	const double x = -q[0] / n, y = -q[1] / n, z = -q[2] / n, w = q[3] / n;
-	return {{ {{ 1 - 2 * (y * y + z * z), 2 * (x * y - z * w),     2 * (x * z + y * w) }},
-	          {{ 2 * (x * y + z * w),     1 - 2 * (x * x + z * z), 2 * (y * z - x * w) }},
-	          {{ 2 * (x * z - y * w),     2 * (y * z + x * w),     1 - 2 * (x * x + y * y) }} }};
-}
-
-// T . R . (A S At) ; un bloc absent ou trop court vaut l'identite.
-Transform compose (const Chunk* position, const Chunk* orientation, const Chunk* scale)
-{
-	float p[3] = { 0, 0, 0 }, q[4] = { 0, 0, 0, 1 }, s[7] = { 1, 1, 1, 0, 0, 0, 1 };
-	if (position)
-		position->f32 (0, 3, p);
-	if (orientation)
-		orientation->f32 (0, 4, q);
-	if (scale && !scale->f32 (0, 7, s))
-		scale->f32 (0, 3, s);
-
-	const Matrix3 axis = rotation (s + 3);
-	Matrix3 stretch {};
-	for (size_t i = 0; i < 3; ++i)
-		for (size_t j = 0; j < 3; ++j)
-			for (size_t k = 0; k < 3; ++k)
-				stretch[i][j] += axis[i][k] * s[k] * axis[j][k];
-	Transform r;
-	r.m = multiply (rotation (q), stretch);
-	r.t = {{ p[0], p[1], p[2] }};
-	return r;
-}
+bool isMaterial (const ClassKey& k) { return k.super == 0x0C00; }
 
 class Reader
 {
 public:
 	Reader (const Scene& scene, const char* filename, Reporter& report)
-		: m_scene (scene), m_report (report), m_materials (scene, filename, report) {}
+		: m_scene (scene), m_report (report), m_materials (scene, filename, m_materialReport), m_views (scene) {}
 
-	bool read (LegacyModel& model);
+	// Ce qui manque au modele est dit d'abord : l'appelant peut ne garder que le debut.
+	bool read (LegacyModel& model)
+	{
+		const bool ok = convert (model);
+		m_skipped.releaseTo (m_report, " other skipped node(s) not listed");
+		for (const std::string& line : m_classLines)
+			m_report.once (line);
+		m_notes.releaseTo (m_report, " other message(s) about nodes not shown");
+		m_materialReport.releaseTo (m_report);
+		return ok;
+	}
 
 private:
 	struct RawMesh
@@ -167,64 +129,117 @@ private:
 		std::vector<float> uvs;               // 2 par coin, brutes ; vide sans UV
 	};
 
-	std::map<uint32_t, int32_t> references (const Chunk& node) const;
+	// Valeur d'un controleur de transformation, et ce qui en a ete ignore.
+	struct Placement { Transform transform; std::vector<std::string> notes; };
+	// Pile d'un objet derive, ou motif du refus.
+	struct Stack { bool ok = false; ModifierStack stack; std::string err; };
+
+	// Lignes propres aux noeuds, dans l'ordre, chacune avec son nombre de noeuds : deux
+	// noeuds de meme nom et de meme motif n'en donnent qu'une.
+	class NodeLines
+	{
+	public:
+		explicit NodeLines (size_t max) : m_max (max) {}
+		void add (const std::string& name, const std::string& text);
+		void releaseTo (Reporter& report, const std::string& others) const;
+
+	private:
+		size_t m_max, m_unlisted = 0;
+		std::map<std::string, size_t> m_lines;
+		std::vector<std::map<std::string, size_t>::const_iterator> m_order;
+	};
+
+	bool convert (LegacyModel& model);
+	const Placement& placementOf (int32_t controller);
+	const Stack& stackOf (int32_t object);
 	Transform local (const Chunk& node, const std::string& name);
 	Transform world (int64_t node);
-	bool withinBudget () const;
-	bool readMesh (const Chunk& object, int32_t material, RawMesh& mesh, std::string& err);
+	const MeshBlocks& meshOf (int32_t object);
+	bool withinBudget ();
+	bool readObject (int32_t object, int32_t material, RawMesh& mesh, std::string& err);
+	bool readMesh (const MeshBlocks& blocks, int32_t material, RawMesh& mesh, std::string& err);
 	void cornerNormals (const RawMesh& mesh, std::vector<float>& normals);
 	LegacyPart weld (RawMesh& mesh, const std::vector<unsigned int>& materialOf, const std::vector<char>& relief);
 
 	const Scene& m_scene;
 	Reporter& m_report;
+	Reporter m_materialReport;
+	NodeLines m_skipped { kMaxSkippedLines }, m_notes { kMaxNoteLines };
+	std::vector<std::string> m_classLines;
 	LegacyMaterials m_materials;
 	struct World { Transform transform; bool done = false; };
 	std::unordered_map<int64_t, World> m_world;
+	// Par objet, une seule lecture quel que soit le nombre de noeuds qui le designent.
+	ObjectViews m_views;
+	std::unordered_map<int32_t, MeshBlocks> m_meshes;
+	std::unordered_map<int32_t, Placement> m_placements;
+	std::unordered_map<int32_t, Stack> m_stacks;
 };
 
-// Un noeud R1 porte une liste dense, un noeud R2 une liste creuse.
-std::map<uint32_t, int32_t> Reader::references (const Chunk& node) const
+void Reader::NodeLines::add (const std::string& name, const std::string& text)
 {
-	if (!node.find (0x2034))
-		return refMap (node);
-	std::map<uint32_t, int32_t> r;
-	const std::vector<int32_t> list = refList (node);
-	for (size_t i = 0; i < list.size (); ++i)
-		r[(uint32_t)i] = list[i];
-	return r;
+	const std::string line = "node " + logName (name) + text;
+	const auto known = m_lines.find (line);
+	if (known != m_lines.end ())
+		++known->second;
+	else if (m_order.size () < m_max)
+		m_order.push_back (m_lines.emplace (line, 1).first);
+	else
+		++m_unlisted;
+}
+
+void Reader::NodeLines::releaseTo (Reporter& report, const std::string& others) const
+{
+	for (const auto& line : m_order)
+		report.once (line->first + (line->second > 1 ? " (" + std::to_string (line->second) + " nodes)" : ""));
+	if (m_unlisted != 0)
+		report.once (std::to_string (m_unlisted) + others);
+}
+
+const Reader::Placement& Reader::placementOf (int32_t controller)
+{
+	const auto known = m_placements.find (controller);
+	if (known != m_placements.end ())
+		return known->second;
+	Placement& p = m_placements[controller];
+	const ClassKey* k = m_scene.classOf ((size_t)controller);
+	if (!k || !isPrs (*k))
+	{
+		p.notes.push_back ("transform controller " + (k ? logName (k->name) : logName ("?")) + " not converted, identity used");
+		return p;
+	}
+	const ObjectViews::View& prs = m_views[controller];
+	const Chunk* values[3] = { nullptr, nullptr, nullptr };
+	bool animated = false;
+	for (uint32_t i = 0; i < 3; ++i)
+	{
+		const int32_t part = prs.reference (i);
+		if (!m_scene.object (part))
+			continue;
+		const ObjectViews::View& value = m_views[part];
+		values[i] = value.find ((uint16_t)(0x2503 + i));
+		if (!values[i])
+			p.notes.push_back (std::string (i == 0 ? "position" : i == 1 ? "rotation" : "scale")
+			                   + " controller without a constant value, identity used");
+		// Cles d'animation, telles qu'observees dans un fichier R2.
+		animated = animated || value.find (0x2522) || value.find (0x2524);
+	}
+	if (animated)
+		p.notes.push_back ("animation not converted, constant value used");
+	p.transform = compose (values[0], values[1], values[2]);
+	return p;
 }
 
 Transform Reader::local (const Chunk& node, const std::string& name)
 {
-	const auto refs = references (node);
+	const auto refs = slotReferences (node);
 	const auto tm = refs.find (0);
-	const Chunk* prs = tm == refs.end () ? nullptr : m_scene.object (tm->second);
-	if (!prs)
+	if (tm == refs.end () || !m_scene.object (tm->second))
 		return Transform ();
-	const ClassKey* k = m_scene.classOf ((size_t)tm->second);
-	if (!k || !isPrs (*k))
-	{
-		m_report.once ("node " + logName (name) + ": transform controller " + logName (k ? k->name : "?")
-		               + " not converted, identity used");
-		return Transform ();
-	}
-	const auto parts = references (*prs);
-	const Chunk* values[3] = { nullptr, nullptr, nullptr };
-	for (uint32_t i = 0; i < 3; ++i)
-	{
-		const auto r = parts.find (i);
-		const Chunk* controller = r == parts.end () ? nullptr : m_scene.object (r->second);
-		if (!controller)
-			continue;
-		values[i] = controller->find ((uint16_t)(0x2503 + i));
-		if (!values[i])
-			m_report.once ("node " + logName (name) + ": " + (i == 0 ? "position" : i == 1 ? "rotation" : "scale")
-			               + " controller without a constant value, identity used");
-		// Cles d'animation, telles qu'observees dans un fichier R2.
-		if (controller->find (0x2522) || controller->find (0x2524))
-			m_report.once ("node " + logName (name) + ": animation not converted, constant value used");
-	}
-	return compose (values[0], values[1], values[2]);
+	const Placement& p = placementOf (tm->second);
+	for (const std::string& note : p.notes)
+		m_notes.add (name, ": " + note);
+	return p.transform;
 }
 
 // Remonte les parents jusqu'au premier noeud deja connu, au noeud racine ou a une
@@ -244,8 +259,7 @@ Transform Reader::world (int64_t node)
 			if (known->second.done)
 				top = known->second.transform;
 			else
-				m_report.once ("node " + logName (utf16ToUtf8 (m_scene.objects[(size_t)current].find (0x0962)))
-				               + ": parent loop, link ignored");
+				m_notes.add (utf16ToUtf8 (m_scene.objects[(size_t)current].find (0x0962)), ": parent loop, link ignored");
 			break;
 		}
 		const Chunk* o = m_scene.object (current);
@@ -269,9 +283,29 @@ Transform Reader::world (int64_t node)
 	return top;
 }
 
+const Reader::Stack& Reader::stackOf (int32_t object)
+{
+	const auto known = m_stacks.find (object);
+	if (known != m_stacks.end ())
+		return known->second;
+	Stack& s = m_stacks[object];
+	s.ok = readModifierStack (m_scene, object, s.stack, s.err);
+	return s;
+}
+
+const MeshBlocks& Reader::meshOf (int32_t object)
+{
+	const auto known = m_meshes.find (object);
+	if (known != m_meshes.end ())
+		return known->second;
+	return m_meshes.emplace (object, meshBlocks (*m_scene.object (object))).first->second;
+}
+
 // Compte les triangles annonces, avant toute allocation. Une liste de faces trop
-// courte pour son compte ne coute rien : readMesh la refuse.
-bool Reader::withinBudget () const
+// courte pour son compte ne coute rien : readMesh la refuse. Un objet a modificateurs
+// compte pour le travail de sa pile, et repete le maillage qu'il a pour base. Les faces
+// d'une primitive ne sont portees par aucun octet : elles comptent toutes comme repetees.
+bool Reader::withinBudget ()
 {
 	uint64_t total = 0, repeated = 0;
 	std::set<int32_t> seen;
@@ -280,14 +314,43 @@ bool Reader::withinBudget () const
 		const ClassKey* k = m_scene.classOf (i);
 		if (!k || !isNode (*k))
 			continue;
-		const auto refs = references (m_scene.objects[i]);
+		const auto refs = slotReferences (m_scene.objects[i]);
 		const auto link = refs.find (1);
 		const Chunk* object = link == refs.end () ? nullptr : m_scene.object (link->second);
+		if (object && isDerivedObject (m_scene, *object))
+		{
+			const Stack& read = stackOf (link->second);
+			if (!read.ok)
+				continue;
+			const ModifierStack& stack = read.stack;
+			std::string err;
+			Primitive primitive;
+			const bool made = isPrimitive (*m_scene.classOf ((size_t)stack.base));
+			if (made && !readPrimitive (m_scene, stack.base, primitive, err))
+				continue;
+			const MeshSize size = made ? primitive.size () : sizeOf (meshOf (stack.base));
+			const StackCost cost = costOf (stack, size);
+			total += cost.faces + cost.repeated;
+			repeated += cost.repeated + (!seen.insert (stack.base).second ? cost.faces : made ? size.largest () : 0);
+			// Mesurer une pile coute deja son travail : on s'arrete au plafond.
+			if (total > kMaxTriangles || repeated > kMaxRepeatedTriangles)
+				return false;
+			continue;
+		}
 		const ClassKey* ok = object ? m_scene.classOf ((size_t)link->second) : nullptr;
+		if (ok && isPrimitive (*ok))
+		{
+			Primitive primitive;
+			std::string err;
+			if (!readPrimitive (m_scene, link->second, primitive, err))
+				continue;
+			total += primitive.size ().largest ();
+			repeated += primitive.size ().largest ();
+			continue;
+		}
 		if (!ok || !isMeshObject (*ok))
 			continue;
-		const Chunk* geo = object->find (0x08FE);
-		const Chunk* fc = geo ? geo->find (0x0912) : nullptr;
+		const Chunk* fc = meshOf (link->second).faces;
 		uint32_t nf = 0;
 		if (!fc || !fc->u32 (0, nf) || (uint64_t)nf * 20 + 4 > fc->size)
 			continue;
@@ -298,11 +361,45 @@ bool Reader::withinBudget () const
 	return total <= kMaxTriangles && repeated <= kMaxRepeatedTriangles;
 }
 
-bool Reader::readMesh (const Chunk& object, int32_t material, RawMesh& mesh, std::string& err)
+bool Reader::readObject (int32_t object, int32_t material, RawMesh& mesh, std::string& err)
 {
-	const Chunk* geo = object.find (0x08FE);
-	const Chunk* vc = geo ? geo->find (0x0914) : nullptr;
-	const Chunk* fc = geo ? geo->find (0x0912) : nullptr;
+	const bool derived = isDerivedObject (m_scene, *m_scene.object (object));
+	const Stack* read = derived ? &stackOf (object) : nullptr;
+	if (read && !read->ok)
+		return fail (err, read->err);
+	const int32_t baseIndex = read ? read->stack.base : object;
+
+	OwnedMesh made;
+	MeshBlocks base;
+	if (isPrimitive (*m_scene.classOf ((size_t)baseIndex)))
+	{
+		Primitive primitive;
+		if (!readPrimitive (m_scene, baseIndex, primitive, err))
+			return false;
+		const ClassKey* mk = m_scene.classOf (material < 0 ? m_scene.objects.size () : (size_t)material);
+		if (!mk || !isMaterial (*mk))
+			return fail (err, std::string (primitive.kind ()) + " without a material, taken for a scene helper");
+		buildPrimitive (primitive, made);
+		base = made.blocks ();
+	}
+	else
+		base = meshOf (baseIndex);
+	if (!derived)
+		return readMesh (base, material, mesh, err);
+
+	EditedMesh edited;
+	std::string note;
+	if (!edited.build (m_scene, read->stack, base, note, err))
+		return false;
+	if (!note.empty ())
+		m_notes.add (mesh.name, ": " + note);
+	return readMesh (edited.blocks (), material, mesh, err);
+}
+
+bool Reader::readMesh (const MeshBlocks& blocks, int32_t material, RawMesh& mesh, std::string& err)
+{
+	const Chunk* vc = blocks.vertices;
+	const Chunk* fc = blocks.faces;
 	uint32_t nv = 0, nf = 0;
 	if (!vc || !fc || !vc->u32 (0, nv) || !fc->u32 (0, nf))
 	{
@@ -325,8 +422,8 @@ bool Reader::readMesh (const Chunk& object, int32_t material, RawMesh& mesh, std
 		return false;
 	}
 
-	const Chunk* tv = geo->find (0x0916);
-	const Chunk* tf = geo->find (0x0918);
+	const Chunk* tv = blocks.uvs;
+	const Chunk* tf = blocks.uvFaces;
 	uint32_t nt = 0;
 	bool hasUv = false;
 	if (tv && tf)
@@ -336,7 +433,7 @@ bool Reader::readMesh (const Chunk& object, int32_t material, RawMesh& mesh, std
 		for (size_t c = 0; hasUv && c < (size_t)nf * 3; ++c)
 			hasUv = tf->u32 (4 * c, t) && t < nt;
 		if (!hasUv)
-			m_report.once ("node " + logName (mesh.name) + ": inconsistent UVs ignored");
+			m_notes.add (mesh.name, ": inconsistent UVs ignored");
 	}
 
 	mesh.corners.resize ((size_t)nf * 3);
@@ -425,6 +522,7 @@ void Reader::cornerNormals (const RawMesh& mesh, std::vector<float>& normals)
 	std::vector<Set> sets;
 	std::vector<unsigned int> head (nv, kNone);
 	std::vector<unsigned int> setOf (3 * nf, kNone);   // kNone : facette
+	bool crowded = false;
 	for (size_t f = 0; f < nf; ++f)
 	{
 		const uint32_t groups = mesh.smoothing[f];
@@ -444,7 +542,7 @@ void Reader::cornerNormals (const RawMesh& mesh, std::vector<float>& normals)
 			{
 				if (length >= kMaxSmoothingSets)
 				{
-					m_report.once ("node " + logName (mesh.name) + ": too many smoothing groups around a vertex, facets used there");
+					crowded = true;
 					continue;
 				}
 				s = (unsigned int)sets.size ();
@@ -456,6 +554,8 @@ void Reader::cornerNormals (const RawMesh& mesh, std::vector<float>& normals)
 			setOf[3 * f + c] = s;
 		}
 	}
+	if (crowded)
+		m_notes.add (mesh.name, ": too many smoothing groups around a vertex, facets used there");
 	for (size_t v = 0; v < nv; ++v)
 		for (unsigned int s = head[v]; s != kNone; s = sets[s].next)
 			for (unsigned int o = head[v]; o != kNone; o = sets[o].next)
@@ -553,7 +653,7 @@ LegacyPart Reader::weld (RawMesh& mesh, const std::vector<unsigned int>& materia
 	return part;
 }
 
-bool Reader::read (LegacyModel& model)
+bool Reader::convert (LegacyModel& model)
 {
 	if (!withinBudget ())
 	{
@@ -561,21 +661,29 @@ bool Reader::read (LegacyModel& model)
 		return false;
 	}
 	std::vector<RawMesh> meshes;
-	std::map<std::string, int> skipped;   // classe d'objet -> nombre de noeuds
+	struct Skipped { int count = 0; std::vector<std::string> names; };
+	std::map<std::string, Skipped> skipped;            // deux classes de meme nom se confondent
+	std::map<const ClassKey*, Skipped*> skippedClass;   // evite de comparer un nom par noeud
 	for (size_t i = 0; i < m_scene.objects.size (); ++i)
 	{
 		const ClassKey* k = m_scene.classOf (i);
 		if (!k || !isNode (*k))
 			continue;
 		const Chunk& node = m_scene.objects[i];
-		const auto refs = references (node);
+		const auto refs = slotReferences (node);
 		const auto link = refs.find (1);
 		if (link == refs.end () || link->second < 0)
 			continue;
+		const Chunk* object = m_scene.object (link->second);
 		const ClassKey* ok = m_scene.classOf ((size_t)link->second);
-		if (!ok || !isMeshObject (*ok))
+		if (!object || (!isDerivedObject (m_scene, *object) && (!ok || (!isMeshObject (*ok) && !isPrimitive (*ok)))))
 		{
-			++skipped[ok ? ok->name : "?"];
+			Skipped*& known = skippedClass[ok];
+			if (!known)
+				known = &skipped[ok ? ok->name : "?"];
+			Skipped& s = *known;
+			if (++s.count <= (int)kMaxNamedNodes)
+				s.names.push_back (logName (utf16ToUtf8 (node.find (0x0962))));
 			continue;
 		}
 
@@ -583,9 +691,9 @@ bool Reader::read (LegacyModel& model)
 		mesh.name = utf16ToUtf8 (node.find (0x0962));
 		const auto mtl = refs.find (3);
 		std::string err;
-		if (!readMesh (*m_scene.object (link->second), mtl == refs.end () ? -1 : mtl->second, mesh, err))
+		if (!readObject (link->second, mtl == refs.end () ? -1 : mtl->second, mesh, err))
 		{
-			m_report.once ("node " + logName (mesh.name) + " skipped: " + err);
+			m_skipped.add (mesh.name, " skipped: " + err);
 			continue;
 		}
 
@@ -594,16 +702,16 @@ bool Reader::read (LegacyModel& model)
 		bool finite = true;
 		for (size_t v = 0; v + 2 < mesh.positions.size (); v += 3)
 		{
-			const double p[3] = { mesh.positions[v], mesh.positions[v + 1], mesh.positions[v + 2] };
+			const std::array<double, 3> p = m.apply ({{ mesh.positions[v], mesh.positions[v + 1], mesh.positions[v + 2] }});
 			for (size_t r = 0; r < 3; ++r)
 			{
-				mesh.positions[v + r] = (float)(m.m[r][0] * p[0] + m.m[r][1] * p[1] + m.m[r][2] * p[2] + m.t[r]);
+				mesh.positions[v + r] = (float)p[r];
 				finite = finite && std::isfinite (mesh.positions[v + r]);
 			}
 		}
 		if (!finite)
 		{
-			m_report.once ("node " + logName (mesh.name) + " skipped: non-finite coordinates");
+			m_skipped.add (mesh.name, " skipped: non-finite coordinates");
 			continue;
 		}
 		if (determinant (m.m) < 0.0)
@@ -621,7 +729,13 @@ bool Reader::read (LegacyModel& model)
 		meshes.push_back (std::move (mesh));
 	}
 	for (const auto& s : skipped)
-		m_report.once (std::to_string (s.second) + " node(s) with object class " + logName (s.first) + " not converted");
+	{
+		std::string message = std::to_string (s.second.count) + " node(s) with object class " + logName (s.first) + " not converted: ";
+		const size_t named = s.second.names.size ();
+		for (size_t n = 0; n < named; ++n)
+			message += (n == 0 ? "" : ", ") + s.second.names[n];
+		m_classLines.push_back (message + ((size_t)s.second.count > named ? "..." : ""));
+	}
 	if (meshes.empty ())
 		return false;
 

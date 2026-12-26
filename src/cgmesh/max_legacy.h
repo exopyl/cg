@@ -16,15 +16,22 @@
 namespace cgmax {
 
 // Messages sur stderr, prefixes par la fonction appelante. Un message deja emis
-// n'est pas repete : un materiau partage par cent noeuds se signale une fois.
+// n'est pas repete : un materiau partage par cent noeuds se signale une fois. Au-dela de
+// kMaxMessages, une derniere ligne dit que la suite est tue.
 class Reporter
 {
 public:
 	explicit Reporter (std::string caller) : m_caller (std::move (caller)) {}
+	// Sans appelant : les messages, sous les memes regles, attendent releaseTo.
+	Reporter () : m_held (true) {}
 	void once (const std::string& message);
+	void releaseTo (Reporter& target) const;
+	static constexpr size_t kMaxMessages = 2000;
 
 private:
 	std::string m_caller;
+	bool m_held = false;
+	std::vector<std::string> m_lines;
 	std::set<std::string> m_seen;
 };
 

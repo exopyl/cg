@@ -16,17 +16,23 @@
 // portee. Le conteneur est commun (max_file.h) ; la suite depend de la version,
 // donnee par le nom de la table des classes.
 //
-// 3ds Max R1 et R2, 1997-1999 (ClassDirectory, ClassDirectory2) -- max_legacy.cpp
-// et max_legacy_materials.cpp :
+// 3ds Max R1 et R2, 1997-1999 (ClassDirectory, ClassDirectory2) -- max_legacy.cpp,
+// max_legacy_edit_mesh.cpp, max_legacy_transform.cpp, max_legacy_primitives.cpp et
+// max_legacy_materials.cpp :
 //   lu       : MeshObject et Editable Mesh (sommets, faces, UV, ID de materiau,
-//              groupes de lissage), transformations du noeud et de ses parents
+//              groupes de lissage), Box et Tube a un segment, eventuellement sous des
+//              modificateurs Edit Mesh et XForm, qui sont APPLIQUES ; transformations du noeud et de ses parents
 //              APPLIQUEES, materiaux Standard et Multi/Sub-Object en MaterialPbr, cartes de
 //              diffuse et d'opacite (Bitmap, Mask, Composite) cherchees a cote du
 //              .max puis dans maps/ ; relief en carte de normales, avec les
 //              tangentes du maillage ;
-//   SIGNALE  : autres classes d'objets (cameras, lumieres, assistants, primitives),
-//              objets a MODIFICATEURS (classe "?"), autres canaux de carte,
-//              autres classes de carte, animation, textures absentes.
+//   SIGNALE  : UVW Map, dont le plaquage n'est pas refait : l'objet est rendu, sa
+//              texture peut manquer ou differer. Autres classes d'objets (cameras,
+//              lumieres, assistants, autres primitives), tout autre MODIFICATEUR, tout
+//              Edit Mesh, XForm, Box ou Tube dont une donnee n'est pas comprise, Box
+//              et Tube sans materiau : l'objet est IGNORE, jamais rendu sous sa forme
+//              de base ; autres canaux de carte, autres classes de carte,
+//              animation, textures absentes.
 //
 // Versions suivantes (ClassDirectory3) -- ce fichier :
 //   lu       : Editable Poly (sommets, polygones triangules), nom du noeud,

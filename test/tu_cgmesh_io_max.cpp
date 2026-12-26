@@ -1,12 +1,16 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <deque>
 #include <fstream>
 #include <iterator>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -18,6 +22,7 @@
 #include "../src/cgmesh/material_pbr.h"
 #include "../src/cgmesh/max_file.h"
 #include "../src/cgmesh/max_legacy.h"
+#include "../src/cgmesh/max_legacy_edit_mesh.h"
 #include "../src/cgmesh/max_legacy_materials.h"
 #include "../src/cgmesh/mesh_io.h"
 #include "../src/cgmesh/png_encoder.h"
@@ -36,7 +41,10 @@
 //   * legacy_maps.max : un carre par arbre de cartes (max_legacy_materials.cpp) ;
 //   * legacy_relief_r1.max et _r2.max : un carre par cas de relief ;
 //   * legacy_relief_limits.max : couleurs et reliefs face aux plafonds ;
-//   * legacy_repeated.max : un maillage repete au-dela du plafond.
+//   * legacy_repeated.max et legacy_repeated_edit.max : un maillage repete au-dela du
+//     plafond, le second sous un Edit Mesh ;
+//   * legacy_edit_mesh.max : un noeud par effet d'un Edit Mesh, avec le maillage attendu,
+//     et un par motif de refus.
 
 namespace {
 
@@ -1010,6 +1018,1068 @@ TEST (TEST_cgmesh_io_max, a_mesh_repeated_beyond_the_budget_is_refused)
 	EXPECT_NE (loaded, 0);
 	EXPECT_EQ (m.GetNFaces (), 0u);
 	EXPECT_NE (err.find ("too many triangles"), std::string::npos) << err;
+}
+
+// ---------------------------------------------------------------------------
+//  Edit Mesh (max_legacy_edit_mesh.cpp)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+constexpr const char* kEditFile = "./test/data/max/legacy_edit_mesh.max";
+
+constexpr const char* kModifierFile = "./test/data/max/legacy_modifiers.max";
+
+// Un seul chargement du fichier par test : messages et maillages.
+class LoadedFile : public ::testing::Test
+{
+protected:
+	explicit LoadedFile (const char* file) : m_file (file) {}
+
+	void SetUp () override
+	{
+		::testing::internal::CaptureStderr ();
+		const bool ok = VMeshesIO::load (m_vm, m_file);
+		m_err = ::testing::internal::GetCapturedStderr ();
+		ASSERT_TRUE (ok) << m_err;
+	}
+
+	// Noeuds ecartes, chacun avec sa ligne.
+	size_t skipped () const
+	{
+		size_t n = 0;
+		for (size_t at = m_err.find ("\" skipped: "); at != std::string::npos; at = m_err.find ("\" skipped: ", at + 1))
+			++n;
+		return n;
+	}
+	void expectRefused (const std::string& node, const std::string& reason)
+	{
+		const std::string message = "node \"" + node + "\" skipped: " + reason + "\n";
+		EXPECT_NE (m_err.find (message), std::string::npos) << message << m_err;
+		EXPECT_EQ (partNamed (m_vm, node), nullptr);
+	}
+
+	VMeshes m_vm;
+	std::string m_err;
+
+private:
+	const char* m_file;
+};
+
+class TEST_cgmesh_io_max_edit : public LoadedFile
+{
+protected:
+	TEST_cgmesh_io_max_edit () : LoadedFile (kEditFile) {}
+};
+
+class TEST_cgmesh_io_max_modifiers : public LoadedFile
+{
+protected:
+	TEST_cgmesh_io_max_modifiers () : LoadedFile (kModifierFile) {}
+};
+
+class EditMeshEffect : public TEST_cgmesh_io_max_edit, public ::testing::WithParamInterface<const char*> {};
+
+struct Refusal { const char* node; const char* reason; };
+
+void PrintTo (const Refusal& r, std::ostream* out) { *out << r.node; }
+
+class EditMeshRefusal : public TEST_cgmesh_io_max_edit, public ::testing::WithParamInterface<Refusal> {};
+
+class ModifierEffect : public TEST_cgmesh_io_max_modifiers, public ::testing::WithParamInterface<const char*> {};
+class ModifierRefusal : public TEST_cgmesh_io_max_modifiers, public ::testing::WithParamInterface<Refusal> {};
+
+}  // namespace
+
+// "X" porte l'Edit Mesh, "X=" le maillage attendu : memes positions, normales (donc
+// groupes de lissage), UV, faces et materiaux.
+TEST_P (EditMeshEffect, gives_the_expected_mesh)
+{
+	Mesh* actual = partNamed (m_vm, GetParam ());
+	Mesh* expected = partNamed (m_vm, std::string (GetParam ()) + "=");
+	ASSERT_TRUE (actual && expected) << m_err;
+	EXPECT_EQ (actual->GetVertices (), expected->GetVertices ());
+	EXPECT_EQ (actual->GetVertexNormals (), expected->GetVertexNormals ());
+	EXPECT_EQ (actual->GetTextureCoordinates (), expected->GetTextureCoordinates ());
+	ASSERT_EQ (actual->GetNFaces (), expected->GetNFaces ());
+	for (unsigned int f = 0; f < expected->GetNFaces (); ++f)
+	{
+		for (int k = 0; k < 3; ++k)
+			EXPECT_EQ (actual->GetFaceVertex (f, k), expected->GetFaceVertex (f, k)) << f;
+		EXPECT_EQ (actual->GetMaterial ((unsigned int)actual->FaceAt (f)->GetMaterialId ())->GetName (),
+		           expected->GetMaterial ((unsigned int)expected->FaceAt (f)->GetMaterialId ())->GetName ()) << f;
+	}
+}
+
+INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, EditMeshEffect,
+	::testing::Values ("Selection", "Moved", "Turned", "Painted", "OneGroup", "Deleted", "Trimmed", "Regrouped", "Attached", "AttachedBare",
+	                   "Split", "Stacked", "Nested", "Flags0", "Flags40", "Flags4000000", "Flags4000040", "Flags4000100", "Flags14000140",
+	                   "MarkedIds", "LevelThree", "Named", "Unused", "UnusedBelow"),
+	[] (const ::testing::TestParamInfo<const char*>& info) { return std::string (info.param); });
+
+// L'objet est ecarte, avec le noeud et le motif, et jamais rendu sous sa forme de base.
+TEST_P (EditMeshRefusal, drops_the_node_and_says_why)
+{
+	expectRefused (GetParam ().node, GetParam ().reason);
+}
+
+INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, EditMeshRefusal, ::testing::Values (
+	Refusal { "Bend", "modifier(s) \"Bend\" not converted" },
+	Refusal { "BendOverEdit", "modifier(s) \"Bend\" not converted" },
+	Refusal { "EditOverDummy", "base object \"Dummy\" not converted" },
+	Refusal { "BendOverDummy", "modifier(s) \"Bend\" and base object \"Dummy\" not converted" },
+	Refusal { "OddModifier", "Edit Mesh: unknown block 0x0110 in 0x39bf" },
+	Refusal { "LostContext", "inconsistent modifier stack" },
+	Refusal { "Cyclic", "modifier stack too deep or cyclic" },
+	Refusal { "CyclicBare", "modifier stack too deep or cyclic" },
+	Refusal { "TooManyBlocks", "modifier stack too deep or cyclic" },
+	Refusal { "TooDeep", "modifier stack too deep or cyclic" },
+	Refusal { "UnknownTopology", "Edit Mesh: unknown block 0x2799 in 0x2765" },
+	Refusal { "UnknownData", "Edit Mesh: unknown block 0x2799 in 0x2512" },
+	Refusal { "UnknownFlags", "Edit Mesh: unknown flags in block 0x2513" },
+	Refusal { "UnseenFlags", "Edit Mesh: unknown flags in block 0x2513" },
+	Refusal { "UnusedWithMoves", "Edit Mesh: unknown block 0x3000 in 0x2512" },
+	Refusal { "UnusedWithTopology", "Edit Mesh: unknown block 0x3010 in 0x2765" },
+	Refusal { "AttributeBit27", "Edit Mesh: unknown face attributes in block 0x2830" },
+	Refusal { "UnknownKind", "Edit Mesh: unknown value in block 0x2740" },
+	Refusal { "UnknownAttributes", "Edit Mesh: unknown face attributes in block 0x2830" },
+	Refusal { "NoTopology", "Edit Mesh: missing block 0x2765" },
+	Refusal { "OtherVertices", "Edit Mesh: made for another mesh" },
+	Refusal { "OtherFaces", "Edit Mesh: made for another mesh" },
+	Refusal { "RaggedMoves", "Edit Mesh: inconsistent size of block 0x2760" },
+	Refusal { "ShortMoves", "Edit Mesh: block 0x2760 does not match the edited mesh" },
+	Refusal { "WrongVertexCount", "Edit Mesh: block 0x3000 does not match the edited mesh" },
+	Refusal { "ShortCorners", "Edit Mesh: block 0x2780 does not match the edited mesh" },
+	Refusal { "WrongFaceCount", "Edit Mesh: block 0x3010 does not match the edited mesh" },
+	Refusal { "ShortGroups", "Edit Mesh: block 0x2840 does not match the edited mesh" },
+	Refusal { "ShortIds", "Edit Mesh: block 0x2830 does not match the edited mesh" },
+	Refusal { "TwoForms", "Edit Mesh: exactly one of blocks 0x3010 and 0x2780 expected" },
+	Refusal { "NoForm", "Edit Mesh: exactly one of blocks 0x3010 and 0x2780 expected" },
+	Refusal { "BadClone", "Edit Mesh: index out of range in block 0x2770" },
+	Refusal { "BadVertexRank", "Edit Mesh: index out of range in block 0x2790" },
+	Refusal { "BadFaceRank", "Edit Mesh: index out of range in block 0x2800" },
+	Refusal { "BadCorner", "Edit Mesh: index out of range in block 0x2780 or 0x2781" },
+	Refusal { "BadUvCorner", "Edit Mesh: index out of range in block 0x2780 or 0x2781" },
+	Refusal { "BadNewCorner", "Edit Mesh: index out of range in block 0x2775 or 0x2776" },
+	Refusal { "BadNewUv", "Edit Mesh: index out of range in block 0x2775 or 0x2776" },
+	Refusal { "Renumbered", "Edit Mesh: face corner left unchanged although vertices were renumbered" },
+	Refusal { "UvAfterDelete", "Edit Mesh: block 0x2781 together with deleted faces" },
+	Refusal { "UvOnBare", "Edit Mesh: UV edits on a mesh without UVs" },
+	Refusal { "NewFaceWithoutUv", "Edit Mesh: UVs of the created faces do not match the mesh" },
+	Refusal { "NotFinite", "non-finite coordinates" },
+	Refusal { "AllDeleted", "mesh without faces once edited" },
+	Refusal { "BadBaseUv", "index out of range in the base mesh" },
+	Refusal { "AllOnes", "Edit Mesh: unknown face attributes in block 0x2830" },
+	Refusal { "OtherMatrixFlags", "Edit Mesh: missing or invalid block 0x2510" },
+	Refusal { "LongMatrix", "Edit Mesh: missing or invalid block 0x2510" },
+	Refusal { "NoMatrix", "Edit Mesh: missing or invalid block 0x2510" },
+	Refusal { "ShortBox", "Edit Mesh: missing or invalid block 0x2511" },
+	Refusal { "FullInner", "Edit Mesh: missing or invalid block 0x39bf" },
+	Refusal { "NoInner", "Edit Mesh: missing or invalid block 0x39bf" },
+	Refusal { "LeafInner", "Edit Mesh: missing or invalid block 0x39bf" },
+	Refusal { "LongLevel", "Edit Mesh: missing or invalid block 0x2800 in the modifier" },
+	Refusal { "OtherLevel", "Edit Mesh: missing or invalid block 0x2800 in the modifier" },
+	Refusal { "CrowdedModifier", "Edit Mesh: too many blocks in the modifier or its context" },
+	Refusal { "CrowdedContext", "Edit Mesh: too many blocks in the modifier or its context" },
+	Refusal { "RepeatedBlock", "Edit Mesh: repeated block 0x2765" },
+	Refusal { "OddStack", "unknown block 0x2502 in the modifier stack" },
+	Refusal { "FullEnd", "unknown block 0x2501 in the modifier stack" },
+	Refusal { "NoReferences", "modifier stack without references" },
+	Refusal { "NoBase", "missing or truncated base mesh" },
+	Refusal { "ShortBase", "missing or truncated base mesh" },
+	Refusal { "ShortBaseVertices", "missing or truncated base mesh" },
+	Refusal { "ShortBaseUv", "inconsistent UVs in the base mesh" },
+	Refusal { "ShortBaseUvFaces", "inconsistent UVs in the base mesh" }),
+	[] (const ::testing::TestParamInfo<Refusal>& info) { return std::string (info.param.node); });
+
+// Tout noeud du fichier a un test : un cas ajoute au generateur ne passe pas inapercu.
+TEST_F (TEST_cgmesh_io_max_edit, every_node_is_either_converted_or_refused)
+{
+	EXPECT_EQ (m_vm.GetNMeshes (), 48u) << "24 effets et leur double attendu";
+	EXPECT_EQ (skipped (), 66u) << m_err;
+	const std::string note = ": Edit Mesh: smoothing groups of 1 face(s) not stored, those before the edit used";
+	EXPECT_NE (m_err.find ("node \"Deleted\"" + note + " although it changes others\n"), std::string::npos) << m_err;
+	EXPECT_NE (m_err.find ("node \"Trimmed\"" + note + "\n"), std::string::npos) << m_err;
+	EXPECT_EQ (m_err.find ("node \"Regrouped\""), std::string::npos) << m_err;
+	EXPECT_EQ (m_err.find ("\"?\""), std::string::npos) << m_err;
+}
+
+TEST (TEST_cgmesh_io_max, an_edited_mesh_repeated_beyond_the_budget_is_refused)
+{
+	Mesh m;
+	::testing::internal::CaptureStderr ();
+	const int loaded = m.load ("./test/data/max/legacy_repeated_edit.max");
+	const std::string err = ::testing::internal::GetCapturedStderr ();
+	EXPECT_NE (loaded, 0);
+	EXPECT_NE (err.find ("too many triangles"), std::string::npos) << err;
+}
+
+namespace {
+
+// Scene en memoire dont tous les noeuds designent le meme objet.
+struct SharedObject
+{
+	enum : uint16_t { node, mesh, editMesh, foreignModifier, foreignObject, derived = 0x2032 };
+
+	SharedObject ()
+	{
+		scene.release = cgmax::Release::r2;
+		scene.classes = { { 1, 0, 0x0001, "Node" }, { 9, 0, 0x0010, "MeshObject" }, { 0x50, 0, 0x0810, "Edit Mesh" },
+		                  { 0x123, 0, 0x0810, "Bend" }, { 0x123, 0, 0x0010, "Blob" } };
+	}
+	cgmax::Chunk block (uint16_t id, const std::vector<int32_t>& words)
+	{
+		m_bytes.emplace_back ();
+		for (int32_t w : words)
+			for (int shift = 0; shift < 32; shift += 8)
+				m_bytes.back ().push_back ((uint8_t)((uint32_t)w >> shift));
+		cgmax::Chunk c;
+		c.id = id;
+		c.data = m_bytes.back ().data ();
+		c.size = m_bytes.back ().size ();
+		return c;
+	}
+	static cgmax::Chunk group (uint16_t id, std::vector<cgmax::Chunk> children)
+	{
+		cgmax::Chunk c;
+		c.id = id;
+		c.container = true;
+		c.children = std::move (children);
+		return c;
+	}
+	int32_t add (cgmax::Chunk object)
+	{
+		scene.objects.push_back (std::move (object));
+		return (int32_t)scene.objects.size () - 1;
+	}
+	// Pile de `count` fois le meme modificateur.
+	int32_t stack (int32_t modifier, const cgmax::Chunk& context, int32_t base, size_t count = 1)
+	{
+		std::vector<int32_t> refs (count, modifier);
+		refs.push_back (base);
+		std::vector<cgmax::Chunk> children { block (0x2034, refs) };
+		children.insert (children.end (), count, context);
+		children.push_back (block (0x2501, {}));
+		return add (group (derived, std::move (children)));
+	}
+	// Lit la scene avec `count` noeuds sur `object` : messages et secondes.
+	std::pair<std::string, double> read (int32_t object, size_t count, int32_t transform = -1, int32_t material = -1)
+	{
+		const cgmax::Chunk one = group (node, { block (0x2034, { transform, object, -1, material }) });
+		scene.objects.insert (scene.objects.end (), count, one);
+		return read ();
+	}
+	std::pair<std::string, double> read (const char* file = "shared")
+	{
+		cgmax::Reporter report ("test");
+		cgmax::LegacyModel model;
+		::testing::internal::CaptureStderr ();
+		const auto start = std::chrono::steady_clock::now ();
+		cgmax::readLegacyScene (scene, file, report, model);
+		const std::chrono::duration<double> spent = std::chrono::steady_clock::now () - start;
+		return { ::testing::internal::GetCapturedStderr (), spent.count () };
+	}
+
+	cgmax::Scene scene;
+
+private:
+	std::deque<std::vector<uint8_t>> m_bytes;
+};
+
+// Borne large : le travail attendu tient en une fraction de seconde, celui qu'elle
+// interdit prend des dizaines de secondes.
+constexpr double kSeconds = 8.0;
+constexpr size_t kCrowd = 600000;
+
+}  // namespace
+
+// Un objet couteux a parcourir ou a nommer n'est pas paye a chaque noeud.
+TEST (TEST_cgmesh_io_max, a_long_class_name_is_not_copied_for_every_node)
+{
+	{
+		SharedObject s;
+		s.scene.classes[SharedObject::foreignModifier].name.assign (4000000, 'A');
+		const int32_t base = s.add (SharedObject::group (SharedObject::mesh, {}));
+		const int32_t modifier = s.add (SharedObject::group (SharedObject::foreignModifier, {}));
+		const auto run = s.read (s.stack (modifier, SharedObject::group (0x2500, {}), base, 64), 2000);
+		EXPECT_NE (run.first.find ("modifier(s) \"AAAA"), std::string::npos) << run.first;
+		EXPECT_LT (run.second, kSeconds);
+	}
+	{
+		SharedObject s;
+		s.scene.classes[SharedObject::foreignObject].name.assign (4000000, 'A');
+		const auto run = s.read (s.add (SharedObject::group (SharedObject::foreignObject, {})), 100000);
+		EXPECT_NE (run.first.find ("100000 node(s) with object class \"AAAA"), std::string::npos) << run.first;
+		EXPECT_LT (run.second, kSeconds);
+	}
+}
+
+TEST (TEST_cgmesh_io_max, crowded_objects_are_not_scanned_for_every_node)
+{
+	const std::vector<cgmax::Chunk> crowd (kCrowd, SharedObject::group (0x7777, {}));
+	const std::vector<cgmax::Chunk> none;
+	enum Crowded { context, modifier, base, plain };
+	for (const Crowded where : { context, modifier, base, plain })
+	{
+		SCOPED_TRACE (where);
+		SharedObject s;
+		const auto in = [&] (Crowded c) { return where == c ? crowd : none; };
+		const int32_t mesh = s.add (SharedObject::group (SharedObject::mesh, where == plain ? crowd : in (base)));
+		int32_t object = mesh;
+		if (where != plain)
+		{
+			const int32_t edit = s.add (SharedObject::group (SharedObject::editMesh, in (modifier)));
+			object = s.stack (edit, SharedObject::group (0x2500, in (context)), mesh);
+		}
+		const auto run = s.read (object, 20000);
+		const char* const reason = where == context || where == modifier ? "too many blocks in the modifier or its context" :
+		                           where == base ? "missing or truncated base mesh" : "skipped: ";
+		EXPECT_NE (run.first.find (reason), std::string::npos) << run.first;
+		EXPECT_LT (run.second, kSeconds);
+	}
+}
+
+// Mesurer une pile coute son nombre de blocs : la mesure s'arrete au plafond.
+TEST (TEST_cgmesh_io_max, the_budget_is_not_measured_past_its_limit)
+{
+	SharedObject s;
+	const int32_t mesh = s.add (SharedObject::group (SharedObject::mesh, {}));
+	const int32_t edit = s.add (SharedObject::group (SharedObject::editMesh, {}));
+	const cgmax::Chunk data = SharedObject::group (0x2512, std::vector<cgmax::Chunk> (kCrowd, SharedObject::group (0x7777, {})));
+	const auto run = s.read (s.stack (edit, SharedObject::group (0x2500, { data }), mesh), 20000);
+	EXPECT_NE (run.first.find ("too many triangles"), std::string::npos) << run.first;
+	EXPECT_LT (run.second, kSeconds);
+}
+
+// Chaque etage recopie le maillage qu'il recoit : au-dela du premier, cela compte comme
+// repete, elements crees par les etages precedents compris.
+TEST (TEST_cgmesh_io_max, every_stage_of_a_stack_is_charged)
+{
+	cgmax::Scene scene;
+	std::string err;
+	ASSERT_TRUE (cgmax::loadScene (kEditFile, scene, err)) << err;
+	int found = 0;
+	for (const cgmax::Chunk& node : scene.objects)
+	{
+		const std::string name = cgmax::utf16ToUtf8 (node.find (0x0962));
+		if (name != "Stacked" && name != "Nested" && name != "Attached")
+			continue;
+		++found;
+		cgmax::ModifierStack stack;
+		ASSERT_TRUE (cgmax::readModifierStack (scene, cgmax::slotReferences (node).at (1), stack, err)) << name << err;
+		const cgmax::StackCost cost = cgmax::costOf (stack, cgmax::sizeOf (cgmax::meshBlocks (*scene.object (stack.base))));
+		EXPECT_EQ (stack.entries.size (), name == "Attached" ? 1u : 2u) << name;
+		if (name == "Attached")
+		{
+			EXPECT_EQ (cost.faces, 24u) << "6 sommets recus, 13 blocs, 5 pour leurs octets";
+		}
+		EXPECT_EQ (cost.repeated, name == "Attached" ? 0u : cgmax::kStageCost + 8u) << name << " : 6 sommets de la base, 2 crees";
+	}
+	EXPECT_EQ (found, 3);
+}
+
+namespace {
+
+// Lignes de `err` portant un motif propre aux Edit Mesh.
+std::set<std::string> editMeshLines (const std::string& err)
+{
+	std::set<std::string> lines;
+	std::istringstream in (err);
+	for (std::string line; std::getline (in, line);)
+		if (line.find ("Edit Mesh: ") != std::string::npos)
+			lines.insert (line);
+	return lines;
+}
+
+}  // namespace
+
+// Un etage recoit les sommets, faces et UV crees sous lui, chacun compte seul.
+TEST (TEST_cgmesh_io_max, elements_created_by_a_stage_are_charged_to_the_next)
+{
+	const std::pair<uint16_t, size_t> created[] = { { 0x2770, 1 }, { 0x2771, 3 }, { 0x2772, 3 }, { 0x2775, 5 } };   // id, mots par element
+	for (const auto& c : created)
+	{
+		SCOPED_TRACE (c.first);
+		SharedObject s;
+		const cgmax::Chunk topology = SharedObject::group (0x2765, { s.block (c.first, std::vector<int32_t> (10 * c.second)) });
+		const cgmax::Chunk context = SharedObject::group (0x2500, { SharedObject::group (0x2512, { topology }) });
+		cgmax::ModifierStack stack;
+		stack.entries = { { &context, &context }, { &context, &context } };
+		EXPECT_EQ (cgmax::costOf (stack, cgmax::MeshSize ()).repeated, cgmax::kStageCost + 10u);
+	}
+}
+
+TEST (TEST_cgmesh_io_max, damaged_edit_meshes_do_not_crash)
+{
+	const std::string bytes = fileBytes (kEditFile);
+	ASSERT_FALSE (bytes.empty ());
+	const std::string tmp = "./test/data/max/__damaged_edit__.max";
+	const auto load = [] (Mesh& m, const char* path, std::set<std::string>& lines) {
+		::testing::internal::CaptureStderr ();
+		const bool ok = m.load (path) == 0;
+		lines = editMeshLines (::testing::internal::GetCapturedStderr ());
+		return ok;
+	};
+	std::set<std::string> healthy, lines;
+	{
+		Mesh m;
+		ASSERT_TRUE (load (m, kEditFile, healthy));
+	}
+	int loaded = 0, changed = 0;
+	for (size_t n = 0; n < bytes.size (); n += 331)
+	{
+		std::string damaged = bytes;
+		damaged[n] = (char)(damaged[n] ^ 0xFF);
+		{
+			std::ofstream out (tmp, std::ios::binary | std::ios::trunc);
+			out.write (damaged.data (), (std::streamsize)damaged.size ());
+		}
+		Mesh m;
+		if (!load (m, tmp.c_str (), lines))
+			continue;
+		++loaded;
+		changed += lines != healthy;
+		for (unsigned int f = 0; f < m.GetNFaces (); ++f)
+			for (int k = 0; k < 3; ++k)
+				EXPECT_LT ((unsigned int)m.GetFaceVertex (f, k), m.GetNVertices ());
+	}
+	EXPECT_GT (loaded, 50);
+	EXPECT_GT (changed, 15) << "les alterations doivent atteindre les donnees d'edition";
+	std::remove (tmp.c_str ());
+}
+
+// ---------------------------------------------------------------------------
+//  XForm, UVW Map, Box et Tube (max_legacy_transform.cpp, max_legacy_primitives.cpp)
+// ---------------------------------------------------------------------------
+
+// Coin par coin : position, normale (donc groupes de lissage), UV, et materiau de la face.
+TEST_P (ModifierEffect, gives_the_expected_mesh)
+{
+	Mesh* actual = partNamed (m_vm, GetParam ());
+	Mesh* expected = partNamed (m_vm, std::string (GetParam ()) + "=");
+	ASSERT_TRUE (actual && expected) << m_err;
+	ASSERT_EQ (actual->GetNFaces (), expected->GetNFaces ());
+	ASSERT_EQ (actual->GetTextureCoordinates ().empty (), expected->GetTextureCoordinates ().empty ());
+	const auto expectNear = [] (const std::vector<float>& a, unsigned int i, const std::vector<float>& b, unsigned int j, unsigned int n) {
+		for (unsigned int c = 0; c < n; ++c)
+			EXPECT_NEAR (a[n * i + c], b[n * j + c], 3e-5f) << c;
+	};
+	for (unsigned int f = 0; f < expected->GetNFaces (); ++f)
+	{
+		SCOPED_TRACE (f);
+		for (int k = 0; k < 3; ++k)
+		{
+			const unsigned int i = (unsigned int)actual->GetFaceVertex (f, k), j = (unsigned int)expected->GetFaceVertex (f, k);
+			expectNear (actual->GetVertices (), i, expected->GetVertices (), j, 3);
+			expectNear (actual->GetVertexNormals (), i, expected->GetVertexNormals (), j, 3);
+			if (!expected->GetTextureCoordinates ().empty ())
+				expectNear (actual->GetTextureCoordinates (), i, expected->GetTextureCoordinates (), j, 2);
+		}
+		EXPECT_EQ (actual->GetMaterial ((unsigned int)actual->FaceAt (f)->GetMaterialId ())->GetName (),
+		           expected->GetMaterial ((unsigned int)expected->FaceAt (f)->GetMaterialId ())->GetName ());
+	}
+}
+
+INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, ModifierEffect,
+	::testing::Values ("Shifted", "Rotated", "Scaled", "Composed", "Linear", "NoisyScale", "Twice", "EditedAfter", "NearBox", "OtherRange", "NamedXForm", "Mapped", "MappedBetween", "Box", "BoxBare", "BoxLongVersion", "Tube", "TubeSwapped", "TubeTriangle", "BoxMoved", "BoxEdited", "BoxReplaced", "BoxReplacedBare"),
+	[] (const ::testing::TestParamInfo<const char*>& info) { return std::string (info.param); });
+
+TEST_P (ModifierRefusal, drops_the_node_and_says_why)
+{
+	expectRefused (GetParam ().node, GetParam ().reason);
+}
+
+INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, ModifierRefusal, ::testing::Values (
+	Refusal { "Centred", "XForm: centre away from the origin of the object" },
+	Refusal { "WithMatrix", "XForm: unknown block 0x2510 in 0x2500" },
+	Refusal { "Animated", "XForm: animated transform" },
+	Refusal { "AnimatedTurn", "XForm: animated transform" },
+	Refusal { "Uneven", "XForm: non-uniform scale" },
+	Refusal { "UnevenZ", "XForm: non-uniform scale" },
+	Refusal { "Mirrored", "XForm: negative or null scale" },
+	Refusal { "MirroredThrough", "XForm: negative or null scale" },
+	Refusal { "Flattened", "XForm: negative or null scale" },
+	Refusal { "LowBox", "XForm: made for another mesh" },
+	Refusal { "HighBox", "XForm: made for another mesh" },
+	Refusal { "NanBox", "XForm: made for another mesh" },
+	Refusal { "NanMove", "XForm: non-finite transform" },
+	Refusal { "InfiniteScale", "XForm: non-finite transform" },
+	Refusal { "NanScaleAxis", "XForm: non-finite transform" },
+	Refusal { "NullTurn", "XForm: invalid rotation" },
+	Refusal { "LongTurn", "XForm: invalid rotation" },
+	Refusal { "Overflowing", "XForm: scale out of range" },
+	Refusal { "Shrunk", "XForm: scale out of range" },
+	Refusal { "Swollen", "XForm: scale out of range" },
+	Refusal { "OverflowingTwice", "non-finite coordinates" },
+	Refusal { "Odd2035", "XForm: missing or unknown block 0x2035" },
+	Refusal { "No2035", "XForm: missing or unknown block 0x2035" },
+	Refusal { "Odd2500", "XForm: missing or unknown block 0x2500" },
+	Refusal { "No2500", "XForm: missing or unknown block 0x2500" },
+	Refusal { "Odd3002", "XForm: missing or unknown block 0x3002" },
+	Refusal { "No3002", "XForm: missing or unknown block 0x3002" },
+	Refusal { "Odd3003", "XForm: missing or unknown block 0x3003" },
+	Refusal { "No3003", "XForm: missing or unknown block 0x3003" },
+	Refusal { "Odd7230", "XForm: missing or unknown block 0x7230" },
+	Refusal { "No7230", "XForm: missing or unknown block 0x7230" },
+	Refusal { "Odd7231", "XForm: missing or unknown block 0x7231" },
+	Refusal { "No7231", "XForm: missing or unknown block 0x7231" },
+	Refusal { "OddRange", "XForm: missing or unknown block 0x2500" },
+	Refusal { "TwoLists", "inconsistent modifier stack" },
+	Refusal { "BothLists", "inconsistent modifier stack" },
+	Refusal { "RaggedList", "inconsistent modifier stack" },
+	Refusal { "EmptyList", "inconsistent modifier stack" },
+	Refusal { "SparseCount", "inconsistent modifier stack" },
+	Refusal { "SparseDouble", "inconsistent modifier stack" },
+	Refusal { "SparseTwice", "inconsistent modifier stack" },
+	Refusal { "SparseOutside", "inconsistent modifier stack" },
+	Refusal { "SparseRagged", "inconsistent modifier stack" },
+	Refusal { "SparseEmpty", "inconsistent modifier stack" },
+	Refusal { "TwoEnds", "inconsistent modifier stack" },
+	Refusal { "NoEnd", "inconsistent modifier stack" },
+	Refusal { "XFormFlags", "XForm: unknown flags in block 0x2513" },
+	Refusal { "XFormShortBox", "XForm: missing or invalid block 0x2511 or 0x2513" },
+	Refusal { "XFormShortFlags", "XForm: missing or invalid block 0x2511 or 0x2513" },
+	Refusal { "XFormContextBlock", "XForm: unknown block 0x2599 in 0x2500" },
+	Refusal { "XFormOwnBlock", "XForm: too many blocks in the modifier or its context" },
+	Refusal { "XFormFullHeader", "XForm: missing or invalid block 0x39bf" },
+	Refusal { "XFormFewReferences", "XForm: missing or invalid references" },
+	Refusal { "XFormThirdReference", "XForm: missing or invalid references" },
+	Refusal { "ShortPrs", "XForm: missing or invalid references" },
+	Refusal { "NoController", "XForm: unknown controller" },
+	Refusal { "OddPosition", "XForm: unknown controller" },
+	Refusal { "OddTurn", "XForm: unknown controller" },
+	Refusal { "OddScale", "XForm: unknown controller" },
+	Refusal { "OddCentre", "XForm: unknown controller" },
+	Refusal { "OddPrs", "XForm: unknown block 0x7232 in 0x0004" },
+	Refusal { "LinkedController", "XForm: missing or unknown block 0x2035" },
+	Refusal { "ControllerBlock", "XForm: unknown block 0x2599 in 0x001c" },
+	Refusal { "ShortValue", "XForm: missing or invalid controller value 0x2505" },
+	Refusal { "NanVertex", "XForm: non-finite coordinates" },
+	Refusal { "XFormAfterEdit", "XForm: applied to the result of an Edit Mesh" },
+	Refusal { "XFormAfterEmptied", "mesh without faces once edited" },
+	Refusal { "MapFlags", "UVW Map: unknown flags in block 0x2513" },
+	Refusal { "MapMatrix", "UVW Map: missing or invalid block 0x2510 or 0x2511" },
+	Refusal { "MapBox", "UVW Map: missing or invalid block 0x2510 or 0x2511" },
+	Refusal { "MapContextBlock", "UVW Map: unknown block 0x2512 in 0x2500" },
+	Refusal { "MapHeader", "UVW Map: missing or invalid block 0x39bf" },
+	Refusal { "MapOwnBlock", "UVW Map: unknown block 0x2800 in 0x0015" },
+	Refusal { "UvOnKeptBox", "Edit Mesh: UVs of the created faces do not match the mesh" },
+	Refusal { "PartlyReplaced", "Edit Mesh: UVs of the created faces do not match the mesh" },
+	Refusal { "BoxNegative", "Box: dimension negative, null or out of range" },
+	Refusal { "BoxNegativeLength", "Box: dimension negative, null or out of range" },
+	Refusal { "BoxFlat", "Box: dimension negative, null or out of range" },
+	Refusal { "BoxNan", "Box: dimension negative, null or out of range" },
+	Refusal { "BoxInfinite", "Box: dimension negative, null or out of range" },
+	Refusal { "BoxHuge", "Box: dimension negative, null or out of range" },
+	Refusal { "BadBoxUnderMap", "Box: dimension negative, null or out of range" },
+	Refusal { "BoxSegments3", "Box: several segments" },
+	Refusal { "BoxSegments4", "Box: several segments" },
+	Refusal { "BoxSegments5", "Box: several segments" },
+	Refusal { "BoxMapped", "Box: generated mapping coordinates" },
+	Refusal { "BoxAnimated", "Box: parameter 1 animated or of unknown type" },
+	Refusal { "BoxOddType", "Box: parameter 0 animated or of unknown type" },
+	Refusal { "BoxLongValue", "Box: parameter 2 animated or of unknown type" },
+	Refusal { "BoxFew", "Box: unexpected number of parameters" },
+	Refusal { "BoxMany", "Box: unexpected number of parameters" },
+	Refusal { "BoxTwice", "Box: invalid parameter list" },
+	Refusal { "BoxRank", "Box: invalid parameter list" },
+	Refusal { "BoxCount", "Box: unknown version of the parameters" },
+	Refusal { "BoxVersion", "Box: unknown version of the parameters" },
+	Refusal { "BoxVersionSize", "Box: unknown version of the parameters" },
+	Refusal { "BoxHighVersion", "Box: unknown version of the parameters" },
+	Refusal { "BoxSpacer", "Box: parameter 0 animated or of unknown type" },
+	Refusal { "BoxExtra", "Box: parameter 0 animated or of unknown type" },
+	Refusal { "BoxNoBlock", "Box: missing parameters" },
+	Refusal { "BoxOwnBlock", "Box: unknown block 0x2599 in 0x0016" },
+	Refusal { "BoxNoReference", "Box: missing or invalid references" },
+	Refusal { "TubeEqual", "Tube: equal radii" },
+	Refusal { "TubeNegative", "Tube: dimension negative, null or out of range" },
+	Refusal { "TubeSolid", "Tube: dimension negative, null or out of range" },
+	Refusal { "TubeDown", "Tube: dimension negative, null or out of range" },
+	Refusal { "TubeTwoSides", "Tube: number of sides out of range" },
+	Refusal { "TubeCrowded", "Tube: number of sides out of range" },
+	Refusal { "TubeHostile", "Tube: number of sides out of range" },
+	Refusal { "TubeSegments4", "Tube: several segments" },
+	Refusal { "TubeSegments5", "Tube: several segments" },
+	Refusal { "TubeFacets", "Tube: smoothing removed" },
+	Refusal { "TubeSliced", "Tube: slice" },
+	Refusal { "TubeFrom", "Tube: slice" },
+	Refusal { "TubeTo", "Tube: slice" },
+	Refusal { "TubeMapped", "Tube: generated mapping coordinates" },
+	Refusal { "TubeSmoothType", "Tube: parameter 6 animated or of unknown type" },
+	Refusal { "BoxOnDummy", "Box without a material, taken for a scene helper" },
+	Refusal { "BoxOnNothing", "Box without a material, taken for a scene helper" },
+	Refusal { "Twin", "Box without a material, taken for a scene helper (2 nodes)" },
+	Refusal { "Helper", "Box without a material, taken for a scene helper" },
+	Refusal { "HelperUnderMap", "Box without a material, taken for a scene helper" },
+	Refusal { "TubeHelper", "Tube without a material, taken for a scene helper" },
+	Refusal { "BallEdited", "base object \"Sphere\" not converted" }),
+	[] (const ::testing::TestParamInfo<Refusal>& info) { return std::string (info.param.node); });
+
+TEST_F (TEST_cgmesh_io_max_modifiers, every_node_is_either_converted_or_refused)
+{
+	EXPECT_EQ (m_vm.GetNMeshes (), 2u * 23u + 1u) << "les effets, leur double attendu et un maillage sans materiau";
+	EXPECT_NE (partNamed (m_vm, "Unpainted"), nullptr) << "la regle des reperes de construction ne vaut que pour les primitives";
+	EXPECT_EQ (skipped (), 124u) << m_err;
+	EXPECT_EQ (m_err.find ("\"?\""), std::string::npos) << m_err;
+}
+
+// Une ligne par noeud, quel que soit le nombre d'UVW Map.
+TEST_F (TEST_cgmesh_io_max_modifiers, an_ignored_mapping_is_reported_once_per_node)
+{
+	const std::string note = "UVW Map not converted, its textures may be missing or differ\n";
+	EXPECT_NE (m_err.find ("node \"Mapped\": " + note), std::string::npos) << m_err;
+	EXPECT_NE (m_err.find ("node \"MappedBetween\": Edit Mesh: smoothing groups of 1 face(s) not stored, those before the edit used; " + note),
+	           std::string::npos) << m_err;
+	size_t count = 0;
+	for (size_t at = m_err.find ("UVW Map not converted"); at != std::string::npos; at = m_err.find ("UVW Map not converted", at + 1))
+		++count;
+	EXPECT_EQ (count, 2u) << m_err;
+}
+
+// Volume signe, sans recours aux tables de faces : positif si les faces regardent dehors.
+TEST_F (TEST_cgmesh_io_max_modifiers, primitives_face_outwards_and_enclose_their_volume)
+{
+	const auto ring = [] (double outer, double inner, double height, double sides) {
+		return 0.5 * sides * std::sin (2.0 * 3.14159265358979323846 / sides) * (outer * outer - inner * inner) * height;
+	};
+	const std::pair<const char*, double> volumes[] = { { "Box", 2.0 * 3.0 * 4.0 }, { "BoxBare", 5.0 * 1.0 * 0.5 }, { "BoxMoved", 24.0 },
+		{ "Tube", ring (3, 2, 4, 5) }, { "TubeSwapped", ring (6, 1, 2, 24) }, { "TubeTriangle", ring (3, 2, 4, 3) } };
+	for (const auto& expected : volumes)
+	{
+		Mesh* m = partNamed (m_vm, expected.first);
+		ASSERT_NE (m, nullptr) << expected.first;
+		const std::vector<float> v = m->GetVertices ();
+		double volume = 0.0;
+		for (unsigned int f = 0; f < m->GetNFaces (); ++f)
+		{
+			double p[3][3];
+			for (int c = 0; c < 3; ++c)
+				for (int k = 0; k < 3; ++k)
+					p[c][k] = v[3 * (size_t)m->GetFaceVertex (f, c) + (size_t)k];
+			volume += (p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1]) - p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0])
+			           + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0])) / 6.0;
+		}
+		EXPECT_NEAR (volume, expected.second, 1e-4 * expected.second) << expected.first;
+	}
+}
+
+TEST_F (TEST_cgmesh_io_max_modifiers, objects_of_other_classes_are_counted_and_the_first_ones_named)
+{
+	EXPECT_NE (m_err.find ("7 node(s) with object class \"Sphere\" not converted: \"Ball0\", \"Ball1\", \"Ball2\", \"Ball3\", \"Ball4\"...\n"),
+	           std::string::npos) << m_err;
+}
+
+namespace {
+
+// Scene en memoire : classes des primitives et des controleurs d'un XForm.
+struct SharedPrimitive : SharedObject
+{
+	enum : uint16_t { tube = 5, paramBlock, xform, prs, position, rotation, scale, uvwMap };
+
+	SharedPrimitive ()
+	{
+		const std::vector<cgmax::ClassKey> more = {
+			{ 0x7B21, 0, 0x0010, "Tube" }, { 8, 0, 8, "ParamBlock" }, { 0x25215824, 0, 0x0810, "XForm" }, { 0x2005, 0, 0x9008, "PRS" },
+			{ 0x2008, 0, 0x900B, "Position" }, { 0x442313, 0, 0x900C, "Rotation" }, { 0x2010, 0, 0x900D, "Scale" },
+			{ 0xF72B1, 0, 0x0810, "UVW Map" } };
+		scene.classes.insert (scene.classes.end (), more.begin (), more.end ());
+	}
+	static int32_t bits (float f)
+	{
+		int32_t i;
+		std::memcpy (&i, &f, 4);
+		return i;
+	}
+	// Maillage de `count` triangles confondus, d'ID 0, 1, 2..., avec UV.
+	int32_t triangles (int32_t count)
+	{
+		const int32_t one = bits (1.f);
+		std::vector<int32_t> faces { count }, corners;
+		for (int32_t i = 0; i < count; ++i)
+		{
+			faces.insert (faces.end (), { 0, 1, 2, 0, i << 16 });
+			corners.insert (corners.end (), { 0, 1, 2 });
+		}
+		const std::vector<int32_t> points { 3, 0, 0, 0, one, 0, 0, 0, one, 0 };
+		return add (group (mesh, { group (0x08FE, { block (0x0914, points), block (0x0912, faces), block (0x0916, points), block (0x0918, corners) }) }));
+	}
+	// `more` : blocs de plus dans l'objet, dans ses parametres.
+	int32_t addTube (int32_t sides, const std::vector<cgmax::Chunk>& more = {}, const std::vector<cgmax::Chunk>& moreParameters = {})
+	{
+		cgmax::Chunk version = block (0x0005, { 1 });
+		version.size = 2;
+		std::vector<cgmax::Chunk> children { block (0x0001, { 11 }), version };
+		const int32_t values[11] = { bits (1.f), bits (2.f), bits (1.f), sides, 1, 1, 1, 0, 0, 0, 0 };
+		for (int32_t i = 0; i < 11; ++i)
+			children.push_back (group (0x0002, { block (0x0003, { i }), block (i < 3 || i == 8 || i == 9 ? 0x0100 : i == 6 ? 0x0104 : 0x0101, { values[i] }) }));
+		children.insert (children.end (), moreParameters.begin (), moreParameters.end ());
+		const int32_t parameters = add (group (paramBlock, std::move (children)));
+		std::vector<cgmax::Chunk> own { block (0x2034, { parameters }) };
+		own.insert (own.end (), more.begin (), more.end ());
+		return add (group (tube, std::move (own)));
+	}
+};
+
+}  // namespace
+
+// Les faces d'une primitive ne tiennent a aucun octet du fichier : toutes comptent comme
+// repetees, que les noeuds partagent l'objet ou non, sous une pile ou non.
+TEST (TEST_cgmesh_io_max, fabricated_triangles_are_charged_as_repeated)
+{
+	const char* const refused = "too many triangles";
+	enum Way { shared, distinct, stacked };
+	for (const Way way : { shared, distinct, stacked })
+		for (const size_t count : { (size_t)250, (size_t)251 })   // 8 000 triangles chacun, plafond 2 000 000
+		{
+			SCOPED_TRACE (testing::Message () << way << ' ' << count);
+			SharedPrimitive s;
+			int32_t object = -1;
+			for (size_t i = 0; i < (way == shared ? 1 : count); ++i)
+			{
+				object = s.addTube (1000);
+				if (way == stacked)
+					object = s.stack (s.add (SharedObject::group (SharedPrimitive::uvwMap, {})), SharedObject::group (0x2500, {}), object);
+				if (way != shared && i + 1 < count)
+					s.scene.objects.push_back (SharedObject::group (SharedObject::node, { s.block (0x2034, { -1, object }) }));
+			}
+			const auto run = s.read (object, way == shared ? count : 1);
+			EXPECT_EQ (run.first.find (refused) != std::string::npos, count == 251) << run.first.substr (0, 400);
+			EXPECT_LT (run.second, kSeconds);
+		}
+}
+
+// Un etage de plus sur une primitive partagee recopie son maillage.
+TEST (TEST_cgmesh_io_max, stages_over_a_primitive_are_charged)
+{
+	SharedPrimitive s;
+	const int32_t map = s.add (SharedObject::group (SharedPrimitive::uvwMap, {}));
+	const auto run = s.read (s.stack (map, SharedObject::group (0x2500, {}), s.addTube (1000), 64), 4);   // 4 x 64 x 8 000
+	EXPECT_NE (run.first.find ("too many triangles"), std::string::npos) << run.first;
+}
+
+// Un objet encombre, a n'importe quel niveau, est refuse sans etre parcouru par chaque noeud.
+TEST (TEST_cgmesh_io_max, crowded_modifiers_and_primitives_are_not_scanned_for_every_node)
+{
+	const std::vector<cgmax::Chunk> crowd (kCrowd, SharedObject::group (0x7777, {}));
+	enum Crowded { primitive, parameters, parameter, header, references, prs, controller, centre, map };
+	for (const Crowded where : { primitive, parameters, parameter, header, references, prs, controller, centre, map })
+	{
+		SCOPED_TRACE (where);
+		SharedPrimitive s;
+		const auto with = [&] (Crowded c, std::vector<cgmax::Chunk> children) {
+			if (where == c)
+				children.insert (children.end (), crowd.begin (), crowd.end ());
+			return children;
+		};
+		int32_t object = -1;
+		if (where == primitive || where == parameters)
+			object = where == primitive ? s.addTube (8, crowd) : s.addTube (8, {}, crowd);
+		else if (where == parameter)
+		{
+			object = s.addTube (8);
+			std::vector<cgmax::Chunk>& first = s.scene.objects[(size_t)object - 1].children[2].children;
+			first.insert (first.begin (), crowd.begin (), crowd.end ());
+		}
+		else
+		{
+			const int32_t base = s.add (SharedObject::group (SharedObject::mesh, { SharedObject::group (0x08FE, {
+				s.block (0x0914, { 1, 0, 0, 0 }), s.block (0x0912, { 1, 0, 0, 0, 0, 0 }) }) }));
+			const cgmax::Chunk own = SharedObject::group (0x39BF, with (header, { s.block (0x0100, {}) }));
+			const cgmax::Chunk box = s.block (0x2511, std::vector<int32_t> (6)), flags = s.block (0x2513, { 0 });
+			if (where == map)
+				object = s.stack (s.add (SharedObject::group (SharedPrimitive::uvwMap, { own })),
+				                  SharedObject::group (0x2500, with (map, { box, flags })), base);
+			else
+			{
+				const int32_t one = SharedPrimitive::bits (1.f);
+				const int32_t p = s.add (SharedObject::group (SharedPrimitive::position, with (controller, { s.block (0x2503, { 0, 0, 0 }) })));
+				const int32_t c = s.add (SharedObject::group (SharedPrimitive::position, with (centre, { s.block (0x2503, { 0, 0, 0 }) })));
+				const int32_t q = s.add (SharedObject::group (SharedPrimitive::rotation, { s.block (0x2504, { 0, 0, 0, one }) }));
+				const int32_t k = s.add (SharedObject::group (SharedPrimitive::scale, { s.block (0x2505, { one, one, one, 0, 0, 0, one }) }));
+				const int32_t t = s.add (SharedObject::group (SharedPrimitive::prs, with (prs, { s.block (0x2034, { p, q, k }) })));
+				std::vector<int32_t> refs { t, c, -1 };
+				if (where == references)
+					refs.resize (kCrowd, -1);
+				object = s.stack (s.add (SharedObject::group (SharedPrimitive::xform, { s.block (0x2034, refs), own })),
+				                  SharedObject::group (0x2500, { box, flags }), base);
+			}
+		}
+		const auto run = s.read (object, 20000);
+		EXPECT_NE (run.first.find (where < header ? "Tube: " : where == map ? "UVW Map: " : "XForm: "), std::string::npos) << run.first.substr (0, 400);
+		EXPECT_LT (run.second, kSeconds);
+	}
+}
+
+// Lire un etage coute meme sur un maillage vide : le budget le compte, et la pile d'un
+// objet partage n'est lue qu'une fois.
+TEST (TEST_cgmesh_io_max, stages_over_an_empty_mesh_are_charged)
+{
+	SharedPrimitive s;
+	const int32_t base = s.add (SharedObject::group (SharedObject::mesh, { SharedObject::group (0x08FE, {
+		s.block (0x0914, { 0 }), s.block (0x0912, { 0 }) }) }));
+	const int32_t map = s.add (SharedObject::group (SharedPrimitive::uvwMap, {}));
+	const auto run = s.read (s.stack (map, SharedObject::group (0x2500, {}), base, 64), 80000);
+	EXPECT_NE (run.first.find ("too many triangles"), std::string::npos) << run.first.substr (0, 400);
+	EXPECT_LT (run.second, kSeconds);
+}
+
+TEST (TEST_cgmesh_io_max, a_shared_stack_is_read_once)
+{
+	SharedPrimitive s;
+	int32_t object = s.add (SharedObject::group (SharedObject::foreignObject, {}));
+	for (int level = 0; level < 63; ++level)
+		object = s.stack (-1, cgmax::Chunk (), object, 0);
+	const auto run = s.read (object, 300000);
+	EXPECT_NE (run.first.find ("base object \"Blob\" not converted (300000 nodes)\n"), std::string::npos) << run.first.substr (0, 400);
+	EXPECT_LT (run.second, kSeconds);
+}
+
+// Une transformation, ses controleurs et un materiau composite servent a tous les noeuds
+// pour le prix d'une lecture.
+TEST (TEST_cgmesh_io_max, shared_transforms_and_materials_are_scanned_once)
+{
+	const std::vector<cgmax::Chunk> crowd (kCrowd, SharedObject::group (0x7777, {}));
+	enum Crowded { references, prsBlocks, controllerBlocks, distinctPrs, multiDense, multiSparse, multiBlocks };
+	for (const Crowded where : { references, prsBlocks, controllerBlocks, distinctPrs, multiDense, multiSparse, multiBlocks })
+	{
+		SCOPED_TRACE (where);
+		SharedPrimitive s;
+		const uint16_t multi = (uint16_t)s.scene.classes.size ();
+		s.scene.classes.push_back ({ 0x200, 0, 0x0C00, "Multi" });
+		const int32_t triangle = s.triangles (1);
+		const auto with = [&] (bool crowded, std::vector<cgmax::Chunk> children) {
+			if (crowded)
+				children.insert (children.begin (), crowd.begin (), crowd.end ());
+			return children;
+		};
+		const int32_t p = s.add (SharedObject::group (SharedPrimitive::position,
+			with (where == controllerBlocks || where == distinctPrs, { s.block (0x2503, { 0, 0, 0 }) })));
+		std::vector<int32_t> refs { p, -1, -1 };
+		if (where == references)
+			refs.resize (kCrowd, -1);
+		const int32_t t = s.add (SharedObject::group (SharedPrimitive::prs, with (where == prsBlocks, { s.block (0x2034, refs) })));
+		int32_t material = -1;
+		if (where == multiDense || where == multiBlocks)
+			material = s.add (SharedObject::group (multi, with (where == multiBlocks,
+				{ s.block (0x2034, std::vector<int32_t> (where == multiDense ? kCrowd : 1, -1)) })));
+		else if (where == multiSparse)
+		{
+			std::vector<int32_t> pairs { (int32_t)kCrowd };
+			for (size_t i = 0; i < kCrowd; ++i)
+				pairs.insert (pairs.end (), { (int32_t)i, -1 });
+			material = s.add (SharedObject::group (multi, { s.block (0x2035, pairs) }));
+		}
+		const size_t count = 20000;
+		if (where == distinctPrs)
+			for (size_t i = 0; i < count; ++i)
+			{
+				const int32_t own = s.add (SharedObject::group (SharedPrimitive::prs, { s.block (0x2034, { p, -1, -1 }) }));
+				s.scene.objects.push_back (SharedObject::group (SharedObject::node, { s.block (0x2034, { own, triangle }) }));
+			}
+		const auto run = where == distinctPrs ? s.read () : s.read (triangle, count, where < multiDense ? t : -1, material);
+		EXPECT_NE (run.first.find ("faces without a readable material"), std::string::npos) << run.first.substr (0, 400);
+		EXPECT_LT (run.second, kSeconds);
+	}
+}
+
+// Meme regle pour ce que designent plusieurs materiaux.
+TEST (TEST_cgmesh_io_max, objects_shared_by_materials_are_scanned_once)
+{
+	const std::vector<cgmax::Chunk> crowd (kCrowd, SharedObject::group (0x7777, {}));
+	enum Crowded { parameterBlock, mapReferences, mapBlocks, amount, bitmapReferences, bitmapBlocks, path, composite };
+	for (const Crowded where : { parameterBlock, mapReferences, mapBlocks, amount, bitmapReferences, bitmapBlocks, path, composite })
+	{
+		SCOPED_TRACE (where);
+		SharedPrimitive s;
+		const uint16_t first = (uint16_t)s.scene.classes.size ();
+		s.scene.classes.insert (s.scene.classes.end (), { { 0x200, 0, 0x0C00, "Multi" }, { 2, 0, 0x0C00, "Standard" }, { 0x1200, 0, 0x1080, "Texmaps" },
+			{ 0x2001, 0, 0x9007, "Float" }, { 0x240, 0, 0x0C10, "Bitmap" }, { 0x280, 0, 0x0C10, "Composite" } });
+		const auto add = [&] (int cls, bool crowded, std::vector<cgmax::Chunk> children) {
+			if (crowded)
+				children.insert (children.begin (), crowd.begin (), crowd.end ());
+			return s.add (SharedObject::group ((uint16_t)(first + cls), std::move (children)));
+		};
+		const int32_t one = SharedPrimitive::bits (1.f);
+		std::vector<cgmax::Chunk> values;
+		if (where == parameterBlock || where == bitmapReferences)
+			for (int32_t i = 0; i < 200000; ++i)
+				values.push_back (SharedObject::group (0x0002, { s.block (0x0003, { i }), s.block (0x0100, { one }) }));
+		const int32_t parameters = s.add (SharedObject::group (SharedPrimitive::paramBlock, values));
+		std::vector<int32_t> refs (where == bitmapReferences ? 100000 : 1, parameters);
+		const std::vector<int32_t> quad { 0x00750071, 0x00640061, 0x0070002E, 0x0067006E };   // quad.png
+		const cgmax::Chunk name = s.block (0x1230, where == path ? std::vector<int32_t> (2000000, 0x00410041) : quad);
+		const int32_t bitmap = add (4, where == bitmapBlocks, { s.block (0x2034, refs), SharedObject::group (0x5010, { name }) });
+		const int32_t layers = add (5, false, { s.block (0x2034, std::vector<int32_t> (kCrowd, 0x7FFFFFF)) });
+		const int32_t amounts = add (3, where == amount, { s.block (0x2501, { one }) });
+		std::vector<int32_t> slots (where == mapReferences ? kCrowd : 24, -1);
+		slots[2] = amounts;
+		slots[3] = where == composite ? layers : bitmap;
+		const int32_t maps = add (2, where == mapBlocks, { s.block (0x2034, slots) });
+		const int32_t count = 15000;
+		std::vector<int32_t> standards;
+		for (int32_t i = 0; i < count; ++i)
+			standards.push_back (add (1, false, { s.block (0x2034, { parameters, maps }) }));
+		const int32_t material = add (0, false, { s.block (0x2034, standards) });
+		s.scene.objects.push_back (SharedObject::group (SharedObject::node, { s.block (0x2034, { -1, s.triangles (count), -1, material }) }));
+		const auto run = s.read ("./test/data/max/shared.max");
+		EXPECT_EQ (run.first.find ("too many references, remainder ignored") != std::string::npos, where == bitmapReferences) << run.first.substr (0, 400);
+		EXPECT_EQ (run.first.find ("skipped"), std::string::npos) << run.first.substr (0, 400);
+		EXPECT_LT (run.second, kSeconds);
+	}
+}
+
+// Le nombre et la longueur des lignes ne suivent ni les noeuds ni les classes du fichier.
+TEST (TEST_cgmesh_io_max, messages_are_bounded)
+{
+	{
+		SharedPrimitive s;
+		const int32_t broken = s.add (SharedObject::group (SharedObject::mesh, {}));
+		for (int32_t i = 0; i < 5000; ++i)   // noms distincts de deux caracteres
+			s.scene.objects.push_back (SharedObject::group (SharedObject::node, { s.block (0x2034, { -1, broken }),
+				s.block (0x0962, { (0x4000 + i / 100) | (0x4000 + i % 100) << 16 }) }));
+		const std::string err = s.read ().first;
+		EXPECT_EQ (std::count (err.begin (), err.end (), '\n'), 1000 + 2) << "les noeuds, leur reste et l'absence de maillage";
+		EXPECT_NE (err.find ("4000 other skipped node(s) not listed"), std::string::npos);
+	}
+	{
+		SharedObject s;
+		const int32_t base = s.add (SharedObject::group (SharedObject::mesh, {}));
+		std::vector<int32_t> refs;
+		for (int i = 0; i < 20; ++i)
+		{
+			s.scene.classes.push_back ({ 0x200u + i, 0, 0x0810, "Bend" + std::to_string (i) });
+			refs.push_back (s.add (SharedObject::group ((uint16_t)(s.scene.classes.size () - 1), {})));
+		}
+		refs.push_back (base);
+		std::vector<cgmax::Chunk> children (20, SharedObject::group (0x2500, {}));
+		children.push_back (s.block (0x2034, refs));
+		children.push_back (s.block (0x2501, {}));
+		const std::string err = s.read (s.add (SharedObject::group (SharedObject::derived, children)), 1).first;
+		EXPECT_NE (err.find ("\"Bend4\"... not converted"), std::string::npos) << err;
+		EXPECT_EQ (err.find ("\"Bend5\""), std::string::npos) << err;
+	}
+	{
+		cgmax::Reporter report ("test");
+		::testing::internal::CaptureStderr ();
+		for (int i = 0; i < 5000; ++i)
+			report.once ("line " + std::to_string (i));
+		const std::string err = ::testing::internal::GetCapturedStderr ();
+		EXPECT_EQ (std::count (err.begin (), err.end (), '\n'), (std::ptrdiff_t)cgmax::Reporter::kMaxMessages + 1);
+		EXPECT_NE (err.find ("too many messages"), std::string::npos);
+	}
+}
+
+// Les noeuds ecartes, puis les classes non lues, passent avant les remarques et les
+// materiaux, meme quand ceux-ci atteignent le plafond.
+TEST (TEST_cgmesh_io_max, what_is_missing_is_reported_first)
+{
+	SharedPrimitive s;
+	const uint16_t standard = (uint16_t)s.scene.classes.size ();
+	s.scene.classes.push_back ({ 2, 0, 0x0C00, "Standard" });
+	s.scene.classes.push_back ({ 0x1200, 0, 0x1080, "Texmaps" });
+	s.scene.classes.push_back ({ 0x240, 0, 0x0C10, "Bitmap" });
+	const auto name = [&] (uint16_t id, int32_t i) { return s.block (id, { (0x4000 + i / 100) | (0x4000 + i % 100) << 16 }); };
+	const auto addNode = [&] (std::vector<int32_t> refs, int32_t i) {
+		s.scene.objects.push_back (SharedObject::group (SharedObject::node, { s.block (0x2034, refs), name (0x0962, i) }));
+	};
+	const int32_t mesh = s.triangles (1);
+	const int32_t blocks = s.add (SharedObject::group (SharedPrimitive::paramBlock, {}));
+	const int32_t odd = s.add (SharedObject::group (SharedPrimitive::rotation, {}));   // pas un Position/Rotation/Scale
+	std::vector<int32_t> slots (24, -1);
+	slots[3] = s.add (SharedObject::group ((uint16_t)(standard + 2), {}));
+	const int32_t maps = s.add (SharedObject::group ((uint16_t)(standard + 1), { s.block (0x2034, slots) }));
+	for (int32_t i = 0; i < 2500; ++i)
+		addNode ({ odd, mesh, -1, s.add (SharedObject::group (standard, { s.block (0x2034, { blocks, maps }), SharedObject::group (0x4000, { name (0x4001, i) }) })) }, i);
+	addNode ({ -1, s.add (SharedObject::group (SharedObject::foreignObject, {})) }, 5000);
+	addNode ({ -1, s.add (SharedObject::group (SharedObject::mesh, {})) }, 5001);
+
+	const std::string err = s.read ().first;
+	const size_t skipped = err.find (" skipped: "), foreign = err.find ("object class \"Blob\""), note = err.find ("transform controller"),
+	             material = err.find ("bitmap without a file name");
+	ASSERT_NE (material, std::string::npos) << err.substr (0, 2000);
+	EXPECT_EQ (std::count (err.begin (), err.begin () + (std::ptrdiff_t)skipped, '\n'), 0) << err.substr (0, 400);
+	EXPECT_LT (skipped, foreign);
+	EXPECT_LT (foreign, note);
+	EXPECT_LT (note, material);
+	EXPECT_NE (err.find ("2000 other message(s) about nodes not shown"), std::string::npos);
+	EXPECT_EQ (std::count (err.begin (), err.end (), '\n'), (std::ptrdiff_t)cgmax::Reporter::kMaxMessages + 1);
+	const size_t many = err.find ("too many messages");
+	ASSERT_NE (many, std::string::npos);
+	EXPECT_EQ (err.find ("too many messages", many + 1), std::string::npos);
+}
+
+// Une image ecartee dit pourquoi.
+TEST (TEST_cgmesh_io_max, an_ignored_bitmap_gives_its_reason)
+{
+	SharedPrimitive tool;
+	const cgmax::Chunk path = tool.block (0x1230, { 0x00410041 });
+	const std::pair<std::vector<cgmax::Chunk>, const char*> cases[] = {
+		{ {}, "bitmap without a file name" },
+		{ { SharedObject::group (0x5010, {}) }, "bitmap without a file name" },
+		{ { SharedObject::group (0x5010, { tool.block (0x1230, std::vector<int32_t> (1025, 0x00410041)) }) }, "bitmap ignored, file name too long" },
+		{ { SharedObject::group (0x5010, std::vector<cgmax::Chunk> (17, path)) }, "bitmap ignored, too many blocks in 0x5010" },
+		{ { SharedObject::group (0x5010, { tool.block (0x1230, std::vector<int32_t> (1024, 0x00410041)) }) }, nullptr },
+		{ { SharedObject::group (0x5010, std::vector<cgmax::Chunk> (16, path)) }, nullptr } };
+	for (const auto& c : cases)
+	{
+		SCOPED_TRACE (c.second ? c.second : "image cherchee");
+		SharedPrimitive s;
+		const uint16_t first = (uint16_t)s.scene.classes.size ();
+		s.scene.classes.insert (s.scene.classes.end (), { { 2, 0, 0x0C00, "Standard" }, { 0x1200, 0, 0x1080, "Texmaps" }, { 0x240, 0, 0x0C10, "Bitmap" } });
+		std::vector<int32_t> slots (24, -1);
+		slots[3] = s.add (SharedObject::group ((uint16_t)(first + 2), c.first));
+		const int32_t maps = s.add (SharedObject::group ((uint16_t)(first + 1), { s.block (0x2034, slots) }));
+		const int32_t material = s.add (SharedObject::group (first, { s.block (0x2034, { -1, maps }) }));
+		const std::string err = s.read (s.triangles (1), 1, -1, material).first;
+		for (const char* message : { "bitmap without a file name", "bitmap ignored, file name too long", "bitmap ignored, too many blocks in 0x5010" })
+			EXPECT_EQ (err.find (message) != std::string::npos, c.second && std::string (c.second) == message) << message << "\n" << err.substr (0, 600);
+	}
+}
+
+// Le refus d'un .max n'est pas suivi d'une seconde lecture.
+TEST (TEST_cgmesh_io_max, a_refused_file_is_read_once)
+{
+	VMeshes vm;
+	::testing::internal::CaptureStderr ();
+	EXPECT_FALSE (VMeshesIO::load (vm, "./test/data/max/legacy_repeated.max"));
+	const std::string err = ::testing::internal::GetCapturedStderr ();
+	const size_t at = err.find ("too many triangles");
+	ASSERT_NE (at, std::string::npos) << err;
+	EXPECT_EQ (err.find ("too many triangles", at + 1), std::string::npos) << err;
+}
+
+TEST (TEST_cgmesh_io_max, damaged_modifiers_and_primitives_do_not_crash)
+{
+	const std::string bytes = fileBytes (kModifierFile);
+	ASSERT_FALSE (bytes.empty ());
+	const std::string tmp = "./test/data/max/__damaged_modifiers__.max";
+	std::string healthy;
+	int loaded = 0, changed = 0;
+	for (size_t n = 0; n <= bytes.size (); n += 661)
+	{
+		std::string damaged = bytes;
+		if (n != 0)
+			damaged[n - 1] = (char)(damaged[n - 1] ^ 0xFF);
+		{
+			std::ofstream out (tmp, std::ios::binary | std::ios::trunc);
+			out.write (damaged.data (), (std::streamsize)damaged.size ());
+		}
+		Mesh m;
+		::testing::internal::CaptureStderr ();
+		const bool ok = m.load (tmp.c_str ()) == 0;
+		const std::string err = ::testing::internal::GetCapturedStderr ();
+		if (n == 0)
+			healthy = err;
+		loaded += ok;
+		changed += ok && err != healthy;
+		for (unsigned int f = 0; f < m.GetNFaces (); ++f)
+			for (int k = 0; k < 3; ++k)
+				EXPECT_LT ((unsigned int)m.GetFaceVertex (f, k), m.GetNVertices ());
+	}
+	EXPECT_GT (loaded, 50);
+	EXPECT_GT (changed, 15) << "les alterations doivent atteindre les modificateurs";
+	std::remove (tmp.c_str ());
 }
 
 // ---------------------------------------------------------------------------
