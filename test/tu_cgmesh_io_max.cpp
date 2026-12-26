@@ -1,12 +1,15 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <deque>
 #include <fstream>
 #include <iterator>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -18,6 +21,7 @@
 #include "../src/cgmesh/material_pbr.h"
 #include "../src/cgmesh/max_file.h"
 #include "../src/cgmesh/max_legacy.h"
+#include "../src/cgmesh/max_legacy_edit_mesh.h"
 #include "../src/cgmesh/max_legacy_materials.h"
 #include "../src/cgmesh/mesh_io.h"
 #include "../src/cgmesh/png_encoder.h"
@@ -36,7 +40,10 @@
 //   * legacy_maps.max : un carre par arbre de cartes (max_legacy_materials.cpp) ;
 //   * legacy_relief_r1.max et _r2.max : un carre par cas de relief ;
 //   * legacy_relief_limits.max : couleurs et reliefs face aux plafonds ;
-//   * legacy_repeated.max : un maillage repete au-dela du plafond.
+//   * legacy_repeated.max et legacy_repeated_edit.max : un maillage repete au-dela du
+//     plafond, le second sous un Edit Mesh ;
+//   * legacy_edit_mesh.max : un noeud par effet d'un Edit Mesh, avec le maillage attendu,
+//     et un par motif de refus.
 
 namespace {
 
@@ -1010,6 +1017,392 @@ TEST (TEST_cgmesh_io_max, a_mesh_repeated_beyond_the_budget_is_refused)
 	EXPECT_NE (loaded, 0);
 	EXPECT_EQ (m.GetNFaces (), 0u);
 	EXPECT_NE (err.find ("too many triangles"), std::string::npos) << err;
+}
+
+// ---------------------------------------------------------------------------
+//  Edit Mesh (max_legacy_edit_mesh.cpp)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+constexpr const char* kEditFile = "./test/data/max/legacy_edit_mesh.max";
+
+// Un seul chargement du fichier par test : messages et maillages.
+class TEST_cgmesh_io_max_edit : public ::testing::Test
+{
+protected:
+	void SetUp () override
+	{
+		::testing::internal::CaptureStderr ();
+		const bool ok = VMeshesIO::load (m_vm, kEditFile);
+		m_err = ::testing::internal::GetCapturedStderr ();
+		ASSERT_TRUE (ok) << m_err;
+	}
+
+	VMeshes m_vm;
+	std::string m_err;
+};
+
+class EditMeshEffect : public TEST_cgmesh_io_max_edit, public ::testing::WithParamInterface<const char*> {};
+
+struct Refusal { const char* node; const char* reason; };
+
+void PrintTo (const Refusal& r, std::ostream* out) { *out << r.node; }
+
+class EditMeshRefusal : public TEST_cgmesh_io_max_edit, public ::testing::WithParamInterface<Refusal> {};
+
+}  // namespace
+
+// "X" porte l'Edit Mesh, "X=" le maillage attendu : memes positions, normales (donc
+// groupes de lissage), UV, faces et materiaux.
+TEST_P (EditMeshEffect, gives_the_expected_mesh)
+{
+	Mesh* actual = partNamed (m_vm, GetParam ());
+	Mesh* expected = partNamed (m_vm, std::string (GetParam ()) + "=");
+	ASSERT_TRUE (actual && expected) << m_err;
+	EXPECT_EQ (actual->GetVertices (), expected->GetVertices ());
+	EXPECT_EQ (actual->GetVertexNormals (), expected->GetVertexNormals ());
+	EXPECT_EQ (actual->GetTextureCoordinates (), expected->GetTextureCoordinates ());
+	ASSERT_EQ (actual->GetNFaces (), expected->GetNFaces ());
+	for (unsigned int f = 0; f < expected->GetNFaces (); ++f)
+	{
+		for (int k = 0; k < 3; ++k)
+			EXPECT_EQ (actual->GetFaceVertex (f, k), expected->GetFaceVertex (f, k)) << f;
+		EXPECT_EQ (actual->GetMaterial ((unsigned int)actual->FaceAt (f)->GetMaterialId ())->GetName (),
+		           expected->GetMaterial ((unsigned int)expected->FaceAt (f)->GetMaterialId ())->GetName ()) << f;
+	}
+}
+
+INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, EditMeshEffect,
+	::testing::Values ("Selection", "Moved", "Turned", "Painted", "OneGroup", "Deleted", "Trimmed", "Regrouped", "Attached", "AttachedBare",
+	                   "Split", "Stacked", "Nested"),
+	[] (const ::testing::TestParamInfo<const char*>& info) { return std::string (info.param); });
+
+// L'objet est ecarte, avec le noeud et le motif, et jamais rendu sous sa forme de base.
+TEST_P (EditMeshRefusal, drops_the_node_and_says_why)
+{
+	const std::string message = std::string ("node \"") + GetParam ().node + "\" skipped: " + GetParam ().reason + "\n";
+	EXPECT_NE (m_err.find (message), std::string::npos) << message << m_err;
+	EXPECT_EQ (partNamed (m_vm, GetParam ().node), nullptr);
+}
+
+INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, EditMeshRefusal, ::testing::Values (
+	Refusal { "XForm", "modifier(s) \"XForm\" not converted" },
+	Refusal { "XFormOverEdit", "modifier(s) \"XForm\" not converted" },
+	Refusal { "EditOverDummy", "base object \"Dummy\" not converted" },
+	Refusal { "XFormOverDummy", "modifier(s) \"XForm\" and base object \"Dummy\" not converted" },
+	Refusal { "OddModifier", "Edit Mesh: unknown block 0x0110 in 0x39bf" },
+	Refusal { "LostContext", "inconsistent modifier stack" },
+	Refusal { "Cyclic", "modifier stack too deep or cyclic" },
+	Refusal { "CyclicBare", "modifier stack too deep or cyclic" },
+	Refusal { "TooManyBlocks", "modifier stack too deep or cyclic" },
+	Refusal { "TooDeep", "modifier stack too deep or cyclic" },
+	Refusal { "UnknownTopology", "Edit Mesh: unknown block 0x2799 in 0x2765" },
+	Refusal { "UnknownData", "Edit Mesh: unknown block 0x2799 in 0x2512" },
+	Refusal { "UnknownFlags", "Edit Mesh: unknown flags in block 0x2513" },
+	Refusal { "UnknownKind", "Edit Mesh: unknown value in block 0x2740" },
+	Refusal { "UnknownAttributes", "Edit Mesh: unknown face attributes in block 0x2830" },
+	Refusal { "NoTopology", "Edit Mesh: missing block 0x2765" },
+	Refusal { "OtherVertices", "Edit Mesh: made for another mesh" },
+	Refusal { "OtherFaces", "Edit Mesh: made for another mesh" },
+	Refusal { "RaggedMoves", "Edit Mesh: inconsistent size of block 0x2760" },
+	Refusal { "ShortMoves", "Edit Mesh: block 0x2760 does not match the edited mesh" },
+	Refusal { "WrongVertexCount", "Edit Mesh: block 0x3000 does not match the edited mesh" },
+	Refusal { "ShortCorners", "Edit Mesh: block 0x2780 does not match the edited mesh" },
+	Refusal { "WrongFaceCount", "Edit Mesh: block 0x3010 does not match the edited mesh" },
+	Refusal { "ShortGroups", "Edit Mesh: block 0x2840 does not match the edited mesh" },
+	Refusal { "ShortIds", "Edit Mesh: block 0x2830 does not match the edited mesh" },
+	Refusal { "TwoForms", "Edit Mesh: exactly one of blocks 0x3010 and 0x2780 expected" },
+	Refusal { "NoForm", "Edit Mesh: exactly one of blocks 0x3010 and 0x2780 expected" },
+	Refusal { "BadClone", "Edit Mesh: index out of range in block 0x2770" },
+	Refusal { "BadVertexRank", "Edit Mesh: index out of range in block 0x2790" },
+	Refusal { "BadFaceRank", "Edit Mesh: index out of range in block 0x2800" },
+	Refusal { "BadCorner", "Edit Mesh: index out of range in block 0x2780 or 0x2781" },
+	Refusal { "BadUvCorner", "Edit Mesh: index out of range in block 0x2780 or 0x2781" },
+	Refusal { "BadNewCorner", "Edit Mesh: index out of range in block 0x2775 or 0x2776" },
+	Refusal { "BadNewUv", "Edit Mesh: index out of range in block 0x2775 or 0x2776" },
+	Refusal { "Renumbered", "Edit Mesh: face corner left unchanged although vertices were renumbered" },
+	Refusal { "UvAfterDelete", "Edit Mesh: block 0x2781 together with deleted faces" },
+	Refusal { "UvOnBare", "Edit Mesh: UV edits on a mesh without UVs" },
+	Refusal { "NewFaceWithoutUv", "Edit Mesh: UVs of the created faces do not match the mesh" },
+	Refusal { "NotFinite", "non-finite coordinates" },
+	Refusal { "AllDeleted", "mesh without faces once edited" },
+	Refusal { "BadBaseUv", "index out of range in the base mesh" },
+	Refusal { "AllOnes", "Edit Mesh: unknown face attributes in block 0x2830" },
+	Refusal { "OtherMatrixFlags", "Edit Mesh: missing or invalid block 0x2510" },
+	Refusal { "LongMatrix", "Edit Mesh: missing or invalid block 0x2510" },
+	Refusal { "NoMatrix", "Edit Mesh: missing or invalid block 0x2510" },
+	Refusal { "ShortBox", "Edit Mesh: missing or invalid block 0x2511" },
+	Refusal { "FullInner", "Edit Mesh: missing or invalid block 0x39bf" },
+	Refusal { "NoInner", "Edit Mesh: missing or invalid block 0x39bf" },
+	Refusal { "LeafInner", "Edit Mesh: missing or invalid block 0x39bf" },
+	Refusal { "LongLevel", "Edit Mesh: missing or invalid block 0x2800 in the modifier" },
+	Refusal { "OtherLevel", "Edit Mesh: missing or invalid block 0x2800 in the modifier" },
+	Refusal { "CrowdedModifier", "Edit Mesh: too many blocks in the modifier or its context" },
+	Refusal { "CrowdedContext", "Edit Mesh: too many blocks in the modifier or its context" },
+	Refusal { "RepeatedBlock", "Edit Mesh: repeated block 0x2765" },
+	Refusal { "OddStack", "unknown block 0x2502 in the modifier stack" },
+	Refusal { "FullEnd", "unknown block 0x2501 in the modifier stack" },
+	Refusal { "NoReferences", "modifier stack without references" },
+	Refusal { "NoBase", "missing or truncated base mesh" },
+	Refusal { "ShortBase", "missing or truncated base mesh" },
+	Refusal { "ShortBaseVertices", "missing or truncated base mesh" },
+	Refusal { "ShortBaseUv", "inconsistent UVs in the base mesh" },
+	Refusal { "ShortBaseUvFaces", "inconsistent UVs in the base mesh" }),
+	[] (const ::testing::TestParamInfo<Refusal>& info) { return std::string (info.param.node); });
+
+// Tout noeud du fichier a un test : un cas ajoute au generateur ne passe pas inapercu.
+TEST_F (TEST_cgmesh_io_max_edit, every_node_is_either_converted_or_refused)
+{
+	EXPECT_EQ (m_vm.GetNMeshes (), 26u) << "13 effets et leur double attendu";
+	size_t skipped = 0;
+	for (size_t at = m_err.find ("\" skipped: "); at != std::string::npos; at = m_err.find ("\" skipped: ", at + 1))
+		++skipped;
+	EXPECT_EQ (skipped, 62u) << m_err;
+	const std::string note = ": Edit Mesh: smoothing groups of 1 face(s) not stored, those before the edit used";
+	EXPECT_NE (m_err.find ("node \"Deleted\"" + note + " although it changes others\n"), std::string::npos) << m_err;
+	EXPECT_NE (m_err.find ("node \"Trimmed\"" + note + "\n"), std::string::npos) << m_err;
+	EXPECT_EQ (m_err.find ("node \"Regrouped\""), std::string::npos) << m_err;
+	EXPECT_EQ (m_err.find ("\"?\""), std::string::npos) << m_err;
+}
+
+TEST (TEST_cgmesh_io_max, an_edited_mesh_repeated_beyond_the_budget_is_refused)
+{
+	Mesh m;
+	::testing::internal::CaptureStderr ();
+	const int loaded = m.load ("./test/data/max/legacy_repeated_edit.max");
+	const std::string err = ::testing::internal::GetCapturedStderr ();
+	EXPECT_NE (loaded, 0);
+	EXPECT_NE (err.find ("too many triangles"), std::string::npos) << err;
+}
+
+namespace {
+
+// Scene en memoire dont tous les noeuds designent le meme objet.
+struct SharedObject
+{
+	enum : uint16_t { node, mesh, editMesh, foreignModifier, foreignObject, derived = 0x2032 };
+
+	SharedObject ()
+	{
+		scene.release = cgmax::Release::r2;
+		scene.classes = { { 1, 0, 0x0001, "Node" }, { 9, 0, 0x0010, "MeshObject" }, { 0x50, 0, 0x0810, "Edit Mesh" },
+		                  { 0x123, 0, 0x0810, "Bend" }, { 0x123, 0, 0x0010, "Blob" } };
+	}
+	cgmax::Chunk block (uint16_t id, const std::vector<int32_t>& words)
+	{
+		m_bytes.emplace_back ();
+		for (int32_t w : words)
+			for (int shift = 0; shift < 32; shift += 8)
+				m_bytes.back ().push_back ((uint8_t)((uint32_t)w >> shift));
+		cgmax::Chunk c;
+		c.id = id;
+		c.data = m_bytes.back ().data ();
+		c.size = m_bytes.back ().size ();
+		return c;
+	}
+	static cgmax::Chunk group (uint16_t id, std::vector<cgmax::Chunk> children)
+	{
+		cgmax::Chunk c;
+		c.id = id;
+		c.container = true;
+		c.children = std::move (children);
+		return c;
+	}
+	int32_t add (cgmax::Chunk object)
+	{
+		scene.objects.push_back (std::move (object));
+		return (int32_t)scene.objects.size () - 1;
+	}
+	// Pile de `count` fois le meme modificateur.
+	int32_t stack (int32_t modifier, const cgmax::Chunk& context, int32_t base, size_t count = 1)
+	{
+		std::vector<int32_t> refs (count, modifier);
+		refs.push_back (base);
+		std::vector<cgmax::Chunk> children { block (0x2034, refs) };
+		children.insert (children.end (), count, context);
+		return add (group (derived, std::move (children)));
+	}
+	// Lit la scene avec `count` noeuds sur `object` : messages et secondes.
+	std::pair<std::string, double> read (int32_t object, size_t count)
+	{
+		const cgmax::Chunk one = group (node, { block (0x2034, { -1, object }) });
+		scene.objects.insert (scene.objects.end (), count, one);
+		cgmax::Reporter report ("test");
+		cgmax::LegacyModel model;
+		::testing::internal::CaptureStderr ();
+		const auto start = std::chrono::steady_clock::now ();
+		cgmax::readLegacyScene (scene, "shared", report, model);
+		const std::chrono::duration<double> spent = std::chrono::steady_clock::now () - start;
+		return { ::testing::internal::GetCapturedStderr (), spent.count () };
+	}
+
+	cgmax::Scene scene;
+
+private:
+	std::deque<std::vector<uint8_t>> m_bytes;
+};
+
+// Borne large : le travail attendu tient en une fraction de seconde, celui qu'elle
+// interdit prend des dizaines de secondes.
+constexpr double kSeconds = 8.0;
+constexpr size_t kCrowd = 600000;
+
+}  // namespace
+
+// Un objet couteux a parcourir ou a nommer n'est pas paye a chaque noeud.
+TEST (TEST_cgmesh_io_max, a_long_class_name_is_not_copied_for_every_node)
+{
+	{
+		SharedObject s;
+		s.scene.classes[SharedObject::foreignModifier].name.assign (4000000, 'A');
+		const int32_t base = s.add (SharedObject::group (SharedObject::mesh, {}));
+		const int32_t modifier = s.add (SharedObject::group (SharedObject::foreignModifier, {}));
+		const auto run = s.read (s.stack (modifier, SharedObject::group (0x2500, {}), base, 64), 2000);
+		EXPECT_NE (run.first.find ("modifier(s) \"AAAA"), std::string::npos) << run.first;
+		EXPECT_LT (run.second, kSeconds);
+	}
+	{
+		SharedObject s;
+		s.scene.classes[SharedObject::foreignObject].name.assign (4000000, 'A');
+		const auto run = s.read (s.add (SharedObject::group (SharedObject::foreignObject, {})), 100000);
+		EXPECT_NE (run.first.find ("100000 node(s) with object class \"AAAA"), std::string::npos) << run.first;
+		EXPECT_LT (run.second, kSeconds);
+	}
+}
+
+TEST (TEST_cgmesh_io_max, crowded_objects_are_not_scanned_for_every_node)
+{
+	const std::vector<cgmax::Chunk> crowd (kCrowd, SharedObject::group (0x7777, {}));
+	const std::vector<cgmax::Chunk> none;
+	enum Crowded { context, modifier, base, plain };
+	for (const Crowded where : { context, modifier, base, plain })
+	{
+		SCOPED_TRACE (where);
+		SharedObject s;
+		const auto in = [&] (Crowded c) { return where == c ? crowd : none; };
+		const int32_t mesh = s.add (SharedObject::group (SharedObject::mesh, where == plain ? crowd : in (base)));
+		int32_t object = mesh;
+		if (where != plain)
+		{
+			const int32_t edit = s.add (SharedObject::group (SharedObject::editMesh, in (modifier)));
+			object = s.stack (edit, SharedObject::group (0x2500, in (context)), mesh);
+		}
+		const auto run = s.read (object, 20000);
+		const char* const reason = where == context || where == modifier ? "too many blocks in the modifier or its context" :
+		                           where == base ? "missing or truncated base mesh" : "skipped: ";
+		EXPECT_NE (run.first.find (reason), std::string::npos) << run.first;
+		EXPECT_LT (run.second, kSeconds);
+	}
+}
+
+// Mesurer une pile coute son nombre de blocs : la mesure s'arrete au plafond.
+TEST (TEST_cgmesh_io_max, the_budget_is_not_measured_past_its_limit)
+{
+	SharedObject s;
+	const int32_t mesh = s.add (SharedObject::group (SharedObject::mesh, {}));
+	const int32_t edit = s.add (SharedObject::group (SharedObject::editMesh, {}));
+	const cgmax::Chunk data = SharedObject::group (0x2512, std::vector<cgmax::Chunk> (kCrowd, SharedObject::group (0x7777, {})));
+	const auto run = s.read (s.stack (edit, SharedObject::group (0x2500, { data }), mesh), 20000);
+	EXPECT_NE (run.first.find ("too many triangles"), std::string::npos) << run.first;
+	EXPECT_LT (run.second, kSeconds);
+}
+
+// Chaque etage recopie le maillage qu'il recoit : au-dela du premier, cela compte comme
+// repete, elements crees par les etages precedents compris.
+TEST (TEST_cgmesh_io_max, every_stage_of_a_stack_is_charged)
+{
+	cgmax::Scene scene;
+	std::string err;
+	ASSERT_TRUE (cgmax::loadScene (kEditFile, scene, err)) << err;
+	int found = 0;
+	for (const cgmax::Chunk& node : scene.objects)
+	{
+		const std::string name = cgmax::utf16ToUtf8 (node.find (0x0962));
+		if (name != "Stacked" && name != "Nested" && name != "Attached")
+			continue;
+		++found;
+		cgmax::ModifierStack stack;
+		ASSERT_TRUE (cgmax::readModifierStack (scene, cgmax::slotReferences (node).at (1), stack, err)) << name << err;
+		const cgmax::StackCost cost = cgmax::costOf (stack, cgmax::meshBlocks (*scene.object (stack.base)));
+		EXPECT_EQ (stack.entries.size (), name == "Attached" ? 1u : 2u) << name;
+		if (name == "Attached")
+		{
+			EXPECT_EQ (cost.faces, 24u) << "6 sommets recus, 13 blocs, 5 pour leurs octets";
+		}
+		EXPECT_EQ (cost.repeated, name == "Attached" ? 0u : 8u) << name << " : 6 sommets de la base, 2 crees";
+	}
+	EXPECT_EQ (found, 3);
+}
+
+namespace {
+
+// Lignes de `err` portant un motif propre aux Edit Mesh.
+std::set<std::string> editMeshLines (const std::string& err)
+{
+	std::set<std::string> lines;
+	std::istringstream in (err);
+	for (std::string line; std::getline (in, line);)
+		if (line.find ("Edit Mesh: ") != std::string::npos)
+			lines.insert (line);
+	return lines;
+}
+
+}  // namespace
+
+// Un etage recoit les sommets, faces et UV crees sous lui, chacun compte seul.
+TEST (TEST_cgmesh_io_max, elements_created_by_a_stage_are_charged_to_the_next)
+{
+	const std::pair<uint16_t, size_t> created[] = { { 0x2770, 1 }, { 0x2771, 3 }, { 0x2772, 3 }, { 0x2775, 5 } };   // id, mots par element
+	for (const auto& c : created)
+	{
+		SCOPED_TRACE (c.first);
+		SharedObject s;
+		const cgmax::Chunk topology = SharedObject::group (0x2765, { s.block (c.first, std::vector<int32_t> (10 * c.second)) });
+		const cgmax::Chunk context = SharedObject::group (0x2500, { SharedObject::group (0x2512, { topology }) });
+		cgmax::ModifierStack stack;
+		stack.entries = { { &context, &context }, { &context, &context } };
+		EXPECT_EQ (cgmax::costOf (stack, cgmax::MeshBlocks ()).repeated, 10u);
+	}
+}
+
+TEST (TEST_cgmesh_io_max, damaged_edit_meshes_do_not_crash)
+{
+	const std::string bytes = fileBytes (kEditFile);
+	ASSERT_FALSE (bytes.empty ());
+	const std::string tmp = "./test/data/max/__damaged_edit__.max";
+	const auto load = [] (Mesh& m, const char* path, std::set<std::string>& lines) {
+		::testing::internal::CaptureStderr ();
+		const bool ok = m.load (path) == 0;
+		lines = editMeshLines (::testing::internal::GetCapturedStderr ());
+		return ok;
+	};
+	std::set<std::string> healthy, lines;
+	{
+		Mesh m;
+		ASSERT_TRUE (load (m, kEditFile, healthy));
+	}
+	int loaded = 0, changed = 0;
+	for (size_t n = 0; n < bytes.size (); n += 331)
+	{
+		std::string damaged = bytes;
+		damaged[n] = (char)(damaged[n] ^ 0xFF);
+		{
+			std::ofstream out (tmp, std::ios::binary | std::ios::trunc);
+			out.write (damaged.data (), (std::streamsize)damaged.size ());
+		}
+		Mesh m;
+		if (!load (m, tmp.c_str (), lines))
+			continue;
+		++loaded;
+		changed += lines != healthy;
+		for (unsigned int f = 0; f < m.GetNFaces (); ++f)
+			for (int k = 0; k < 3; ++k)
+				EXPECT_LT ((unsigned int)m.GetFaceVertex (f, k), m.GetNVertices ());
+	}
+	EXPECT_GT (loaded, 50);
+	EXPECT_GT (changed, 15) << "les alterations doivent atteindre les donnees d'edition";
+	std::remove (tmp.c_str ());
 }
 
 // ---------------------------------------------------------------------------

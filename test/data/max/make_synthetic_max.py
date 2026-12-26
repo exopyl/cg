@@ -30,6 +30,10 @@ sommet non designe et non fini.
 legacy_repeated.max (R1) : 60 ko, un maillage de 2000 faces repete 1001 fois, au-dela
 du plafond de triangles repetes.
 
+legacy_edit_mesh.max (R2) : un noeud "X" par effet d'un Edit Mesh, suivi de "X=", le
+maillage attendu ecrit sans modificateur ; puis un noeud par motif de refus.
+legacy_repeated_edit.max (R2) : legacy_repeated.max, le maillage sous un Edit Mesh.
+
 Usage : python make_synthetic_max.py [dossier_de_sortie]
 """
 import math
@@ -343,9 +347,246 @@ def repeated_scene():
     return node(0x2001, *objects)
 
 
-def legacy_directory():
+# ---------- Edit Mesh (max_legacy_edit_mesh.cpp) ----------
+
+EDIT_CLASSES = [('Edit Mesh', 0x50, 0, 0x0810), ('XForm', 0x25216824, 0, 0x0810)]
+EDIT_MESH, XFORM = len(LEGACY), len(LEGACY) + 1
+SAME = 0xFFFFFFFF
+
+
+def ridge(**changes):
+    """Toit de deux pans : 6 sommets, 4 faces d'ID 0 a 3, un groupe de lissage par pan."""
+    m = {'V': [(0, 0, 0), (1, 0, 1), (2, 0, 0), (0, 1, 0), (1, 1, 1), (2, 1, 0)],
+         'F': [(0, 1, 4, 1, 0), (0, 4, 3, 1, 1), (1, 2, 5, 2, 2), (1, 5, 4, 2, 3)],
+         'T': [(0, 0, 0), (0.5, 0, 0), (1, 0, 0), (0, 1, 0), (0.5, 1, 0), (1, 1, 0)],
+         'TF': [(0, 1, 4), (0, 4, 3), (1, 2, 5), (1, 5, 4)]}
+    m.update(changes)
+    return m
+
+
+def triples(rows, pack):
+    return b''.join(pack(*r) for r in rows)
+
+
+def stored(m):
+    mapped = []
+    if m['T'] is not None:
+        mapped = [leaf(0x0916, u32s(len(m['T'])) + triples(m['T'], f32s)), leaf(0x0918, triples(m['TF'], u32s))]
+    return node(L['MeshObject'], node(0x08FE,
+                leaf(0x0914, u32s(len(m['V'])) + triples(m['V'], f32s)),
+                leaf(0x0912, u32s(len(m['F'])) + b''.join(u32s(a, b, c, g, i << 16 | 7) for a, b, c, g, i in m['F'])),
+                *mapped))
+
+
+def edit(m, clones=(), del_v=(), new_v=(), moves=None, del_f=(), corners=None, uv_corners=None, ids=None,
+         groups=None, new_f=(), new_t=(), new_tf=(), kind=5, flags=0x14000000, selected=None, topology=None, data=None,
+         matrix_flags=0, context=None):
+    """Contexte d'un Edit Mesh pour le maillage `m`, comptes deduits. `groups` : liste, ou
+    entier commun. `topology`, `data` et `context` remplacent ({id: octets}) ou retirent
+    (None) des blocs."""
+    nv = len(m['V']) + len(clones) - len(del_v) + len(new_v)
+    nk = len(m['F']) - len(del_f)
+    t = {0x2820: u32s(len(m['V'])), 0x2810: u32s(len(m['F']))}
+    for cid, rows, pack in ((0x2790, [(x,) for x in del_v], u32s), (0x2800, [(x,) for x in del_f], u32s),
+                            (0x2770, [(x,) for x in clones], u32s), (0x2771, new_v, f32s), (0x2772, new_t, f32s),
+                            (0x2775, [(a, b, c, g, i << 16 | 7) for a, b, c, g, i in new_f], u32s),
+                            (0x2776, new_tf, u32s)):
+        if rows:
+            t[cid] = triples(rows, pack)
+    if nk:
+        t.update([(0x3010, u32s(nk)) if corners is None else (0x2780, triples(corners, u32s)),
+                  (0x3030, u32s(nk)) if ids is None else (0x2830, u32s(*ids)),
+                  (0x2840, u32s(*[f[3] for f in m['F']][:nk])) if groups is None
+                  else (0x3040, u32s(nk, groups)) if isinstance(groups, int) else (0x2840, u32s(*groups))])
+        if m['T'] is not None:
+            t.update([(0x3020, u32s(nk)) if uv_corners is None else (0x2781, triples(uv_corners, u32s))])
+    d = {0x2740: u32s(kind)}
+    if nv:
+        d.update([(0x3000, u32s(nv)) if moves is None else (0x2760, triples(moves, f32s))])
+    t.update(topology or {})
+    d.update(data or {})
+    # Une matrice et une boite sans rapport avec l'objet : elles ne servent pas.
+    around = {0x2510: f32s(0, 9, 0, -9, 0, 0, 0, 0, 9, 50, 60, 70) + u32s(matrix_flags), 0x2511: f32s(*[1] * 6),
+              0x2513: u32s(flags)}
+    around.update(context or {})
+    return node(0x2500, *[leaf(k, around[k]) for k in (0x2510, 0x2511) if around[k] is not None],
+                node(0x2512, *[leaf(k, v) for k, v in d.items() if v is not None],
+                     *([node(0x2750, leaf(0x2700, selected))] if selected else []),
+                     *([] if data and 0x2765 in data else [node(0x2765, *[leaf(k, v) for k, v in t.items() if v is not None])])),
+                leaf(0x2513, around[0x2513]))
+
+
+def edit_modifier(inner=((0x0100, b''),), level=b'\1\0', *more):
+    """Edit Mesh : contenu de 0x39BF, niveau d'edition 0x2800, blocs de plus."""
+    return node(EDIT_MESH, node(0x39BF, *[leaf(*x) for x in inner]), leaf(0x2800, level), *more)
+
+
+def edit_scene():
+    """Chaque noeud "X" converti a son double "X=", le maillage attendu ecrit tel quel."""
+    objects, add, _bitmap, standard, legacy_node = legacy_tools(True)
+    multi = add('Multi', leaf(0x2034, u32s(*[standard('M%d' % i, (0.2 * i, 0.5, 0.5), []) for i in range(4)])),
+                leaf(0x4002, u32s(4)))
+    dummy = add('Dummy', leaf(0x0100, f32s(1.0)))
+    editor = add(None, edit_modifier())
+    odd_editor = add(None, edit_modifier([(0x0110, b'')]))
+    xform = add(None, node(XFORM, node(0x39BF, leaf(0x0100, b''))))
+    empty = node(0x2500, node(0x2512))
+
+    def derived(modifiers, contexts, base, sparse=False, end=leaf(0x2501, b'')):
+        refs = [*modifiers, base]
+        return add(None, node(0x2032, leaf(0x2035, u32s(len(refs), *[x for p in enumerate(refs) for x in p])) if sparse
+                              else leaf(0x2034, u32s(*refs)), *contexts, end))
+
+    def put(name, obj):
+        legacy_node(name, 0, obj, multi, (3.0, 0, 0))
+
+    def case(name, base, contexts, expected=None, **k):
+        """`contexts` : le dernier applique en tete, comme dans le fichier."""
+        put(name, derived([editor] * len(contexts), contexts, add(None, stored(base)), **k))
+        if expected:
+            put(name + '=', add(None, stored(expected)))
+
+    r = ridge()
+    V, F, T, TF = r['V'], r['F'], r['T'], r['TF']
+    bare = ridge(T=None)
+
+    case('Selection', r, [edit(r, kind=4, selected=u32s(6, 0x15), matrix_flags=6)], r)
+    moves = [(0, 0, 0), (0, 0, 1), (0, 0, 0), (-1, 0, 0.5), (0, 0, 0), (0.25, 0, 0)]
+    case('Moved', r, [edit(r, moves=moves)],
+         ridge(V=[tuple(a + b for a, b in zip(v, d)) for v, d in zip(V, moves)]))
+    # Diagonale du second pan retournee : seuls les coins qui changent sont ecrits.
+    keep = (SAME,) * 3
+    case('Turned', r, [edit(r, corners=[keep, keep, (SAME, SAME, 4), (2, SAME, SAME)],
+                            uv_corners=[keep, keep, (SAME, SAME, 4), (2, SAME, SAME)])],
+         ridge(F=F[:2] + [(1, 2, 4, 2, 2), (2, 5, 4, 2, 3)], TF=TF[:2] + [(1, 2, 4), (2, 5, 4)]))
+    # ID en forme courte (marques 29 et 30 comprises) puis longue ; groupes reecrits.
+    case('Painted', r, [edit(r, ids=[3 << 5, 1 << 29, 2 << 5 | 1 << 30, 1 << 31 | 1 << 16 | 0x17], groups=[1, 1, 1, 4])],
+         ridge(F=[(0, 1, 4, 1, 3), (0, 4, 3, 1, 0), (1, 2, 5, 1, 2), (1, 5, 4, 4, 1)]))
+    case('OneGroup', r, [edit(r, groups=8)], ridge(F=[(a, b, c, 8, i) for a, b, c, _g, i in F]))
+    # Faces 1 et 2, sommets 2 et 3 : a chaque suppression les suivants descendent. Les
+    # groupes sont ranges par face recue : 2 pour la face 0, 1 pour la 1, disparue ; la
+    # face 3 n'en a pas et garde les siens.
+    case('Deleted', r, [edit(r, del_f=[1, 1], del_v=[2, 2], corners=[(0, 1, 2), (1, 3, 2)], groups=[2, 1])],
+         ridge(V=[V[0], V[1], V[4], V[5]], F=[(0, 1, 2, 2, 0), (1, 3, 2, 2, 3)], TF=[TF[0], TF[3]]))
+    # Meme defaut, les groupes ranges etant ceux de la base.
+    case('Trimmed', r, [edit(r, del_f=[0], ids=[3 << 5, 0, 0], matrix_flags=4)],
+         ridge(F=[(0, 4, 3, 1, 3), (1, 2, 5, 2, 0), (1, 5, 4, 2, 0)], TF=TF[1:]))
+    # La face 2, sans groupe dans le premier Edit Mesh, en recoit un du second.
+    case('Regrouped', r, [edit(ridge(F=F[1:], TF=TF[1:]), groups=8), edit(r, del_f=[0], groups=[1, 1, 1])],
+         ridge(F=[(a, b, c, 8, i) for a, b, c, _g, i in F[1:]], TF=TF[1:]))
+    fin = {'new_v': [(1, 0, 3), (1, 1, 3)], 'new_f': [(1, 6, 7, 1, 3), (1, 7, 4, 4, 2)],
+           'new_t': [(0.25, 0.5, 0), (0.75, 0.5, 0)], 'new_tf': [(1, 6, 7), (1, 7, 4)]}
+    finned = ridge(V=V + fin['new_v'], F=F + fin['new_f'], T=T + fin['new_t'], TF=TF + fin['new_tf'])
+    case('Attached', r, [edit(r, **fin)], finned)
+    case('AttachedBare', bare, [edit(bare, new_v=fin['new_v'], new_f=fin['new_f'])],
+         ridge(V=finned['V'], F=finned['F'], T=None))
+    # L'arete du faite est dedoublee (sommets 6 et 7), le sommet 0 supprime avec la face
+    # 0, puis un sommet cree : numeros 0 a 4 recus, 5 et 6 dupliques, 7 cree.
+    case('Split', bare, [edit(bare, clones=[1, 4], del_f=[0, 0], del_v=[0], new_v=[(1, 0.5, 5)],
+                              corners=[(5, 1, 4), (5, 4, 6)], new_f=[(5, 7, 6, 0, 1)],
+                              moves=[(0, 0, 0)] * 5 + [(0.5, 0, 0)] * 2 + [(0, 0, 1)])],
+         ridge(V=V[1:] + [(1.5, 0, 1), (1.5, 1, 1), (1, 0.5, 6)], T=None,
+               F=[(5, 1, 4, 2, 2), (5, 4, 6, 2, 3), (5, 7, 6, 0, 1)]))
+    # Le second Edit Mesh recoit ce que rend le premier.
+    lift = [(0, 0, 0)] * 6 + [(0, 0, 1), (0, 0, 2)]
+    lifted = dict(finned, V=V + [(1, 0, 4), (1, 1, 5)])
+    case('Stacked', r, [edit(finned, moves=lift), edit(r, **fin)], lifted, sparse=True)
+    put('Nested', derived([editor], [edit(finned, moves=lift)],
+                          derived([editor], [edit(r, **fin)], add(None, stored(r)))))
+    put('Nested=', add(None, stored(lifted)))
+
+    # Refus. Le motif attendu est dans tu_cgmesh_io_max.cpp.
+    plain = add(None, stored(r))
+    put('XForm', derived([xform], [empty], plain))
+    put('XFormOverEdit', derived([xform, editor], [empty, edit(r)], plain))
+    put('EditOverDummy', derived([editor], [edit(r)], dummy))
+    put('XFormOverDummy', derived([xform], [empty], dummy))
+    put('OddModifier', derived([odd_editor], [edit(r)], plain))
+    put('LostContext', derived([editor, editor], [edit(r)], plain))
+    put('Cyclic', derived([editor], [edit(r)], len(objects)))
+    put('CyclicBare', derived([], [], len(objects)))
+    put('TooManyBlocks', derived([editor], [empty] * 100, plain))
+    put('TooDeep', derived([editor] * 65, [edit(r)] * 65, plain))
+    for name, base, k in (
+            ('UnknownTopology', r, {'topology': {0x2799: b''}}),
+            ('UnknownData', r, {'data': {0x2799: b''}}),
+            ('UnknownFlags', r, {'flags': 0x15000000}),
+            ('UnknownKind', r, {'kind': 6}),
+            ('UnknownAttributes', r, {'ids': [0, 0, 1 << 21, 0]}),
+            ('NoTopology', r, {'data': {0x2765: None}}),
+            ('OtherVertices', r, {'topology': {0x2820: u32s(7)}}),
+            ('OtherFaces', r, {'topology': {0x2810: u32s(5)}}),
+            ('RaggedMoves', r, {'data': {0x3000: None, 0x2760: bytes(6 * 12 - 4)}}),
+            ('ShortMoves', r, {'moves': moves[:5]}),
+            ('WrongVertexCount', r, {'data': {0x3000: u32s(5)}}),
+            ('ShortCorners', r, {'corners': [keep] * 3}),
+            ('WrongFaceCount', r, {'topology': {0x3010: u32s(3)}}),
+            ('ShortGroups', r, {'groups': [1, 1, 2]}),
+            ('ShortIds', r, {'ids': [0, 0, 0]}),
+            ('TwoForms', r, {'topology': {0x2780: triples([keep] * 4, u32s)}}),
+            ('NoForm', r, {'topology': {0x3010: None}}),
+            ('BadClone', r, {'clones': [6]}),
+            ('BadVertexRank', bare, {'del_v': [5, 5], 'corners': [(0, 1, 2)] * 4}),
+            ('BadFaceRank', r, {'del_f': [3, 3]}),
+            ('BadCorner', r, {'corners': [keep, keep, keep, (6, SAME, SAME)]}),
+            ('BadUvCorner', r, {'uv_corners': [keep, keep, keep, (6, SAME, SAME)]}),
+            ('BadNewCorner', r, dict(fin, new_f=[(1, 6, 8, 0, 0)] * 2)),
+            ('BadNewUv', r, dict(fin, new_tf=[(1, 6, 8)] * 2)),
+            ('Renumbered', r, {'del_v': [5], 'del_f': [2, 2]}),
+            ('UvAfterDelete', r, {'del_f': [3], 'uv_corners': [keep] * 3}),
+            ('UvOnBare', bare, {'topology': {0x3020: u32s(4)}}),
+            ('NewFaceWithoutUv', r, {'new_f': [(0, 1, 2, 0, 0)]}),
+            ('NotFinite', r, {'moves': [(float('nan'), 0, 0)] + moves[1:]}),
+            ('AllDeleted', r, {'del_f': [0] * 4, 'del_v': [0] * 6}),
+            ('AllOnes', r, {'ids': [0, 0, SAME, 0]}),
+            ('OtherMatrixFlags', r, {'matrix_flags': 2}),
+            ('LongMatrix', r, {'context': {0x2510: bytes(56)}}),
+            ('NoMatrix', r, {'context': {0x2510: None}}),
+            ('ShortBox', r, {'context': {0x2511: bytes(20)}})):
+        case(name, base, [edit(base, **k)])
+    case('BadBaseUv', ridge(TF=[(0, 1, 6)] * 4), [edit(r)])
+    for name, modifier in (('FullInner', edit_modifier([(0x0100, bytes(2))])),
+                           ('NoInner', edit_modifier([])),
+                           ('LeafInner', node(EDIT_MESH, leaf(0x39BF, bytes(6)), leaf(0x2800, bytes(2)))),
+                           ('LongLevel', edit_modifier(level=bytes(4))),
+                           ('OtherLevel', edit_modifier(level=b'\3\0')),
+                           ('CrowdedModifier', edit_modifier((), b'\0\0', leaf(0x2800, bytes(2))))):
+        put(name, derived([add(None, modifier)], [edit(r)], plain))
+    bare_context = edit(r)[6:]
+    put('CrowdedContext', derived([editor], [node(0x2500, bare_context, leaf(0x2513, u32s(0)))], plain))
+    # Deux topologies : la seconde rendrait un autre maillage.
+    twice = [leaf(0x2740, u32s(5)), leaf(0x3000, u32s(6))] + [node(0x2765, leaf(0x2820, u32s(6)), leaf(0x2810, u32s(4)),
+             leaf(0x3010, u32s(4)), leaf(0x3020, u32s(4)), leaf(0x3030, u32s(4)), leaf(0x3040, u32s(4, g))) for g in (1, 8)]
+    put('RepeatedBlock', derived([editor], [node(0x2500, leaf(0x2510, bytes(52)), leaf(0x2511, bytes(24)),
+                                                 node(0x2512, *twice), leaf(0x2513, u32s(0)))], plain))
+    put('OddStack', derived([editor], [edit(r)], plain, end=leaf(0x2502, b'')))
+    put('FullEnd', derived([editor], [edit(r)], plain, end=leaf(0x2501, bytes(4))))
+    put('NoReferences', add(None, node(0x2032, edit(r), leaf(0x2501, b''))))
+    hollow = node(L['MeshObject'], node(0x08FE))
+    put('NoBase', derived([editor], [edit(r)], add(None, hollow)))
+    verts, faces = leaf(0x0914, u32s(6) + triples(V, f32s)), leaf(0x0912, u32s(4) + bytes(80))
+    for name, blocks in (('ShortBase', (verts, leaf(0x0912, u32s(4) + bytes(79)))),
+                         ('ShortBaseVertices', (leaf(0x0914, u32s(6) + bytes(71)), faces)),
+                         ('ShortBaseUv', (verts, faces, leaf(0x0916, u32s(6) + bytes(71)), leaf(0x0918, bytes(48)))),
+                         ('ShortBaseUvFaces', (verts, faces, leaf(0x0916, u32s(6) + bytes(72)), leaf(0x0918, bytes(47))))):
+        put(name, derived([editor], [edit(r)], add(None, node(L['MeshObject'], node(0x08FE, *blocks)))))
+    return node(0x2003, *objects)
+
+
+def repeated_edit_scene():
+    objects, add, *_ = legacy_tools(True)
+    m = {'V': [(0, 0, 0), (1, 0, 0), (0, 1, 0)], 'F': [(0, 1, 2, 0, 0)] * 2000, 'T': None}
+    mesh = add(None, stored(m))
+    editor = add(None, edit_modifier())
+    obj = add(None, node(0x2032, leaf(0x2034, u32s(editor, mesh)), edit(m, groups=0)))
+    for _ in range(1001 + 1):
+        add('Node', leaf(0x2034, u32s(-1, obj)))
+    return node(0x2003, *objects)
+
+
+def legacy_directory(classes=LEGACY):
     return b''.join(node(0x2040, leaf(0x2060, struct.pack('<iIII', -1, a, b, sc)), leaf(0x2042, utf16(name)))
-                    for name, a, b, sc in LEGACY)
+                    for name, a, b, sc in classes)
 
 
 def png(width, height, pixel):
@@ -453,6 +694,11 @@ if __name__ == '__main__':
                                      ('legacy_relief_limits.max', 'ClassDirectory2', limits_scene()),
                                      ('legacy_repeated.max', 'ClassDirectory', repeated_scene())):
         data = compound_file({directory: legacy_directory(), 'Scene': content})
+        with open(os.path.join(outdir, name), 'wb') as f:
+            f.write(data)
+        print(name, len(data), 'bytes')
+    for name, content in (('legacy_edit_mesh.max', edit_scene()), ('legacy_repeated_edit.max', repeated_edit_scene())):
+        data = compound_file({'ClassDirectory2': legacy_directory(LEGACY + EDIT_CLASSES), 'Scene': content})
         with open(os.path.join(outdir, name), 'wb') as f:
             f.write(data)
         print(name, len(data), 'bytes')

@@ -17,6 +17,9 @@
 //              dont les 16 bits hauts sont l'ID de materiau } ;
 //     0x0916 = u32 n, n x 3 f32 : UVW ;
 //     0x0918 = 3 u32 par face : indices d'UVW, sans compte.
+//   Objet a modificateurs (bloc 0x2032, hors de la table des classes) : un maillage
+//     sous des Edit Mesh se lit une fois edite ; toute autre pile fait ecarter le
+//     noeud (max_legacy_edit_mesh.cpp).
 //
 // REPERE. Monde = parent . T . R . (A S At) . decalage d'objet, en vecteurs
 // colonnes. Le quaternion de Max est l'INVERSE de la convention usuelle : il se
@@ -32,6 +35,7 @@
 // n'est pas un Position/Rotation/Scale vaut l'identite, et se signale.
 
 #include "max_legacy.h"
+#include "max_legacy_edit_mesh.h"
 #include "max_legacy_materials.h"
 
 #include "io_path_guard.h"
@@ -72,9 +76,7 @@ constexpr int kMaxSmoothingSets = 256;
 constexpr int kMaxSlotSearch = 64;
 constexpr unsigned int kNone = 0xFFFFFFFFu;
 
-// MeshObject ou Editable Mesh : seul l'identifiant de classe les distingue.
-bool isMeshObject (const ClassKey& k) { return k.is (9, 0, 0x0010) || k.is (0xE44F10B3, 0, 0x0010); }
-bool isPrs (const ClassKey& k)        { return k.is (0x2005, 0, 0x9008); }
+bool isPrs (const ClassKey& k) { return k.is (0x2005, 0, 0x9008); }
 
 // ---------- Transformations -------------------------------------------------------
 
@@ -167,11 +169,12 @@ private:
 		std::vector<float> uvs;               // 2 par coin, brutes ; vide sans UV
 	};
 
-	std::map<uint32_t, int32_t> references (const Chunk& node) const;
 	Transform local (const Chunk& node, const std::string& name);
 	Transform world (int64_t node);
-	bool withinBudget () const;
-	bool readMesh (const Chunk& object, int32_t material, RawMesh& mesh, std::string& err);
+	const MeshBlocks& meshOf (int32_t object);
+	bool withinBudget ();
+	bool readObject (int32_t object, int32_t material, RawMesh& mesh, std::string& err);
+	bool readMesh (const MeshBlocks& blocks, int32_t material, RawMesh& mesh, std::string& err);
 	void cornerNormals (const RawMesh& mesh, std::vector<float>& normals);
 	LegacyPart weld (RawMesh& mesh, const std::vector<unsigned int>& materialOf, const std::vector<char>& relief);
 
@@ -180,23 +183,12 @@ private:
 	LegacyMaterials m_materials;
 	struct World { Transform transform; bool done = false; };
 	std::unordered_map<int64_t, World> m_world;
+	std::unordered_map<int32_t, MeshBlocks> m_meshes;
 };
-
-// Un noeud R1 porte une liste dense, un noeud R2 une liste creuse.
-std::map<uint32_t, int32_t> Reader::references (const Chunk& node) const
-{
-	if (!node.find (0x2034))
-		return refMap (node);
-	std::map<uint32_t, int32_t> r;
-	const std::vector<int32_t> list = refList (node);
-	for (size_t i = 0; i < list.size (); ++i)
-		r[(uint32_t)i] = list[i];
-	return r;
-}
 
 Transform Reader::local (const Chunk& node, const std::string& name)
 {
-	const auto refs = references (node);
+	const auto refs = slotReferences (node);
 	const auto tm = refs.find (0);
 	const Chunk* prs = tm == refs.end () ? nullptr : m_scene.object (tm->second);
 	if (!prs)
@@ -204,11 +196,11 @@ Transform Reader::local (const Chunk& node, const std::string& name)
 	const ClassKey* k = m_scene.classOf ((size_t)tm->second);
 	if (!k || !isPrs (*k))
 	{
-		m_report.once ("node " + logName (name) + ": transform controller " + logName (k ? k->name : "?")
+		m_report.once ("node " + logName (name) + ": transform controller " + (k ? logName (k->name) : logName ("?"))
 		               + " not converted, identity used");
 		return Transform ();
 	}
-	const auto parts = references (*prs);
+	const auto parts = slotReferences (*prs);
 	const Chunk* values[3] = { nullptr, nullptr, nullptr };
 	for (uint32_t i = 0; i < 3; ++i)
 	{
@@ -269,9 +261,19 @@ Transform Reader::world (int64_t node)
 	return top;
 }
 
+// Un objet designe par plusieurs noeuds n'est fouille qu'une fois.
+const MeshBlocks& Reader::meshOf (int32_t object)
+{
+	const auto known = m_meshes.find (object);
+	if (known != m_meshes.end ())
+		return known->second;
+	return m_meshes.emplace (object, meshBlocks (*m_scene.object (object))).first->second;
+}
+
 // Compte les triangles annonces, avant toute allocation. Une liste de faces trop
-// courte pour son compte ne coute rien : readMesh la refuse.
-bool Reader::withinBudget () const
+// courte pour son compte ne coute rien : readMesh la refuse. Un objet a modificateurs
+// compte pour le travail de sa pile, et repete le maillage qu'il a pour base.
+bool Reader::withinBudget ()
 {
 	uint64_t total = 0, repeated = 0;
 	std::set<int32_t> seen;
@@ -280,14 +282,27 @@ bool Reader::withinBudget () const
 		const ClassKey* k = m_scene.classOf (i);
 		if (!k || !isNode (*k))
 			continue;
-		const auto refs = references (m_scene.objects[i]);
+		const auto refs = slotReferences (m_scene.objects[i]);
 		const auto link = refs.find (1);
 		const Chunk* object = link == refs.end () ? nullptr : m_scene.object (link->second);
+		if (object && isDerivedObject (m_scene, *object))
+		{
+			ModifierStack stack;
+			std::string err;
+			if (!readModifierStack (m_scene, link->second, stack, err))
+				continue;
+			const StackCost cost = costOf (stack, meshOf (stack.base));
+			total += cost.faces + cost.repeated;
+			repeated += cost.repeated + (seen.insert (stack.base).second ? 0 : cost.faces);
+			// Mesurer une pile coute deja son travail : on s'arrete au plafond.
+			if (total > kMaxTriangles || repeated > kMaxRepeatedTriangles)
+				return false;
+			continue;
+		}
 		const ClassKey* ok = object ? m_scene.classOf ((size_t)link->second) : nullptr;
 		if (!ok || !isMeshObject (*ok))
 			continue;
-		const Chunk* geo = object->find (0x08FE);
-		const Chunk* fc = geo ? geo->find (0x0912) : nullptr;
+		const Chunk* fc = meshOf (link->second).faces;
 		uint32_t nf = 0;
 		if (!fc || !fc->u32 (0, nf) || (uint64_t)nf * 20 + 4 > fc->size)
 			continue;
@@ -298,11 +313,25 @@ bool Reader::withinBudget () const
 	return total <= kMaxTriangles && repeated <= kMaxRepeatedTriangles;
 }
 
-bool Reader::readMesh (const Chunk& object, int32_t material, RawMesh& mesh, std::string& err)
+bool Reader::readObject (int32_t object, int32_t material, RawMesh& mesh, std::string& err)
 {
-	const Chunk* geo = object.find (0x08FE);
-	const Chunk* vc = geo ? geo->find (0x0914) : nullptr;
-	const Chunk* fc = geo ? geo->find (0x0912) : nullptr;
+	if (!isDerivedObject (m_scene, *m_scene.object (object)))
+		return readMesh (meshOf (object), material, mesh, err);
+
+	ModifierStack stack;
+	EditedMesh edited;
+	std::string note;
+	if (!readModifierStack (m_scene, object, stack, err) || !edited.build (stack, meshOf (stack.base), note, err))
+		return false;
+	if (!note.empty ())
+		m_report.once ("node " + logName (mesh.name) + ": " + note);
+	return readMesh (edited.blocks (), material, mesh, err);
+}
+
+bool Reader::readMesh (const MeshBlocks& blocks, int32_t material, RawMesh& mesh, std::string& err)
+{
+	const Chunk* vc = blocks.vertices;
+	const Chunk* fc = blocks.faces;
 	uint32_t nv = 0, nf = 0;
 	if (!vc || !fc || !vc->u32 (0, nv) || !fc->u32 (0, nf))
 	{
@@ -325,8 +354,8 @@ bool Reader::readMesh (const Chunk& object, int32_t material, RawMesh& mesh, std
 		return false;
 	}
 
-	const Chunk* tv = geo->find (0x0916);
-	const Chunk* tf = geo->find (0x0918);
+	const Chunk* tv = blocks.uvs;
+	const Chunk* tf = blocks.uvFaces;
 	uint32_t nt = 0;
 	bool hasUv = false;
 	if (tv && tf)
@@ -561,21 +590,22 @@ bool Reader::read (LegacyModel& model)
 		return false;
 	}
 	std::vector<RawMesh> meshes;
-	std::map<std::string, int> skipped;   // classe d'objet -> nombre de noeuds
+	std::map<const ClassKey*, int> skippedClasses;   // classe d'objet -> nombre de noeuds
 	for (size_t i = 0; i < m_scene.objects.size (); ++i)
 	{
 		const ClassKey* k = m_scene.classOf (i);
 		if (!k || !isNode (*k))
 			continue;
 		const Chunk& node = m_scene.objects[i];
-		const auto refs = references (node);
+		const auto refs = slotReferences (node);
 		const auto link = refs.find (1);
 		if (link == refs.end () || link->second < 0)
 			continue;
+		const Chunk* object = m_scene.object (link->second);
 		const ClassKey* ok = m_scene.classOf ((size_t)link->second);
-		if (!ok || !isMeshObject (*ok))
+		if (!object || (!isDerivedObject (m_scene, *object) && (!ok || !isMeshObject (*ok))))
 		{
-			++skipped[ok ? ok->name : "?"];
+			++skippedClasses[ok];
 			continue;
 		}
 
@@ -583,7 +613,7 @@ bool Reader::read (LegacyModel& model)
 		mesh.name = utf16ToUtf8 (node.find (0x0962));
 		const auto mtl = refs.find (3);
 		std::string err;
-		if (!readMesh (*m_scene.object (link->second), mtl == refs.end () ? -1 : mtl->second, mesh, err))
+		if (!readObject (link->second, mtl == refs.end () ? -1 : mtl->second, mesh, err))
 		{
 			m_report.once ("node " + logName (mesh.name) + " skipped: " + err);
 			continue;
@@ -620,6 +650,9 @@ bool Reader::read (LegacyModel& model)
 			m_materials.extend (mesh.entries[c / 3], mesh.uvs[2 * c], mesh.uvs[2 * c + 1]);
 		meshes.push_back (std::move (mesh));
 	}
+	std::map<std::string, int> skipped;   // deux classes de meme nom se confondent
+	for (const auto& s : skippedClasses)
+		skipped[s.first ? s.first->name : "?"] += s.second;
 	for (const auto& s : skipped)
 		m_report.once (std::to_string (s.second) + " node(s) with object class " + logName (s.first) + " not converted");
 	if (meshes.empty ())

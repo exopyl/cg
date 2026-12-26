@@ -16,17 +16,20 @@
 // portee. Le conteneur est commun (max_file.h) ; la suite depend de la version,
 // donnee par le nom de la table des classes.
 //
-// 3ds Max R1 et R2, 1997-1999 (ClassDirectory, ClassDirectory2) -- max_legacy.cpp
-// et max_legacy_materials.cpp :
+// 3ds Max R1 et R2, 1997-1999 (ClassDirectory, ClassDirectory2) -- max_legacy.cpp,
+// max_legacy_edit_mesh.cpp et max_legacy_materials.cpp :
 //   lu       : MeshObject et Editable Mesh (sommets, faces, UV, ID de materiau,
-//              groupes de lissage), transformations du noeud et de ses parents
+//              groupes de lissage), eventuellement sous des modificateurs Edit Mesh,
+//              qui sont APPLIQUES ; transformations du noeud et de ses parents
 //              APPLIQUEES, materiaux Standard et Multi/Sub-Object en MaterialPbr, cartes de
 //              diffuse et d'opacite (Bitmap, Mask, Composite) cherchees a cote du
 //              .max puis dans maps/ ; relief en carte de normales, avec les
 //              tangentes du maillage ;
 //   SIGNALE  : autres classes d'objets (cameras, lumieres, assistants, primitives),
-//              objets a MODIFICATEURS (classe "?"), autres canaux de carte,
-//              autres classes de carte, animation, textures absentes.
+//              tout autre MODIFICATEUR (XForm, UVW Map...) et tout Edit Mesh dont une
+//              donnee n'est pas comprise : l'objet est IGNORE, jamais rendu sous sa
+//              forme de base ; autres canaux de carte, autres classes de carte,
+//              animation, textures absentes.
 //
 // Versions suivantes (ClassDirectory3) -- ce fichier :
 //   lu       : Editable Poly (sommets, polygones triangules), nom du noeud,
