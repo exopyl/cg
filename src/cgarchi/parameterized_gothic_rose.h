@@ -3,10 +3,7 @@
 #include <string>
 #include <vector>
 
-#include <cgarchi/architecture_gothic.h>   // GothicBuildReport
-#include <cgarchi/shape_grammar_core.h>    // GrammarParameters
-#include <cgarchi/shape_grammar_rose.h>    // RoseDerivationContext
-#include "parameterized_shapes.h"          // ParameterizedMesh
+#include <cgarchi/parameterized_gothic_rose_base.h>
 
 namespace cgarchi
 {
@@ -35,13 +32,9 @@ namespace cgarchi
 //
 // Le produit des bornes admet des combinaisons hors du domaine faisable du
 // compartiment (C2 : sin(180/n) > membre / (2 (oeil + membre)), naissance de la
-// tete au-dessus du fond) : Regenerate rend alors un maillage VIDE et
-// LastError () nomme l'erreur du rapport. Une exception de la derivation
-// (std::exception) est rapportee de meme, en construction_failed
-// « exception : ... ». Une pierre extrudee malgre une region invalide
-// (MeshNotStrict) garde son maillage ; Report () la porte, et Warnings () aussi.
-// Regenerate remet a zero LastError, Warnings et Layers avant de deriver.
-class ParameterizedGothicRose : public ParameterizedMesh
+// tete au-dessus du fond) : maillage vide et LastError (), cf.
+// ParameterizedGothicRoseBase.
+class ParameterizedGothicRose : public ParameterizedGothicRoseBase
 {
 public:
 	struct Settings
@@ -63,7 +56,6 @@ public:
 
 	ParameterizedGothicRose ();
 	std::vector<Parameter> GetParameters () override;
-	void Regenerate () override;
 	std::string GetName () const override { return "Gothic Rose Window"; }
 
 	// Reglages courants. SetSettings les remplace sans regenerer ; Regenerate
@@ -71,27 +63,15 @@ public:
 	const Settings &GetSettings () const { return m_settings; }
 	void SetSettings (const Settings &settings) { m_settings = settings; }
 
-	// Erreur de la derniere generation, « code (parametre) : message » ; vide
-	// si elle a produit un maillage.
-	const std::string &LastError () const { return m_lastError; }
-
-	// Avertissements de la derniere generation (FeatureDropped, garde,
-	// MeshNotStrict...), un par ligne ; vide s'il n'y en a pas.
-	const std::string &Warnings () const { return m_warnings; }
-
-	// Rapport et calques de la derniere derivation (repere canonique).
-	const GothicBuildReport &Report () const { return m_layers.report; }
-	const shape_grammar::RoseDerivationContext &Layers () const { return m_layers; }
-
 protected:
-	// Derivation de la grammaire : DeriveRose (params). Une classe derivee peut
-	// la remplacer (autre grammaire, derivation instrumentee).
-	virtual shape_grammar::RoseDerivation Derive (const shape_grammar::GrammarParameters &params) const;
+	void ClampSettings () override;
+	shape_grammar::GrammarParameters DerivationParameters () const override;
+	const char *GrammarId () const override { return "rose-roue/v2"; }
+	// DeriveRose (params).
+	shape_grammar::RoseDerivation Derive (const shape_grammar::GrammarParameters &params) const override;
 
 private:
 	Settings m_settings;
-	shape_grammar::RoseDerivationContext m_layers;
-	std::string m_lastError, m_warnings;
 };
 
 // Reglages bornes a leurs intervalles (Phase et Head a leurs choix).

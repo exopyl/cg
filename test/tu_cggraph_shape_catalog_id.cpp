@@ -43,7 +43,7 @@ const char *kBeforeQ3 = "./test/data/graphs/shape_parameters_before_q3.json";
 
 // Formes ajoutees au catalogue apres le document gele : absentes de ses noeuds.
 // Liste fermee (meme liste que tu_cggraph_parameter_id.cpp).
-const std::set<std::string> kTypesAfterQ3 = { "shape.classical.greek_temple", "shape.gothic.rose_window", "shape.classical.tholos" };
+const std::set<std::string> kTypesAfterQ3 = { "shape.classical.greek_temple", "shape.gothic.rose_window", "shape.gothic.rose_zones", "shape.classical.tholos" };
 
 // Les pages de maker (maker/web/js/pages : shapes.js, gothic.js, orders.js).
 const std::set<std::string> kKnownCategories = { "parametric", "gothic", "classical" };
@@ -78,7 +78,7 @@ TEST (TEST_cggraph_shape_catalog_id, every_id_of_the_joined_catalogue_is_non_emp
 		EXPECT_STRNE (entry.id, "") << entry.name;
 		EXPECT_TRUE (ids.insert (entry.id).second) << "identifiant en double : " << entry.id;
 	}
-	EXPECT_EQ (ids.size (), 32u);
+	EXPECT_EQ (ids.size (), 33u);
 }
 
 TEST (TEST_cggraph_shape_catalog_id, the_ids_are_the_node_types_of_the_frozen_document)
@@ -160,7 +160,7 @@ TEST (TEST_cggraph_shape_catalog_id, every_category_is_known_and_follows_the_own
 	// Les cardinalites que maker publie (listShapes) et que la CI attend
 	// (MAKER_EXPECTED_SHAPES, MAKER_EXPECTED_GOTHIC).
 	EXPECT_EQ (perCategory["parametric"], 25u);
-	EXPECT_EQ (perCategory["gothic"], 3u);
+	EXPECT_EQ (perCategory["gothic"], 4u);
 	EXPECT_EQ (perCategory["classical"], 4u);
 }
 

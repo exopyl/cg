@@ -175,6 +175,16 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "du domaine faisable du compartiment : la generation rend alors un "
 		  "maillage VIDE (LastError), pas une exception. Une tete trilobee trop "
 		  "etroite retombe sur le plein cintre (FeatureDropped, Warnings ())" },
+		{ "shape.gothic.rose_zones", "Rose gothique (zones)",
+		  SHAPE_CAVEAT_COMMON " Derivee de la grammaire embarquee rose-zones/v2 "
+		  "(sortie = maillage) ; la zone exterieure compte toujours le double de "
+		  "compartiments de la zone interieure. Le produit des bornes admet des "
+		  "combinaisons que la grammaire refuse : la generation rend alors un "
+		  "maillage VIDE (LastError), pas une exception. Lobe ratio et Lobe "
+		  "spacing n'agissent que sur la tete Trefoil on jambs, Arcature width "
+		  "que sur une zone exterieure Offset, Outer floor que sur Arc. Une tete "
+		  "trilobee trop etroite retombe sur le plein cintre, des ecoincons trop "
+		  "petits restent aveugles (FeatureDropped, Warnings ())" },
 		{ "shape.classical.column", "Colonne classique (Vignole)",
 		  SHAPE_CAVEAT_COMMON " Les donnees des cinq ordres sont embarquees ; une "
 		  "generation en echec rend un maillage VIDE (LastError), pas une "

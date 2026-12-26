@@ -35,6 +35,8 @@ sont signalés dans l'en-tête de celui-ci.
   `gothic_rose_windows_implementation.md`) et recalculée à chaque lot.
 - Le catalogue n'est pas touché en R4 (QR4-6) : `shape.gothic.rose_window` reste sur
   `rose-roue/v2`.
+- Après R4, `rose-zones/v2` a sa propre entrée de catalogue, `shape.gothic.rose_zones` (RC-20,
+  RC-21 ; journal §1.29). `parameterized_gothic_rose*` y gagne une base commune aux deux roses.
 - Les extensions de la bibliothèque (§3) sont **compatibles** avec `rose-roue/v2` : clés
   facultatives nouvelles, valeur d'énumération nouvelle, terminaux nouveaux. La roue n'en emploie
   aucune.

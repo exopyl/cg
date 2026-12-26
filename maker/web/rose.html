@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rosace gothique — maker</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <aside class="panel" id="panel">
+    <div id="pageControls">
+      <section class="group">
+        <label class="lbl" for="catalog">Forme</label>
+        <select id="catalog"></select>
+        <p class="hint-sm" data-shape="Gothic Rose Zones" hidden>Deux couronnes d'arcatures
+          autour d'un œil ; la couronne extérieure compte deux fois <code>Inner count</code>.
+          <code>Lobe ratio</code> et <code>Lobe spacing</code> n'agissent qu'avec la tête
+          <code>Trefoil on jambs</code>, <code>Arcature width</code> qu'avec une zone
+          <code>Offset</code>, <code>Outer floor</code> qu'avec la zone <code>Arc</code>.</p>
+        <p class="hint-sm" data-shape="Gothic Rose Window" hidden>Une seule couronne de
+          <code>Count</code> rayons autour d'un œil.</p>
+      </section>
+    </div>
+  </aside>
+
+  <main id="viewer" class="viewer">
+    <div id="viewerHint" class="hint">Chargement du module…</div>
+  </main>
+
+  <script type="module" src="./js/pages/rose.js"></script>
+</body>
+</html>

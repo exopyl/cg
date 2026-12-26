@@ -2441,6 +2441,29 @@ diffèrent (`diff`).
 
 ---
 
+### 1.29 Rose à zones au catalogue et dans maker (2026-12-25)
+
+Demande de l'utilisateur : la rose à zones dans maker. Ce lot vient après R4, qui laissait le
+catalogue de côté (QR4-6).
+
+- `ParameterizedGothicRoseZones` (`src/cgarchi/parameterized_gothic_rose_zones.{h,cpp}`), entrée
+  `shape.gothic.rose_zones` (« Gothic Rose Zones »), 4ᵉ forme gothique, 33ᵉ du catalogue : 15 réglages
+  sur `rose-zones/v2`, de mêmes défauts que la grammaire (RC-20, RC-21).
+- Génération et diagnostics communs aux deux roses dans `ParameterizedGothicRoseBase`. L'API de
+  `ParameterizedGothicRose` est conservée ; ses tests passent sans modification.
+- `cgwasm/wasm_api.cpp` : erreur, avertissements et garde d'export lisent la base.
+- **[M]** 24 combinaisons Phase × Head × Outer zone aux défauts : maillage strict. Chaque borne
+  essayée seule, sur 4 têtes × 3 zones : 206 maillages stricts, 82 erreurs nommées (Dt-255). Balayage
+  aléatoire de 6 000 réglages : 2 670 maillages stricts, 3 330 erreurs nommées, aucune exception.
+- **[M]** `Regenerate` (MSVC Release, moyenne de 30) : 5,7 ms aux défauts (8 880 faces), 9,2 ms au plus
+  lent des 12 cas à 24 compartiments intérieurs ; la roue à 12 compartiments : 1,2 ms.
+- **[M]** WebAssembly (2026-12-25) : `check_module.mjs` vert à 33 formes dont 4 gothiques ; page
+  `gothic.html` ouverte dans Chrome : rose aux défauts (8 880 faces), zone extérieure en arc (3 888),
+  Eye ratio 0 signalé en bannière, rose à roue inchangée (2 304), aucune erreur de script. Non essayés :
+  les exports depuis la page.
+- **[M]** Suite TU (MSVC Release) : 4 301 réussis, 13 sautés, 0 échec.
+
+---
 ## 2. Journal de prédictions
 
 Repris de `gothic_rose_windows_feasibility.md` §5.5 ; tenu ici à chaque lot.
@@ -2610,6 +2633,8 @@ lot R4-3 ; C15, de sa revue ; C16, C17 et RC-19, du lot R4-4.
 | RC-17 | Format et chargeur des préréglages de rose (`.params`) | Contrat §6.1 : `nom = valeur`, blancs retirés, ligne vide ou commençant par `#` ignorée, pas de commentaire en fin de ligne (D-10) ; `nom`, `grammaire`, `restitution` (`approchee` seule) requis une fois, `source` au moins une ; toute autre clé est un paramètre, donné une fois. En plus du contrat : nom identifiant `[A-Za-z_][A-Za-z0-9_]*`, valeur non vide, `#` refusé dans la valeur d'un paramètre (D-20), marque d'ordre UTF-8 et CRLF admis (D-25) ; UTF-8 invalide (RFC 3629 : octet de tête, suite tronquée, forme non minimale, substitut, au-delà de U+10FFFF) et caractère de contrôle C0 autre que la tabulation et CR refusés sur toute ligne, commentaires compris (D-26, revue de R4-3). Refus : `std::invalid_argument` « `<source>`, l. `<n>` : motif ». Clé inconnue et valeur mal formée : refus de l'instanciation, paramètre nommé (contrat §6.3) | Contrat §6 (R4-0) ; aucune source : format de travail | **proposée (R4-3), D-20, D-25 et D-26 validées par l'utilisateur le 2026-12-19** ; 12 refus nommés vus **[M]** (`loader_refusals_are_named_with_their_line`), mutations P1 et P2 vues rouges ; encodage : 11 refus nommés vus, mutations U1 et U2 rouges **[M]** (§1.23) | R4-3 | Dt-189 |
 | RC-18 | `--preset` de `cgarchi-cli rose` | Nom d'un préréglage embarqué (`paris-ouest`) d'abord, sinon chemin d'un fichier ; `-` refusé ; préréglage appliqué d'abord, puis `--param` (D-9) ; `--grammar` absent : grammaire du préréglage ; identifiant de la grammaire chargée ≠ `grammaire` du préréglage : code 2 ; préréglage inconnu, illisible ou refusé par le chargeur, `--preset` deux fois : code 2 ; paramètre refusé par l'instanciation : code 1. JSON `preset` : `nom`, `restitution`, `mention` (« restitution approchée »), `sources`, `remplaces` ; `<title>` du SVG : titre par défaut, puis « ; `<nom>` : `<mention>` ; sources : … » | Contrat §8 (R4-0), D-9 | **proposée (R4-3), D-23 et D-24 validées par l'utilisateur le 2026-12-19** ; 18 contrôles verts **[M]** (`check_rose_commands.py`), mutations L1 à L3 vues rouges | R4-3 | Dt-190 |
 | RC-19 | Objet `rose.secteur` typé et lecture de la tête | L'objet porte son genre (compartiment, paire, écoinçons) et la forme du compartiment de sa couronne (`rose::CompartmentShape` : tête après la chute, compte, rayons, membre) ; `rose.couple` lit la forme de `si` (RF-13, RF-14), `rose.ecoincon` la tête et le compte de la paire (RF-16) ; la tête (valeur, RF-11, chute) est lue par des fonctions communes aux deux terminaux | Contrat §3.3 (« l'anneau dont F1 a besoin ») : F1 lit la forme analytique, pas un anneau | **fait en R4-4** (§1.25) ; RF-13 à RF-16 vus **[M]** | R4-4 | Dt-178, Dt-180 (closes) |
+| RC-20 | Enveloppe catalogue de la rose à zones (`shape.gothic.rose_zones`) : bornes | `ParameterizedGothicRoseZones`, 15 paramètres plats, défauts de `rose-zones/v2`. Diameter 0,1..600 et Extrusion 0,01..10 comme la roue (RC-9) ; Eye ring, Member width, Arcature width et Border width 0,001..0,08 ; les autres bornes sont celles de la grammaire. Unité, traduction des réels et diagnostics de RC-9 | Chaque borne, convertie en `double`, est dans le domaine de la grammaire ; `0.1f` converti dépasse 0,1, d'où 0,08, déjà la borne de la roue. Plafonds sans source | proposée (2026-12-25) | §1.29 | Dt-255 |
+| RC-21 | Enveloppe de la rose à zones : paramètres liés | `n_ext` n'est pas un réglage : il vaut 2 `n_int`. `fond` et `ecoincons` forment un seul réglage, Outer zone : décalé ajouré (défaut), décalé aveugle, arc aveugle ; `arc` + `ajoures`, que la grammaire refuse, n'est pas exprimable | `require` de `rose-zones/v2` | proposée (2026-12-25) | §1.29 | Dt-256 |
 
 ---
 
@@ -2756,3 +2781,12 @@ qu'aucune source n'appuie (Dt-145, Dt-146).
 | 🟢 | Mesure | **Dt-197 — RF-15 contre les sommets tessellés de la tête extérieure.** Le point de tête le plus proche de l'origine est pris parmi les sommets (naissance ou T+), pas sur les arcs ; exact pour les têtes de C2 et de C1-P, où ce point est une extrémité, non démontré au-delà. La convention est validée (D-29, 2026-12-20, §1.27) ; la démonstration au-delà de C2 et de C1-P reste à faire | Distance analytique arc par arc | 0,1 j |
 | 🟢 | Tests | **Dt-198 — Aides de test recopiées.** `turned`, `mirrored`, `xorArea`, `topology`, `perimeter` sont recopiés de `tu_cgarchi_gothic_rose_zones.cpp` dans `tu_cgarchi_gothic_rose_offset.cpp` | En-tête d'aides de test commun aux tests de la rose | 0,1 j |
 | 🟢 | Mesure | **Dt-199 — R4-c non reformulé sous F1.** Les points de mi-zone de R4-c sont testés en F0 seulement ; sous F1 la zone extérieure est faite de paires | Ajouter les points de R4-c au test F1 sur G | 0,1 j |
+
+### 4.14 Rose à zones au catalogue (2026-12-25)
+
+La plage Dt-140 à Dt-199 est pleine : la numérotation reprend après Dt-254 de `debt_cgarchi.md`.
+
+| Pri | Axe | Problème | Recommandation | Effort |
+|---|---|---|---|---|
+| 🟢 | Ergonomie | **Dt-255 — Bornes infaisables de la rose à zones.** Les autres réglages aux défauts, donnent un maillage vide et une erreur nommée **[M]** : Eye ratio 0 ou 0,45, Inner crown 0 ou 0,5, Member width 0,08 dans tous les cas ; Inner count 3, Lobe ratio 0,2 ou 0,5, Lobe spacing 0 avec la tête par défaut ; Outer floor 0 ou 0,5 en Arc. Eye ratio 0 ne donne donc pas une rose sans œil | Même règle que Dt-158 : l'erreur s'affiche dans maker, pas de borne dynamique | — |
+| 🟢 | Ergonomie | **Dt-256 — Réglages sans effet affichés comme les autres.** Lobe ratio et Lobe spacing hors de la tête Trefoil on jambs, Arcature width en Arc, Outer floor en Offset. Écrit dans l'en-tête, invisible dans maker | Un état inactif des paramètres dans le panneau de maker | 0,5 j |

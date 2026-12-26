@@ -11,7 +11,7 @@
 //   Position/Rotation/Scale (0x2005) : references 0, 1, 2 = controleurs, dont la
 //     valeur constante est en 0x2503 (3 f32), 0x2504 (quaternion x y z w) et
 //     0x2505 (3 f32 + quaternion d'axe).
-//   MeshObject (9, 0), conteneur 0x08FE :
+//   MeshObject (9, 0) et Editable Mesh (0xE44F10B3, 0), memes blocs, conteneur 0x08FE :
 //     0x0914 = u32 n, n x 3 f32 : sommets ;
 //     0x0912 = u32 n, n x { 3 u32 sommets, u32 groupes de lissage, u32 drapeaux
 //              dont les 16 bits hauts sont l'ID de materiau } ;
@@ -72,7 +72,8 @@ constexpr int kMaxSmoothingSets = 256;
 constexpr int kMaxSlotSearch = 64;
 constexpr unsigned int kNone = 0xFFFFFFFFu;
 
-bool isMeshObject (const ClassKey& k) { return k.is (9, 0, 0x0010); }
+// MeshObject ou Editable Mesh : seul l'identifiant de classe les distingue.
+bool isMeshObject (const ClassKey& k) { return k.is (9, 0, 0x0010) || k.is (0xE44F10B3, 0, 0x0010); }
 bool isPrs (const ClassKey& k)        { return k.is (0x2005, 0, 0x9008); }
 
 // ---------- Transformations -------------------------------------------------------

@@ -18,15 +18,15 @@
 //
 // 3ds Max R1 et R2, 1997-1999 (ClassDirectory, ClassDirectory2) -- max_legacy.cpp
 // et max_legacy_materials.cpp :
-//   lu       : MeshObject (sommets, faces, UV, ID de materiau, groupes de
-//              lissage), transformations du noeud et de ses parents APPLIQUEES,
-//              materiaux Standard et Multi/Sub-Object en MaterialPbr, cartes de
+//   lu       : MeshObject et Editable Mesh (sommets, faces, UV, ID de materiau,
+//              groupes de lissage), transformations du noeud et de ses parents
+//              APPLIQUEES, materiaux Standard et Multi/Sub-Object en MaterialPbr, cartes de
 //              diffuse et d'opacite (Bitmap, Mask, Composite) cherchees a cote du
 //              .max puis dans maps/ ; relief en carte de normales, avec les
 //              tangentes du maillage ;
-//   SIGNALE  : autres classes d'objets (cameras, lumieres, assistants), autres
-//              canaux de carte, autres classes de carte, animation, textures
-//              absentes.
+//   SIGNALE  : autres classes d'objets (cameras, lumieres, assistants, primitives),
+//              objets a MODIFICATEURS (classe "?"), autres canaux de carte,
+//              autres classes de carte, animation, textures absentes.
 //
 // Versions suivantes (ClassDirectory3) -- ce fichier :
 //   lu       : Editable Poly (sommets, polygones triangules), nom du noeud,

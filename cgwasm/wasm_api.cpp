@@ -69,7 +69,7 @@
 #include "parameterized_shapes.h"   // IParameterized + formes a ressource
 #include <cgarchi/parameterized_classical.h>   // ParameterizedClassicalColumn, ParameterizedClassicalColonnade (shapeWarnings, shapeError)
 #include <cgarchi/parameterized_greek_temple.h> // ParameterizedGreekTemple (shapeWarnings, shapeError, regenerate)
-#include <cgarchi/parameterized_gothic_rose.h>  // ParameterizedGothicRose (shapeWarnings, shapeError, gothicExportGuard)
+#include <cgarchi/parameterized_gothic_rose_base.h>  // ParameterizedGothicRoseBase (shapeWarnings, shapeError, gothicExportGuard)
 #include <cgarchi/parameterized_gothic.h>   // ParameterizedGothicWindow (createGothicFromJson, exportGothicJson)
 #include "print_validation_json.h"  // print-constraints/v1
 #include <cgarchi/gothic_print_json.h>      // GothicPrintVerdictToJson : print-report/v1 de la garde d'impression
@@ -310,16 +310,17 @@ std::string shapeWarnings(int id)
         return colonnade->Warnings();
     if (const auto* temple = dynamic_cast<const cgarchi::ParameterizedGreekTemple*>(obj))
         return temple->Warnings();
-    if (const auto* rose = dynamic_cast<const cgarchi::ParameterizedGothicRose*>(obj))
+    if (const auto* rose = dynamic_cast<const cgarchi::ParameterizedGothicRoseBase*>(obj))
         return rose->Warnings();
     return std::string();
 }
 
 // Message d'echec de la derniere generation de la forme `id` ("" si elle a reussi,
 // ou si la forme ne rend pas d'erreur) : Classical Column, Classical Colonnade,
-// Greek Temple et Gothic Rose Window capturent l'echec de construction et rendent un
-// maillage vide ; ce message en nomme la cause (combinaison absente des donnees de la
-// source, bloc en lacune, combinaison hors du domaine faisable de la rose).
+// Greek Temple, Gothic Rose Window et Gothic Rose Zones capturent l'echec de
+// construction et rendent un maillage vide ; ce message en nomme la cause (combinaison
+// absente des donnees de la source, bloc en lacune, combinaison hors du domaine
+// faisable de la rose).
 std::string shapeError(int id)
 {
     IParameterized* obj = find(id);
@@ -329,7 +330,7 @@ std::string shapeError(int id)
         return colonnade->LastError();
     if (const auto* temple = dynamic_cast<const cgarchi::ParameterizedGreekTemple*>(obj))
         return temple->LastError();
-    if (const auto* rose = dynamic_cast<const cgarchi::ParameterizedGothicRose*>(obj))
+    if (const auto* rose = dynamic_cast<const cgarchi::ParameterizedGothicRoseBase*>(obj))
         return rose->LastError();
     return std::string();
 }
@@ -561,14 +562,15 @@ emscripten::val exportPixelBlocks(int id, const std::string& base)
 // `printFailure`, et le verdict geometrique est recalcule seul s'il manque.
 // Une exception de CheckGothicExport lui-meme laisse la geometrie NON JUGEE :
 // refus, motif « geometry not judged: ... » dans `refused`, comme pour une
-// erreur de construction. Une Gothic Rose Window gardee malgre une region
-// invalide (MeshNotStrict) est exportee, le motif dans `warning`, comme le
+// erreur de construction. Une rose gothique (Gothic Rose Window, Gothic Rose
+// Zones) gardee malgre une region invalide (MeshNotStrict) est exportee, le motif
+// dans `warning`, comme le
 // maillage non strict d'une fenetre ; en echec, son maillage est vide et
 // shapeError en nomme la cause, comme pour les formes classiques. Sans effet sur
 // les autres formes. Rend false sur refus.
 bool gothicExportGuard(int id, IParameterized* obj, const Mesh& m, emscripten::val& out)
 {
-    if (const auto* rose = dynamic_cast<const cgarchi::ParameterizedGothicRose*>(obj))
+    if (const auto* rose = dynamic_cast<const cgarchi::ParameterizedGothicRoseBase*>(obj))
     {
         if (rose->Report().Count(cgarchi::GothicBuildError::MeshNotStrict) > 0)
             out.set("warning", emscripten::val(rose->Warnings()));
@@ -638,16 +640,16 @@ bool microarchExportGuard(IParameterized* obj, emscripten::val& out)
 // Verdict de la garde d'export de `id`, sans octets : Regenerate, puis
 // gothicExportGuard. Sert au controle a la demande et a la garde du STL, dont
 // l'encodeur est en JS. `refused` pour une microarchitecture
-// (microarchExportGuard) ; `warning` seul pour une Gothic Rose Window non
+// (microarchExportGuard) ; `warning` seul pour une rose gothique non
 // stricte ; objet vide pour une autre forme qui n'est ni une Gothic Window ni une
-// Gothic Rose Window, ou un id inconnu.
+// rose gothique (ParameterizedGothicRoseBase), ou un id inconnu.
 emscripten::val gothicPrintReport(int id)
 {
     emscripten::val out = emscripten::val::object();
     IParameterized* obj = find(id);
     if (obj && !microarchExportGuard(obj, out)) return out;
     if (!obj || (!dynamic_cast<cgarchi::ParameterizedGothicWindow*>(obj)
-                 && !dynamic_cast<cgarchi::ParameterizedGothicRose*>(obj))) return out;
+                 && !dynamic_cast<cgarchi::ParameterizedGothicRoseBase*>(obj))) return out;
     obj->Regenerate();
     Mesh* m = meshOf(obj);
     if (m) gothicExportGuard(id, obj, *m, out);

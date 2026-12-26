@@ -63,8 +63,9 @@ export function downloadObj(Module, id, base) {
 // WASM) : { refused } quand le rapport de construction porte une erreur (rien
 // n'est telecharge), { warning } quand le maillage exporte n'est pas strict,
 // { print } le rapport d'impression (print-report/v1), { printFailure } quand
-// il n'a pas pu etre produit ou lu. Une Gothic Rose Window ne rend que
-// { warning }, quand son maillage n'est pas strict ; null pour toute autre forme.
+// il n'a pas pu etre produit ou lu. Une rose gothique (Gothic Rose Window, Gothic
+// Rose Zones) ne rend que { warning }, quand son maillage n'est pas strict ; null
+// pour toute autre forme.
 export function exportVerdict(res) {
   return guardVerdict(res);
 }

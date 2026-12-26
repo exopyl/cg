@@ -429,6 +429,48 @@ TEST_P (LegacyMax, save_as_glb_embeds_the_textures)
 	std::remove (glb.c_str ());
 }
 
+// Un Editable Mesh porte les memes blocs qu'un MeshObject : seul l'identifiant de
+// classe change dans la table, et la scene lue est la meme.
+TEST_P (LegacyMax, an_editable_mesh_is_read_like_a_mesh_object)
+{
+	const std::string meshObject   ("\x09\0\0\0" "\0\0\0\0" "\x10\0\0\0", 12);
+	const std::string editableMesh ("\xB3\x10\x4F\xE4" "\0\0\0\0" "\x10\0\0\0", 12);
+	std::string bytes = fileBytes (path ());
+	const size_t at = bytes.find (meshObject);
+	ASSERT_NE (at, std::string::npos);
+	ASSERT_EQ (bytes.find (meshObject, at + 1), std::string::npos);
+	bytes.replace (at, editableMesh.size (), editableMesh);
+	const std::string tmp = std::string ("./test/data/max/__editable__") + GetParam ();
+	{
+		std::ofstream out (tmp, std::ios::binary | std::ios::trunc);
+		out.write (bytes.data (), (std::streamsize)bytes.size ());
+	}
+	VMeshes expected, actual;
+	const bool loaded = VMeshesIO::load (expected, path ().c_str ()) && VMeshesIO::load (actual, tmp.c_str ());
+	std::remove (tmp.c_str ());
+	ASSERT_TRUE (loaded);
+
+	ASSERT_EQ (actual.GetNMeshes (), expected.GetNMeshes ());
+	for (size_t i = 0; i < expected.GetMeshes ().size (); ++i)
+	{
+		Mesh& e = *expected.GetMeshes ()[i];
+		Mesh& a = *actual.GetMeshes ()[i];
+		SCOPED_TRACE (e.GetName ());
+		EXPECT_EQ (a.GetName (), e.GetName ());
+		EXPECT_EQ (a.GetVertices (), e.GetVertices ());
+		EXPECT_EQ (a.GetVertexNormals (), e.GetVertexNormals ());
+		EXPECT_EQ (a.GetTextureCoordinates (), e.GetTextureCoordinates ());
+		EXPECT_EQ (a.GetNMaterials (), e.GetNMaterials ());
+		ASSERT_EQ (a.GetNFaces (), e.GetNFaces ());
+		for (unsigned int f = 0; f < e.GetNFaces (); ++f)
+		{
+			EXPECT_EQ (a.FaceAt (f)->GetMaterialId (), e.FaceAt (f)->GetMaterialId ()) << f;
+			for (int k = 0; k < 3; ++k)
+				EXPECT_EQ (a.GetFaceVertex (f, k), e.GetFaceVertex (f, k)) << f;
+		}
+	}
+}
+
 // Tout prefixe, puis des octets alteres un a un : refuse ou lu, sans sortir des
 // bornes et avec des indices valides.
 TEST_P (LegacyMax, damaged_files_do_not_crash)
