@@ -182,6 +182,20 @@ export function createViewer({
     if (s) { V.AdjustClippingPlanesToSphere(s); V.FitSphereToWindow(s, true); }
   }
 
+  // Place la camera sur la direction `eye` (du centre vers l'oeil), `up` vers le haut
+  // de l'ecran, a la distance courante du centre. Ne cadre pas : l'appelant enchaine
+  // un updateInPlace avec refit.
+  function setViewDirection({ eye, up }) {
+    if (!viewer) return;
+    const V = viewer.GetViewer();
+    const cam = V.GetCamera();
+    const c = cam.center;
+    const k = Math.hypot(cam.eye.x - c.x, cam.eye.y - c.y, cam.eye.z - c.z) / Math.hypot(...eye);
+    V.SetCamera(new OV.Camera(
+      new OV.Coord3D(c.x + k * eye[0], c.y + k * eye[1], c.z + k * eye[2]),
+      c, new OV.Coord3D(...up), cam.fov));
+  }
+
   // Capture le maillage three.js affiche + les constructeurs three, apres qu'o3dv
   // a charge le modele. Permet ensuite les mises a jour en place.
   function captureMesh() {
@@ -396,5 +410,6 @@ export function createViewer({
     applyWireframe,
     applyBackground,
     resetView,
+    setViewDirection,
   };
 }

@@ -18,6 +18,7 @@ const REQUIRED_BINDINGS = [
   "gothicReport", "lastGothicLoadReport",
   "setPrintConstraints", "printConstraints", "setPrintedWidthMm", "gothicPrintReport",
   "regenerate", "exportObj", "exportGlb", "meshData", "destroyShape",
+  "meshDataCreased", "releaseMeshDataCreased", "shapeError", "shapeWarnings",
   "createImagePixelBlocks", "exportPixelBlocks",
   "createMicroarchFromJson", "microarchTubeReport", "microarchOrigin", "exportMicroarchObj", "exportMicroarchStl",
   // Pages GABARIT (template.html) : elles pilotent un graphe sur CETTE instance

@@ -23,7 +23,13 @@ const PLACEHOLDER_OBJ = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
 
 // Cree le shell : charge le module WASM, monte le panneau, initialise le viewer.
 // Renvoie un contexte imperatif que la page utilise pour ses propres controles.
-export async function createShell({ title, subtitle }) {
+//
+//   view        : { eye, up }, direction de vue initiale (setViewDirection) ; sans
+//                 elle, celle d'o3dv, pour une forme dont Y est la verticale
+//   creaseAngle : en degres ; affiche avec des sommets dedoubles aux aretes plus
+//                 vives que cet angle (meshDataCreased), pour une forme a une seule
+//                 couleur ; sans lui, meshData et des normales lissees
+export async function createShell({ title, subtitle, view = null, creaseAngle = null }) {
   const panel = el("panel");
   const pageControls = el("pageControls");
 
@@ -106,7 +112,11 @@ export async function createShell({ title, subtitle }) {
     // o3dv importe l'OBJ en SOUDANT les sommets coincidents (normales lissees a
     // travers les aretes vives = faces plates facettees). On rebascule aussitot
     // sur la geometrie meshData, non soudee.
-    onModelReady: () => { if (currentId >= 0) showStats(viewer.updateInPlace(Module, currentId, true)); },
+    onModelReady: () => {
+      if (currentId < 0) return;
+      if (view) viewer.setViewDirection(view);
+      refresh(currentId, true);
+    },
   });
 
   if (!viewer.available) {
@@ -122,6 +132,36 @@ export async function createShell({ title, subtitle }) {
   const shownHooks = [];
   function shown() {
     for (const f of shownHooks) f(currentId);
+  }
+
+  // Reconstruit la forme `id`, l'affiche en place, puis ecrit ses statistiques. Les
+  // tampons de meshDataCreased sont rendus au tas une fois copies par updateInPlace.
+  //
+  // Le premier maillage non vide est toujours cadre : une forme dont la premiere
+  // generation est refusee ne donne rien a cadrer.
+  //
+  // Exception (tas WASM epuise par un maillage trop lourd) : la banniere le dit, le
+  // modele precedent reste affiche, et les crochets onShapeShown ne sont pas appeles.
+  let framed = false, updateFailed = false;
+  function refresh(id, refit) {
+    let s;
+    try {
+      s = creaseAngle === null
+        ? viewer.updateInPlace(Module, id, refit || !framed)
+        : viewer.updateInPlace(
+            () => ({ ...Module.meshDataCreased(id, creaseAngle), colors: [] }), id, refit || !framed);
+    } catch (e) {
+      console.error(e);
+      updateFailed = true;
+      bnr.report("Affichage non mis à jour : modèle trop lourd pour la mémoire disponible, " +
+                 "ou génération en échec. Réduis la finesse ou le nombre d'éléments.");
+      return;
+    } finally {
+      if (creaseAngle !== null) Module.releaseMeshDataCreased();
+    }
+    if (s && s.nf > 0) framed = true;
+    if (updateFailed) { updateFailed = false; bnr.clear(); }
+    showStats(s);
   }
 
   function showStats(s) {
@@ -143,7 +183,7 @@ export async function createShell({ title, subtitle }) {
       rafPending = false;
       clearTimeout(rafFallback);
       if (currentId < 0) return;
-      if (viewer.isReady()) showStats(viewer.updateInPlace(Module, currentId, false)); // drag : pas de recadrage
+      if (viewer.isReady()) refresh(currentId, false); // drag : pas de recadrage
       else firstRender(currentId);
     };
 
@@ -159,8 +199,8 @@ export async function createShell({ title, subtitle }) {
   // recadre la camera et permet a captureMesh() de recuperer le mesh three.js +
   // ses constructeurs. Ensuite tout passe par updateInPlace().
   //
-  // Sans OBJ d'amorcage (regenerate rend "" : microarchitecture, ou forme sans
-  // maillage), ou avec un OBJ sans face (forme vide, qu'o3dv refuse d'importer), o3dv
+  // Sans OBJ d'amorcage (regenerate rend "" : forme trop lourde pour un OBJ texte, ou
+  // sans maillage), ou avec un OBJ sans face (forme vide, qu'o3dv refuse d'importer), o3dv
   // est amorce sur un triangle ; onModelReady bascule aussitot sur meshData, avec
   // recadrage.
   function firstRender(id) {
@@ -184,7 +224,7 @@ export async function createShell({ title, subtitle }) {
   // camera de facon fiable meme sur un gros saut d'echelle (le refit anime de
   // updateInPlace ne fit pas correctement cube~1 -> fenetre~500).
   function applyShape(id, bootstrap) {
-    if (!bootstrap && viewer.isReady()) showStats(viewer.updateInPlace(Module, id, true));
+    if (!bootstrap && viewer.isReady()) refresh(id, true);
     else firstRender(id);
   }
 
@@ -204,8 +244,12 @@ export async function createShell({ title, subtitle }) {
   // Verdict de la garde d'export (OBJ, GLB, STL) : banniere sur refus, maillage
   // non strict ou defaut d'impression ; sinon banniere effacee et etat de
   // l'impression dans la ligne d'etat (reportExportVerdict).
+  // Une forme dont la derniere generation a echoue (shapeError) n'est pas exportee :
+  // son maillage est vide.
   const withVerdict = (fn) => () => {
     if (currentId < 0) return;
+    const error = typeof Module.shapeError === "function" ? Module.shapeError(currentId) : "";
+    if (error) { bnr.report(`Export refusé — ${error}`); return; }
     reportExportVerdict(bnr, fn(Module, currentId, filenameInput.value), setStatus);
   };
   el("downloadObjBtn").addEventListener("click", withVerdict(downloadObj));

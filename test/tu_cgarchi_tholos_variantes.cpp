@@ -18,7 +18,9 @@
 //   frise sculptee (TH-27) : tout ce qui est au-dessus monte de d/4 ;
 //   montee centrale (TH-28) : marches = 0 ;
 //   piedestaux separes (TH-30) : cubes de la plinthe, hauts de 2 d, colonnes
-//       et tout ce qui est au-dessus montes de 2 d ; refus du terminal.
+//       et tout ce qui est au-dessus montes de 2 d ; refus du terminal ;
+//   toit conique (TH-33) : cone plein sur l'entablement a la place de la
+//       coupole (et du tambour et du toit de portique), socle et fleuron.
 //
 // Les valeurs mesurees sont imprimees (std::cout) et enregistrees
 // (RecordProperty), a 17 chiffres significatifs.
@@ -1237,5 +1239,213 @@ TEST (TEST_cgarchi_tholos_variantes, refusals_of_the_dome_height_and_the_frieze_
 	catch (const std::invalid_argument &e)
 	{
 		EXPECT_NE (std::string (e.what ()).find ("facteur de frise non fini"), std::string::npos) << e.what ();
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Toit conique (TH-33)
+// ---------------------------------------------------------------------------
+
+namespace
+{
+
+constexpr double kRoofSlope = 2.0 / 9.0;
+
+// Terminaux attendus, dans l'ordre des pieces, d'une tholos a toit conique.
+std::vector<std::string> ConicalTerminals (bool mono, unsigned steps, unsigned n, bool pedestals)
+{
+	std::vector<std::string> out (steps + 1, "tholos.revolution");
+	if (pedestals)
+		out.insert (out.end (), n, "tholos.piedestal");
+	out.insert (out.end (), n, "tholos.pose");
+	out.push_back ("tholos.entablement");
+	if (mono)
+		out.insert (out.end (), 4, "tholos.revolution");   // autel sur trois marches
+	else
+	{
+		out.push_back ("tholos.mur");
+		out.push_back ("tholos.revolution");   // plafond du portique
+	}
+	out.insert (out.end (), 3, "tholos.revolution");   // cone, socle, fleuron
+	return out;
+}
+
+// Cote du cone facette au-dessus de (x, y), lue sur les triangles du maillage
+// qui touchent son sommet ; NaN hors de leur projection.
+double ConeHeightAt (const std::vector<std::array<Point, 3>> &apexTriangles, double x, double y)
+{
+	double height = std::numeric_limits<double>::quiet_NaN ();
+	for (const std::array<Point, 3> &t : apexTriangles)
+	{
+		const double ux = t[1][0] - t[0][0], uy = t[1][1] - t[0][1], vx = t[2][0] - t[0][0], vy = t[2][1] - t[0][1];
+		const double det = ux * vy - uy * vx, px = x - t[0][0], py = y - t[0][1];
+		const double a = (px * vy - py * vx) / det, b = (ux * py - uy * px) / det;
+		if (a < -1e-9 || b < -1e-9 || a + b > 1.0 + 1e-9)
+			continue;
+		const double z = t[0][2] + a * (t[1][2] - t[0][2]) + b * (t[2][2] - t[0][2]);
+		if (!(height <= z))
+			height = z;
+	}
+	return height;
+}
+
+std::vector<std::array<Point, 3>> ApexTriangles (const sg::MeshSink &sink, std::size_t part)
+{
+	const sg::MeshPart &p = sink.Parts ().at (part);
+	const std::vector<Point> v = PartPositions (sink, part);
+	const double apex = ZRange (v).hi;
+	std::vector<std::array<Point, 3>> out;
+	for (unsigned f = 0; f < p.faceCount; ++f)
+	{
+		std::array<Point, 3> t;
+		bool touches = false;
+		for (unsigned k = 0; k < 3; ++k)
+		{
+			t[k] = v[sink.Faces ()[3 * (p.firstFace + f) + k] - p.firstVertex];
+			touches = touches || t[k][2] == apex;
+		}
+		if (touches)
+			out.push_back (t);
+	}
+	return out;
+}
+
+} // namespace
+
+// Coupole demandee explicitement : maillage du defaut ; reference de la coupole
+// sans effet sous un toit conique.
+TEST (TEST_cgarchi_tholos_variantes, the_dome_is_the_default_roof_and_the_conical_roof_ignores_the_dome_reference)
+{
+	for (const char *type : {"monoptere", "periptere"})
+	{
+		SCOPED_TRACE (type);
+		const Derivation implicit = DeriveTholos ({{"type", type}});
+		const Derivation dome = DeriveTholos ({{"type", type}, {"toiture", "coupole"}});
+		const Derivation cone = DeriveTholos ({{"type", type}, {"toiture", "conique"}});
+		const Derivation steps = DeriveTholos ({{"type", type}, {"toiture", "conique"}, {"referenceCoupole", "marches"}});
+		for (const Derivation *r : {&implicit, &dome, &cone, &steps})
+			ASSERT_EQ (r->fault, "");
+		EXPECT_TRUE (SameVertices (implicit.sink, dome.sink));
+		EXPECT_FALSE (SameVertices (implicit.sink, cone.sink));
+		EXPECT_TRUE (SameVertices (cone.sink, steps.sink));
+		Report (std::string ("conique.faces.") + type, static_cast<double> (cone.sink.FaceCount ()));
+		EXPECT_EQ (cone.sink.FaceCount (), std::string (type) == "monoptere" ? 275616u : 389464u);
+	}
+}
+
+// Type x ordre x frise x piedestaux : pieces et leur ordre ; cone plein pose
+// sur tout le dessus de l'entablement, du bord exterieur de la corniche a
+// l'axe, dessous plan ; sommet a rt x 2/9 au-dessus ; socle et fleuron.
+TEST (TEST_cgarchi_tholos_variantes, conical_roof_covers_the_entablature_from_its_outer_rim_to_the_axis)
+{
+	const cgarchi::ClassicalColumnLevels ionic = Levels (cl::Order::Ionic), corinthian = Levels (cl::Order::Corinthian);
+	int derivations = 0;
+	for (const char *type : {"monoptere", "periptere"})
+		for (const char *ordre : {"ionique", "corinthien"})
+			for (const char *frise : {"lisse", "sculptee"})
+				for (const char *piedestaux : {"aucun", "separes"})
+				{
+					const std::string at = std::string (type) + "." + ordre + "." + frise + "." + piedestaux;
+					SCOPED_TRACE (at);
+					const bool mono = std::string (type) == "monoptere", pedestals = std::string (piedestaux) == "separes";
+					const unsigned n = mono ? 12u : 20u;
+					const cgarchi::ClassicalColumnLevels &levels = std::string (ordre) == "ionique" ? ionic : corinthian;
+					const double capital = levels.capitalTop - levels.capitalBottom;
+					const double entablatureTop = (pedestals ? 2.0 : 0.0) + levels.top + kEntablatureHeight +
+					                              (std::string (frise) == "sculptee" ? 0.25 : 0.0);
+					const Derivation r = DeriveTholos ({{"type", type}, {"ordre", ordre}, {"frise", frise}, {"piedestaux", piedestaux},
+					                                    {"toiture", "conique"}, {"d", "1"}, {"segments", "64"}});
+					ASSERT_EQ (r.fault, "");
+					++derivations;
+					std::vector<std::string> terminals;
+					for (const sg::MeshPart &p : r.sink.Parts ())
+						terminals.push_back (p.terminal);
+					ASSERT_EQ (terminals, ConicalTerminals (mono, 2, n, pedestals));
+
+					const std::size_t cone = terminals.size () - 3;
+					const std::vector<Point> entablature = PartPositions (r.sink, FirstPart (r.sink, "tholos.entablement"));
+					const std::vector<Point> roof = PartPositions (r.sink, cone);
+					const Range zEnt = ZRange (entablature), zRoof = ZRange (roof);
+					const double rim = RadiiAt (entablature, zEnt.hi).hi;
+					Report ("conique.rt." + at, rim);
+					Report ("conique.apex." + at, zRoof.hi);
+					EXPECT_NEAR (zEnt.hi, entablatureTop, 1e-6);
+					EXPECT_EQ (zRoof.lo, zEnt.hi);
+					EXPECT_NEAR (RadiiAt (roof, zRoof.lo).hi, rim, 1e-6);
+					EXPECT_EQ (RadiiAt (roof, zRoof.lo).lo, 0.0);
+					EXPECT_EQ (RadiiAt (roof, zRoof.hi).hi, 0.0);
+					EXPECT_NEAR (zRoof.hi, entablatureTop + rim * kRoofSlope, 3e-6);
+					if (!mono)
+						EXPECT_EQ (ZRange (PartPositions (r.sink, FirstPart (r.sink, "tholos.mur"))).hi, zRoof.lo);
+
+					const Range zSocle = ZRange (PartPositions (r.sink, cone + 1));
+					const Range zFleuron = ZRange (PartPositions (r.sink, cone + 2));
+					EXPECT_NEAR (zSocle.hi - zRoof.hi, 1.0 / 3.0, 3e-6);
+					EXPECT_EQ (zFleuron.lo, zSocle.hi);
+					EXPECT_NEAR (zFleuron.hi - zFleuron.lo, capital, 3e-6);
+					EXPECT_EQ (ValidateAllButColumns (r.sink), (mono ? 11 : 9) + (pedestals ? static_cast<int> (n) : 0));
+				}
+	EXPECT_EQ (derivations, 16);
+}
+
+// Bord du pied du socle, sommets et milieux d'aretes, strictement dans le cone
+// facette : d/18 sous sa surface et au-dessus de son dessous.
+TEST (TEST_cgarchi_tholos_variantes, socle_foot_is_strictly_inside_the_faceted_cone)
+{
+	for (const char *type : {"monoptere", "periptere"})
+		for (const char *text : {"0.1", "0.444", "3"})
+			for (const char *segments : {"64", "384", "1000"})
+			{
+				SCOPED_TRACE (std::string (type) + ", d = " + text + ", segments = " + segments);
+				const double d = std::stod (text);
+				const Derivation r = DeriveTholos ({{"type", type}, {"d", text}, {"segments", segments}, {"toiture", "conique"}});
+				ASSERT_EQ (r.fault, "");
+				const std::size_t cone = r.sink.Parts ().size () - 3;
+				const std::vector<std::array<Point, 3>> triangles = ApexTriangles (r.sink, cone);
+				ASSERT_GE (triangles.size (), static_cast<std::size_t> (std::stoi (segments)));
+				const Range zRoof = ZRange (PartPositions (r.sink, cone));
+				const std::vector<Point> socle = PartPositions (r.sink, cone + 1);
+				const double foot = ZRange (socle).lo;
+				EXPECT_GT (foot, zRoof.lo);
+				EXPECT_GT (ZRange (socle).hi, zRoof.hi);
+
+				std::vector<Point> rim;
+				for (const Point &p : socle)
+					if (p[2] == foot && std::hypot (p[0], p[1]) > 0.0)
+						rim.push_back (p);
+				ASSERT_EQ (rim.size (), triangles.size ());
+				std::sort (rim.begin (), rim.end (),
+				           [] (const Point &a, const Point &b) { return std::atan2 (a[1], a[0]) < std::atan2 (b[1], b[0]); });
+				Range depth;
+				for (std::size_t i = 0; i < rim.size (); ++i)
+				{
+					const Point &p = rim[i], &q = rim[(i + 1) % rim.size ()];
+					for (const double t : {0.0, 0.5})
+					{
+						const double z = ConeHeightAt (triangles, p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1]));
+						ASSERT_FALSE (std::isnan (z));
+						depth.Add (z - foot);
+					}
+				}
+				Report (std::string ("conique.socle_depth_over_d.") + type + ".d" + text + ".s" + segments, depth.lo / d);
+				EXPECT_GT (depth.lo, 0.0);
+				EXPECT_NEAR (depth.lo / d, 1.0 / 18.0, 1e-5);
+				EXPECT_NEAR (depth.hi / d, 1.0 / 18.0, 1e-5);
+			}
+}
+
+// Tholos a toit conique, sans le mur a baie : invariante par un tour de 360/n.
+TEST (TEST_cgarchi_tholos_variantes, conical_roof_keeps_the_c_n_invariance)
+{
+	struct Case
+	{
+		const char *type, *colonnes;
+	};
+	for (const Case &c : {Case {"monoptere", "5"}, Case {"periptere", "20"}})
+	{
+		SCOPED_TRACE (c.type);
+		const Derivation r = DeriveTholos ({{"type", c.type}, {"d", "1"}, {"colonnes", c.colonnes}, {"segments", "64"}, {"toiture", "conique"}});
+		ASSERT_EQ (r.fault, "");
+		EXPECT_LE (WorstRotationGap (AllVertices (r.sink, "tholos.mur"), 2.0 * kPi / std::stoi (c.colonnes), 1e-3), 1e-5);
 	}
 }

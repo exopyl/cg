@@ -16,8 +16,8 @@ namespace cgarchi
 // ---------------------------------------------------------------------------
 //
 // Enveloppe dediee de la grammaire embarquee tholos/v2 (shape_grammar_tholos.h ;
-// conventions : src/cgarchi/docs/tholos_grammar_implementation.md, TH-31 et
-// TH-32). Chaque reglage plat est un parametre de la grammaire, de meme domaine
+// conventions : src/cgarchi/docs/tholos_grammar_implementation.md, TH-31 a
+// TH-33). Chaque reglage plat est un parametre de la grammaire, de meme domaine
 // et de meme defaut :
 //
 //   Type            type              Monopteros (monoptere), Peripteros (periptere)
@@ -28,7 +28,9 @@ namespace cgarchi
 //   Tread           giron             0 .. 3 d        defaut 0 (5/3 ou 10/9 d, giron de la fiche)
 //   Segments        segments          64 .. 4096      defaut 384
 //   Frieze          frise             Plain (lisse), Sculpted (sculptee)
-//   Dome reference  referenceCoupole  Stylobate (stylobate), Steps included (marches)
+//   Roof            toiture           Dome (coupole), Conical (conique)
+//   Dome reference  referenceCoupole  Stylobate (stylobate), Steps included (marches) ;
+//                                     sans effet si Roof = Conical
 //   Pedestals       piedestaux        None (aucun), Separate (separes)
 //
 // Un reel est ecrit par le plus court texte "%.<p>g" qui redonne le float du
@@ -55,7 +57,8 @@ public:
 		float tread         = 0.f;      // en diametres d ; 0 : giron de la fiche pour le type
 		int   segments      = 384;
 		int   frieze        = 0;        // 0 : lisse, 1 : sculptee
-		int   domeReference = 0;        // 0 : stylobate, 1 : marches comprises
+		int   roof          = 0;        // 0 : coupole, 1 : toit conique
+		int   domeReference = 0;        // 0 : stylobate, 1 : marches comprises ; sans effet si roof = 1
 		int   pedestals     = 0;        // 0 : aucun, 1 : separes
 	};
 
@@ -104,7 +107,7 @@ private:
 // non fini (NaN, infini) est remis a son defaut.
 void ClampTholosSettings (ParameterizedTholos::Settings &settings);
 
-// Parametres de tholos/v2 pour `settings`, les dix ecrits : chaque reel par
+// Parametres de tholos/v2 pour `settings`, les onze ecrits : chaque reel par
 // ShortestFloatText, chaque choix par son nom dans la grammaire (indice hors
 // liste : premier ou dernier choix). Ne borne pas les autres reglages ; reels
 // finis (ClampTholosSettings).

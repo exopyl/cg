@@ -1,6 +1,6 @@
 // Tholos, jalon H7 : forme au catalogue (ParameterizedTholos, shape.classical.tholos)
 // (src/cgarchi/docs/tholos_grammar_feasibility.md, paragraphe 5 ;
-// tholos_grammar_implementation.md, par. 12 ; conventions TH-31 et TH-32).
+// tholos_grammar_implementation.md, par. 12 ; conventions TH-31 a TH-33).
 //
 //   entree du catalogue classique, surface des parametres (noms, types,
 //       bornes, defauts, choix) ;
@@ -126,7 +126,7 @@ std::string CliGlb (const Arrays &a)
 
 } // namespace
 
-// Derniere entree du catalogue classique ; dix parametres, ceux de tholos/v2,
+// Derniere entree du catalogue classique ; onze parametres, ceux de tholos/v2,
 // de memes domaines et de memes defauts.
 TEST (TEST_cgarchi_tholos_catalog, the_catalogue_entry_and_its_parameter_surface)
 {
@@ -161,6 +161,7 @@ TEST (TEST_cgarchi_tholos_catalog, the_catalogue_entry_and_its_parameter_surface
 		{"Tread", Parameter::FLOAT, {}, 0.f, 3.f, 0.f},
 		{"Segments", Parameter::INT, {}, 64, 4096, 384},
 		{"Frieze", Parameter::ENUM, {"Plain", "Sculpted"}, 0, 0, 0},
+		{"Roof", Parameter::ENUM, {"Dome", "Conical"}, 0, 0, 0},
 		{"Dome reference", Parameter::ENUM, {"Stylobate", "Steps included"}, 0, 0, 0},
 		{"Pedestals", Parameter::ENUM, {"None", "Separate"}, 0, 0, 0},
 	};
@@ -237,7 +238,7 @@ TEST (TEST_cgarchi_tholos_catalog, settings_are_written_as_the_shortest_text_of_
 	const sg::GrammarParameters expected = {
 		{"type", "monoptere"}, {"ordre", "ionique"}, {"d", "0.444"}, {"colonnes", "0"},
 		{"marches", "2"}, {"giron", "0"}, {"segments", "384"}, {"frise", "lisse"},
-		{"referenceCoupole", "stylobate"}, {"piedestaux", "aucun"},
+		{"toiture", "coupole"}, {"referenceCoupole", "stylobate"}, {"piedestaux", "aucun"},
 	};
 	EXPECT_EQ (cgarchi::TholosGrammarParameters (Tholos::Settings {}), expected);
 
@@ -250,12 +251,13 @@ TEST (TEST_cgarchi_tholos_catalog, settings_are_written_as_the_shortest_text_of_
 	other.tread = 0.5f;
 	other.segments = 64;
 	other.frieze = 1;
+	other.roof = 1;
 	other.domeReference = 1;
 	other.pedestals = 1;
 	const sg::GrammarParameters written = {
 		{"type", "periptere"}, {"ordre", "corinthien"}, {"d", "1"}, {"colonnes", "8"},
 		{"marches", "0"}, {"giron", "0.5"}, {"segments", "64"}, {"frise", "sculptee"},
-		{"referenceCoupole", "marches"}, {"piedestaux", "separes"},
+		{"toiture", "conique"}, {"referenceCoupole", "marches"}, {"piedestaux", "separes"},
 	};
 	EXPECT_EQ (cgarchi::TholosGrammarParameters (other), written);
 
@@ -331,6 +333,7 @@ TEST (TEST_cgarchi_tholos_catalog, every_bound_is_in_the_domain_of_the_grammar)
 		with ([v] (Tholos::Settings &s) { s.type = v; });
 		with ([v] (Tholos::Settings &s) { s.order = v; });
 		with ([v] (Tholos::Settings &s) { s.frieze = v; });
+		with ([v] (Tholos::Settings &s) { s.roof = v; });
 		with ([v] (Tholos::Settings &s) { s.domeReference = v; });
 		with ([v] (Tholos::Settings &s) { s.pedestals = v; });
 	}
@@ -412,6 +415,18 @@ TEST (TEST_cgarchi_tholos_catalog, each_setting_reaches_the_derivation)
 	vary ([] (Tholos::Settings &s) { s.frieze = 1; });
 	EXPECT_NEAR (MaxCoordinate (tholos, 2) - baseTop, kD / 4.0, 3e-6);
 
+	// Toit conique (TH-33) : le cone prend la place de la coupole au monoptere,
+	// et celle du toit de portique, du tambour et de la coupole au periptere. Le
+	// sommet descend de 5 d a rt 2/9, rt rayon du bord de la corniche, au-dela du
+	// stylobate de moins de d/2.
+	vary ([] (Tholos::Settings &s) { s.roof = 1; });
+	EXPECT_EQ (tholos.PieceCount (), 23u);
+	const double drop = (baseTop - MaxCoordinate (tholos, 2)) / kD;
+	EXPECT_LT (drop, 5.0 - 5.0 * 2.0 / 9.0);
+	EXPECT_GT (drop, 5.0 - 5.5 * 2.0 / 9.0);
+	vary ([] (Tholos::Settings &s) { s.type = 1; s.roof = 1; });
+	EXPECT_EQ (tholos.PieceCount (), 29u);
+
 	// Coupole haute de 25/3 d au lieu de 5 d (TH-25, TH-26) ; socle et fleuron
 	// au-dessus, de hauteurs fixes.
 	vary ([] (Tholos::Settings &s) { s.domeReference = 1; });
@@ -466,6 +481,26 @@ TEST (TEST_cgarchi_tholos_catalog, refusals_of_the_grammar_are_named_errors_with
 		EXPECT_TRUE (tholos.LastError ().empty ()) << tholos.LastError ();
 		EXPECT_GT (FaceCount (tholos), 0u);
 		EXPECT_EQ (tholos.PieceCount (), 23u);
+	}
+}
+
+// La limite de faces d'une derivation porte sur la coupole : le meme reglage se
+// derive avec le toit conique, pour les deux types (TH-33).
+TEST (TEST_cgarchi_tholos_catalog, the_conical_roof_is_not_bound_by_the_face_limit_of_the_dome)
+{
+	Tholos tholos;
+	for (int type : {0, 1})
+	{
+		SCOPED_TRACE (type);
+		Tholos::Settings s;
+		s.type = type;
+		s.segments = 4096;
+		Derive (tholos, s);
+		EXPECT_EQ (tholos.LastError ().rfind ("primitive (tholos.coupole) : ", 0), 0u) << tholos.LastError ();
+		s.roof = 1;
+		Derive (tholos, s);
+		EXPECT_TRUE (tholos.LastError ().empty ()) << tholos.LastError ();
+		EXPECT_EQ (tholos.PieceCount (), type == 0 ? 23u : 29u);
 	}
 }
 
@@ -536,6 +571,7 @@ TEST (TEST_cgarchi_tholos_catalog, out_of_range_settings_are_brought_back_in_pla
 	s.tread = 7.f;
 	s.segments = 10;
 	s.frieze = 3;
+	s.roof = 7;
 	s.domeReference = -2;
 	s.pedestals = 9;
 	Tholos tholos;
@@ -549,6 +585,7 @@ TEST (TEST_cgarchi_tholos_catalog, out_of_range_settings_are_brought_back_in_pla
 	EXPECT_EQ (b.tread, 3.f);
 	EXPECT_EQ (b.segments, 64);
 	EXPECT_EQ (b.frieze, 1);
+	EXPECT_EQ (b.roof, 1);
 	EXPECT_EQ (b.domeReference, 0);
 	EXPECT_EQ (b.pedestals, 1);
 	EXPECT_EQ (tholos.LastError ().rfind ("primitive (tholos.anneau) : ", 0), 0u) << tholos.LastError ();

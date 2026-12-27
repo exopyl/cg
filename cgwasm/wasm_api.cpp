@@ -69,6 +69,7 @@
 #include "parameterized_shapes.h"   // IParameterized + formes a ressource
 #include <cgarchi/parameterized_classical.h>   // ParameterizedClassicalColumn, ParameterizedClassicalColonnade (shapeWarnings, shapeError)
 #include <cgarchi/parameterized_greek_temple.h> // ParameterizedGreekTemple (shapeWarnings, shapeError, regenerate)
+#include <cgarchi/parameterized_tholos.h>       // ParameterizedTholos (shapeError, regenerate)
 #include <cgarchi/parameterized_gothic_rose_base.h>  // ParameterizedGothicRoseBase (shapeWarnings, shapeError, gothicExportGuard)
 #include <cgarchi/parameterized_gothic.h>   // ParameterizedGothicWindow (createGothicFromJson, exportGothicJson)
 #include "print_validation_json.h"  // print-constraints/v1
@@ -317,10 +318,10 @@ std::string shapeWarnings(int id)
 
 // Message d'echec de la derniere generation de la forme `id` ("" si elle a reussi,
 // ou si la forme ne rend pas d'erreur) : Classical Column, Classical Colonnade,
-// Greek Temple, Gothic Rose Window et Gothic Rose Zones capturent l'echec de
+// Greek Temple, Tholos, Gothic Rose Window et Gothic Rose Zones capturent l'echec de
 // construction et rendent un maillage vide ; ce message en nomme la cause (combinaison
-// absente des donnees de la source, bloc en lacune, combinaison hors du domaine
-// faisable de la rose).
+// absente des donnees de la source, bloc en lacune, refus de la grammaire de la
+// tholos, combinaison hors du domaine faisable de la rose).
 std::string shapeError(int id)
 {
     IParameterized* obj = find(id);
@@ -330,6 +331,8 @@ std::string shapeError(int id)
         return colonnade->LastError();
     if (const auto* temple = dynamic_cast<const cgarchi::ParameterizedGreekTemple*>(obj))
         return temple->LastError();
+    if (const auto* tholos = dynamic_cast<const cgarchi::ParameterizedTholos*>(obj))
+        return tholos->LastError();
     if (const auto* rose = dynamic_cast<const cgarchi::ParameterizedGothicRoseBase*>(obj))
         return rose->LastError();
     return std::string();
@@ -1103,7 +1106,8 @@ bool setParamString(int id, const std::string& paramId, const std::string& value
 // Reconstruit le maillage depuis les parametres courants et renvoie l'OBJ
 // d'AMORCAGE du viseur (cf. l'en-tete : son `mtllib` ne resout pas). Le shell
 // rebascule aussitot sur meshData(), qui porte la geometrie non soudee ET les
-// materiaux. "" pour une microarchitecture ou un temple grec, ou sans maillage.
+// materiaux. "" pour une microarchitecture, un temple grec ou une tholos, ou sans
+// maillage.
 std::string regenerate(int id)
 {
     IParameterized* obj = find(id);
@@ -1111,9 +1115,11 @@ std::string regenerate(int id)
     // Microarchitecture : pas d'OBJ texte d'amorcage. Au plafond de triangles, il
     // porterait le tas au-dela de 1 Gio ; le shell affiche alors par meshData, qui
     // regenere. Temple grec : meme regle, l'Hephaisteion complet depasse le million
-    // et demi de faces. Ni l'un ni l'autre n'est construit ici.
+    // et demi de faces. Tholos : meme regle, 422 304 faces aux defauts, plus d'un
+    // million et demi a 1024 segments. Aucun des trois n'est construit ici.
     if (dynamic_cast<cgarchi::ParameterizedGothicMicroarchitecture*>(obj)) return std::string();
     if (dynamic_cast<cgarchi::ParameterizedGreekTemple*>(obj)) return std::string();
+    if (dynamic_cast<cgarchi::ParameterizedTholos*>(obj)) return std::string();
     obj->Regenerate();
     Mesh* m = meshOf(obj);
     return m ? MeshIO::export_obj_bytes(*m, "model") : std::string();

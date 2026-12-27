@@ -45,8 +45,8 @@ catalogues et leur sérialisation.
   maillage lourd (`Warnings ()`) ;
 - **tholos au catalogue** : « Tholos » (`parameterized_tholos.h`, `shape.classical.tholos`), temple rond de Vitruve
   dérivé de la grammaire embarquée `tholos/v2` (`data/grammar_tholos.grammar`, bibliothèque `tholos`,
-  `shape_grammar_tholos.h`), en mètres ; dix réglages, ceux de la grammaire, de mêmes domaines et de mêmes défauts
-  (type, ordre, `d`, colonnes, marches, giron, segments, frise, référence de la coupole, piédestaux ; colonnes et
+  `shape_grammar_tholos.h`), en mètres ; onze réglages, ceux de la grammaire, de mêmes domaines et de mêmes défauts
+  (type, ordre, `d`, colonnes, marches, giron, segments, frise, toiture, référence de la coupole, piédestaux ; colonnes et
   giron à 0 : valeur de la fiche pour le type ; réel non fini remis à son défaut) ; chaque réel est écrit par le
   plus court texte `%.<p>g` qui redonne son `float`, d'où, aux défauts, le maillage de `cgarchi-cli grammar
   tholos/v2` au bit près ; un refus de la grammaire rend un maillage vide et `LastError ()` (« catégorie (sujet) :

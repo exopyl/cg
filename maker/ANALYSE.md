@@ -78,6 +78,7 @@ nom de paramètre — la couche JS ne touche jamais un pointeur.
 │      ├─→ shapes.html    ┐                                           │
 │      ├─→ gothic.html    │                                           │
 │      ├─→ rose.html      │                                           │
+│      ├─→ tholos.html    │                                           │
 │      ├─→ microarch.html │                                           │
 │      ├─→ relief.html    │  une page par générateur                  │
 │      ├─→ pixels.html    │  (§15, §16)                               │
@@ -421,9 +422,9 @@ sont embarquées dans le binaire, puisqu'une forme du catalogue ne lit aucun fic
 congés du fût et les cannelures et +25 747 pour la colonnade, données comprises), dont
 28 319 pour le JSON compressé seul (`classical_orders_implementation.md` §5).
 
-Pages servies par `index.html` : **dix** générateurs — formes paramétriques, fenêtre gothique,
-rosace gothique (`rose.html`, partage de la catégorie `"gothic"` : `js/gothic_catalog.js`), cinq ordres, micro architecture, image to puzzle, blocs pixelisés, extrusion SVG, texte 3D, et le
-graphe nodal (seul à charger son module dans un Web Worker). Huit partagent `js/shell.js` ;
+Pages servies par `index.html` : **onze** générateurs — formes paramétriques, fenêtre gothique,
+rosace gothique (`rose.html`, partage de la catégorie `"gothic"` : `js/gothic_catalog.js`), cinq ordres, tholos (`tholos.html`), micro architecture, image to puzzle, blocs pixelisés, extrusion SVG, texte 3D, et le
+graphe nodal (seul à charger son module dans un Web Worker). Neuf partagent `js/shell.js` ;
 l'extrusion SVG est un gabarit (`js/template.js`).
 
 ### 15.4 Deep-link
@@ -431,6 +432,7 @@ l'extrusion SVG est un gabarit (`js/template.js`).
 Les query strings de capture automatisée sont conservées : `?shape=Torus` sur `shapes.html`,
 `?shape=Gothic%20Window&Rosette%20foil%20count=18` sur `gothic.html`,
 `?shape=Gothic%20Rose%20Zones&Inner%20count=16` sur `rose.html`,
+`?Type=1&Order=1&Columns=24` sur `tholos.html` (une seule forme, pas de `shape` ; la page ouvre sur `Type=1&Roof=1`),
 `?shape=Classical%20Column&Order=3` sur `orders.html` (un paramètre ENUM se donne par son indice :
 `Order` 0 à 4 = toscan, dorique, ionique, corinthien, composite). Les paramètres sont
 maintenant appliqués **avant** le premier rendu (`setShape(..., {deepLink:true})`), au lieu de

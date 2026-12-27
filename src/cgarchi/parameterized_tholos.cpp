@@ -43,6 +43,7 @@ void ClampTholosSettings (ParameterizedTholos::Settings &s)
 	s.tread         = std::clamp (s.tread, T::kTreadMin, T::kTreadMax);
 	s.segments      = std::clamp (s.segments, T::kSegmentsMin, T::kSegmentsMax);
 	s.frieze        = std::clamp (s.frieze, 0, 1);
+	s.roof          = std::clamp (s.roof, 0, 1);
 	s.domeReference = std::clamp (s.domeReference, 0, 1);
 	s.pedestals     = std::clamp (s.pedestals, 0, 1);
 }
@@ -52,6 +53,7 @@ shape_grammar::GrammarParameters TholosGrammarParameters (const ParameterizedTho
 	static const char *const kTypes[] = {"monoptere", "periptere"};
 	static const char *const kOrders[] = {"ionique", "corinthien"};
 	static const char *const kFriezes[] = {"lisse", "sculptee"};
+	static const char *const kRoofs[] = {"coupole", "conique"};
 	static const char *const kDomeReferences[] = {"stylobate", "marches"};
 	static const char *const kPedestals[] = {"aucun", "separes"};
 	return {
@@ -63,6 +65,7 @@ shape_grammar::GrammarParameters TholosGrammarParameters (const ParameterizedTho
 		{"giron", ShortestFloatText (s.tread)},
 		{"segments", std::to_string (s.segments)},
 		{"frise", kFriezes[std::clamp (s.frieze, 0, 1)]},
+		{"toiture", kRoofs[std::clamp (s.roof, 0, 1)]},
 		{"referenceCoupole", kDomeReferences[std::clamp (s.domeReference, 0, 1)]},
 		{"piedestaux", kPedestals[std::clamp (s.pedestals, 0, 1)]},
 	};
@@ -85,6 +88,7 @@ std::vector<Parameter> ParameterizedTholos::GetParameters ()
 		Parameter::MakeFloat ("Tread", &s.tread, kTreadMin, kTreadMax),
 		Parameter::MakeInt ("Segments", &s.segments, kSegmentsMin, kSegmentsMax),
 		Parameter::MakeEnum ("Frieze", &s.frieze, {"Plain", "Sculpted"}),
+		Parameter::MakeEnum ("Roof", &s.roof, {"Dome", "Conical"}),
 		Parameter::MakeEnum ("Dome reference", &s.domeReference, {"Stylobate", "Steps included"}),
 		Parameter::MakeEnum ("Pedestals", &s.pedestals, {"None", "Separate"}),
 	};

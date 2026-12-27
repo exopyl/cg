@@ -15,15 +15,15 @@
 # TH-24) :
 #   monoptere : soubassement (marches et stylobate), piedestaux s'il y en a,
 #               colonnes, entablement, autel sur trois marches, couverture
-#               (coupole, socle, fleuron) ;
+#               (coupole, ou toit conique plein ; socle, fleuron) ;
 #   periptere : soubassement, piedestaux s'il y en a, colonnes, entablement,
 #               cella (mur a baie, plafond du portique), couverture (toit,
-#               tambour, coupole, socle, fleuron).
+#               tambour, coupole, ou toit conique plein ; socle, fleuron).
 #
 # Variantes de la fiche 9.6 : ordre, colonnes, frise sculptee (TH-27),
 # hauteur de la couverture rapportee au diametre marches comprises (TH-25,
 # TH-26), piedestaux separes sous les colonnes (TH-30) ; montee centrale du
-# monoptere par marches = 0 (TH-28).
+# monoptere par marches = 0 (TH-28). Hors de la fiche : toit conique (TH-33).
 
 grammar tholos/v2
 uses tholos
@@ -36,7 +36,8 @@ param marches int 0..6 = 2 "nombre de girons hors du stylobate (TH-7)"
 param giron real 0..3 = 0 "giron d'une marche, en diametres d ; 0 : 5/3 au monoptere, 10/9 au periptere (TH-7, TH-20)"
 param segments int 64..4096 = 384 "segments des revolutions, arrondis au multiple de lcm(8, 4 colonnes) superieur (TH-3)"
 param frise enum { lisse, sculptee } = lisse "frise lisse (3/8 d) ou sculptee (5/8 d), fiche 9.6 (TH-27)"
-param referenceCoupole enum { stylobate, marches } = stylobate "diametre qui regle la hauteur de la couverture : stylobate, ou marches comprises (fiche 9.6, TH-26)"
+param toiture enum { coupole, conique } = coupole "coupole de Vitruve, ou toit conique plein sur l'entablement (TH-33)"
+param referenceCoupole enum { stylobate, marches } = stylobate "diametre qui regle la hauteur de la coupole : stylobate, ou marches comprises (fiche 9.6, TH-26) ; sans effet si toiture = conique"
 param piedestaux enum { aucun, separes } = aucun "colonnes sur le stylobate, ou sur des piedestaux cubiques separes de 2 d (fiche 9.6, TH-30)"
 
 require colonnes == 0 or colonnes >= 4 : colonnes "au moins 4 colonnes (0 : nombre de la fiche)"
@@ -96,6 +97,12 @@ let flecheSocle = rCoupole - sqrt(rCoupole * rCoupole - rSoclePied * rSoclePied)
 # demi-sphere de rayon rCoupole, facettes comprises, dilatee de
 # hCoupole / rCoupole en z depuis sa base : l'enfoncement l'est aussi.
 let enfoncementSocle = hCoupole / rCoupole * (flecheSocle + rCoupole * (3.141592653589793 / segments) * (3.141592653589793 / segments))
+# Toit conique plein (TH-33) : pente penteToit, sommet sur l'axe. Pied du socle
+# a deux fois la descente du cone sous le rayon du pied : le bord du pied est
+# rSoclePied * penteToit sous le cone. Les facettes ne changent pas cet ecart :
+# socle et cone tournent sur la meme grille, leurs coupes sont homothetiques.
+let conique = toiture == "conique"
+let enfoncementSocleCone = 2 * rSoclePied * penteToit
 let rFleuronPied = d / 8
 let rFleuronVentre = d / 6
 let rFleuronCol = d / 16
@@ -210,6 +217,21 @@ CellaSousPlafond(zp: num) --> {
     }
 }
 
+# Toit conique, pour les deux types : ni coupole, ni tambour, ni toit de
+# portique.
+Couverture : conique --> CouvertureConique(en.sommet, en.dessusExterieur, en.sommet + en.dessusExterieur * penteToit)
+
+# Cone plein du bord exterieur du dessus de l'entablement (rt, zt) a son sommet
+# (0, zs), dessous plan a zt, qui ferme la cella au periptere ; socle et fleuron.
+CouvertureConique(zt: num, rt: num, zs: num) --> {
+    tholos.revolution(an) {
+        section = polygone u [0, rt, 0] h [zt, zt, zs] m
+        segments = segments 1
+    }
+    Socle(zs, enfoncementSocleCone)
+    Fleuron(zs + hSocle, co.hauteurChapiteau)
+}
+
 # Monoptere : coupole sur le dessus de l'entablement, puis socle et fleuron a
 # son sommet.
 Couverture : monoptere --> {
@@ -219,7 +241,7 @@ Couverture : monoptere --> {
         hauteur = hCoupole m
         segments = segments 1
     } -> cp
-    Socle(cp.sommet)
+    Socle(cp.sommet, enfoncementSocle)
     Fleuron(cp.sommet + hSocle, co.hauteurChapiteau)
 }
 
@@ -237,7 +259,7 @@ Couverture --> {
         hauteur = hCoupole m
         segments = segments 1
     } -> cp
-    Socle(cp.sommet)
+    Socle(cp.sommet, enfoncementSocle)
     Fleuron(cp.sommet + hSocle, co.hauteurChapiteau)
 }
 
@@ -248,10 +270,10 @@ Toit(zt: num, rt: num) --> tholos.revolution(an) {
     segments = segments 1
 }
 
-# Socle : dessus a zs + hSocle, pied sous la coupole facettee (zs, sommet de
-# la coupole, moins enfoncementSocle).
-Socle(zs: num) --> tholos.revolution(an) {
-    section = polygone u [0, rSoclePied, rSocleHaut, 0] h [zs - enfoncementSocle, zs - enfoncementSocle, zs + hSocle, zs + hSocle] m
+# Socle : dessus a zs + hSocle, zs sommet de la coupole ou du cone ; pied a
+# zs - e, sous la surface facettee.
+Socle(zs: num, e: num) --> tholos.revolution(an) {
+    section = polygone u [0, rSoclePied, rSocleHaut, 0] h [zs - e, zs - e, zs + hSocle, zs + hSocle] m
     segments = segments 1
 }
 

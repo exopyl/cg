@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tholos — maker</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <aside class="panel" id="panel">
+    <div id="pageControls">
+      <section class="group">
+        <p class="hint-sm">Temple rond d'après Vitruve, en mètres, colonnes d'après
+          Vignole. <code>Monopteros</code> : un anneau de colonnes autour d'un autel ;
+          <code>Peripteros</code> : des colonnes autour d'une salle ronde.</p>
+        <p class="hint-sm"><code>Roof</code> : le toit conique (<code>Conical</code>) est la
+          restitution usuelle des tholoi grecques ; la coupole (<code>Dome</code>) est la
+          lecture de Vitruve par Perrault. <code>Dome reference</code>, qui règle la hauteur
+          de la coupole, n'agit qu'avec <code>Dome</code>.</p>
+        <p class="hint-sm"><code>Diameter</code> est le diamètre du bas d'une colonne :
+          il met tout l'édifice à l'échelle. <code>Columns</code> et <code>Tread</code>
+          (largeur d'une marche, en diamètres) à 0 prennent la valeur de Vitruve pour le
+          type choisi : 12 ou 20 colonnes. Au-delà de 16 colonnes (<code>Monopteros</code>)
+          ou de 39 (<code>Peripteros</code>), leurs bases se toucheraient : la
+          construction est refusée. <code>Segments</code> règle la finesse des surfaces
+          rondes ; avec <code>Dome</code>, vers 3000, la mémoire du navigateur ne
+          suffit plus.</p>
+      </section>
+    </div>
+  </aside>
+
+  <main id="viewer" class="viewer">
+    <div id="viewerHint" class="hint">Chargement du module…</div>
+  </main>
+
+  <script type="module" src="./js/pages/tholos.js"></script>
+</body>
+</html>

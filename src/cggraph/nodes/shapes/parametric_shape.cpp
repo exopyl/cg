@@ -218,7 +218,7 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "se recouvrent, coupole au-dela de la limite de faces) : la generation "
 		  "rend alors un maillage VIDE (LastError), pas une exception. Colonnes "
 		  "concatenees sans union ; 422 304 faces par defaut, 554 264 pour le "
-		  "periptere" }
+		  "periptere ; avec le toit conique (Roof), 275 616 et 389 464" }
 	};
 	return notes;
 }
