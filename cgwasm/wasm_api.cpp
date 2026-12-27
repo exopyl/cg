@@ -69,6 +69,7 @@
 #include "parameterized_shapes.h"   // IParameterized + formes a ressource
 #include <cgarchi/parameterized_classical.h>   // ParameterizedClassicalColumn, ParameterizedClassicalColonnade (shapeWarnings, shapeError)
 #include <cgarchi/parameterized_greek_temple.h> // ParameterizedGreekTemple (shapeWarnings, shapeError, regenerate)
+#include <cgarchi/parameterized_romanesque_church.h>   // ParameterizedRomanesqueChurch (shapeError)
 #include <cgarchi/parameterized_tholos.h>       // ParameterizedTholos (shapeError, regenerate)
 #include <cgarchi/parameterized_gothic_rose_base.h>  // ParameterizedGothicRoseBase (shapeWarnings, shapeError, gothicExportGuard)
 #include <cgarchi/parameterized_gothic.h>   // ParameterizedGothicWindow (createGothicFromJson, exportGothicJson)
@@ -125,8 +126,8 @@ void removeTempFile(int id)
 }
 
 // Une forme de la page : son entree au catalogue reuni de la couche nodale
-// (cggraph_nodes::CatalogShapes : formes de cgmesh, puis formes gothiques, puis
-// formes classiques), qui porte le nom, la CATEGORIE et la fabrique, et son
+// (cggraph_nodes::CatalogShapes : formes de cgmesh, puis formes gothiques,
+// classiques, puis romanes), qui porte le nom, la CATEGORIE et la fabrique, et son
 // groupe de liste, seule donnee propre a maker. La categorie partitionne le
 // catalogue entre les pages de maker/web/ : chacune n'expose que ses propres
 // formes (listShapes(category)).
@@ -318,10 +319,10 @@ std::string shapeWarnings(int id)
 
 // Message d'echec de la derniere generation de la forme `id` ("" si elle a reussi,
 // ou si la forme ne rend pas d'erreur) : Classical Column, Classical Colonnade,
-// Greek Temple, Tholos, Gothic Rose Window et Gothic Rose Zones capturent l'echec de
+// Greek Temple, Tholos, Romanesque Church, Gothic Rose Window et Gothic Rose Zones capturent l'echec de
 // construction et rendent un maillage vide ; ce message en nomme la cause (combinaison
 // absente des donnees de la source, bloc en lacune, refus de la grammaire de la
-// tholos, combinaison hors du domaine faisable de la rose).
+// tholos ou de l'eglise, combinaison hors du domaine faisable de la rose).
 std::string shapeError(int id)
 {
     IParameterized* obj = find(id);
@@ -333,6 +334,8 @@ std::string shapeError(int id)
         return temple->LastError();
     if (const auto* tholos = dynamic_cast<const cgarchi::ParameterizedTholos*>(obj))
         return tholos->LastError();
+    if (const auto* church = dynamic_cast<const cgarchi::ParameterizedRomanesqueChurch*>(obj))
+        return church->LastError();
     if (const auto* rose = dynamic_cast<const cgarchi::ParameterizedGothicRoseBase*>(obj))
         return rose->LastError();
     return std::string();

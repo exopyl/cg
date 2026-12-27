@@ -1,0 +1,354 @@
+# Petite eglise rurale romane : nef unique, abside semi-circulaire.
+#
+# Langage .grammar (src/cgarchi/docs/temple_grammar_language.md), bibliotheque
+# `roman` (shape_grammar_roman.h). Registre des conventions et sources :
+# src/cgarchi/docs/romanesque_church_implementation.md, par. 4 (RM-n).
+#
+# Repere : +X a l'est (chevet), +Y au nord, Z vertical, sol a z = 0, centre de
+# la nef dans oeuvre a l'origine, longueurs en metres.
+#
+# Ordre des pieces : sol, murs de la nef (sud, nord, ouest, est), abside (mur,
+# couronnement), contreforts, toit, clocher.
+
+grammar romanesque-church/v2
+uses roman
+
+param largeur real 3..12 m = 6 "largeur de la nef dans oeuvre"
+param longueur real 5..40 m = 14 "longueur de la nef dans oeuvre"
+param hauteur real 3..14 m = 6 "hauteur des murs de la nef au nu exterieur, sous le toit"
+param travees int 1..10 = 4 "travees ; une fenetre par travee de chaque cote"
+param epaisseur real 0.5..2 m = 0.9 "epaisseur de tous les murs"
+param pente real 0.2..1.2 = 0.4 "pente des toits, hauteur sur longueur (0,32 a 0,49 : tuiles, 18 a 26 degres)"
+param abside real 2..10 m = 4.5 "diametre de l'abside dans oeuvre"
+param hauteurAbside real 1.5..10 m = 3.6 "naissance du cul-de-four"
+param fenetresAbside int 0..3 = 3 "fenetres de l'abside"
+param fenetre real 0.15..2 m = 0.5 "largeur du jour des fenetres"
+param elancement real 1..4 = 2.4 "hauteur du jour des fenetres, en largeurs (2,1 a 2,3 sur deux eglises relevees)"
+param appui real 0.5..12 m = 3 "appui exterieur des fenetres de la nef"
+param ebrasement real 1..2.5 = 1.7 "largeur interieure des fenetres, en largeurs du jour"
+param fenetreFacade enum { oui, non } = oui "fenetre au-dessus du portail"
+param portail real 0.8..4 m = 1.5 "largeur du passage du portail ; hauteur double"
+param ressauts int 0..3 = 2 "ressauts du portail"
+param saillie real 0..1 m = 0.3 "saillie des contreforts, au moins 0,01 m ; 0 : aucun"
+param clocher enum { aucun, mur, tour } = mur "clocher-mur, tour carree a l'ouest, ou aucun"
+param baies int 1..3 = 2 "baies de cloches, par face pour la tour ; sans effet si clocher = aucun"
+param baie real 0.3..2 m = 0.8 "largeur d'une baie de cloches ; sans effet si clocher = aucun"
+param largeurClocher real 0..12 m = 0 "largeur du clocher-mur ou cote de la tour ; 0 : deduite des baies ; sans effet si clocher = aucun"
+param segments int 32..512 = 96 "segments d'un tour complet, portes au multiple de 8 superieur"
+
+let avecMur = clocher == "mur"
+let avecTour = clocher == "tour"
+
+# Cotes fixes, conventions sauf mention (RM-5 a RM-14).
+let tuile = 0.2                     # epaisseur verticale de la couverture
+let avantToit = 0.4                 # debord horizontal du toit de la nef
+let rive = 0.25                     # debord du toit sur un pignon
+let debordAbside = 0.3
+let tableau = 0.3                   # part droite de l'epaisseur d'une fenetre
+let largeurContrefort = 0.6         # source [F]
+let ressaut = 0.22                  # largeur et profondeur d'un ressaut
+let trumeau = 0.45                  # entre deux baies de cloches
+let elancementCloche = 2.7          # source [F], clochers de Spire (RM-4a)
+let jeu = 0.1                       # plein minimal entre une baie et un bord
+let arrondi = 0.000001              # une egalite de cotes satisfait une contrainte malgre l'arrondi
+let affleurement = 0.001            # tour affleurant la facade : ecart de demi-largeur annule
+let saillieMin = 0.01               # en deca, un contrefort se confond avec le mur
+
+# Nef.
+let yInt = largeur / 2
+let yExt = yInt + epaisseur
+let xInt = longueur / 2
+let xExt = xInt + epaisseur
+let travee = longueur / travees
+let zFaite = hauteur + yExt * pente               # dessous du toit au faite
+let zMurInt = hauteur + epaisseur * pente         # dessus du mur au nu interieur
+let zToit = zFaite + tuile                        # dessus du toit au faite
+
+# Fenetres : le contour s'elargit de `elargissement` vers l'interieur.
+let demiJour = fenetre / 2
+let hFenetre = elancement * fenetre
+let elargissement = demiJour * (ebrasement - 1)
+let demiEbrase = demiJour + elargissement
+
+require 2 * demiEbrase + 2 * jeu <= travee + arrondi : fenetre "fenetre trop large pour la travee (ebrasement compris)"
+require saillie == 0 or saillie >= saillieMin - arrondi : saillie "saillie des contreforts trop faible (0, ou au moins 0,01 m)"
+require saillie == 0 or fenetre + largeurContrefort + 2 * jeu <= travee + arrondi : fenetre "fenetre trop large pour la travee entre deux contreforts"
+require appui - elargissement >= 2 * jeu - arrondi : appui "appui des fenetres trop bas"
+require appui + hFenetre + elargissement + 2 * jeu <= hauteur + arrondi : fenetre "fenetre trop haute pour le mur de la nef"
+
+# Abside : cul-de-four de rayon rAbside, naissance hauteurAbside ; arc
+# triomphal concentrique, en retrait d'un pied-droit. Sommet du toit : 0,3 m au
+# moins au-dessus du cul-de-four, mesures verticalement au point le plus proche,
+# et 0,1 m de mur au moins sous le toit au nu exterieur.
+let rAbside = abside / 2
+let rAbsideExt = rAbside + epaisseur
+let piedDroit = 0.25
+let rArc = rAbside - piedDroit
+let zAbside = max(hauteurAbside + rAbside * sqrt(1 + pente * pente) + 0.3, hauteurAbside + rAbsideExt * pente + tuile + 0.1)
+let zAppuiAbside = hauteurAbside - 0.3 - elargissement - hFenetre
+# Sinus du demi-pas des fenetres de l'abside : pas de 90, 60 ou 45 degres.
+let sinDemiPas = if fenetresAbside == 1 then 0.7071 else if fenetresAbside == 2 then 0.5 else 0.3826
+
+require rAbsideExt + debordAbside <= yExt + arrondi : abside "abside plus large que la nef (toit du chevet compris)"
+require zAbside + jeu <= zFaite + arrondi : hauteurAbside "abside plus haute que le pignon est"
+require fenetresAbside == 0 or demiEbrase + jeu <= rAbside * sinDemiPas + arrondi : fenetre "fenetres trop larges pour l'abside"
+require fenetresAbside == 0 or zAppuiAbside - elargissement >= 2 * jeu - arrondi : fenetre "fenetre trop haute pour l'abside"
+
+# Portail : passage haut de deux largeurs, ressauts concentriques vers le dehors.
+let demiPortail = portail / 2
+let hPortail = 2 * portail
+let demiPortailExt = demiPortail + ressauts * ressaut
+let zPortailExt = hPortail + ressauts * ressaut
+let avecFenetre = fenetreFacade == "oui"
+let nFacade = if avecFenetre then 1 else 0
+let zAppuiFacade = zPortailExt + 0.4 + elargissement
+
+require ressauts * ressaut + jeu <= epaisseur + arrondi : ressauts "ressauts du portail plus profonds que le mur"
+require demiPortail + jeu <= yInt + arrondi : portail "portail plus large que la nef"
+require demiPortailExt + 3 * jeu <= yExt + arrondi : portail "portail trop large pour la facade"
+require zPortailExt + 2 * jeu <= hauteur + (yExt - demiPortailExt) * pente + arrondi : portail "portail trop haut pour la facade"
+require not avecFenetre or demiEbrase + jeu <= yInt + arrondi : fenetre "fenetre de facade plus large que la nef"
+require not avecFenetre or zAppuiFacade + hFenetre + elargissement + 2 * jeu <= hauteur + (yExt - demiEbrase) * pente + arrondi : fenetreFacade "fenetre de facade trop haute pour le pignon"
+
+# Clocher : baies au-dessus du faite de la nef. Largeur deduite des baies, et,
+# pour la tour, du portail et de la fenetre qu'elle porte.
+let emprise = baies * baie + (baies - 1) * trumeau
+let axeCloche(k) = (k - (baies - 1) / 2) * (baie + trumeau)
+let demiFacade = if avecFenetre then max(demiPortail, demiEbrase) else demiPortail
+let coteTour = max(max(emprise, 2 * demiFacade) + 2 * epaisseur + 0.4, 2 * demiPortailExt + 0.8)
+let largeurEffective = if largeurClocher != 0 then largeurClocher else if avecTour then coteTour else emprise + 1.2
+let demiVoulu = largeurEffective / 2
+let demiClocher = if avecTour and max(demiVoulu - yExt, yExt - demiVoulu) <= affleurement then yExt else demiVoulu
+let hCloche = elancementCloche * baie
+let zCloches = zToit + 0.35
+let zClocher = zCloches + hCloche + 0.25
+let zRampant = hauteur + tuile + 0.15             # facade du clocher-mur aux angles, au-dessus du toit
+let zEpaule = zRampant + (yExt - demiClocher) * pente
+let xTour = -xExt - 2 * demiClocher
+
+require not avecMur or emprise + 6 * jeu <= largeurEffective + arrondi : baie "baies de cloches trop larges pour le clocher-mur"
+require not avecMur or demiClocher + 2 * jeu <= yExt + arrondi : largeurClocher "clocher-mur plus large que la facade"
+require not avecTour or emprise + 2 * jeu <= largeurEffective - 2 * epaisseur + arrondi : baie "baies de cloches trop larges pour la tour"
+require not avecTour or demiClocher <= yExt + arrondi : largeurClocher "tour plus large que la facade"
+require not avecTour or demiPortailExt + 3 * jeu <= demiClocher + arrondi : portail "portail trop large pour la tour"
+require not avecTour or demiFacade + jeu <= demiClocher - epaisseur + arrondi : largeurClocher "tour trop etroite pour le portail ou la fenetre de facade"
+
+let marge = max(saillie + 0.2, 0.5)               # dalle au-dela des murs
+
+axiom Eglise
+
+Eglise --> {
+    Sol
+    MurLateral("sud", -yExt)
+    MurLateral("nord", yExt)
+    Facade
+    Chevet
+    Contreforts
+    ToitNef
+    Clocher
+}
+
+Sol --> roman.sol {
+    ouest = -xExt - marge m
+    est = xExt + marge m
+    demiLargeur = yExt + marge m
+    rayon = rAbsideExt + marge m
+    centre = xExt m
+    tourOuest = if avecTour then xTour - marge else -xExt - marge m
+    demiTour = if avecTour then demiClocher + marge else yExt m
+    epaisseur = 0.2 m
+    segments = segments 1
+}
+
+# Mur gouttereau, entre les deux pignons ; dessus incline au dessous du toit.
+MurLateral(cote: str, y: num) --> roman.mur(cote) {
+    contour = polygone u [-xInt, xInt, xInt, -xInt] h [0, 0, hauteur, hauteur] m
+    contourInterieur = polygone u [-xInt, xInt, xInt, -xInt] h [0, 0, zMurInt, zMurInt] m
+    position = y m
+    epaisseur = epaisseur m
+    segments = segments 1
+    fenetres = polygone u [each k in 0 .. travees - 1 : (k + 0.5 - travees / 2) * travee] h [each k in 0 .. travees - 1 : appui] m
+    largeurFenetre = fenetre m
+    hauteurFenetre = hFenetre m
+    ebrasement = ebrasement ratio
+    tableau = tableau ratio
+}
+
+# Facade ouest. Clocher-mur : pignon releve en rampants au-dessus du toit, puis
+# souche du clocher. Tour : pignon simple, perce du seul passage.
+Facade : avecMur --> roman.mur("ouest") {
+    contour = polygone u [-yExt, yExt, yExt, demiClocher, demiClocher, 0, -demiClocher, -demiClocher, -yExt] h [0, 0, zRampant, zEpaule, zClocher, zClocher + demiClocher * pente, zClocher, zEpaule, zRampant] m
+    position = -xExt m
+    epaisseur = epaisseur m
+    segments = segments 1
+    fenetres = polygone u [0] h [zAppuiFacade] m
+    nombreFenetres = nFacade 1
+    largeurFenetre = fenetre m
+    hauteurFenetre = hFenetre m
+    ebrasement = ebrasement ratio
+    tableau = tableau ratio
+    cloches = polygone u [each k in 0 .. baies - 1 : axeCloche(k)] h [each k in 0 .. baies - 1 : zCloches] m
+    largeurCloche = baie m
+    hauteurCloche = hCloche m
+    largeurPortail = portail m
+    hauteurPortail = hPortail m
+    ressauts = ressauts 1
+    ressaut = ressaut m
+}
+
+Facade : avecTour --> roman.mur("ouest") {
+    contour = polygone u [-yExt, yExt, yExt, 0, -yExt] h [0, 0, hauteur, zFaite, hauteur] m
+    position = -xExt m
+    epaisseur = epaisseur m
+    segments = segments 1
+    largeurPortail = portail m
+    hauteurPortail = hPortail m
+    ressauts = 0 1
+    ressaut = ressaut m
+}
+
+Facade --> roman.mur("ouest") {
+    contour = polygone u [-yExt, yExt, yExt, 0, -yExt] h [0, 0, hauteur, zFaite, hauteur] m
+    position = -xExt m
+    epaisseur = epaisseur m
+    segments = segments 1
+    fenetres = polygone u [0] h [zAppuiFacade] m
+    nombreFenetres = nFacade 1
+    largeurFenetre = fenetre m
+    hauteurFenetre = hFenetre m
+    ebrasement = ebrasement ratio
+    tableau = tableau ratio
+    largeurPortail = portail m
+    hauteurPortail = hPortail m
+    ressauts = ressauts 1
+    ressaut = ressaut m
+}
+
+# Pignon est, ouvert de l'arc triomphal ; abside appuyee a son parement.
+Chevet --> {
+    roman.mur("est") {
+        contour = polygone u [-yExt, yExt, yExt, 0, -yExt] h [0, 0, hauteur, zFaite, hauteur] m
+        position = xExt m
+        epaisseur = epaisseur m
+        segments = segments 1
+        largeurPortail = 2 * rArc m
+        hauteurPortail = hauteurAbside + rArc m
+        ressauts = 0 1
+        ressaut = ressaut m
+    }
+    roman.abside {
+        rayon = rAbside m
+        epaisseur = epaisseur m
+        hauteur = hauteurAbside m
+        centre = xExt m
+        fenetres = fenetresAbside 1
+        pas = 180 / (fenetresAbside + 1) deg
+        appui = zAppuiAbside m
+        largeurFenetre = fenetre m
+        hauteurFenetre = hFenetre m
+        ebrasement = ebrasement ratio
+        tableau = tableau ratio
+        segments = segments 1
+    }
+    roman.couronnement {
+        rayon = rAbside m
+        epaisseur = epaisseur m
+        naissance = hauteurAbside m
+        sommet = zAbside m
+        pente = pente ratio
+        debord = debordAbside m
+        tuile = tuile m
+        centre = xExt m
+        segments = segments 1
+    }
+}
+
+# Contreforts plats, sans retraite, au droit des separations de travees et aux
+# quatre angles ; dessus a 0,2 m sous le toit.
+Contreforts : saillie > 0 --> {
+    PaireContreforts(-xExt + largeurContrefort / 2)
+    for k in 1 .. travees - 1 : PaireContreforts((k - travees / 2) * travee)
+    PaireContreforts(xExt - largeurContrefort / 2)
+}
+
+PaireContreforts(x: num) --> Contrefort(x, -yExt - saillie, -yExt) Contrefort(x, yExt, yExt + saillie)
+
+Contrefort(x: num, ya: num, yb: num) --> roman.boite {
+    x0 = x - largeurContrefort / 2 m
+    x1 = x + largeurContrefort / 2 m
+    y0 = ya m
+    y1 = yb m
+    z0 = 0 m
+    z1 = hauteur - saillie * pente - 0.2 m
+}
+
+# Toit de la nef : arrete au revers du clocher-mur ; sinon en debord sur le
+# pignon ouest (debord noye dans le mur est de la tour).
+ToitNef --> Batiere(yExt + avantToit, zFaite, tuile, if avecMur then -xInt else -xExt - rive, xExt + rive)
+
+# Couverture a deux versants de demi-largeur d, d'epaisseur verticale t, dessous
+# au faite a zf.
+Batiere(d: num, zf: num, t: num, xa: num, xb: num) --> roman.prisme {
+    section = polygone u [-d, 0, d, d, 0, -d] h [zf - d * pente, zf, zf - d * pente, zf - d * pente + t, zf + t, zf - d * pente + t] m
+    debut = xa m
+    fin = xb m
+}
+
+# Couverture du clocher-mur.
+Clocher : avecMur --> Batiere(demiClocher + 0.15, zClocher + demiClocher * pente, 0.12, -xExt - 0.15, -xInt + 0.15)
+
+# Tour carree accolee a la facade, quatre murs perces de baies de cloches ; le
+# mur ouest porte le portail, le mur est le passage vers la nef.
+Clocher : avecTour --> {
+    roman.mur("ouest") {
+        contour = polygone u [-demiClocher, demiClocher, demiClocher, -demiClocher] h [0, 0, zClocher, zClocher] m
+        position = xTour m
+        epaisseur = epaisseur m
+        segments = segments 1
+        fenetres = polygone u [0] h [zAppuiFacade] m
+        nombreFenetres = nFacade 1
+        largeurFenetre = fenetre m
+        hauteurFenetre = hFenetre m
+        ebrasement = ebrasement ratio
+        tableau = tableau ratio
+        cloches = polygone u [each k in 0 .. baies - 1 : axeCloche(k)] h [each k in 0 .. baies - 1 : zCloches] m
+        largeurCloche = baie m
+        hauteurCloche = hCloche m
+        largeurPortail = portail m
+        hauteurPortail = hPortail m
+        ressauts = ressauts 1
+        ressaut = ressaut m
+    }
+    roman.mur("est") {
+        contour = polygone u [-demiClocher, demiClocher, demiClocher, -demiClocher] h [0, 0, zClocher, zClocher] m
+        position = -xExt m
+        epaisseur = epaisseur m
+        segments = segments 1
+        cloches = polygone u [each k in 0 .. baies - 1 : axeCloche(k)] h [each k in 0 .. baies - 1 : zCloches] m
+        largeurCloche = baie m
+        hauteurCloche = hCloche m
+        largeurPortail = portail m
+        hauteurPortail = hPortail m
+        ressauts = 0 1
+        ressaut = ressaut m
+    }
+    FlancTour("sud", -demiClocher)
+    FlancTour("nord", demiClocher)
+    roman.pyramide {
+        centre = xTour + demiClocher m
+        demiCote = demiClocher + 0.3 m
+        pied = zClocher m
+        bandeau = 0.15 m
+        pente = pente ratio
+    }
+}
+
+FlancTour(cote: str, y: num) --> roman.mur(cote) {
+    contour = polygone u [xTour + epaisseur, -xExt - epaisseur, -xExt - epaisseur, xTour + epaisseur] h [0, 0, zClocher, zClocher] m
+    position = y m
+    epaisseur = epaisseur m
+    segments = segments 1
+    cloches = polygone u [each k in 0 .. baies - 1 : xTour + demiClocher + axeCloche(k)] h [each k in 0 .. baies - 1 : zCloches] m
+    largeurCloche = baie m
+    hauteurCloche = hCloche m
+}

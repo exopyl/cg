@@ -24,6 +24,7 @@
 #include "../src/cgmesh/extrude_contours.h"
 #include <cgarchi/classical_parametric_catalog.h>
 #include <cgarchi/gothic_parametric_catalog.h>
+#include <cgarchi/romanesque_parametric_catalog.h>
 #include "../src/cgmesh/mesh.h"
 #include <cgarchi/parameterized_gothic.h>
 #include "../src/cgmesh/parameterized_shapes.h"
@@ -158,23 +159,25 @@ TEST (TEST_cggraph_nodes_shapes, the_generic_adapter_covers_the_shape_catalogue_
 		EXPECT_EQ (bound.count (shape.id), 1u) << "forme sans noeud : " << shape.id;
 	}
 
-	EXPECT_EQ (CatalogShapes ().size (), 33u);
-	EXPECT_EQ (ShapeBindings ().size (), 32u);
+	EXPECT_EQ (CatalogShapes ().size (), 34u);
+	EXPECT_EQ (ShapeBindings ().size (), 33u);
 }
 
-TEST (TEST_cggraph_nodes_shapes, the_shape_catalogue_joins_cgmesh_then_gothic_then_classical_in_order)
+TEST (TEST_cggraph_nodes_shapes, the_shape_catalogue_joins_cgmesh_gothic_classical_then_romanesque_in_order)
 {
-	// 25 formes dans cgmesh, 4 formes gothiques, 4 formes classiques, 33 dans
-	// la reunion : celles de cgmesh d'abord, dans leur ordre, puis les
-	// gothiques dans le leur, puis les classiques.
+	// 25 formes dans cgmesh, 4 formes gothiques, 4 formes classiques, 1 forme
+	// romane, 34 dans la reunion : celles de cgmesh d'abord, dans leur ordre,
+	// puis les gothiques dans le leur, puis les classiques, puis les romanes.
 	const std::vector<ParametricShapeEntry> &generic = ParametricShapes ();
 	const std::vector<ParametricShapeEntry> &gothic  = cgarchi::GothicParametricShapes ();
 	const std::vector<ParametricShapeEntry> &classic = cgarchi::ClassicalParametricShapes ();
+	const std::vector<ParametricShapeEntry> &roman   = cgarchi::RomanesqueParametricShapes ();
 	const std::vector<ParametricShapeEntry> &all     = CatalogShapes ();
 	ASSERT_EQ (generic.size (), 25u);
 	ASSERT_EQ (gothic.size (), 4u);
 	ASSERT_EQ (classic.size (), 4u);
-	ASSERT_EQ (all.size (), 33u);
+	ASSERT_EQ (roman.size (), 1u);
+	ASSERT_EQ (all.size (), 34u);
 	for (std::size_t i = 0; i < generic.size (); ++i)
 		EXPECT_STREQ (all[i].name, generic[i].name) << i;
 	for (std::size_t i = 0; i < gothic.size (); ++i)
@@ -189,6 +192,9 @@ TEST (TEST_cggraph_nodes_shapes, the_shape_catalogue_joins_cgmesh_then_gothic_th
 	EXPECT_STREQ (classic[1].name, "Classical Colonnade");
 	EXPECT_STREQ (classic[2].name, "Greek Temple");
 	EXPECT_STREQ (classic[3].name, "Tholos");
+	EXPECT_STREQ (roman[0].name, "Romanesque Church");
+	EXPECT_EQ (FindCatalogShape ("Romanesque Church"), &all.back ());
+	EXPECT_EQ (FindParametricShape ("Romanesque Church"), nullptr);
 
 	// Le nom est la cle : unique sur la reunion.
 	std::set<std::string> names;

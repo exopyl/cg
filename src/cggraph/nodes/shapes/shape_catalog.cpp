@@ -2,6 +2,7 @@
 
 #include <cgarchi/classical_parametric_catalog.h>
 #include <cgarchi/gothic_parametric_catalog.h>
+#include <cgarchi/romanesque_parametric_catalog.h>
 #include "../../../cgmesh/parametric_catalog.h"
 
 namespace cggraph_nodes
@@ -13,11 +14,13 @@ const std::vector<ParametricShapeEntry> &CatalogShapes ()
 		const std::vector<ParametricShapeEntry> &generic = ParametricShapes ();
 		const std::vector<ParametricShapeEntry> &gothic  = cgarchi::GothicParametricShapes ();
 		const std::vector<ParametricShapeEntry> &classic = cgarchi::ClassicalParametricShapes ();
+		const std::vector<ParametricShapeEntry> &roman   = cgarchi::RomanesqueParametricShapes ();
 		std::vector<ParametricShapeEntry> all;
-		all.reserve (generic.size () + gothic.size () + classic.size ());
+		all.reserve (generic.size () + gothic.size () + classic.size () + roman.size ());
 		all.insert (all.end (), generic.begin (), generic.end ());
 		all.insert (all.end (), gothic.begin (), gothic.end ());
 		all.insert (all.end (), classic.begin (), classic.end ());
+		all.insert (all.end (), roman.begin (), roman.end ());
 		return all;
 	}();
 	return entries;

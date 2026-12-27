@@ -1,0 +1,200 @@
+#include <cgarchi/parameterized_romanesque_church.h>
+
+#include <algorithm>
+#include <cmath>
+#include <exception>
+#include <stdexcept>
+#include <utility>
+
+#include <cgarchi/parameterized_tholos.h>          // ShortestFloatText
+#include <cgarchi/shape_grammar_core_language.h>   // GrammarError, CategoryId
+#include <cgarchi/shape_grammar_roman.h>
+
+#include "mesh.h"
+
+namespace cgarchi
+{
+
+namespace
+{
+
+using Church = ParameterizedRomanesqueChurch;
+using S = Church::Settings;
+
+constexpr float kMinButtressProjection = 0.01f;   // m
+
+struct Choice
+{
+	const char *label;     // choix de la forme
+	const char *grammar;   // valeur de la grammaire
+};
+const std::vector<Choice> kFacadeWindows = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kBelfries = {{"Bell gable", "mur"}, {"Tower", "tour"}, {"None", "aucun"}};
+
+int LastOf (const std::vector<Choice> &choices)
+{
+	return static_cast<int> (choices.size ()) - 1;
+}
+
+const char *GrammarChoice (const std::vector<Choice> &choices, int index)
+{
+	return choices[static_cast<std::size_t> (std::clamp (index, 0, LastOf (choices)))].grammar;
+}
+
+std::vector<std::string> Labels (const std::vector<Choice> &choices)
+{
+	std::vector<std::string> labels;
+	for (const Choice &c : choices)
+		labels.push_back (c.label);
+	return labels;
+}
+
+} // namespace
+
+const std::vector<Church::FloatRange> &Church::FloatRanges ()
+{
+	static const std::vector<FloatRange> ranges = {
+		{"Width", "largeur", &S::width, 3.f, 12.f},
+		{"Length", "longueur", &S::length, 5.f, 40.f},
+		{"Wall height", "hauteur", &S::wallHeight, 3.f, 14.f},
+		{"Wall thickness", "epaisseur", &S::wallThickness, 0.5f, 2.f},
+		{"Roof slope", "pente", &S::roofSlope, 0.2f, 1.2f},
+		{"Apse diameter", "abside", &S::apseDiameter, 2.f, 10.f},
+		{"Apse height", "hauteurAbside", &S::apseHeight, 1.5f, 10.f},
+		{"Window width", "fenetre", &S::windowWidth, 0.15f, 2.f},
+		{"Window ratio", "elancement", &S::windowRatio, 1.f, 4.f},
+		{"Window sill", "appui", &S::windowSill, 0.5f, 12.f},
+		{"Window splay", "ebrasement", &S::windowSplay, 1.f, 2.5f},
+		{"Portal width", "portail", &S::portalWidth, 0.8f, 4.f},
+		{"Buttress projection", "saillie", &S::buttressProjection, 0.f, 1.f},
+		{"Bell opening width", "baie", &S::bellOpeningWidth, 0.3f, 2.f},
+		{"Belfry width", "largeurClocher", &S::belfryWidth, 0.f, 12.f},
+	};
+	return ranges;
+}
+
+const std::vector<Church::IntRange> &Church::IntRanges ()
+{
+	static const std::vector<IntRange> ranges = {
+		{"Bays", "travees", &S::bays, 1, 10},
+		{"Apse windows", "fenetresAbside", &S::apseWindows, 0, 3},
+		{"Portal orders", "ressauts", &S::portalOrders, 0, 3},
+		{"Bell openings", "baies", &S::bellOpenings, 1, 3},
+		{"Segments", "segments", &S::segments, 32, 512},
+	};
+	return ranges;
+}
+
+void ClampRomanesqueChurchSettings (Church::Settings &s)
+{
+	const S defaults;
+	for (const Church::FloatRange &r : Church::FloatRanges ())
+	{
+		if (!std::isfinite (s.*r.field))
+			s.*r.field = defaults.*r.field;
+		s.*r.field = std::clamp (s.*r.field, r.min, r.max);
+	}
+	// Domaine de la grammaire : 0, ou au moins `saillieMin`.
+	if (s.buttressProjection > 0.f)
+		s.buttressProjection = std::max (s.buttressProjection, kMinButtressProjection);
+	for (const Church::IntRange &r : Church::IntRanges ())
+		s.*r.field = std::clamp (s.*r.field, r.min, r.max);
+	s.facadeWindow = std::clamp (s.facadeWindow, 0, LastOf (kFacadeWindows));
+	s.belfry       = std::clamp (s.belfry, 0, LastOf (kBelfries));
+}
+
+shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church::Settings &s)
+{
+	shape_grammar::GrammarParameters params;
+	for (const Church::FloatRange &r : Church::FloatRanges ())
+		params[r.grammar] = ShortestFloatText (s.*r.field);
+	for (const Church::IntRange &r : Church::IntRanges ())
+		params[r.grammar] = std::to_string (s.*r.field);
+	params["fenetreFacade"] = GrammarChoice (kFacadeWindows, s.facadeWindow);
+	params["clocher"]       = GrammarChoice (kBelfries, s.belfry);
+	return params;
+}
+
+Church::ParameterizedRomanesqueChurch ()
+{
+	Regenerate ();
+}
+
+std::vector<Parameter> Church::GetParameters ()
+{
+	S &s = m_settings;
+	const auto real = [&] (const char *name) {
+		for (const FloatRange &r : FloatRanges ())
+			if (std::string (r.name) == name)
+				return Parameter::MakeFloat (r.name, &(s.*r.field), r.min, r.max);
+		throw std::logic_error ("reglage reel inconnu");
+	};
+	const auto integer = [&] (const char *name) {
+		for (const IntRange &r : IntRanges ())
+			if (std::string (r.name) == name)
+				return Parameter::MakeInt (r.name, &(s.*r.field), r.min, r.max);
+		throw std::logic_error ("reglage entier inconnu");
+	};
+	return {
+		real ("Width"), real ("Length"), real ("Wall height"), integer ("Bays"), real ("Wall thickness"),
+		real ("Roof slope"),
+		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"),
+		real ("Window width"), real ("Window ratio"), real ("Window sill"), real ("Window splay"),
+		Parameter::MakeEnum ("Facade window", &s.facadeWindow, Labels (kFacadeWindows)),
+		real ("Portal width"), integer ("Portal orders"),
+		real ("Buttress projection"),
+		Parameter::MakeEnum ("Belfry", &s.belfry, Labels (kBelfries)),
+		integer ("Bell openings"), real ("Bell opening width"), real ("Belfry width"),
+		integer ("Segments"),
+	};
+}
+
+Church::Derivation Church::Derive (const shape_grammar::GrammarParameters &params) const
+{
+	namespace sg = shape_grammar;
+	const sg::Instance instance = sg::Instantiate (sg::RomanesqueChurchGrammar (), params);
+	sg::MeshSink sink;
+	sg::Derive (instance, sink);
+	Derivation d;
+	d.pieces = sink.Parts ().size ();
+	d.mesh = std::make_unique<Mesh> ();
+	sink.MoveInto (*d.mesh);
+	return d;
+}
+
+void Church::Regenerate ()
+{
+	ClampRomanesqueChurchSettings (m_settings);
+
+	delete m_pMesh;
+	m_pMesh = nullptr;
+	m_lastError.clear ();
+	m_pieces = 0;
+
+	Derivation d;
+	try
+	{
+		d = Derive (RomanesqueChurchGrammarParameters (m_settings));
+	}
+	catch (const shape_grammar::GrammarError &e)
+	{
+		m_lastError = std::string (shape_grammar::CategoryId (e.Category ())) + " (" + e.Subject () + ") : " + e.what ();
+	}
+	catch (const std::exception &e)
+	{
+		m_lastError = std::string ("exception : ") + e.what ();
+	}
+	if (m_lastError.empty () && (!d.mesh || d.mesh->GetNFaces () == 0))
+		m_lastError = "romanesque-church/v2 : aucun maillage";
+
+	if (m_lastError.empty ())
+	{
+		m_pieces = d.pieces;
+		m_pMesh = d.mesh.release ();
+	}
+	else
+		m_pMesh = new Mesh ();
+	m_pMesh->ComputeNormals ();
+}
+
+} // namespace cgarchi

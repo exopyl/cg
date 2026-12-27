@@ -1,0 +1,19 @@
+#include <cgarchi/romanesque_parametric_catalog.h>
+
+#include <memory>
+
+#include <cgarchi/parameterized_romanesque_church.h>
+
+namespace cgarchi
+{
+
+const std::vector<ParametricShapeEntry> &RomanesqueParametricShapes ()
+{
+	static const std::vector<ParametricShapeEntry> entries = {
+		{ "shape.romanesque.church", "Romanesque Church", "romanesque",
+		  [] () -> std::unique_ptr<IParameterized> { return std::make_unique<ParameterizedRomanesqueChurch> (); } }
+	};
+	return entries;
+}
+
+} // namespace cgarchi

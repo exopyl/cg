@@ -10,7 +10,7 @@
  */
 
 /** Catégories du catalogue. Une forme appartient à une seule. */
-export type MakerShapeCategory = "parametric" | "gothic" | "classical";
+export type MakerShapeCategory = "parametric" | "gothic" | "classical" | "romanesque";
 
 /** Élément du tableau JSON rendu par `listShapes`. */
 export interface MakerShapeEntry {

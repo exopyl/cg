@@ -23,7 +23,7 @@ import path from "node:path";
 import { paramIdFailures } from "./param_ids.mjs";
 
 const SCHEMA = "maker-shapes/v1";
-const CATEGORIES = ["parametric", "gothic", "classical"];
+const CATEGORIES = ["parametric", "gothic", "classical", "romanesque"];
 
 function usage(message) {
   process.stderr.write(`${message}\n`);

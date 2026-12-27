@@ -51,11 +51,17 @@ catalogues et leur sérialisation.
   plus court texte `%.<p>g` qui redonne son `float`, d'où, aux défauts, le maillage de `cgarchi-cli grammar
   tholos/v2` au bit près ; un refus de la grammaire rend un maillage vide et `LastError ()` (« catégorie (sujet) :
   message ») ;
-- **catalogues** : `GothicParametricShapes()` et `ClassicalParametricShapes()`. Une forme paramétrique gothique ou
-  classique s'ajoute à l'une de ces deux listes ; la réunion avec celle de `cgmesh` se lit chez le consommateur,
+- **église romane au catalogue** : « Romanesque Church » (`parameterized_romanesque_church.h`,
+  `shape.romanesque.church`), petite église rurale à nef unique et abside semi-circulaire, dérivée de la grammaire
+  embarquée `romanesque-church/v2` (`data/grammar_romanesque_church.grammar`, bibliothèque `roman`,
+  `shape_grammar_roman.h`), en mètres ; vingt-deux réglages, ceux de la grammaire ; refus rendus comme ceux de la
+  tholos. Ses murs percés de baies en plein cintre, droits ou en demi-cylindre, sont des volumes fermés
+  (`romanesque_wall.h`). Conventions, contrôles et limites : `docs/romanesque_church_implementation.md` ;
+- **catalogues** : `GothicParametricShapes()`, `ClassicalParametricShapes()` et `RomanesqueParametricShapes()`. Une
+  forme paramétrique gothique, classique ou romane s'ajoute à l'une de ces trois listes ; la réunion avec celle de `cgmesh` se lit chez le consommateur,
   `cggraph_nodes::CatalogShapes()` (`src/cggraph/nodes/shapes/shape_catalog.h`). Chaque entrée porte aussi son
   identifiant, qui est le type de nœud des documents `cggraph` et ne change jamais, et sa catégorie (`gothic`,
-  `classical`), qui choisit la page de `maker`. `cggraph` et `maker` les lisent là, sans copie ;
+  `classical`, `romanesque`), qui choisit la page de `maker`. `cggraph` et `maker` les lisent là, sans copie ;
 - **sérialisation** : le lecteur JSON strict commun (`json_reader`). Il refuse les champs inconnus, contrôle les
   types et les domaines, refuse les clés en double (`ParseRejectingDuplicateKeys`, appelé par les trois lecteurs),
   et nomme chaque refus par le chemin JSON du champ. Il applique la convention
@@ -125,7 +131,7 @@ ils ne changent pas. Un paramètre ajouté s'insère sans déplacer les autres l
 |---|---|---|
 | interne | `cgmesh`, lien `PUBLIC` (`CMakeLists.txt:56`), donc `cgimg` et `cgmath` | toujours |
 | tierce | nlohmann/json, Clipper2, threads : reçus de `cgmesh`, non déclarés ici (`CMakeLists.txt:52-55`) | toujours |
-| génération | `embed_file.cmake` produit `classical_orders_data_<source>.cpp` depuis chaque `data/<source>_cinq_ordres.json`, et le texte des grammaires `.grammar` depuis `data/grammar_doric_temple.grammar`, `data/grammar_column_orders.grammar`, `data/grammar_rose_wheel.grammar`, `data/grammar_rose_zones.grammar` et `data/grammar_tholos.grammar` | toujours |
+| génération | `embed_file.cmake` produit `classical_orders_data_<source>.cpp` depuis chaque `data/<source>_cinq_ordres.json`, et le texte des grammaires `.grammar` depuis `data/grammar_doric_temple.grammar`, `data/grammar_column_orders.grammar`, `data/grammar_rose_wheel.grammar`, `data/grammar_rose_zones.grammar`, `data/grammar_tholos.grammar` et `data/grammar_romanesque_church.grammar` | toujours |
 
 Aucune option `ENABLE_*` ne touche ce module. Les en-têtes de `cgarchi` s'incluent par `<cgarchi/x.h>` ; ceux de
 `cgmesh`, par leur nom seul (`CMakeLists.txt:35-38, 48-50`).

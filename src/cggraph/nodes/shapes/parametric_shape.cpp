@@ -218,7 +218,16 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "se recouvrent, coupole au-dela de la limite de faces) : la generation "
 		  "rend alors un maillage VIDE (LastError), pas une exception. Colonnes "
 		  "concatenees sans union ; 422 304 faces par defaut, 554 264 pour le "
-		  "periptere ; avec le toit conique (Roof), 275 616 et 389 464" }
+		  "periptere ; avec le toit conique (Roof), 275 616 et 389 464" },
+		{ "shape.romanesque.church", "Eglise romane",
+		  SHAPE_CAVEAT_COMMON " Derivee de la grammaire embarquee "
+		  "romanesque-church/v2, en metres. Le produit des bornes admet des "
+		  "combinaisons que la grammaire refuse (fenetre trop large pour la "
+		  "travee, abside plus large que la nef, portail trop haut, baies de "
+		  "cloches trop larges) : la generation rend alors un maillage VIDE "
+		  "(LastError), pas une exception. Pieces fermees qui se touchent ou se "
+		  "penetrent, sans union ; Bell openings, Bell opening width et Belfry "
+		  "width sans effet si Belfry = None" }
 	};
 	return notes;
 }
