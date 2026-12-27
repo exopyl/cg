@@ -17,7 +17,7 @@ namespace cgarchi
 //
 // Enveloppe dediee de la grammaire embarquee tholos/v2 (shape_grammar_tholos.h ;
 // conventions : src/cgarchi/docs/tholos_grammar_implementation.md, TH-31 a
-// TH-33). Chaque reglage plat est un parametre de la grammaire, de meme domaine
+// TH-36). Chaque reglage plat est un parametre de la grammaire, de meme domaine
 // et de meme defaut :
 //
 //   Type            type              Monopteros (monoptere), Peripteros (periptere)
@@ -32,6 +32,10 @@ namespace cgarchi
 //   Dome reference  referenceCoupole  Stylobate (stylobate), Steps included (marches) ;
 //                                     sans effet si Roof = Conical
 //   Pedestals       piedestaux        None (aucun), Separate (separes)
+//   Materials       materiaux         Yes (oui), No (non)   defaut No
+//
+// Materials = Yes : chaque face porte l'un des materiaux de
+// classical_plain_matters.h. No : aucun materiau, modele uni. Meme geometrie.
 //
 // Un reel est ecrit par le plus court texte "%.<p>g" qui redonne le float du
 // reglage (TholosGrammarParameters) : aux defauts, la derivation est celle de
@@ -60,6 +64,7 @@ public:
 		int   roof          = 0;        // 0 : coupole, 1 : toit conique
 		int   domeReference = 0;        // 0 : stylobate, 1 : marches comprises ; sans effet si roof = 1
 		int   pedestals     = 0;        // 0 : aucun, 1 : separes
+		int   materials     = 1;        // 0 : oui, 1 : non
 	};
 
 	static constexpr float kDiameterMin = 0.1f, kDiameterMax = 3.f;
@@ -92,7 +97,7 @@ public:
 	std::size_t PieceCount () const { return m_pieces; }
 
 protected:
-	// Instancie et derive tholos/v2 (TholosGrammar ()). Leve GrammarError pour un
+	// Instancie et derive tholos/v2 (TholosGrammar ()), materiaux poses. Leve GrammarError pour un
 	// refus de la grammaire. Une classe derivee peut la remplacer (derivation
 	// instrumentee).
 	virtual Derivation Derive (const shape_grammar::GrammarParameters &params) const;
@@ -107,7 +112,7 @@ private:
 // non fini (NaN, infini) est remis a son defaut.
 void ClampTholosSettings (ParameterizedTholos::Settings &settings);
 
-// Parametres de tholos/v2 pour `settings`, les onze ecrits : chaque reel par
+// Parametres de tholos/v2 pour `settings`, les douze ecrits : chaque reel par
 // ShortestFloatText, chaque choix par son nom dans la grammaire (indice hors
 // liste : premier ou dernier choix). Ne borne pas les autres reglages ; reels
 // finis (ClampTholosSettings).

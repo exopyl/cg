@@ -106,7 +106,11 @@ int RevolveSectorSegments (int fullTurnSegments, const RevolveSector &sector);
 // refuses au tour complet (voir Axe), ou si les options sont hors domaine
 // (RevolveSegments, RevolveSectorSegments). Leve std::logic_error si la triangulation d'une face
 // radiale echoue.
-std::unique_ptr<Mesh> RevolveSection (const std::vector<SectionPoint> &section, const RevolveOptions &options);
+// `edges`, s'il est donne, recoit pour chaque face, dans l'ordre du maillage, le
+// rang i de l'arete qui l'engendre, de section[i] a section[i + 1] (la derniere
+// revient a section[0]), ou section.size () pour une face radiale de secteur.
+std::unique_ptr<Mesh> RevolveSection (const std::vector<SectionPoint> &section, const RevolveOptions &options,
+                                      std::vector<unsigned> *edges = nullptr);
 
 } // namespace classical
 } // namespace cgarchi

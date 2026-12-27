@@ -5,6 +5,7 @@
 // ===========================================================================
 
 import { createShell, runPage } from "../shell.js";
+import { showLegend } from "../legend.js";
 
 const SHAPE = "Romanesque Church";
 
@@ -14,6 +15,15 @@ const VIEWS = {
   west:  { eye: [-1.6, -1.2, 0.6], up: [0, 0, 1] },
   east:  { eye: [1.5, -1.2, 0.7],  up: [0, 0, 1] },
   south: { eye: [0, -1, 0.25],     up: [0, 0, 1] },
+};
+
+// Matieres (romanesque_materials.h) : nom du materiau -> libelle et emploi.
+const MATTERS = {
+  pierre_taillee: "Pierre taillée : contreforts, portail, arc, baies",
+  moellon: "Moellon : murs, dehors",
+  enduit: "Enduit : murs et voûte, dedans",
+  tuile: "Tuile : toits",
+  dallage: "Dallage : sol",
 };
 
 runPage(async () => {
@@ -26,8 +36,9 @@ runPage(async () => {
 
   // La grammaire refuse certaines combinaisons de reglages : le maillage est alors
   // vide, et shapeError en nomme la cause. Relu apres chaque affichage.
-  ctx.onShapeShown((id) => {
+  ctx.onShapeShown((id, materials) => {
     if (id < 0) return;
+    showLegend(MATTERS, materials);
     const error = ctx.Module.shapeError(id);
     if (error) ctx.banner.report(`Erreur : ${error}`);
     else ctx.banner.clear();
@@ -44,6 +55,6 @@ runPage(async () => {
     ctx.setStatus("église romane absente du catalogue : module WASM antérieur à la page ?");
     return;
   }
-  // Deep-link : ?Belfry=1&Bays=5 (un ENUM se donne par son indice).
+  // Deep-link : ?Belfry=1&Bays=5&Materials=1 (un ENUM se donne par son indice).
   ctx.setShape(id, SHAPE, { deepLink: true });
 });

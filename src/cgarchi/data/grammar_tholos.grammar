@@ -23,7 +23,8 @@
 # Variantes de la fiche 9.6 : ordre, colonnes, frise sculptee (TH-27),
 # hauteur de la couverture rapportee au diametre marches comprises (TH-25,
 # TH-26), piedestaux separes sous les colonnes (TH-30) ; montee centrale du
-# monoptere par marches = 0 (TH-28). Hors de la fiche : toit conique (TH-33).
+# monoptere par marches = 0 (TH-28). Hors de la fiche : toit conique (TH-33),
+# matieres (TH-34 a TH-36 : sans source, la fiche n'en donne aucune).
 
 grammar tholos/v2
 uses tholos
@@ -39,6 +40,7 @@ param frise enum { lisse, sculptee } = lisse "frise lisse (3/8 d) ou sculptee (5
 param toiture enum { coupole, conique } = coupole "coupole de Vitruve, ou toit conique plein sur l'entablement (TH-33)"
 param referenceCoupole enum { stylobate, marches } = stylobate "diametre qui regle la hauteur de la coupole : stylobate, ou marches comprises (fiche 9.6, TH-26) ; sans effet si toiture = conique"
 param piedestaux enum { aucun, separes } = aucun "colonnes sur le stylobate, ou sur des piedestaux cubiques separes de 2 d (fiche 9.6, TH-30)"
+param materiaux enum { non, oui } = non "modele uni, ou un materiau par matiere (TH-34)"
 
 require colonnes == 0 or colonnes >= 4 : colonnes "au moins 4 colonnes (0 : nombre de la fiche)"
 require giron == 0 or giron >= 0.1 : giron "giron d'au moins 0,1 d (0 : giron de la fiche)"
@@ -140,17 +142,17 @@ Tholos --> {
     Couverture
 }
 
-# Marches de bas en haut, puis le stylobate. La marche i (i = 1 : sous le
-# stylobate) occupe z de -(i + 1) d/2 a -i d/2, rayon rStyl + i giron.
+# Marches de bas en haut, puis le stylobate, dont le dessus est le sol. La
+# marche i (i = 1 : sous le stylobate) occupe z de -(i + 1) d/2 a -i d/2, rayon rStyl + i giron.
 Soubassement --> {
     for j in 0 .. marches - 1 : Marche(marches - j)
-    tholos.revolution(an) {
+    tholos.revolution(an, "pierre_taillee pierre_taillee dallage dallage") {
         section = polygone u [0, rStyl, rStyl, 0] h [-contremarche, -contremarche, 0, 0] m
         segments = segments 1
     }
 }
 
-Marche(i: num) --> tholos.revolution(an) {
+Marche(i: num) --> tholos.revolution(an, "pierre_taillee") {
     section = polygone u [0, rStyl + i * gironD * d, rStyl + i * gironD * d, 0] h [-(i + 1) * contremarche, -(i + 1) * contremarche, -i * contremarche, -i * contremarche] m
     segments = segments 1
 }
@@ -181,13 +183,13 @@ Entablement --> tholos.entablement(an, faceEntablement) {
 # j d/2 a (j + 1) d/2, rayon (4 - j) gironAutel ; l'autel, rayon gironAutel.
 Autel : monoptere --> {
     for j in 0 .. 2 : MarcheAutel(j)
-    tholos.revolution(an) {
+    tholos.revolution(an, "marbre") {
         section = polygone u [0, gironAutel, gironAutel, 0] h [3 * contremarcheAutel, 3 * contremarcheAutel, 3 * contremarcheAutel + hAutel, 3 * contremarcheAutel + hAutel] m
         segments = segments 1
     }
 }
 
-MarcheAutel(j: num) --> tholos.revolution(an) {
+MarcheAutel(j: num) --> tholos.revolution(an, "pierre_taillee") {
     section = polygone u [0, (4 - j) * gironAutel, (4 - j) * gironAutel, 0] h [j * contremarcheAutel, j * contremarcheAutel, (j + 1) * contremarcheAutel, (j + 1) * contremarcheAutel] m
     segments = segments 1
 }
@@ -211,7 +213,7 @@ CellaSousPlafond(zp: num) --> {
         angleBaie = 270 deg
         segments = segments 1
     } -> mu
-    tholos.revolution(an) {
+    tholos.revolution(an, "enduit") {
         section = polygone u [rMurExt, en.dessusInterieur, en.dessusInterieur, rMurExt] h [zp, zp, en.sommet, en.sommet] m
         segments = segments 1
     }
@@ -224,7 +226,7 @@ Couverture : conique --> CouvertureConique(en.sommet, en.dessusExterieur, en.som
 # Cone plein du bord exterieur du dessus de l'entablement (rt, zt) a son sommet
 # (0, zs), dessous plan a zt, qui ferme la cella au periptere ; socle et fleuron.
 CouvertureConique(zt: num, rt: num, zs: num) --> {
-    tholos.revolution(an) {
+    tholos.revolution(an, "enduit tuile tuile") {
         section = polygone u [0, rt, 0] h [zt, zt, zs] m
         segments = segments 1
     }
@@ -265,20 +267,20 @@ Couverture --> {
 
 # Toit conique : du bord exterieur du dessus de la corniche (rt, zt) au
 # tambour, pente penteToit ; dessous plan a zt.
-Toit(zt: num, rt: num) --> tholos.revolution(an) {
+Toit(zt: num, rt: num) --> tholos.revolution(an, "tuile") {
     section = polygone u [rMurExt, rt, rMurExt] h [zt, zt, zt + (rt - rMurExt) * penteToit] m
     segments = segments 1
 }
 
 # Socle : dessus a zs + hSocle, zs sommet de la coupole ou du cone ; pied a
 # zs - e, sous la surface facettee.
-Socle(zs: num, e: num) --> tholos.revolution(an) {
+Socle(zs: num, e: num) --> tholos.revolution(an, "marbre") {
     section = polygone u [0, rSoclePied, rSocleHaut, 0] h [zs - e, zs - e, zs + hSocle, zs + hSocle] m
     segments = segments 1
 }
 
 # Fleuron : bouton tourne de hauteur hf pose a zf, pointe sur l'axe.
-Fleuron(zf: num, hf: num) --> tholos.revolution(an) {
+Fleuron(zf: num, hf: num) --> tholos.revolution(an, "marbre") {
     section = polygone u [0, rFleuronPied, rFleuronVentre, rFleuronCol, 0] h [zf, zf, zf + 2 / 5 * hf, zf + 4 / 5 * hf, zf + hf] m
     segments = segments 1
 }

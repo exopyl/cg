@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <functional>
 #include <initializer_list>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <variant>
@@ -29,6 +30,7 @@ constexpr int    kMinSegments = 16;
 constexpr int    kMaxSegments = 4096;
 constexpr int    kMaxCount = 1000;
 
+using romanesque::Matter;
 using romanesque::Point2;
 using romanesque::Point3;
 
@@ -124,6 +126,39 @@ bool Group (const TerminalCall &call, std::initializer_list<const char *> keys)
 	return given != 0;
 }
 
+// Argument positionnel `rank` : un nom de matiere.
+Matter MatterArgument (const TerminalCall &call, std::size_t rank)
+{
+	const std::string &name = call.positional.at (rank).string;
+	const std::optional<Matter> matter = romanesque::MatterNamed (name);
+	if (!matter)
+		Refuse (call, "matiere \"" + name + "\" inconnue");
+	return *matter;
+}
+
+// Piece d'une seule matiere.
+void Uniform (PieceOutput &out, const Mesh &mesh, Matter matter)
+{
+	out.Piece (mesh, FaceMatters (mesh.GetNFaces (), matter));
+}
+
+FaceMatters WallMatters (const std::vector<romanesque::WallFace> &faces, Matter inner)
+{
+	FaceMatters matters;
+	matters.reserve (faces.size ());
+	for (const romanesque::WallFace face : faces)
+		switch (face)
+		{
+		case romanesque::WallFace::Outer:
+		case romanesque::WallFace::InnerBeyond:
+		case romanesque::WallFace::Edge: matters.push_back (Matter::Rubble); break;
+		case romanesque::WallFace::OuterInset: matters.push_back (Matter::Plaster); break;
+		case romanesque::WallFace::Inner: matters.push_back (inner); break;
+		case romanesque::WallFace::Bay: matters.push_back (Matter::CutStone); break;
+		}
+	return matters;
+}
+
 void DoWall (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -168,7 +203,31 @@ void DoWall (const TerminalCall &call, PieceOutput &out)
 		                                        Positive (call, "hauteurPortail"), Count (call, "ressauts", 0, kMaxCount),
 		                                        Positive (call, "ressaut"), wall.thickness, arch);
 	}
-	out.Piece (*Geometry (call, [&] { return romanesque::StraightWallMesh (wall, place); }), std::any ());
+	if (Given (call, "abside"))
+	{
+		const double inset = Value (call, "abside");
+		if (inset < 0.0 || (inset > 0.0 && !wall.door))
+			Refuse (call, "abside < 0, ou donnee sans portail");
+		// Memes segments que le cul-de-four : lignes brisees homothetiques.
+		if (inset > 0.0)
+			wall.outerInset = romanesque::OffsetArch (*wall.door, inset, Segments (call) / 2);
+	}
+	if (Given (call, "horsToit"))
+	{
+		wall.innerBeyond = Points (call, "horsToit");
+		if (Given (call, "nombreHorsToit"))
+		{
+			const int count = Count (call, "nombreHorsToit", 0, kMaxCount);
+			if (count == 0)
+				wall.innerBeyond.clear ();
+			else if (static_cast<std::size_t> (count) != wall.innerBeyond.size ())
+				Refuse (call, "nombreHorsToit ni nul, ni egal au nombre de points de horsToit");
+		}
+	}
+	const Matter inner = MatterArgument (call, 1);
+	std::vector<romanesque::WallFace> faces;
+	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return romanesque::StraightWallMesh (wall, place, &faces); });
+	out.Piece (*mesh, WallMatters (faces, inner));
 }
 
 void DoApse (const TerminalCall &call, PieceOutput &out)
@@ -190,7 +249,9 @@ void DoApse (const TerminalCall &call, PieceOutput &out)
 		                                                Positive (call, "tableau"), wall.outerRadius - wall.innerRadius,
 		                                                wall.segments / 4));
 	}
-	out.Piece (*Geometry (call, [&] { return romanesque::ApseWallMesh (wall); }), std::any ());
+	std::vector<romanesque::WallFace> faces;
+	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return romanesque::ApseWallMesh (wall, &faces); });
+	out.Piece (*mesh, WallMatters (faces, Matter::Plaster));
 }
 
 // Section (r, z) : lit de pose sur le mur, parement exterieur, egout, pan du
@@ -221,6 +282,8 @@ void DoCrown (const TerminalCall &call, PieceOutput &out)
 	                                                {outer + overhang, roof (outer + overhang)},
 	                                                {0.0, apex},
 	                                                {0.0, springing + inner}};
+	// Matiere de l'arete qui part de chaque sommet ; celles de l'intrados suivent.
+	std::vector<Matter> edges = {Matter::Rubble, Matter::Rubble, Matter::Tile, Matter::Tile, Matter::Tile, Matter::Rubble};
 	const int quarter = segments / 4;
 	for (int j = quarter - 1; j >= 1; --j)
 	{
@@ -237,7 +300,18 @@ void DoCrown (const TerminalCall &call, PieceOutput &out)
 		mesh->GetVertex (v, p);
 		mesh->SetVertex (v, static_cast<float> (p[0] + centre), p[1], p[2]);
 	}
-	out.Piece (*mesh, std::any ());
+	// La section est directe : RevolveSection rend les bandes de ses aretes dans
+	// l'ordre, puis les abouts.
+	edges.resize (section.size (), Matter::Plaster);
+	const int sectors = classical::RevolveSectorSegments (segments, *options.sector);
+	FaceMatters matters;
+	for (std::size_t i = 0; i < section.size (); ++i)
+	{
+		const int offAxis = (section[i][0] != 0.0 ? 1 : 0) + (section[(i + 1) % section.size ()][0] != 0.0 ? 1 : 0);
+		matters.insert (matters.end (), static_cast<std::size_t> (offAxis) * static_cast<std::size_t> (sectors), edges[i]);
+	}
+	matters.resize (mesh->GetNFaces (), Matter::Rubble);
+	out.Piece (*mesh, std::move (matters));
 }
 
 void DoPrism (const TerminalCall &call, PieceOutput &out)
@@ -247,8 +321,9 @@ void DoPrism (const TerminalCall &call, PieceOutput &out)
 	if (!(x0 < x1))
 		Refuse (call, "debut >= fin");
 	const std::vector<Point2> section = Points (call, "section");
-	out.Piece (*Geometry (call, [&] { return classical::detail::PrismMesh (section, classical::detail::Extrusion::AlongX, x0, x1); }),
-	           std::any ());
+	const Matter matter = MatterArgument (call, 0);
+	Uniform (out, *Geometry (call, [&] { return classical::detail::PrismMesh (section, classical::detail::Extrusion::AlongX, x0, x1); }),
+	         matter);
 }
 
 void DoBox (const TerminalCall &call, PieceOutput &out)
@@ -258,7 +333,8 @@ void DoBox (const TerminalCall &call, PieceOutput &out)
 	             z0 = Value (call, "z0"), z1 = Value (call, "z1");
 	if (!(x0 < x1) || !(y0 < y1) || !(z0 < z1))
 		Refuse (call, "boite sans volume");
-	out.Piece (*Geometry (call, [&] { return classical::detail::BoxMesh (x0, x1, y0, y1, z0, z1); }), std::any ());
+	const Matter matter = MatterArgument (call, 0);
+	Uniform (out, *Geometry (call, [&] { return classical::detail::BoxMesh (x0, x1, y0, y1, z0, z1); }), matter);
 }
 
 void DoPyramid (const TerminalCall &call, PieceOutput &out)
@@ -279,7 +355,7 @@ void DoPyramid (const TerminalCall &call, PieceOutput &out)
 		triangles.push_back ({i, j + 4, i + 4});
 		triangles.push_back ({i + 4, j + 4, 8});
 	}
-	out.Piece (*classical::MakeTriangleMesh (positions, triangles), std::any ());
+	Uniform (out, *classical::MakeTriangleMesh (positions, triangles), Matter::Tile);
 }
 
 // Ecart de demi-largeur sous lequel la dalle de la tour affleure celle de la nef ;
@@ -324,8 +400,8 @@ void DoGround (const TerminalCall &call, PieceOutput &out)
 	outline.insert (outline.end (), north.begin (), north.end ());
 	for (std::size_t i = north.size (); i-- > 0;)
 		outline.push_back ({north[i][0], -north[i][1]});
-	out.Piece (*Geometry (call, [&] { return classical::detail::PrismMesh (outline, classical::detail::Extrusion::AlongZ, -thickness, 0.0); }),
-	           std::any ());
+	Uniform (out, *Geometry (call, [&] { return classical::detail::PrismMesh (outline, classical::detail::Extrusion::AlongZ, -thickness, 0.0); }),
+	         Matter::Paving);
 }
 
 NamedParameter Key (const char *key, const char *unit, bool required = true, ArgumentForm form = ArgumentForm::Expr)
@@ -356,9 +432,10 @@ LibraryDeclaration RomanLibrary ()
 	     Key ("hauteurFenetre", "m", false), Key ("ebrasement", "ratio", false), Key ("tableau", "ratio", false),
 	     Key ("cloches", "m", false, ArgumentForm::Polygon), Key ("largeurCloche", "m", false),
 	     Key ("hauteurCloche", "m", false), Key ("largeurPortail", "m", false), Key ("hauteurPortail", "m", false),
-	     Key ("ressauts", "1", false), Key ("ressaut", "m", false)},
+	     Key ("ressauts", "1", false), Key ("ressaut", "m", false), Key ("abside", "m", false),
+	     Key ("horsToit", "m", false, ArgumentForm::Polygon), Key ("nombreHorsToit", "1", false)},
 	    DoWall);
-	wall.positional = {PositionalParameter (Genre::Str)};
+	wall.positional = {PositionalParameter (Genre::Str), PositionalParameter (Genre::Str)};
 	l.terminals.push_back (std::move (wall));
 	l.terminals.push_back (Terminal ("abside",
 	                                 {Key ("rayon", "m"), Key ("epaisseur", "m"), Key ("hauteur", "m"), Key ("centre", "m"),
@@ -371,10 +448,14 @@ LibraryDeclaration RomanLibrary ()
 	                                  Key ("pente", "ratio"), Key ("debord", "m"), Key ("tuile", "m"), Key ("centre", "m"),
 	                                  Key ("segments", "1")},
 	                                 DoCrown));
-	l.terminals.push_back (
-	    Terminal ("prisme", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("debut", "m"), Key ("fin", "m")}, DoPrism));
-	l.terminals.push_back (Terminal (
-	    "boite", {Key ("x0", "m"), Key ("x1", "m"), Key ("y0", "m"), Key ("y1", "m"), Key ("z0", "m"), Key ("z1", "m")}, DoBox));
+	TerminalDeclaration prism =
+	    Terminal ("prisme", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("debut", "m"), Key ("fin", "m")}, DoPrism);
+	prism.positional = {PositionalParameter (Genre::Str)};
+	l.terminals.push_back (std::move (prism));
+	TerminalDeclaration box = Terminal (
+	    "boite", {Key ("x0", "m"), Key ("x1", "m"), Key ("y0", "m"), Key ("y1", "m"), Key ("z0", "m"), Key ("z1", "m")}, DoBox);
+	box.positional = {PositionalParameter (Genre::Str)};
+	l.terminals.push_back (std::move (box));
 	l.terminals.push_back (Terminal (
 	    "pyramide", {Key ("centre", "m"), Key ("demiCote", "m"), Key ("pied", "m"), Key ("bandeau", "m"), Key ("pente", "ratio")},
 	    DoPyramid));
@@ -398,6 +479,36 @@ std::shared_ptr<const GrammarTree> RomanesqueChurchGrammar ()
 	static const std::shared_ptr<const GrammarTree> grammar =
 	    LoadRomanGrammar (RomanesqueChurchGrammarText (), "embedded:grammar_romanesque_church.grammar");
 	return grammar;
+}
+
+std::vector<classical::ClassifiedRange> RomanMatterRanges (const Instance &instance, const std::vector<MeshPart> &parts)
+{
+	std::vector<classical::ClassifiedRange> ranges;   // une par suite de faces de meme matiere
+	const auto choice = instance.parameters.find ("materiaux");
+	if (choice != instance.parameters.end () && choice->second == "non")
+		return ranges;
+	for (const MeshPart &part : parts)
+	{
+		const auto *matters = std::any_cast<FaceMatters> (&part.tag);
+		if (!matters)
+			continue;
+		if (matters->size () != part.faceCount)
+			throw std::invalid_argument (part.terminal + " : " + std::to_string (matters->size ()) + " matieres pour " +
+			                             std::to_string (part.faceCount) + " faces");
+		for (unsigned f = 0; f < part.faceCount; ++f)
+		{
+			if (f == 0 || (*matters)[f] != (*matters)[f - 1])
+				ranges.push_back ({part.firstFace + f, 0, romanesque::MatterName ((*matters)[f])});
+			++ranges.back ().faceCount;
+		}
+	}
+	return ranges;
+}
+
+void ApplyRomanMaterials (const Instance &instance, const std::vector<MeshPart> &parts, Mesh &mesh)
+{
+	const std::vector<classical::ClassifiedRange> ranges = RomanMatterRanges (instance, parts);
+	classical::ApplyClassMaterials (mesh, ranges.data (), ranges.size (), romanesque::MatterPalette ());
 }
 
 } // namespace cgarchi::shape_grammar

@@ -27,8 +27,8 @@ const PLACEHOLDER_OBJ = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
 //   view        : { eye, up }, direction de vue initiale (setViewDirection) ; sans
 //                 elle, celle d'o3dv, pour une forme dont Y est la verticale
 //   creaseAngle : en degres ; affiche avec des sommets dedoubles aux aretes plus
-//                 vives que cet angle (meshDataCreased), pour une forme a une seule
-//                 couleur ; sans lui, meshData et des normales lissees
+//                 vives que cet angle (meshDataCreased), unie ou a materiaux ; sans
+//                 lui, meshData et des normales lissees
 export async function createShell({ title, subtitle, view = null, creaseAngle = null }) {
   const panel = el("panel");
   const pageControls = el("pageControls");
@@ -128,10 +128,11 @@ export async function createShell({ title, subtitle, view = null, creaseAngle = 
   }
 
   // Appeles apres chaque affichage de la forme courante (meshData ou amorcage), avec
-  // son id : une page y lit ce que la reconstruction a rapporte.
+  // son id et la table des materiaux affiches (vide a l'amorcage et pour un modele
+  // uni) : une page y lit ce que la reconstruction a rapporte.
   const shownHooks = [];
-  function shown() {
-    for (const f of shownHooks) f(currentId);
+  function shown(materials = []) {
+    for (const f of shownHooks) f(currentId, materials);
   }
 
   // Reconstruit la forme `id`, l'affiche en place, puis ecrit ses statistiques. Les
@@ -166,7 +167,7 @@ export async function createShell({ title, subtitle, view = null, creaseAngle = 
 
   function showStats(s) {
     if (s) statsEl.textContent = `${s.nv} sommets · ${s.nf} faces · ${s.ms.toFixed(1)} ms`;
-    shown();
+    shown(s ? s.materials : []);
   }
 
   // --------------------------------------------------------------------------
@@ -316,7 +317,7 @@ export async function createShell({ title, subtitle, view = null, creaseAngle = 
     // exemple l'image chargee par defaut au demarrage.
     registerFileInput(input, handler) { return files.register(input, handler); },
 
-    // Enregistre `fn(id)`, appele apres chaque affichage de la forme courante.
+    // Enregistre `fn(id, materials)`, appele apres chaque affichage de la forme courante.
     onShapeShown(fn) { shownHooks.push(fn); },
   };
 

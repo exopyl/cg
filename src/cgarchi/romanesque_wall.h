@@ -22,7 +22,7 @@
 //
 // Refus (std::invalid_argument) : cote non finie, contour non simple, baie hors
 // de son mur, baies qui se touchent (moins de kMinGap entre deux bords, sur
-// l'un ou l'autre parement). std::runtime_error si un parement ne se triangule
+// l'un ou l'autre parement), ligne de partage mal posee. std::runtime_error si un parement ne se triangule
 // pas exactement sur ses sommets.
 
 #include <array>
@@ -42,6 +42,17 @@ using Point2 = std::array<double, 2>;   // (u, z)
 using Point3 = std::array<double, 3>;
 
 constexpr double kMinGap = 1e-4;   // m
+
+// Role d'une face, donne par la bande ou le parement qui l'a construite.
+enum class WallFace : unsigned char
+{
+	Outer,         // parement exterieur
+	OuterInset,    // parement exterieur, entre le portail et `outerInset`
+	Inner,         // parement interieur
+	InnerBeyond,   // parement interieur, au-dela de `innerBeyond`
+	Bay,           // tableau, ebrasement, passage, ressaut et sa face annulaire
+	Edge           // tranche : bords du contour, pied, lits, abouts
+};
 
 struct BayStage
 {
@@ -82,11 +93,27 @@ struct StraightWall
 	double                   thickness = 0.0;
 	std::vector<ArchedBay>   bays;
 	std::optional<ArchedBay> door;        // baie qui touche le pied : entaille du contour
+
+	// Lignes qui partagent un parement en deux roles : lignes brisees simples,
+	// chacune de deux extremites sur deux aretes differentes du contour (portail
+	// compris), hors des sommets, dont le reste est dans le
+	// contour sans en toucher un bord ni une baie ; toute autre est refusee. Vides : pas de partage.
+	// La partie qui ne contient pas le sommet 0 du contour est OuterInset ou
+	// InnerBeyond. Le partage ajoute les sommets de la ligne, dans le plan du
+	// parement : le volume ne change pas.
+	std::vector<Point2> outerInset;
+	std::vector<Point2> innerBeyond;
 };
 
+// Ligne de pied a pied autour d'une baie, a la distance `distance` de son contour
+// exterieur : jambages, et cintre concentrique a `archSegments` segments.
+std::vector<Point2> OffsetArch (ArchedBay bay, double distance, int archSegments);
+
 // `place` envoie (u, z, w) dans le repere de l'edifice ; isometrie, directe ou
-// non : l'orientation du maillage est retablie par le signe du volume.
-std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::function<Point3 (double, double, double)> &place);
+// non : l'orientation du maillage est retablie par le signe du volume. `faces`,
+// s'il est donne, recoit le role de chaque face, dans l'ordre du maillage.
+std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::function<Point3 (double, double, double)> &place,
+                                        std::vector<WallFace> *faces = nullptr);
 
 // Mur en demi-cylindre d'axe vertical (centerX, 0), cote x >= centerX, angles de
 // -pi / 2 a pi / 2. `segments` : segments du tour complet, multiple de 8. Les
@@ -103,7 +130,8 @@ struct ApseWall
 	std::vector<ArchedBay> bays;
 };
 
-std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall);
+// `faces` : comme StraightWallMesh ; Outer, Inner, Bay et Edge seulement.
+std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall, std::vector<WallFace> *faces = nullptr);
 
 } // namespace romanesque
 } // namespace cgarchi

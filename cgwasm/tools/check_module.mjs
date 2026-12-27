@@ -9,6 +9,12 @@
 //   - chaque forme du catalogue se crée et rend un maillage non vide (nv > 0, nf > 0) ;
 //   - chaque entrée de getParams porte un `id` chaîne non vide, distinct dans sa
 //     forme (paramIdFailures, param_ids.mjs) ;
+//   - meshDataCreased rend les triangles de meshData, et des groupes de matériau
+//     contigus et complets s'il y en a (material_groups.mjs) ; pour l'église, cinq
+//     matières nommées, aucune à `Materials` = `No`, avec chacun des clochers ;
+//     pour la tholos (types, toitures, piédestaux) et le temple grec (trois
+//     monuments sans intérieur), aucune par défaut, celles attendues à `Yes`,
+//     sur les triangles du modèle uni ;
 //   - le module n'écrit aucune ligne sur stderr pendant ces opérations ;
 //   - le détecteur de stderr est lui-même vu fonctionner (contrôle positif).
 //
@@ -22,6 +28,10 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
+import {
+  CHURCH, CHURCH_MATTERS, churchMatterFailures, materialGroupFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
+  THOLOS, tholosMatterFailures, tholosMatters,
+} from "./material_groups.mjs";
 import { paramIdFailures } from "./param_ids.mjs";
 
 function usage(message) {
@@ -100,7 +110,21 @@ for (const name of gothic) {
   if (!all.includes(name)) failures.push(`gothique absente du catalogue : ${name}`);
 }
 
+// Copies : les vues rendues par le module sont invalides à l'appel suivant.
+const copy = (mesh) => ({
+  ...mesh,
+  positions: mesh.positions.slice(),
+  indices: mesh.indices.slice(),
+  ...(mesh.normals && { normals: mesh.normals.slice() }),
+});
+const creasedOf = (id) => {
+  const creased = copy(Module.meshDataCreased(id, 22));
+  Module.releaseMeshDataCreased();
+  return creased;
+};
+
 const counts = {};
+let groupedShapes = 0;
 let paramsChecked = 0;
 for (const name of all) {
   const id = Module.createShape(name);
@@ -108,13 +132,69 @@ for (const name of all) {
     failures.push(`${name} : createShape a rendu ${id}`);
     continue;
   }
-  const mesh = Module.meshData(id);
+  const mesh = copy(Module.meshData(id));
   counts[name] = [mesh.nv, mesh.nf];
   if (!(mesh.nv > 0 && mesh.nf > 0)) failures.push(`${name} : maillage vide (nv=${mesh.nv}, nf=${mesh.nf})`);
+  const creased = creasedOf(id);
+  failures.push(...materialGroupFailures(name, mesh, creased, { [CHURCH]: CHURCH_MATTERS, [THOLOS]: [], [TEMPLE]: [] }[name]));
+  if (creased.groups?.length > 0) groupedShapes += 1;
   const params = JSON.parse(Module.getParams(id));
   failures.push(...paramIdFailures(name, params));
   if (Array.isArray(params)) paramsChecked += params.length;
   Module.destroyShape(id);
+}
+
+if (all.includes(CHURCH)) {
+  const id = Module.createShape(CHURCH);
+  for (const belfry of [0, 1, 2]) {
+    for (const materials of [0, 1]) {
+      const label = `${CHURCH}, Belfry=${belfry}, Materials=${materials}`;
+      Module.setParam(id, "Belfry", belfry);
+      Module.setParam(id, "Materials", materials);
+      const mesh = copy(Module.meshData(id)), creased = creasedOf(id);
+      failures.push(...materialGroupFailures(label, mesh, creased, materials === 0 ? CHURCH_MATTERS : []));
+      if (materials === 0) failures.push(...churchMatterFailures(label, creased));
+    }
+  }
+  Module.destroyShape(id);
+} else {
+  failures.push(`forme absente du catalogue : ${CHURCH}`);
+}
+
+if (all.includes(THOLOS)) {
+  const id = Module.createShape(THOLOS);
+  for (let c = 0; c < 8; c++) {
+    const settings = { Type: c & 1, Roof: (c >> 1) & 1, Pedestals: c >> 2 };
+    const label = `${THOLOS}, ${Object.entries(settings).map((s) => s.join("=")).join(", ")}`;
+    for (const [key, value] of Object.entries(settings)) Module.setParam(id, key, value);
+    Module.setParam(id, "Materials", 1);
+    const plain = copy(Module.meshData(id));
+    failures.push(...materialGroupFailures(`${label}, Materials=1`, plain, creasedOf(id), []));
+    Module.setParam(id, "Materials", 0);
+    const creased = creasedOf(id);
+    failures.push(...materialGroupFailures(`${label}, Materials=0`, plain, creased, tholosMatters(settings.Type, settings.Roof)));
+    failures.push(...tholosMatterFailures(label, creased));
+  }
+  Module.destroyShape(id);
+} else {
+  failures.push(`forme absente du catalogue : ${THOLOS}`);
+}
+
+if (all.includes(TEMPLE)) {
+  const id = Module.createShape(TEMPLE);
+  Module.setParam(id, "Interior", 0);
+  Object.entries(TEMPLE_MATTERS).forEach(([monument, matters], index) => {
+    Module.setParam(id, "Monument", index);
+    Module.setParam(id, "Materials", 1);
+    const plain = copy(Module.meshData(id));
+    Module.setParam(id, "Materials", 0);
+    const creased = creasedOf(id), label = `${TEMPLE}, ${monument}, Materials=0`;
+    failures.push(...materialGroupFailures(label, plain, creased, matters[0]));
+    failures.push(...templeMatterFailures(label, monument, creased));
+  });
+  Module.destroyShape(id);
+} else {
+  failures.push(`forme absente du catalogue : ${TEMPLE}`);
 }
 
 if (paramsChecked === 0) failures.push("getParams : aucun paramètre contrôlé");
@@ -128,6 +208,7 @@ const report = {
   expectedGothic,
   counts,
   paramsChecked,
+  groupedShapes,
   stderrLines,
   stderrProbeDetected: probeDetected,
   failures,

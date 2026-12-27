@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Temple grec — maker</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <aside class="panel" id="panel">
+    <div id="pageControls">
+      <section class="group">
+        <div class="btnrow" id="views">
+          <button data-view="corner">Angle</button>
+          <button data-view="front">Façade</button>
+          <button data-view="side">Côté</button>
+          <button data-view="below">Dessous</button>
+        </div>
+      </section>
+      <section class="group legend" id="legend" hidden></section>
+      <section class="group">
+        <p class="hint-sm" id="weight" hidden></p>
+        <p class="hint-sm">Trois temples doriques d'Athènes, aux dimensions des relevés
+          publiés, en millimètres : l'Héphaïstéion et le Parthénon entiers, et ce que
+          le modèle connaît du temple d'Arès, ses marches seules. Ils sont figurés dans
+          leur état d'origine, mais la peinture, les statues et les reliefs sculptés
+          n'y sont pas.</p>
+        <p class="hint-sm"><code>Interior</code> : ce qui est derrière la colonnade, murs,
+          porches, colonnes de la salle et plafonds, à voir entre les colonnes ou par
+          « Dessous ». Le décocher ne laisse que les marches, la colonnade et le toit, et
+          allège le modèle : de 1,6 à 1 million de faces pour l'Héphaïstéion, de 2,9 à
+          1,5 millions pour le Parthénon. Sans effet sur le temple d'Arès.</p>
+        <p class="hint-sm"><code>Materials</code> : une couleur par matière, attribuée
+          d'après les publications. Les couleurs servent à distinguer les pierres, sans
+          en être la teinte exacte. À l'Héphaïstéion, le marbre pentélique est montré
+          partout où le modèle simplifie : le toit, de marbre mais de carrière inconnue,
+          et les corniches des longs côtés, où il se mêlait au marbre de Paros. Sur
+          <code>No</code>, le modèle est uni et suit « Couleur du modèle ».</p>
+      </section>
+    </div>
+  </aside>
+
+  <main id="viewer" class="viewer">
+    <div id="viewerHint" class="hint">Chargement du module…</div>
+  </main>
+
+  <script type="module" src="./js/pages/temple.js"></script>
+</body>
+</html>

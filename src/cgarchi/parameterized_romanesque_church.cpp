@@ -29,6 +29,7 @@ struct Choice
 	const char *grammar;   // valeur de la grammaire
 };
 const std::vector<Choice> kFacadeWindows = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kMaterials = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kBelfries = {{"Bell gable", "mur"}, {"Tower", "tour"}, {"None", "aucun"}};
 
 int LastOf (const std::vector<Choice> &choices)
@@ -101,6 +102,7 @@ void ClampRomanesqueChurchSettings (Church::Settings &s)
 		s.*r.field = std::clamp (s.*r.field, r.min, r.max);
 	s.facadeWindow = std::clamp (s.facadeWindow, 0, LastOf (kFacadeWindows));
 	s.belfry       = std::clamp (s.belfry, 0, LastOf (kBelfries));
+	s.materials    = std::clamp (s.materials, 0, LastOf (kMaterials));
 }
 
 shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church::Settings &s)
@@ -112,6 +114,7 @@ shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church
 		params[r.grammar] = std::to_string (s.*r.field);
 	params["fenetreFacade"] = GrammarChoice (kFacadeWindows, s.facadeWindow);
 	params["clocher"]       = GrammarChoice (kBelfries, s.belfry);
+	params["materiaux"]     = GrammarChoice (kMaterials, s.materials);
 	return params;
 }
 
@@ -146,6 +149,7 @@ std::vector<Parameter> Church::GetParameters ()
 		Parameter::MakeEnum ("Belfry", &s.belfry, Labels (kBelfries)),
 		integer ("Bell openings"), real ("Bell opening width"), real ("Belfry width"),
 		integer ("Segments"),
+		Parameter::MakeEnum ("Materials", &s.materials, Labels (kMaterials)),
 	};
 }
 
@@ -158,7 +162,9 @@ Church::Derivation Church::Derive (const shape_grammar::GrammarParameters &param
 	Derivation d;
 	d.pieces = sink.Parts ().size ();
 	d.mesh = std::make_unique<Mesh> ();
+	const std::vector<sg::MeshPart> parts = sink.Parts ();
 	sink.MoveInto (*d.mesh);
+	sg::ApplyRomanMaterials (instance, parts, *d.mesh);
 	return d;
 }
 

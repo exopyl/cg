@@ -221,7 +221,7 @@ TEST (TEST_cgarchi_romanesque_church, the_default_dimensions_are_measured_on_the
 		vaultTop = vaultTop || (Near (v[0], 7.9) && Near (v[1], 0.0) && Near (v[2], 5.85));
 	EXPECT_TRUE (vaultTop);
 	// Arc triomphal : 4 m de large, 5,6 m sous clef.
-	const Box arch = BoxWhere (p[kEast], [] (const rc::V3 &v) { return std::fabs (v[1]) < 2.5 && v[2] < 6.0; });
+	const Box arch = BoxWhere (p[kEast], [] (const rc::V3 &v) { return Near (v[0], 7.0) && std::fabs (v[1]) < 2.5 && v[2] < 6.0; });
 	EXPECT_NEAR (arch.hi[1] - arch.lo[1], 4.0, 1e-5);
 	EXPECT_NEAR (arch.hi[2], 5.6, 1e-5);
 
@@ -358,6 +358,7 @@ TEST (TEST_cgarchi_romanesque_church, each_parameter_has_a_measured_effect)
 		{{}, "largeurClocher", "4", [&] (const Pieces &p) { return BoxWhere (p[kWest], [] (const rc::V3 &v) { return v[2] > 8; }).hi[1]; }, 1.625, 2.0},
 		{{{"clocher", "tour"}}, "largeurClocher", "5", [&] (const Pieces &p) { return lo (p[18], 0); }, -12.15, -12.9},
 		{{{"clocher", "tour"}}, "baies", "1", [&] (const Pieces &p) { return BoxWhere (p[18], [] (const rc::V3 &v) { return v[2] > 8 && v[2] < 10.3; }).hi[1]; }, 1.025, 0.4},
+		{{}, "materiaux", "non", [&] (const Pieces &p) { return static_cast<double> (p[kEast].f.size ()); }, 226, 124},
 		{{}, "segments", "160", [&] (const Pieces &p) { return static_cast<double> (p[kCrown].f.size () > 5000 ? 1 : 0); }, 0, 1},
 	};
 	std::map<std::string, int> seen;
@@ -586,14 +587,26 @@ TEST (TEST_cgarchi_romanesque_church, a_terminal_names_its_refusals)
 		}
 		return "";
 	};
-	const std::string box = "roman.boite {\n x0 = 0 m\n x1 = 1 m\n y0 = 0 m\n y1 = 1 m\n z0 = 0 m\n z1 = 1 m\n}";
+	const std::string box = "roman.boite(\"tuile\") {\n x0 = 0 m\n x1 = 1 m\n y0 = 0 m\n y1 = 1 m\n z0 = 0 m\n z1 = 1 m\n}";
 	const std::string wall = "{\n contour = polygone u [0, 4, 4, 0] h [0, 0, 5, 5] m\n position = 0 m\n epaisseur = 1 m\n segments = 32 1\n";
 	EXPECT_EQ (refusal (box), "");
 	EXPECT_NE (refusal (box + " @ (1, 0, 0)").find ("placement non admis"), std::string::npos);
-	EXPECT_EQ (refusal ("roman.mur(\"sud\") " + wall + "}"), "");
-	EXPECT_NE (refusal ("roman.mur(\"haut\") " + wall + "}").find ("face \"haut\" inconnue"), std::string::npos);
-	EXPECT_NE (refusal ("roman.mur(\"sud\") " + wall + " largeurPortail = 1 m\n}").find ("groupe de baies incomplet"), std::string::npos);
-	EXPECT_NE (refusal ("roman.mur(\"sud\") " + wall + " cloches = polygone u [0] h [2] m\n largeurCloche = 1 m\n hauteurCloche = 2 m\n}")
+	EXPECT_NE (refusal ("roman.boite(\"marbre\") " + box.substr (box.find ('{'))).find ("matiere \"marbre\" inconnue"), std::string::npos);
+	EXPECT_EQ (refusal ("roman.mur(\"sud\", \"enduit\") " + wall + "}"), "");
+	EXPECT_NE (refusal ("roman.mur(\"sud\", \"platre\") " + wall + "}").find ("matiere \"platre\" inconnue"), std::string::npos);
+	EXPECT_NE (refusal ("roman.mur(\"sud\", \"enduit\") " + wall + " abside = 0.1 m\n}").find ("donnee sans portail"), std::string::npos);
+	const std::string line = " horsToit = polygone u [0, 2, 4] h [3, 4, 3] m\n";
+	EXPECT_EQ (refusal ("roman.mur(\"sud\", \"enduit\") " + wall + line + "}"), "");
+	for (const char *count : {"0", "3"})
+		EXPECT_EQ (refusal ("roman.mur(\"sud\", \"enduit\") " + wall + line + " nombreHorsToit = " + count + " 1\n}"), "") << count;
+	for (const char *count : {"1", "2", "4"})
+		EXPECT_NE (refusal ("roman.mur(\"sud\", \"enduit\") " + wall + line + " nombreHorsToit = " + count + " 1\n}").find ("nombreHorsToit"), std::string::npos)
+			<< count;
+	EXPECT_NE (refusal ("roman.mur(\"sud\", \"enduit\") " + wall + " horsToit = polygone u [3, 5, 4] h [5, 6, 4] m\n}").find ("sort du contour"),
+	           std::string::npos);
+	EXPECT_NE (refusal ("roman.mur(\"haut\", \"enduit\") " + wall + "}").find ("face \"haut\" inconnue"), std::string::npos);
+	EXPECT_NE (refusal ("roman.mur(\"sud\", \"enduit\") " + wall + " largeurPortail = 1 m\n}").find ("groupe de baies incomplet"), std::string::npos);
+	EXPECT_NE (refusal ("roman.mur(\"sud\", \"enduit\") " + wall + " cloches = polygone u [0] h [2] m\n largeurCloche = 1 m\n hauteurCloche = 2 m\n}")
 	               .find ("primitive"), std::string::npos);
 }
 
@@ -610,7 +623,7 @@ TEST (TEST_cgarchi_romanesque_church, the_catalogue_entry_mirrors_the_grammar)
 	EXPECT_EQ (church->GetName (), "Romanesque Church");
 	EXPECT_EQ (church->LastError (), "");
 	EXPECT_EQ (church->PieceCount (), 19u);
-	EXPECT_EQ (church->GetMesh ()->GetNFaces (), 7114u);
+	EXPECT_EQ (church->GetMesh ()->GetNFaces (), 7222u);
 
 	// Defauts de la forme : ceux de la grammaire, tous ecrits.
 	const sg::Instance byDefault = sg::Instantiate (sg::RomanesqueChurchGrammar (), {});

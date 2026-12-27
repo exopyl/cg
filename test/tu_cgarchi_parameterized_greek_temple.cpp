@@ -106,7 +106,7 @@ TEST (TEST_cgarchi_parameterized_greek_temple, the_parameters_default_to_the_com
 	EXPECT_EQ (t.GetName (), "Greek Temple");
 	EXPECT_EQ (t.GetMesh (), nullptr);
 	const std::vector<Parameter> params = t.GetParameters ();
-	ASSERT_EQ (params.size (), 2u);
+	ASSERT_EQ (params.size (), 3u);
 	EXPECT_EQ (params[0].Id (), "Monument");
 	EXPECT_EQ (params[0].GetType (), Parameter::ENUM);
 	EXPECT_EQ (params[0].GetChoices (), (std::vector<std::string> {"Hephaistos", "Ares", "Parthenon"}));
@@ -114,6 +114,11 @@ TEST (TEST_cgarchi_parameterized_greek_temple, the_parameters_default_to_the_com
 	EXPECT_EQ (params[1].Id (), "Interior");
 	EXPECT_EQ (params[1].GetType (), Parameter::BOOL);
 	EXPECT_TRUE (params[1].GetBool ());
+	EXPECT_EQ (params[2].Id (), "Materials");
+	EXPECT_EQ (params[2].GetType (), Parameter::ENUM);
+	EXPECT_EQ (params[2].GetChoices (), (std::vector<std::string> {"Yes", "No"}));
+	EXPECT_EQ (params[2].GetInt (), 1);
+	EXPECT_FALSE (t.Materials ());
 	EXPECT_STREQ (GreekTempleDocumentName (0), "temple-hephaistos");
 	EXPECT_STREQ (GreekTempleDocumentName (1), "temple-ares");
 	EXPECT_STREQ (GreekTempleDocumentName (2), "temple-parthenon");

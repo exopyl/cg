@@ -126,7 +126,7 @@ std::string CliGlb (const Arrays &a)
 
 } // namespace
 
-// Derniere entree du catalogue classique ; onze parametres, ceux de tholos/v2,
+// Derniere entree du catalogue classique ; douze parametres, ceux de tholos/v2,
 // de memes domaines et de memes defauts.
 TEST (TEST_cgarchi_tholos_catalog, the_catalogue_entry_and_its_parameter_surface)
 {
@@ -164,6 +164,7 @@ TEST (TEST_cgarchi_tholos_catalog, the_catalogue_entry_and_its_parameter_surface
 		{"Roof", Parameter::ENUM, {"Dome", "Conical"}, 0, 0, 0},
 		{"Dome reference", Parameter::ENUM, {"Stylobate", "Steps included"}, 0, 0, 0},
 		{"Pedestals", Parameter::ENUM, {"None", "Separate"}, 0, 0, 0},
+		{"Materials", Parameter::ENUM, {"Yes", "No"}, 0, 0, 1},
 	};
 	const std::vector<Parameter> parameters = tholos->GetParameters ();
 	ASSERT_EQ (parameters.size (), pinned.size ());
@@ -239,6 +240,7 @@ TEST (TEST_cgarchi_tholos_catalog, settings_are_written_as_the_shortest_text_of_
 		{"type", "monoptere"}, {"ordre", "ionique"}, {"d", "0.444"}, {"colonnes", "0"},
 		{"marches", "2"}, {"giron", "0"}, {"segments", "384"}, {"frise", "lisse"},
 		{"toiture", "coupole"}, {"referenceCoupole", "stylobate"}, {"piedestaux", "aucun"},
+		{"materiaux", "non"},
 	};
 	EXPECT_EQ (cgarchi::TholosGrammarParameters (Tholos::Settings {}), expected);
 
@@ -254,10 +256,12 @@ TEST (TEST_cgarchi_tholos_catalog, settings_are_written_as_the_shortest_text_of_
 	other.roof = 1;
 	other.domeReference = 1;
 	other.pedestals = 1;
+	other.materials = 0;
 	const sg::GrammarParameters written = {
 		{"type", "periptere"}, {"ordre", "corinthien"}, {"d", "1"}, {"colonnes", "8"},
 		{"marches", "0"}, {"giron", "0.5"}, {"segments", "64"}, {"frise", "sculptee"},
 		{"toiture", "conique"}, {"referenceCoupole", "marches"}, {"piedestaux", "separes"},
+		{"materiaux", "oui"},
 	};
 	EXPECT_EQ (cgarchi::TholosGrammarParameters (other), written);
 

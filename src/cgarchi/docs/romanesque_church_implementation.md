@@ -1,7 +1,7 @@
 # Petite église romane : contrat, conventions, contrôles
 
 Grammaire `romanesque-church/v2` (`data/grammar_romanesque_church.grammar`), bibliothèque `roman`
-(`shape_grammar_roman.h`), murs percés (`romanesque_wall.h`), forme « Romanesque Church » du catalogue
+(`shape_grammar_roman.h`), murs percés (`romanesque_wall.h`), matières (`romanesque_materials.h`), forme « Romanesque Church » du catalogue
 (`parameterized_romanesque_church.h`, `shape.romanesque.church`), page `maker/web/church.html`.
 
 Source : `C:\home\doc\papers\Architecture\Roman\README.md`, noté **R** ; statuts de R : [T] dit par le texte, [F] lu sur
@@ -19,7 +19,8 @@ des contreforts plats et un clocher au choix : clocher-mur (défaut), tour carr�
 - Aucune paire de pièces ne montre deux faces coplanaires superposées tournées du même côté.
 - Une combinaison impossible est refusée par une contrainte (`require`) qui nomme le paramètre et le motif. Dans tout
   le domaine des réglages, le résultat est un maillage fermé ou un tel refus.
-- Hors du lot : bas-côtés, transept, voûte de nef, coupole, tour de croisée, sculpture, fermes de charpente, matériaux.
+- Chaque face porte une matière, une couleur unie (§ 5) ; `materiaux = non` rend le modèle uni.
+- Hors du lot : bas-côtés, transept, voûte de nef, coupole, tour de croisée, sculpture, fermes de charpente, textures.
 
 ## 2. Repère, pièces
 
@@ -31,11 +32,11 @@ pyramide de la tour).
 
 | Clocher | Pièces | Faces | Sommets | Encombrement x × y × z (m) |
 |---|---|---|---|---|
-| `mur` | 19 | 7 114 | 3 567 | −8,40..11,55 × ±4,40 × −0,20..11,29 |
-| `tour` | 23 | 8 044 | | −12,65..11,55 × ±4,40 × −0,20..11,64 |
-| `aucun` | 18 | 6 854 | | −8,40..11,55 × ±4,40 × −0,20..7,76 |
+| `mur` | 19 | 7 222 | 3 621 | −8,40..11,55 × ±4,40 × −0,20..11,29 |
+| `tour` | 23 | 8 146 | | −12,65..11,55 × ±4,40 × −0,20..11,64 |
+| `aucun` | 18 | 6 956 | | −8,40..11,55 × ±4,40 × −0,20..7,76 |
 
-(aux défauts, [M])
+(aux défauts, [M] ; sans matériaux, 7 114, 8 044 et 6 854 faces : RM-20)
 
 ## 3. Plan et coupe cotés, valeurs par défaut
 
@@ -89,6 +90,8 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-3 | Contreforts plats, larges de 0,6 m, de faible saillie, sans retraite | R § 0.3 [F] pour la largeur (Choisy II, p. 171, fig. 9) ; R § 7 [T] pour la forme (p. 159) |
 | RM-4 | Fenêtres en plein cintre, ébrasées vers l'intérieur : ×1,7, dans ×1,5 à ×1,9 | R § 0.3 et § 2 [T] pour la forme, [F] pour l'ébrasement (VLD V, FENÊTRE, fig. 1-2) |
 | RM-4a | Baies de cloches 2,7 fois plus hautes que larges | R § 2 [F] (VLD V, FENÊTRE, fig. 9, clochers de Spire) : rapport de fenêtres d'un autre type de clocher |
+| RM-16 | Joues des baies en pierre taillée apparente, tableau et ébrasement : arc de l'ébrasement appareillé, jambages « de grandes pierres en délit » ; la pierre de taille n'est pas enduite | R § 2 [T] (VLD V, FENÊTRE, p. 367) ; R § 3 [T] (VLD V, ENDUIT, p. 209) |
+| RM-17 | Murs de moellon ; dedans, enduits lisses, à fond jaunâtre ; dehors, le moellon reste nu. « À partir du XIIe s. on n'enduit que le moellon » : la pierre taillée reste apparente dedans | R § 0.3 [T] pour le moellon (Arques) ; § 0.4, § 7.1 et § 3 [T] pour l'enduit (VLD V, ENDUIT ; Choisy II, p. 181). Le moellon nu dehors est un choix, non une lecture |
 | RM-4b | Clocher-mur : pignon percé de baies, deux par défaut | R § 7 [T] (Choisy II, école toulousaine, clocher H ; deux baies sur le dessin [F]) |
 
 ### 4.2 Conventions sans source
@@ -106,8 +109,60 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-13 | Clocher : baies de 0,80 m, trumeau de 0,45 m, appui à 0,35 m au-dessus du faîte, 0,25 m de mur au-dessus des baies. Largeurs déduites : clocher-mur, emprise des baies + 1,20 m ; tour, le plus grand de deux besoins, baies (ou portail et fenêtre) entre les murs latéraux + 0,40 m, arc extérieur du portail + 0,80 m. Façade du clocher-mur relevée à 0,15 m au-dessus du toit, sa couverture épaisse de 0,12 m et débordant de 0,15 m ; pyramide de la tour à la pente du toit, débord de 0,30 m, bandeau de 0,15 m |
 | RM-14 | Dalle de 0,20 m, au-delà des murs du plus grand de 0,50 m et de la saillie + 0,20 m ; plein minimal de 0,10 m entre une baie et un bord, valeur de construction et non de stabilité |
 | RM-15 | Tolérances : une contrainte est satisfaite à 1 µm près ; une tour dont la demi-largeur est à 1 mm au plus de celle de la façade prend celle-ci ; un contrefort saille d'au moins 0,01 m, ou il n'y en a pas |
+| RM-18 | Intérieur de la tour en moellon nu : ses baies de cloches ne sont pas closes, et il n'y a pas de plancher entre le porche et les cloches. Face commune avec la nef : moellon des deux côtés, passage en pierre taillée |
+| RM-19 | Teintes, sRGB : pierre taillée 214, 197, 160 ; moellon 166, 148, 124 ; enduit 243, 234, 210 ; tuile 178, 94, 64 ; dallage 156, 156, 152. R ne donne aucune valeur chiffrée ; seul le fond jaunâtre de l'enduit en vient. Choisies pour se distinguer en éclairage simple |
+| RM-20 | Deux parements vus en partie dehors et en partie dedans sont partagés par une ligne cachée sous une autre pièce (§ 5.2) : revers du clocher-mur, à mi-épaisseur de la couverture de la nef ; pignon est, à 0,10 m au-delà du cul-de-four, d'un cintre aux mêmes segments : les deux lignes brisées sont homothétiques, et l'écart ne descend pas sous 0,10 × cos(180° / `segments`), soit 99,5 mm à 32 segments. Sans objet si `materiaux = non` |
+| RM-21 | Tranches des murs en moellon, rampants du clocher-mur compris (pas de chaperon) ; dessous des toits en tuile, faute de charpente ; dalle entière en dallage ; contreforts entiers en pierre taillée |
 
-## 5. Réglages
+## 5. Matières
+
+### 5.1 Matière par type de face
+
+Le constructeur de la pièce donne la matière ; aucune n'est déduite d'une normale. Matériaux du maillage, du GLB et du
+MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage` (`MaterialColor`).
+
+| Pièce | Face | Matière | Vue |
+|---|---|---|---|
+| Sol | toutes | dallage | dessus et chant |
+| Murs sud et nord | parement extérieur | moellon | dehors |
+| | parement intérieur | enduit | nef |
+| | dessus, pied, abouts | moellon | cachés (toit, dalle, pignons) |
+| Toutes les baies | tableau, ébrasement, appui, baie de cloches | pierre taillée | dehors et dedans |
+| Portail, passage de la tour | jambages, intrados, faces annulaires des ressauts | pierre taillée | dehors et dedans |
+| Façade ouest | parement extérieur ; autour de la tour, le reste du pignon | moellon | dehors ; caché contre la tour |
+| | revers, sans clocher ou avec tour | enduit | nef |
+| | revers du clocher-mur, sous la couverture de la nef | enduit | nef |
+| | revers du clocher-mur, au-dessus | moellon | dehors |
+| | rampants, épaules et côtés du clocher-mur | moellon | dehors |
+| Pignon est | parement côté nef, haut du pignon compris | enduit | nef |
+| | parement est, anneau de 0,35 m autour de l'arc triomphal | enduit | abside, sur 0,25 m |
+| | parement est, au-delà | moellon | dehors ; caché contre l'abside |
+| | arc triomphal | pierre taillée | dedans |
+| Mur de l'abside | parement extérieur / intérieur | moellon / enduit | dehors / abside |
+| | lits et abouts | moellon | cachés |
+| Couronnement | parement vertical, du mur au débord | moellon | dehors |
+| | dessous du débord, égout, pan du cône | tuile | dehors |
+| | cul-de-four | enduit | abside |
+| | lit de pose, abouts contre le pignon | moellon | cachés |
+| Contreforts | toutes | pierre taillée | dehors |
+| Toits de la nef et du clocher | toutes, dessous compris | tuile | dehors ; nef et tour pour le dessous |
+| Murs de la tour | parements extérieur et intérieur, tranches | moellon | dehors ; porche et cloches |
+
+### 5.2 Chaîne, et exception de géométrie
+
+- `StraightWallMesh` et `ApseWallMesh` rendent le rôle de chaque face (`WallFace`) ; les terminaux de `roman` en font une
+  matière, dans l'étiquette de la pièce (`FaceMatters`) ; `ApplyRomanMaterials` pose les matériaux sur le maillage
+  assemblé, car le puits des grammaires ne recopie pas les ids. Forme du catalogue et `cgarchi-cli grammar` y passent.
+- `maker` affiche par `meshDataCreased`, qui rend des groupes d'index et des matériaux ; exports OBJ, avec son MTL, et GLB
+  par le maillage lui-même. Le STL n'a pas de matière.
+- Géométrie : positions et faces de `materiaux = non` sont celles du modèle sans matières, au bit près. Avec matières, deux
+  parements sont triangulés autrement, sans que le volume change : une face y irait de la nef au clocher, ou de l'arc au
+  dehors, et n'aurait pas une seule matière. Revers du clocher-mur : 3 sommets et 6 faces de plus. Pignon est :
+  `segments / 2 + 3` sommets, 102 faces de plus aux défauts.
+- Une ligne de partage qui sort du contour du parement, ou en touche un bord ailleurs qu'à ses extrémités, est refusée.
+  Le signe des aires des deux parties ne suffit pas : une ligne qui traverse le portail les laisse positives.
+
+## 6. Réglages
 
 | Forme | Grammaire | Bornes | Défaut |
 |---|---|---|---|
@@ -133,28 +188,36 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | Bell opening width | `baie` | 0,3 à 2 m | 0,8 |
 | Belfry width | `largeurClocher` | 0 à 12 m, 0 : déduite | 0 |
 | Segments | `segments` | 32 à 512, au multiple de 8 supérieur | 96 |
+| Materials | `materiaux` | `oui`, `non` | `oui` |
 
 Un réel non fini reprend son défaut, une valeur hors bornes est ramenée à la borne ; une saillie
 entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avance de 5 mm) et refusée par la grammaire. Un refus vide le maillage ;
 `LastError ()` en donne « catégorie (sujet) : message ».
 
-## 6. Contrôles
+## 7. Contrôles
 
-`test/tu_cgarchi_romanesque_wall.cpp` (7 tests), `test/tu_cgarchi_romanesque_church.cpp` (17 tests),
-`cgarchi-cli/tests/check_romanesque_church_commands.py` (7 contrôles, hors CI).
+`test/tu_cgarchi_romanesque_wall.cpp` (9 tests), `test/tu_cgarchi_romanesque_church.cpp` (17 tests),
+`test/tu_cgarchi_romanesque_materials.cpp` (11 tests), `cgarchi-cli/tests/check_romanesque_church_commands.py`
+(10 contrôles, hors CI) ; groupes de matériau de `maker` : `cgwasm/tools/material_groups.mjs`, appelé par `check_module.mjs`
+(CI, job `maker-wasm`).
 
 - Fermeture : chaque arête orientée portée une fois et son opposée une fois ; volume positif ; aucun triangle de hauteur
-  inférieure à 0,01 mm (0,001 mm dans le balayage, sur ses tirages seulement : voir § 7) ; le contrôle est vu en échec sur des pièces cassées.
+  inférieure à 0,01 mm (0,001 mm dans le balayage, sur ses tirages seulement : voir § 8) ; le contrôle est vu en échec sur des pièces cassées.
 - Volume analytique des murs droits percés ; volume exact du mur d'abside sans fenêtre, encadré avec fenêtres.
-- Cotes par défaut et effet de chacun des 22 réglages, mesurés sur les sommets.
+- Cotes par défaut et effet de chacun des 23 réglages, mesurés sur les sommets.
 - Tour de la largeur exacte de la façade : tous les couples largeur et épaisseur au dixième de mètre ; limites exactes
   de l'abside et du clocher-mur, valeurs presque nulles, saillies de tous les pas du curseur.
 - Symétrie nord-sud, murs au contact du dessous du toit sans le traverser, faces coplanaires superposées.
 - Un refus par contrainte de la grammaire (21), sujet et motif compris.
 - Balayage : bornes de chaque réglage pour les trois clochers, puis 1 500 tirages à graine fixe ; 437 maillages, tous
   fermés, 1 183 refus, tous des contraintes de la grammaire [M].
+- Matières, trois clochers et six jeux de réglages : une matière par face, chacune sur plus de 1 m² ; par un rayon vertical
+  depuis des points espacés de 0,3 m au plus, aucun enduit visible dehors ou sous le ciel, aucun moellon visible dans la nef
+  ni l'abside ; limite entre enduit et moellon d'un même plan toujours cachée ; au
+  pignon est, 99 mm au moins entre cette limite et le cul-de-four maillé, 0,10 m sous le dessus du toit de l'abside ; symétrie nord-sud ; pièces inchangées
+  hors des deux parements partagés ; ids gardés par la fusion, la copie à arêtes vives et le GLB.
 
-## 7. Limites
+## 8. Limites
 
 - Les pièces ne sont pas fusionnées : l'union n'est pas un volume unique, ce qu'un logiciel d'impression doit faire.
 - Le mur de l'abside et le couronnement n'ont pas les mêmes facettes au droit des fenêtres : à leur joint, l'écart
@@ -166,19 +229,27 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 - Le plein minimal de 0,10 m est géométrique : un réglage admis n'est pas forcément constructible ni vraisemblable.
 - La pente vaut pour tous les toits ; au-dessus de 0,49 elle sort du domaine de la tuile creuse de R.
 - `baies`, `baie` et `largeurClocher` sont sans effet si `clocher = aucun`.
+- Matières : couleurs unies, sans texture ni joints. Pas de bandeau de pierre taillée autour des baies, ni de chaîne
+  d'angle : les baies ne montrent leur pierre que par leurs joues, l'arc triomphal que par son intrados.
+- Le dessous des toits est en tuile : ni voliges ni charpente. La tranche du mur sous l'égout de l'abside et les rampants du
+  clocher-mur sont en moellon, sans corniche ni chaperon.
+- `meshData` (`cgwasm`) donne une couleur par sommet : elle bave là où deux matières partagent un sommet ; lire les matières
+  par `meshDataCreased`.
 - Exactitude sous GCC (contraction FMA) : les tests comparent à tolérance ; non lancés sous GCC [H].
 
-## 8. À reporter dans debt_cgarchi.md
+## 9. À reporter dans debt_cgarchi.md
 
 À numéroter à la suite des entrées du registre de dette :
 
-- conventions RM-5 à RM-15 sans source : à confronter à un relevé d'église rurale romane ;
+- conventions RM-5 à RM-15 et RM-18 à RM-21 sans source : à confronter à un relevé d'église rurale romane ;
 - rapport des baies de cloches (RM-4a) repris de clochers rhénans, faute de mesure d'un clocher-mur ;
-- joint du mur d'abside et du couronnement à facettes différentes (§ 7) ;
+- joint du mur d'abside et du couronnement à facettes différentes (§ 8) ;
 - `check_romanesque_church_commands.py` n'est lancé par aucun job de la CI, comme les autres `check_*.py` ;
-- intérieur sans charpente et tour sans plancher (§ 7).
+- intérieur sans charpente et tour sans plancher (§ 8) ;
+- matières : encadrements en relief, chaînes d'angle, chaperons et textures à faire (§ 8) ; couleurs par sommet de `meshData`
+  inexactes pour l'église.
 
-## 9. Journal
+## 10. Journal
 
 - **2026-12-27** — Première version : mur percé, nef, abside, clochers, catalogue, CLI, page. Choix du plan retenus :
   clocher-mur par défaut, intérieur complet, toit de tuiles peu pentu, dimensions du plan. 22 réglages au lieu des 15
@@ -195,3 +266,14 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
   autres contraintes (vue sur l'abside ou le clocher-mur) : tolérance `arrondi` sur chacune. Saillie presque nulle : minimum de
   0,01 m. Tests vus rouges avant correction. RM-4 citait les fig. 1-2 pour le rapport des fenêtres : il passe en RM-9,
   comme choix.
+- **2026-12-27** — Matières. Répartition fixée par la demande ; ébrasement en pierre taillée (RM-16) et intérieur de
+  la tour en moellon (RM-18) décidés ici. Géométrie comparée à celle de `4e83614` par les deux modules `maker.wasm`, trois
+  clochers et deux jeux de réglages : `materiaux = non` identique au bit près ; avec matières, seuls changent les triangles des
+  plans du revers du clocher-mur et du parement du pignon est, avec les bords qui les touchent [M].
+- **2026-12-27** — Mutations volontaires des matières : 15 essayées, 14 rouges au premier passage. La survivante, une coupe du
+  revers 5 cm au-dessus du toit, passait entre les points de l'échantillon : test
+  `plaster_meets_rubble_in_a_plane_only_where_it_is_hidden` ajouté, puis rouge.
+- **2026-12-27** — Relecture des matières. Ligne de partage contrôlée contre le contour (`RequireWithin`) : un mur de 20 m³ en
+  rendait 20,667. Écart du pignon est au cul-de-four : 2,0 mm à `abside = 10`, `segments = 32` ; cintre passé de
+  `segments / 4` à `segments / 2`, d'où 48 faces de plus aux défauts. `nombreHorsToit` différent de 0 et du nombre de points
+  refusé. Tests vus rouges avant chaque correction ; `material_groups.mjs` vu rouge sur quatre mutations de `groupByMaterial`.

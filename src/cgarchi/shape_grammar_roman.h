@@ -15,16 +15,22 @@
 // Tout repere autre que l'identite est refuse (pieces deja placees). Chaque
 // terminal emet une piece, fermee, normales sortantes ; aucun ne rend d'ancre.
 //
+// Etiquette d'une piece (MeshPart::tag) : FaceMatters, la matiere de chacune de
+// ses faces (romanesque_materials.h). ApplyRomanMaterials en fait les materiaux
+// du maillage. `matiere` et `interieur` ci-dessous sont des noms de matiere.
+//
 // Terminaux :
 //
-//   roman.mur (face) { contour polygone m[, contourInterieur polygone m],
+//   roman.mur (face, interieur) { contour polygone m[, contourInterieur polygone m],
 //                      position m, epaisseur m, segments 1
 //                      [, fenetres polygone m, largeurFenetre m,
 //                         hauteurFenetre m, ebrasement ratio, tableau ratio
 //                         [, nombreFenetres 1]]
 //                      [, cloches polygone m, largeurCloche m, hauteurCloche m]
 //                      [, largeurPortail m, hauteurPortail m, ressauts 1,
-//                         ressaut m] }
+//                         ressaut m]
+//                      [, abside m]
+//                      [, horsToit polygone m, nombreHorsToit 1] }
 //                         mur droit perce (StraightWallMesh, romanesque_wall.h).
 //                         `face` : cote du parement exterieur, "nord", "sud",
 //                         "est" ou "ouest" ; `position` : sa coordonnee (y au
@@ -36,6 +42,16 @@
 //                         seuls les premiers sont perces (tous par defaut ; une
 //                         liste vide n'est pas du langage). Portail d'axe u = 0, au
 //                         pied du mur ; les cotes sont celles du passage.
+//                         Matieres : parement exterieur, tranches et pied en
+//                         moellon ; parement interieur en `interieur` ; joues,
+//                         ressauts et passage des baies en pierre taillee.
+//                         `abside` > 0 : le parement exterieur est en enduit a
+//                         moins de `abside` du portail, le long d'un cintre aux
+//                         segments du couronnement (OffsetArch) ; 0 : nulle
+//                         part. `horsToit` : ligne au-dessus de laquelle le
+//                         parement interieur est en moellon ; `nombreHorsToit` :
+//                         0, pas de ligne, ou le nombre de ses points (defaut) ;
+//                         toute autre valeur est refusee.
 //                         Hauteurs de baie comprises du seuil au sommet du
 //                         cintre. Un groupe se donne en entier ou pas du tout.
 //   roman.abside { rayon m, epaisseur m, hauteur m, centre m, fenetres 1,
@@ -43,29 +59,34 @@
 //                  ebrasement ratio, tableau ratio, segments 1 }
 //                         mur en demi-cylindre, `fenetres` baies espacees de
 //                         `pas`, symetriques autour de l'axe (ApseWallMesh).
+//                         Moellon, enduit dedans, baies en pierre taillee.
 //   roman.couronnement { rayon m, epaisseur m, naissance m, sommet m,
 //                        pente ratio, debord m, tuile m, centre m, segments 1 }
 //                         massif du chevet, de la naissance du cul-de-four au
 //                         demi-cone du toit : section tournee sur un demi-tour
-//                         (RevolveSection).
-//   roman.prisme { section polygone m, debut m, fin m }
+//                         (RevolveSection). Lit de pose, parement et abouts en
+//                         moellon, toit (dessous du debord, egout, pan) en
+//                         tuile, cul-de-four en enduit.
+//   roman.prisme (matiere) { section polygone m, debut m, fin m }
 //                         prisme d'axe X d'une section (y, z).
-//   roman.boite { x0 m, x1 m, y0 m, y1 m, z0 m, z1 m }
+//   roman.boite (matiere) { x0 m, x1 m, y0 m, y1 m, z0 m, z1 m }
 //   roman.pyramide { centre m, demiCote m, pied m, bandeau m, pente ratio }
-//                         toit carre plein : bandeau vertical, puis quatre pans.
+//                         toit carre plein : bandeau vertical, puis quatre pans ;
+//                         tuile.
 //   roman.sol { ouest m, est m, demiLargeur m, rayon m, centre m,
 //               tourOuest m, demiTour m, epaisseur m, segments 1 }
 //                         dalle d'un seul tenant, dessus a z = 0 : rectangle,
 //                         demi-disque du chevet de centre (centre, 0), et
 //                         rectangle de la tour si tourOuest < ouest ; demiTour a
 //                         1 mm de demiLargeur : meme largeur, sans ressaut.
+//                         Dallage.
 //
 // `segments` : segments d'un tour complet, porte au multiple de 8 superieur ;
 // le demi-cercle d'une baie en a le quart.
 //
 // Refus (std::invalid_argument, categorie primitive), motif prefixe du
 // terminal : repere autre que l'identite, valeur non finie ou hors de son
-// domaine, face inconnue, groupe de baies incomplet, refus de
+// domaine, face ou matiere inconnue, groupe de baies incomplet, refus de
 // romanesque_wall.h, de RevolveSection ou de PrismMesh.
 //
 // ============================================================================
@@ -73,12 +94,19 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include <cgarchi/romanesque_materials.h>
 #include <cgarchi/shape_grammar_core.h>
 #include <cgarchi/shape_grammar_core_library.h>
 
+class Mesh;
+
 namespace cgarchi::shape_grammar
 {
+
+// Matiere de chaque face d'une piece, dans l'ordre de ses faces.
+using FaceMatters = std::vector<romanesque::Matter>;
 
 // Declaration de la bibliotheque `roman`.
 LibraryDeclaration RomanLibrary ();
@@ -92,5 +120,19 @@ std::shared_ptr<const GrammarTree> LoadRomanGrammar (std::string_view text, cons
 
 // Grammaire romanesque-church/v2 embarquee, chargee une fois.
 std::shared_ptr<const GrammarTree> RomanesqueChurchGrammar ();
+
+// Plages de faces et matiere des pieces de `roman` parmi `parts` ; vide si l'instance
+// a un parametre `materiaux` qui vaut "non". Leve std::invalid_argument
+// si une etiquette n'a pas une matiere par face. Un maillage qui melange des pieces
+// de `roman` et de `tholos` recoit ses materiaux d'un seul ApplyClassMaterials, sur les
+// plages et les palettes reunies : les deux palettes ont des noms communs.
+std::vector<classical::ClassifiedRange> RomanMatterRanges (const Instance &instance, const std::vector<MeshPart> &parts);
+
+// Donne a `mesh`, assemble des pieces `parts` d'un puits (MeshSink::Parts, a lire
+// avant MoveInto), un materiau par matiere rencontree et l'id de chaque face des
+// pieces de `roman`. Les autres pieces gardent les leurs. Sans effet si l'instance
+// a un parametre `materiaux` qui vaut "non". Leve std::invalid_argument
+// (ApplyClassMaterials) si les pieces ne sont pas celles du maillage.
+void ApplyRomanMaterials (const Instance &instance, const std::vector<MeshPart> &parts, Mesh &mesh);
 
 } // namespace cgarchi::shape_grammar

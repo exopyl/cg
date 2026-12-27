@@ -78,6 +78,7 @@ nom de paramètre — la couche JS ne touche jamais un pointeur.
 │      ├─→ shapes.html    ┐                                           │
 │      ├─→ gothic.html    │                                           │
 │      ├─→ rose.html      │                                           │
+│      ├─→ temple.html    │                                           │
 │      ├─→ tholos.html    │                                           │
 │      ├─→ church.html    │                                           │
 │      ├─→ microarch.html │                                           │
@@ -415,7 +416,7 @@ catégorie inconnue renvoie `[]` (et non tout le catalogue, qui masquerait la fa
 rend le `LastError ()` de l'une ou l'autre, "" en succès : en échec, `meshData` rend un maillage vide) (`cgarchi`,
 `parameterized_classical.h`), et depuis le 2026-12-03 `Greek Temple` (monuments du dépôt, `parameterized_greek_temple.h` ;
 `regenerate` rend "" pour lui, `meshDataCreased(id, angle)` rend sommets dédoublés et normales, `releaseMeshDataCreased()` rend ses
-tampons au tas, `heapSizeBytes()` la taille du tas, `heapUsedBytes()` les octets alloués ; mesures : `cgwasm/tools/check_monuments.mjs`), servie par sa page `orders.html` (`js/pages/orders.js`), qui exclut `Greek Temple` (`EXCLUDED_SHAPES` : ses monuments ne sont pas des ordres ; le module le construit, aucune page ne le sert). Comme les
+tampons au tas, `heapSizeBytes()` la taille du tas, `heapUsedBytes()` les octets alloués ; mesures : `cgwasm/tools/check_monuments.mjs`), servie par sa page `orders.html` (`js/pages/orders.js`), qui exclut `Greek Temple` et `Tholos` (`EXCLUDED_SHAPES`) : chacun a sa page, `temple.html` et `tholos.html`. Comme les
 formes gothiques, elle ne reçoit pas l'option Extrude (`extrudable` est réservé à `"parametric"`) :
 c'est un solide fermé. Les données des cinq ordres (`src/cgarchi/data/cinq_ordres.json`, 238 Ko)
 sont embarquées dans le binaire, puisqu'une forme du catalogue ne lit aucun fichier. Coût mesuré
@@ -424,11 +425,15 @@ congés du fût et les cannelures et +25 747 pour la colonnade, données compris
 28 319 pour le JSON compressé seul (`classical_orders_implementation.md` §5).
 
 `"romanesque"` (2026-12-27) contient `Romanesque Church` (`parameterized_romanesque_church.h`, grammaire
-`romanesque-church/v2` ; `src/cgarchi/docs/romanesque_church_implementation.md`), servie par `church.html`.
+`romanesque-church/v2` ; `src/cgarchi/docs/romanesque_church_implementation.md`), servie par `church.html`. Ses matières traversent par
+`meshDataCreased`, qui rend `groups` et `materials` comme `graphMeshData`, vides pour une forme sans matériau ; la page en
+tire sa légende (`js/legend.js`, commun aux pages `church`, `temple` et `tholos`), et son sélecteur de couleur ne sert qu'à
+`Materials` = `No`. `Greek Temple` et `Tholos` rendent leurs matières de même, au réglage `Materials` = `Yes`, qui n'est pas
+leur défaut : leurs pages l'appliquent à l'ouverture (`INITIAL`).
 
-Pages servies par `index.html` : **douze** générateurs — formes paramétriques, fenêtre gothique,
-rosace gothique (`rose.html`, partage de la catégorie `"gothic"` : `js/gothic_catalog.js`), cinq ordres, tholos (`tholos.html`), église romane (`church.html`), micro architecture, image to puzzle, blocs pixelisés, extrusion SVG, texte 3D, et le
-graphe nodal (seul à charger son module dans un Web Worker). Dix partagent `js/shell.js` ;
+Pages servies par `index.html` : **treize** générateurs — formes paramétriques, fenêtre gothique,
+rosace gothique (`rose.html`, partage de la catégorie `"gothic"` : `js/gothic_catalog.js`), cinq ordres, temple grec (`temple.html`), tholos (`tholos.html`), église romane (`church.html`), micro architecture, image to puzzle, blocs pixelisés, extrusion SVG, texte 3D, et le
+graphe nodal (seul à charger son module dans un Web Worker). Onze partagent `js/shell.js` ;
 l'extrusion SVG est un gabarit (`js/template.js`).
 
 ### 15.4 Deep-link
@@ -436,8 +441,9 @@ l'extrusion SVG est un gabarit (`js/template.js`).
 Les query strings de capture automatisée sont conservées : `?shape=Torus` sur `shapes.html`,
 `?shape=Gothic%20Window&Rosette%20foil%20count=18` sur `gothic.html`,
 `?shape=Gothic%20Rose%20Zones&Inner%20count=16` sur `rose.html`,
-`?Type=1&Order=1&Columns=24` sur `tholos.html` (une seule forme, pas de `shape` ; la page ouvre sur `Type=1&Roof=1`),
-`?Belfry=1&Bays=5` sur `church.html` (de même),
+`?Type=1&Order=1&Columns=24` sur `tholos.html` (une seule forme, pas de `shape` ; la page ouvre sur `Type=1&Roof=1&Materials=0`),
+`?Monument=2&Interior=0` sur `temple.html` (de même ; la page ouvre sur `Interior=1&Materials=0`),
+`?Belfry=1&Bays=5&Materials=1` sur `church.html` (de même),
 `?shape=Classical%20Column&Order=3` sur `orders.html` (un paramètre ENUM se donne par son indice :
 `Order` 0 à 4 = toscan, dorique, ionique, corinthien, composite). Les paramètres sont
 maintenant appliqués **avant** le premier rendu (`setShape(..., {deepLink:true})`), au lieu de

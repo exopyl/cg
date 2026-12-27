@@ -6,7 +6,7 @@
 //   cgarchi-cli levels    --settings <fichier|-> [--grammar <fichier.grammar>]
 //   cgarchi-cli defaults  [--order <ordre>] [--source <source>]
 //   cgarchi-cli data      orders [--source <source>] | hephaistos
-//   cgarchi-cli grammar   <id|fichier> [--param nom=valeur]... --glb <chemin.glb>
+//   cgarchi-cli grammar   <id|fichier> [--param nom=valeur]... --glb <chemin.glb> [--view none|element]
 //   cgarchi-cli monument  <nom> --glb <chemin.glb> [--view <vue>] [--exterieur]
 //   cgarchi-cli rose      svg <sortie.svg> [--grammar <id|fichier|->] [--preset <nom|fichier>] [--param nom=valeur]...
 //   cgarchi-cli rose      roughness [--grammar <id|fichier|->] [--preset <nom|fichier>] [--param nom=valeur]...
@@ -27,7 +27,12 @@
 // GLB n'est ecrit (refus "maillage vide") ; ses calques 2D sortent par `rose`. La
 // derivation est faite entiere en memoire, puis le GLB ecrit en millimetres,
 // comme le noeud shape.classical.greek_temple, avec ses aretes vives
-// (BuildCreaseSplitMesh) : un refus n'ecrit aucun fichier.
+// (BuildCreaseSplitMesh) : un refus n'ecrit aucun fichier. `--view element`
+// donne un materiau par classe d'element rencontree, nomme par sa cle
+// (shape_grammar_element_view.h : temple, colonne et rose), a la place des
+// matieres de la grammaire ; une piece sans classe, comme toutes celles de tholos
+// et de roman, est refusee (code 2) et nommee ; `--view none` (defaut) laisse a la
+// grammaire ses matieres. La legende de la vue sort sous `legend`, vide pour none.
 //
 // `monument` ecrit en GLB millimetrique, a aretes vives, les parties completes
 // d'un document embarque (BuildMonumentMesh) : hephaistos, ares ou parthenon ;
@@ -110,6 +115,7 @@
 #include <cgarchi/classical_temple_uv.h>
 #include <cgarchi/shape_grammar_column.h>
 #include <cgarchi/shape_grammar_core.h>
+#include <cgarchi/shape_grammar_element_view.h>
 #include <cgarchi/shape_grammar_rose.h>
 #include <cgarchi/shape_grammar_rose_preset.h>
 #include <cgarchi/shape_grammar_temple.h>
@@ -138,6 +144,7 @@
 #include <memory>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -168,7 +175,7 @@ constexpr const char *kUsage =
 	"  cgarchi-cli defaults  [--order toscan|dorique|ionique|corinthien|composite]\n"
 	"                        [--source vignole|vitruve|serlio|palladio|scamozzi]\n"
 	"  cgarchi-cli data      orders [--source vignole|vitruve|serlio|palladio|scamozzi] | hephaistos\n"
-	"  cgarchi-cli grammar   <id|file> [--param name=value]... --glb <path.glb>\n"
+	"  cgarchi-cli grammar   <id|file> [--param name=value]... --glb <path.glb> [--view none|element]\n"
 	"  cgarchi-cli monument  hephaistos|ares|parthenon --glb <path.glb> [--view <view>] [--exterieur]\n"
 	"  cgarchi-cli rose      svg <out.svg> [--grammar <id|file|->] [--preset <name|file>] [--param name=value]...\n"
 	"  cgarchi-cli rose      roughness [--grammar <id|file|->] [--preset <name|file>] [--param name=value]...\n";
@@ -532,15 +539,33 @@ int CmdData (const std::vector<std::string> &args)
 	return 0;
 }
 
-// Arguments de `grammar` apres <id|fichier> : "--param nom=valeur" (repetable)
-// et "--glb chemin" ; CliError 2 sur toute autre forme.
-void ParseGrammarOptions (const std::vector<std::string> &args, cgarchi::shape_grammar::GrammarParameters &params,
-                          std::string &out)
+// Definie avec les vues de `monument`.
+json LegendJson (const Mesh &mesh, const std::vector<cgarchi::classical::ClassifiedRange> &ranges,
+                 const std::vector<std::string> &classes);
+
+// Vue de `grammar --view`.
+enum class GrammarView { None, Element };
+
+GrammarView GrammarViewNamed (const std::string &name)
 {
+	if (name == "none")
+		return GrammarView::None;
+	if (name == "element")
+		return GrammarView::Element;
+	throw CliError {2, "vue inconnue : " + name + " (none|element)"};
+}
+
+// Arguments de `grammar` apres <id|fichier> : "--param nom=valeur" (repetable),
+// "--glb chemin" et "--view vue" (une fois chacun) ; CliError 2 sur toute autre
+// forme.
+void ParseGrammarOptions (const std::vector<std::string> &args, cgarchi::shape_grammar::GrammarParameters &params,
+                          std::string &out, GrammarView &view)
+{
+	bool viewGiven = false;
 	for (std::size_t i = 3; i < args.size (); ++i)
 	{
 		const std::string &a = args[i];
-		if (a != "--param" && a != "--glb")
+		if (a != "--param" && a != "--glb" && a != "--view")
 			throw CliError {2, "argument inattendu : " + a};
 		if (i + 1 >= args.size ())
 			throw CliError {2, "valeur manquante pour " + a};
@@ -550,6 +575,14 @@ void ParseGrammarOptions (const std::vector<std::string> &args, cgarchi::shape_g
 			if (!out.empty ())
 				throw CliError {2, "--glb donne deux fois"};
 			out = v;
+			continue;
+		}
+		if (a == "--view")
+		{
+			if (viewGiven)
+				throw CliError {2, "--view donne deux fois"};
+			viewGiven = true;
+			view = GrammarViewNamed (v);
 			continue;
 		}
 		const std::size_t eq = v.find ('=');
@@ -564,6 +597,37 @@ void ParseGrammarOptions (const std::vector<std::string> &args, cgarchi::shape_g
 		throw CliError {2, "--glb : chemin .glb attendu : " + out};
 }
 
+// Materiaux que la grammaire pose selon son propre parametre (tholos, roman).
+void ApplyGrammarMatters (const cgarchi::shape_grammar::Instance &instance,
+                          const std::vector<cgarchi::shape_grammar::MeshPart> &parts, Mesh &mesh)
+{
+	namespace sg = cgarchi::shape_grammar;
+	std::vector<cgarchi::classical::ClassifiedRange> matters = sg::RomanMatterRanges (instance, parts);
+	const std::vector<cgarchi::classical::ClassifiedRange> tholosMatters = sg::TholosMatterRanges (instance, parts);
+	matters.insert (matters.end (), tholosMatters.begin (), tholosMatters.end ());
+	cgarchi::classical::MaterialPalette palette = cgarchi::romanesque::MatterPalette ();
+	palette.merge (cgarchi::classical::PlainMatterPalette ());   // noms communs, memes teintes
+	cgarchi::classical::ApplyClassMaterials (mesh, matters.data (), matters.size (), palette);
+}
+
+// Colore `mesh` par element et rend la legende ; CliError 2 si une piece de la
+// grammaire `id` n'a pas de classe d'element.
+json ApplyElementView (const std::string &id, const std::vector<cgarchi::shape_grammar::MeshPart> &parts, Mesh &mesh)
+{
+	namespace sg = cgarchi::shape_grammar;
+	std::vector<cgarchi::classical::ClassifiedRange> ranges;
+	try
+	{
+		ranges = sg::GrammarElementRanges (parts);
+	}
+	catch (const std::invalid_argument &e)
+	{
+		throw CliError {2, "--view element : la grammaire " + id + " n'a pas de vue par element : " + e.what ()};
+	}
+	cgarchi::classical::ApplyClassMaterials (mesh, ranges.data (), ranges.size (), sg::GrammarElementPalette ());
+	return LegendJson (mesh, ranges, sg::GrammarElementClasses ());
+}
+
 int CmdGrammar (const std::vector<std::string> &args)
 {
 	namespace sg = cgarchi::shape_grammar;
@@ -572,7 +636,8 @@ int CmdGrammar (const std::vector<std::string> &args)
 	const std::string &which = args[2];
 	sg::GrammarParameters params;
 	std::string out;
-	ParseGrammarOptions (args, params, out);
+	GrammarView view = GrammarView::None;
+	ParseGrammarOptions (args, params, out, view);
 
 	auto registry = std::make_shared<sg::LibraryRegistry> ();
 	registry->Add (sg::TempleLibrary ());
@@ -615,6 +680,11 @@ int CmdGrammar (const std::vector<std::string> &args)
 		mesh.SetFaces (static_cast<unsigned> (sink.FaceCount ()), 3, faces.data ());
 		if (mesh.GetNFaces () == 0)
 			return Fail ("maillage vide");
+		json legend = json::array ();
+		if (view == GrammarView::Element)
+			legend = ApplyElementView (tree->id, sink.Parts (), mesh);
+		else
+			ApplyGrammarMatters (instance, sink.Parts (), mesh);
 		mesh.scale (1000.0f);
 		WriteMesh (BuildCreaseSplitMesh (mesh, kDefaultCreaseAngleDeg), out);
 
@@ -624,6 +694,8 @@ int CmdGrammar (const std::vector<std::string> &args)
 		j["grammar"] = tree->id;
 		j["parameters"] = instance.parameters;
 		j["pieces"] = sink.Parts ().size ();
+		j["view"] = view == GrammarView::Element ? "element" : "none";
+		j["legend"] = legend;
 		if (usesRose)
 			j["rose_report"] = json::parse (cgarchi::GothicBuildReportToJson (rose.report));
 		return Emit (j, 0);

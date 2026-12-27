@@ -56,6 +56,8 @@ export function downloadObj(Module, id, base) {
   const bytes = new Uint8Array(res.bytes);   // copie hors du tas WASM
   if (bytes.length)
     saveBlob(new Blob([bytes], { type: "application/zip" }), res.name + ".zip");
+  else if (res.refused === undefined)
+    return { refused: "rien à exporter" };   // maillage vide : aucune archive
   return exportVerdict(res);
 }
 

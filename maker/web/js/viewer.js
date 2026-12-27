@@ -267,7 +267,8 @@ export function createViewer({
   // Mise a jour EN PLACE : recupere positions/indices du WASM (vues typees sur le
   // tas, copiees aussitot), reconstruit la BufferGeometry, la substitue au mesh
   // existant et re-rend. Pas de Clear, pas de reload, camera inchangee.
-  // Renvoie { nv, nf, ms } pour l'affichage des stats par l'appelant.
+  // Renvoie { nv, nf, ms, materials } : stats, et table des materiaux affiches (vide
+  // si le modele est uni), pour l'appelant.
   // `source` est SOIT le Module (chemin des formes : meshData(id)), SOIT une
   // fonction qui rend le meme objet -- positions / indices / colors / nv / nf.
   //
@@ -351,6 +352,7 @@ export function createViewer({
 
     for (const m of materialsOf(meshRef)) {
       if (!useGroups) m.vertexColors = hasVertexColors;
+      m.wireframe = getWireframe();   // les materiaux viennent peut-etre de changer
       m.needsUpdate = true;
     }
     applyModelColor();
@@ -369,7 +371,7 @@ export function createViewer({
     }
     V.Render();
 
-    return { nv: d.nv, nf: d.nf, ms: performance.now() - t0 };
+    return { nv: d.nv, nf: d.nf, ms: performance.now() - t0, materials: useGroups ? materials : [] };
   }
 
   // --- initialisation ------------------------------------------------------

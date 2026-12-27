@@ -533,7 +533,8 @@ jobs:
 
     # Ce que ce job prouve : maker se compile ET se lie sous Emscripten, et le
     # module produit se charge, expose son catalogue de formes et rend pour
-    # chacune un maillage non vide, sans ecrire sur stderr
+    # chacune un maillage non vide, sans ecrire sur stderr, avec des groupes de
+    # materiau complets
     # (cgwasm/tools/check_module.mjs).
     #
     # Runner Linux et preset ci-maker-wasm (Ninja) : le preset maker-wasm est en

@@ -115,12 +115,16 @@ struct TholosWallSettings
 	int    fullTurnSegments = 0;   // N de la grille, kMinRevolveSegments .. kMaxRevolveSegments
 };
 
+// Role d'une face du mur. Edge : dessus, dessous, sous-face du linteau, jambages.
+enum class TholosWallFace : unsigned char { Inner, Outer, Edge };
+
+// `faces`, s'il est donne, recoit le role de chaque face, dans l'ordre du maillage.
 // Leve std::invalid_argument, prefixe « TholosWallMesh : », si une valeur
 // n'est pas finie ; si innerRadius <= 0 ou outerRadius <= innerRadius ; si
 // top <= foot ; si bayWidth <= 0 ou bayWidth >= 2 innerRadius (jambages hors
 // du cercle interieur) ; si bayHeight <= 0 ou bayHeight >= top - foot ; si
 // fullTurnSegments est hors de [kMinRevolveSegments, kMaxRevolveSegments].
-std::unique_ptr<Mesh> TholosWallMesh (const TholosWallSettings &settings);
+std::unique_ptr<Mesh> TholosWallMesh (const TholosWallSettings &settings, std::vector<TholosWallFace> *faces = nullptr);
 
 // Plus petite distance de l'axe au polygone des stations du cercle interieur
 // de TholosWallMesh (memes reglages) : r cos(e / 2), e le plus grand ecart

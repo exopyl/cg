@@ -253,7 +253,7 @@ const char *const kRevolutionGrammar = "grammar essai-revolution/v2\n"
                                        "        colonnes = n 1\n"
                                        "        phase = 270 + 180 / n deg\n"
                                        "    } -> an\n"
-                                       "    tholos.revolution(an) {\n"
+                                       "    tholos.revolution(an, \"marbre\") {\n"
                                        "        section = polygone u [0, 5, 5, 0] h [-0.5, -0.5, 0, 0] m\n"
                                        "        segments = segments 1\n"
                                        "    }\n"
@@ -675,7 +675,7 @@ TEST (TEST_cgarchi_tholos_grammar, terminals_refuse_a_placement_an_unknown_order
 		const char *motif;
 	};
 	const std::string column = kColumnBody, ring = column + kRingBody;
-	const std::string revolution = "    tholos.revolution(an) {\n        section = polygone u [0, 1, 1, 0] h [0, 0, 1, 1] m\n"
+	const std::string revolution = "    tholos.revolution(an, \"marbre\") {\n        section = polygone u [0, 1, 1, 0] h [0, 0, 1, 1] m\n"
 	                               "        segments = 8 1\n    }";
 	const Case cases[] = {
 		{"pose placee", ring + "    tholos.pose(an) {\n        k = 0 1\n    } @ (0, 0, 1)\n", "tholos.pose : placement non admis"},
@@ -704,7 +704,7 @@ TEST (TEST_cgarchi_tholos_grammar, terminals_refuse_a_placement_an_unknown_order
 		{"k au-dela de n - 1", ring + "    tholos.pose(an) {\n        k = 12 1\n    }\n", "tholos.pose : k = 12 hors de [0, 11]"},
 		{"k negatif", ring + "    tholos.pose(an) {\n        k = -1 1\n    }\n", "tholos.pose : k = -1 hors de [0, 11]"},
 		{"section qui croise l'axe",
-		 ring + "    tholos.revolution(an) {\n        section = polygone u [-1, 1, 1, -1] h [0, 0, 1, 1] m\n        segments = 8 1\n    }\n",
+		 ring + "    tholos.revolution(an, \"marbre\") {\n        section = polygone u [-1, 1, 1, -1] h [0, 0, 1, 1] m\n        segments = 8 1\n    }\n",
 		 "tholos.revolution : RevolveSection : la section croise l'axe"},
 	};
 	for (const Case &c : cases)
@@ -809,7 +809,7 @@ TEST (TEST_cgarchi_tholos_grammar, th13_what_the_ring_does_not_detect)
 	// 270 + 180 / 5 = 306, segments 64 : N = 80, 306 x 80 / 360 = 68) passe ;
 	// les axes de a (11.25 + 22.5 k) tombent a 2.5 + 5 k pas de la grille.
 	const Derivation other = DeriveBody (column + anneau ("a", "16", "11.25") + anneau ("b", "5", "306") +
-	                                     "    tholos.revolution(b) {\n        section = polygone u [0, 5, 5, 0] h [-0.5, -0.5, 0, 0] m\n"
+	                                     "    tholos.revolution(b, \"marbre\") {\n        section = polygone u [0, 5, 5, 0] h [-0.5, -0.5, 0, 0] m\n"
 	                                     "        segments = 64 1\n    }\n" +
 	                                     poses ("a"));
 	EXPECT_EQ (other.fault, "");

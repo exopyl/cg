@@ -232,7 +232,7 @@ double TholosWallInnerApothem (const TholosWallSettings &settings)
 	return apothem;
 }
 
-std::unique_ptr<Mesh> TholosWallMesh (const TholosWallSettings &settings)
+std::unique_ptr<Mesh> TholosWallMesh (const TholosWallSettings &settings, std::vector<TholosWallFace> *faces)
 {
 	const TholosWallSettings &s = settings;
 	ValidateWall (s);
@@ -269,6 +269,7 @@ std::unique_ptr<Mesh> TholosWallMesh (const TholosWallSettings &settings)
 	// Cylindres : bande du pied au linteau hors de la baie, bande du linteau au
 	// dessus partout. Normale sortante : +r au cercle exterieur, -r au cercle
 	// interieur.
+	std::vector<TholosWallFace> roles;
 	for (int circle = 0; circle < 2; ++circle)
 	{
 		const std::vector<WallStation> &st = *circles[circle].stations;
@@ -297,6 +298,7 @@ std::unique_ptr<Mesh> TholosWallMesh (const TholosWallSettings &settings)
 				}
 			}
 		}
+		roles.resize (triangles.size (), circle == 0 ? TholosWallFace::Inner : TholosWallFace::Outer);
 	}
 
 	// Fermeture eclair entre les stations [i0, i1] du cercle interieur et
@@ -360,6 +362,9 @@ std::unique_ptr<Mesh> TholosWallMesh (const TholosWallSettings &settings)
 	triangle (at (0, inMinus, 0), at (1, outMinus, 1), at (1, outMinus, 0));
 	triangle (at (0, inMinus, 0), at (0, inMinus, 1), at (1, outMinus, 1));
 
+	roles.resize (triangles.size (), TholosWallFace::Edge);
+	if (faces)
+		*faces = std::move (roles);
 	return MakeTriangleMesh (positions, triangles);
 }
 

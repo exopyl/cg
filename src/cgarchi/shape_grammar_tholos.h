@@ -7,7 +7,7 @@
 // Declaree hors du noyau des grammaires (shape_grammar_core_library.h), qui
 // n'en connait que la declaration. Grammaire : data/grammar_tholos.grammar
 // (tholos/v2). Registre des conventions : src/cgarchi/docs/
-// tholos_grammar_implementation.md, TH-1 a TH-30 ; conventions geometriques :
+// tholos_grammar_implementation.md, TH-1 a TH-36 ; conventions geometriques :
 // classical_orders_implementation.md, par. 10.25.
 //
 // La grammaire calcule les coordonnees polaires (rayon en m, angle en deg) ;
@@ -15,9 +15,13 @@
 // en double, et la rendent en float : un seul arrondi (TH-1). Tout repere
 // autre que l'identite est refuse (pieces deja placees).
 //
+// Etiquette d'une piece (MeshPart::tag) : TholosFaceMatters, la matiere de
+// chacune de ses faces (TH-34, TH-35), posee par le terminal qui la construit.
+// ApplyTholosMaterials en fait les materiaux du maillage.
+//
 // Terminaux :
 //
-//   tholos.revolution (anneau) { section polygone m, segments 1 }
+//   tholos.revolution (anneau, matieres) { section polygone m, segments 1 }
 //                         RevolveSection (classical_revolve.h) de la section
 //                         (u = r, h = z), tour complet ; N = plus petit
 //                         multiple de lcm (8, 4 n) >= segments, n les colonnes
@@ -26,6 +30,13 @@
 //                         360 entier a 1e-9 pres (TH-3) ; la phase 270 + 180
 //                         / n (TH-8) passe toujours. Seuls les axes de cet
 //                         anneau sont controles (TH-13). Une piece.
+//                         `matieres` : un nom de matiere (PlainMatterName,
+//                         classical_plain_matters.h) pour toute la piece, ou
+//                         un par arete de la section, separes par une espace,
+//                         dans l'ordre de ses sommets, la derniere arete
+//                         revenant au premier ; une arete portee par l'axe a
+//                         un nom, sans face. Refus : nom inconnu, autre
+//                         nombre de noms.
 //   tholos.colonne (ordre) { module m, elancement ratio } -> objet colonne
 //                         BuildClassicalColumnMesh, Vignole, ordre "ionique"
 //                         ou "corinthien", une seule fois ; la colonne est
@@ -66,8 +77,9 @@
 //                         phase + 360 k / n calcule en double (TH-1, TH-2),
 //                         et montee du pied de l'anneau ; ses faces de
 //                         volutes regardent le centre et le dehors. Une
-//                         piece. Une pose par k n'est pas verifiee : une
-//                         grammaire peut omettre ou repeter un k (TH-13).
+//                         piece, en marbre. Une pose par k n'est pas
+//                         verifiee : une grammaire peut omettre ou repeter un
+//                         k (TH-13).
 //   tholos.piedestal (anneau) { k 1, cote m, pied m, rayonAppui m }
 //                         piedestal separe de la colonne k (B6, TH-30) :
 //                         cube de cote `cote`, de z = pied au pied de
@@ -80,8 +92,8 @@
 //                         relatif pres), si les cubes de l'anneau se
 //                         recouvriraient (separation exacte, comme TH-9), ou
 //                         si le cube sort des float finis. Une piece de 8
-//                         sommets et 12 faces. Un piedestal par k n'est pas
-//                         verifie (TH-13).
+//                         sommets et 12 faces, en pierre taillee. Un piedestal
+//                         par k n'est pas verifie (TH-13).
 //   tholos.entablement (anneau, face) { segments 1[, frise ratio] }
 //                         -> objet appui
 //                         entablement ionique de Vitruve x 13/17 en anneau
@@ -97,7 +109,7 @@
 //                         grille de l'anneau, TH-3). face : "symetrique"
 //                         (monoptere) ou "dos_plan" (periptere : face
 //                         interieure verticale au nu interieur de la
-//                         sous-face). Une piece. Champs (m, TH-15) :
+//                         sous-face). Une piece, en marbre. Champs (m, TH-15) :
 //                           sommet           cote du dessus de la section
 //                           dessusInterieur  plus petit rayon du dessus
 //                           dessusExterieur  plus grand rayon du dessus
@@ -119,16 +131,16 @@
 //                         mur ; pour un tambour, le minimum de
 //                         dessusInterieur cos(pi / N) et de la distance de
 //                         son propre appui, que le mur traverse aussi).
-//                         Une piece.
-//                         Champs
+//                         Une piece, en pierre taillee, face interieure en
+//                         enduit. Champs
 //                         comme l'entablement : sommet (dessus du mur),
 //                         dessusInterieur, dessusExterieur (ses rayons).
 //   tholos.tambour (appui) { hauteur m, segments 1 } -> objet appui
 //                         anneau de section [dessusInterieur,
 //                         dessusExterieur] x [sommet, sommet + hauteur] de
 //                         l'appui, tourne sur la grille de son anneau
-//                         (TH-22). Une piece. Champs : sommet (dessus du
-//                         tambour), dessusInterieur, dessusExterieur.
+//                         (TH-22). Une piece, matieres du mur. Champs : sommet
+//                         (dessus du tambour), dessusInterieur, dessusExterieur.
 //   tholos.coupole (appui) { rayon m, epaisseur m, segments 1[, hauteur m] }
 //                         demi-ellipsoide creuse posee sur le dessus de
 //                         l'appui (TH-16, TH-25) : quart de couronne
@@ -147,7 +159,8 @@
 //                         ou si ses N^2
 //                         faces depassent la limite de faces par defaut
 //                         d'une derivation (DerivationLimits), avant toute
-//                         construction. Une piece.
+//                         construction. Une piece, en tuile, intrados en
+//                         enduit.
 //                         Champ : sommet = sommet de l'appui + hauteur (m).
 //
 // Refus (std::invalid_argument, categorie primitive), motif prefixe du
@@ -174,7 +187,9 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include <cgarchi/classical_plain_matters.h>
 #include <cgarchi/classical_profile.h>
 #include <cgarchi/parameterized_classical.h>
 #include <cgarchi/shape_grammar_core.h>
@@ -184,6 +199,9 @@ class Mesh;
 
 namespace cgarchi::shape_grammar
 {
+
+// Matiere de chaque face d'une piece, dans l'ordre de ses faces.
+using TholosFaceMatters = std::vector<classical::PlainMatter>;
 
 // Construction de la colonne par tholos.colonne : meme contrat que
 // BuildClassicalColumnMesh (settings, profile).
@@ -207,5 +225,19 @@ std::shared_ptr<const GrammarTree> LoadTholosGrammar (std::string_view text, con
 
 // Grammaire tholos/v2 embarquee, chargee une fois comme LoadTholosGrammar.
 std::shared_ptr<const GrammarTree> TholosGrammar ();
+
+// Plages de faces et matiere des pieces de `tholos` parmi `parts` ; vide sauf si le
+// parametre `materiaux` de l'instance vaut "oui". Leve std::invalid_argument
+// si une etiquette n'a pas une matiere par face. Un maillage qui melange des pieces
+// de `roman` et de `tholos` recoit ses materiaux d'un seul ApplyClassMaterials, sur les
+// plages et les palettes reunies : les deux palettes ont des noms communs.
+std::vector<classical::ClassifiedRange> TholosMatterRanges (const Instance &instance, const std::vector<MeshPart> &parts);
+
+// Si l'instance a un parametre `materiaux` qui vaut "oui", donne a `mesh`, assemble
+// des pieces `parts` d'un puits (MeshSink::Parts, a lire avant MoveInto), un
+// materiau par matiere rencontree et l'id de chaque face des pieces de `tholos` ;
+// les autres pieces gardent les leurs. Sans effet sinon. Leve std::invalid_argument
+// (ApplyClassMaterials) si les pieces ne sont pas celles du maillage.
+void ApplyTholosMaterials (const Instance &instance, const std::vector<MeshPart> &parts, Mesh &mesh);
 
 } // namespace cgarchi::shape_grammar

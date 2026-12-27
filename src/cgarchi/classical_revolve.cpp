@@ -289,7 +289,8 @@ int RevolveSectorSegments (int fullTurnSegments, const RevolveSector &sector)
 	return std::max (1, static_cast<int> (count));
 }
 
-std::unique_ptr<Mesh> RevolveSection (const std::vector<SectionPoint> &section, const RevolveOptions &options)
+std::unique_ptr<Mesh> RevolveSection (const std::vector<SectionPoint> &section, const RevolveOptions &options,
+                                      std::vector<unsigned> *edges)
 {
 	const int fullTurn = RevolveSegments (options.segments, options.columns);
 	const bool isSector = options.sector.has_value ();
@@ -297,7 +298,8 @@ std::unique_ptr<Mesh> RevolveSection (const std::vector<SectionPoint> &section, 
 	CheckSection (section, !isSector);
 
 	std::vector<SectionPoint> s = section;
-	if (SignedArea2 (s) < 0.0)
+	const bool reversed = SignedArea2 (s) < 0.0;
+	if (reversed)
 		std::reverse (s.begin (), s.end ());
 
 	// Angles : N au tour complet (le dernier secteur se referme sur le premier
@@ -336,6 +338,7 @@ std::unique_ptr<Mesh> RevolveSection (const std::vector<SectionPoint> &section, 
 	// triangles (i_k, i_k+1, j_k+1) et (i_k, j_k+1, j_k), normale sortante ;
 	// un triangle qui repete un sommet de l'axe est omis.
 	std::vector<Triangle> triangles;
+	std::vector<unsigned> edgeOfFace;
 	for (std::size_t i = 0; i < s.size (); ++i)
 	{
 		const std::size_t j = (i + 1) % s.size ();
@@ -349,6 +352,9 @@ std::unique_ptr<Mesh> RevolveSection (const std::vector<SectionPoint> &section, 
 			if (!jAxis)
 				triangles.push_back ({at (i, k), at (j, k + 1), at (j, k)});
 		}
+		// Arete (i, j) de la section retournee : (n - 1 - j, n - 1 - i) de la donnee.
+		if (edges)
+			edgeOfFace.resize (triangles.size (), static_cast<unsigned> (reversed ? s.size () - 1 - j : i));
 	}
 
 	// Faces radiales : la section, directe dans le plan (r, z), a pour normale
@@ -360,6 +366,11 @@ std::unique_ptr<Mesh> RevolveSection (const std::vector<SectionPoint> &section, 
 			triangles.push_back ({at (t[0], segments), at (t[2], segments), at (t[1], segments)});
 		}
 
+	if (edges)
+	{
+		edgeOfFace.resize (triangles.size (), static_cast<unsigned> (s.size ()));
+		*edges = std::move (edgeOfFace);
+	}
 	return MakeTriangleMesh (positions, triangles);
 }
 

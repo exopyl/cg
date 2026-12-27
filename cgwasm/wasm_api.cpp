@@ -52,6 +52,7 @@
 //
 // ===========================================================================
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -1152,7 +1153,9 @@ static std::vector<float>        g_col;
 //
 // Aucun sommet n'est partage entre deux materiaux differents dans les maillages
 // produits par ExtrudedMeshBuilder (blocs de sommets disjoints par Append), donc
-// une couleur par sommet est exacte, sans duplication.
+// une couleur par sommet est exacte, sans duplication. Romanesque Church et Tholos
+// en partagent : leurs matieres se lisent par meshDataCreased, dont les groupes sont
+// exacts.
 bool fillVertexColors(Mesh* m, std::vector<float>& out)
 {
     const unsigned int nMat = m->GetNMaterials();
@@ -1223,7 +1226,12 @@ emscripten::val meshData(int id)
 // duree de vie des vues : elles pointent dans des tampons statiques, valides
 // jusqu'au prochain appel ou a releaseMeshDataCreased, que le JS copie aussitot,
 // avant tout autre appel au module (une allocation peut agrandir le tas et
-// detacher les vues). Pas de couleurs : un maillage a materiaux passe par meshData.
+// detacher les vues).
+//
+// Maillage a materiaux : les triangles sont ranges par materiau, et `groups` et
+// `materials` les decrivent comme BuildMeshPayload (mesh_payload.h) ; un sommet
+// partage par deux materiaux n'est pas dedouble. Sans materiau : les deux tableaux
+// sont vides et les triangles gardent l'ordre des faces.
 //
 // Pour un maillage lourd, le JS n'a ainsi ni a souder ni a calculer de normales :
 // c'est la geometrie qu'opus exporte en GLB (opus.cli). `nv` compte les sommets
@@ -1232,10 +1240,39 @@ static std::vector<float>        g_cpos;
 static std::vector<unsigned int> g_cidx;
 static std::vector<float>        g_cnrm;
 
+// Range `indices`, un triangle par face de `mesh`, par materiau dans l'ordre des
+// ids, les faces sans materiau en dernier ; une entree de `groups` et de
+// `materials` par materiau porte.
+static void groupByMaterial(Mesh& mesh, std::vector<unsigned int>& indices,
+                            emscripten::val& groups, emscripten::val& materials)
+{
+    const unsigned int nFaces = mesh.GetNFaces(), nMat = mesh.GetNMaterials();
+    if (indices.size() != (size_t)nFaces * 3) return;
+    std::vector<std::vector<unsigned int>> byMaterial(nMat + 1);
+    for (unsigned int f = 0; f < nFaces; ++f) {
+        std::vector<unsigned int>& run =
+            byMaterial[std::min((unsigned int)mesh.GetFaceMaterialId(f), nMat)];
+        run.insert(run.end(), indices.begin() + 3 * (size_t)f, indices.begin() + 3 * (size_t)f + 3);
+    }
+    unsigned int start = 0, slot = 0;
+    for (unsigned int m = 0; m <= nMat; ++m) {
+        const std::vector<unsigned int>& run = byMaterial[m];
+        if (run.empty()) continue;
+        std::copy(run.begin(), run.end(), indices.begin() + start);
+        emscripten::val g = emscripten::val::object();
+        g.set("start", start);
+        g.set("count", (unsigned int)run.size());
+        g.set("material", slot++);
+        groups.call<void>("push", g);
+        materials.call<void>("push", maker::DescribeMaterial(m < nMat ? mesh.GetMaterial(m) : nullptr));
+        start += (unsigned int)run.size();
+    }
+}
+
 emscripten::val meshDataCreased(int id, double angleDeg)
 {
     using namespace emscripten;
-    val out = val::object();
+    val out = val::object(), groups = val::array(), materials = val::array();
     std::vector<float>().swap(g_cpos);
     std::vector<unsigned int>().swap(g_cidx);
     std::vector<float>().swap(g_cnrm);
@@ -1249,8 +1286,12 @@ emscripten::val meshDataCreased(int id, double angleDeg)
             g_cpos = split.GetVertices();
             g_cidx = split.GetTriangles();
             g_cnrm = split.GetVertexNormals();
+            if (split.GetNMaterials() > 0)
+                groupByMaterial(split, g_cidx, groups, materials);
         }
     }
+    out.set("groups", groups);
+    out.set("materials", materials);
     out.set("positions", val(typed_memory_view(g_cpos.size(), g_cpos.data())));
     out.set("indices",   val(typed_memory_view(g_cidx.size(), g_cidx.data())));
     out.set("normals",   val(typed_memory_view(g_cnrm.size(), g_cnrm.data())));

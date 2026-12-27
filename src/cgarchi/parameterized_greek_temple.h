@@ -46,6 +46,8 @@ std::string GreekTempleMonumentWarning (const std::string &name);
 // defaut) garde la cella et l'interieur ; decoche, le document est d'abord
 // prive de la cella et des blocs qui l'exigent (classical::MonumentExterior) :
 // le temple exterieur seul. Sans effet sur un document sans cella (Ares).
+// « Materials » (Yes, No ; No par defaut) : Yes donne a chaque piece le materiau de
+// sa matiere (classical::MonumentMatterView) ; No, aucun materiau. Meme geometrie.
 //
 // Repere et unites : ceux d'opus (opus.cli/main.cpp) ; le temple de
 // classical_temple.h (metres, Z vers le haut, facade d'entree le long de X en
@@ -84,12 +86,15 @@ public:
 
 	int  Monument () const { return m_monument; }
 	bool Interior () const { return m_interior; }
+	bool Materials () const { return m_materials == 0; }
 	void SetMonument (int monument) { m_monument = monument; }
 	void SetInterior (bool interior) { m_interior = interior; }
+	void SetMaterials (bool materials) { m_materials = materials ? 0 : 1; }
 
 private:
 	int  m_monument = static_cast<int> (GreekTempleMonument::Hephaistos);
 	bool m_interior = true;
+	int  m_materials = 1;   // 0 : oui, 1 : non
 	std::string m_lastError, m_warnings;
 };
 

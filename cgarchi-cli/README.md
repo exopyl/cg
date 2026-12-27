@@ -31,8 +31,27 @@ DLL qu'importe cgmesh (OpenNURBS, lib3mf, OCCT) sont copiées à côté.
 | `colonnade --settings <fichier\|-> --out <chemin> [--columns N] [--no-ornaments]` | Colonnade sous entablement filé |
 | `levels --settings <fichier\|-> [--grammar <fichier.grammar>]` | Cotes z sans maillage, calculées avec la grammaire choisie |
 | `data orders [--source <source>]\|hephaistos` | JSON embarqué, tel quel (`orders` : Vignole par défaut) |
-| `grammar <id\|fichier> [--param nom=valeur]... --glb <chemin.glb>` | Dérivation d'une grammaire `.grammar` (bibliothèques `temple`, `colonne`, `rose`, `tholos` et `roman`) en GLB millimétrique ; `<id>` : identifiant complet d'une grammaire embarquée, `doric-temple/v2`, `colonne-cinq-ordres/v2` (avec `--param sortie=maillage`), `rose-roue/v2` ou `rose-zones/v2` (avec `--param sortie=maillage`), `tholos/v2` (`--param type=periptere` pour le périptère), ou `romanesque-church/v2` (`--param clocher=mur\|tour\|aucun`) ; tout autre argument est un chemin de fichier : `tholos` ou `rose` seuls rendent « lecture impossible » |
+| `grammar <id\|fichier> [--param nom=valeur]... --glb <chemin.glb> [--view none\|element]` | Dérivation d'une grammaire `.grammar` (bibliothèques `temple`, `colonne`, `rose`, `tholos` et `roman`) en GLB millimétrique ; `<id>` : identifiant complet d'une grammaire embarquée, `doric-temple/v2`, `colonne-cinq-ordres/v2` (avec `--param sortie=maillage`), `rose-roue/v2` ou `rose-zones/v2` (avec `--param sortie=maillage`), `tholos/v2` (`--param type=periptere` pour le périptère, `--param materiaux=oui` pour un matériau nommé par matière), ou `romanesque-church/v2` (`--param clocher=mur\|tour\|aucun` ; un matériau nommé par matière, aucun avec `--param materiaux=non`) ; tout autre argument est un chemin de fichier : `tholos` ou `rose` seuls rendent « lecture impossible » |
 | `monument hephaistos\|ares\|parthenon --glb <chemin.glb> [--view <vue>] [--exterieur]` | Monument embarqué en GLB millimétrique, coloré par `<vue>` ; `--exterieur` omet la cella et ce qui en dépend ; `--out` est accepté pour `--glb` |
+
+Vues de `grammar` : `none` (défaut) laisse à la grammaire les matières de son
+propre paramètre `materiaux`, s'il y en a un ; `element` donne un matériau par
+classe rencontrée, nommé par sa clé, et une primitive du GLB par matériau :
+
+| Grammaire | Classes de `element` |
+|---|---|
+| `doric-temple/v2` | celles de la vue `element` de `monument` : neuf sont rencontrées avec la cella, six avec `--param cella=aucune` |
+| `colonne-cinq-ordres/v2` | `element:corps-tourne` (tout le profil tourné, piédestal et entablement compris), `element:volutes` (ionique), `element:acanthe` (corinthien, avec `--param ornements=leger\|lourd\|sculpte`) ; ces deux dernières si les données de l'auteur les ont (Vignole, par défaut) et sans `--param volutes=0` |
+| `rose-roue/v2`, `rose-zones/v2` | `element:pierre`, la seule pièce |
+| `tholos/v2`, `romanesque-church/v2` | aucune : refus, code 2 |
+
+Une grammaire de fichier est jugée pièce par pièce, sur son terminal et son
+étiquette : une pièce sans classe est refusée (code 2) et nommée, sans écrire de
+fichier. Une vue inconnue ou `--view` donnée deux fois est refusée (code 2). La
+réponse porte `view` et `legend`, comme celle de `monument` ; `legend` est vide
+pour `none`. `--view` ne change pas `sortie` : la colonne et la rose sans
+`--param sortie=maillage` rendent toujours « maillage vide » (code 1). Contrôle :
+`python cgarchi-cli/tests/check_grammar_view_commands.py <cgarchi-cli>`.
 
 Vues de `monument` : chaque classe rencontrée donne un matériau, nommé par la clé
 de la classe, et une primitive du GLB. Une option donnée deux fois est refusée

@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -27,6 +28,8 @@ namespace cgarchi::shape_grammar
 
 namespace
 {
+
+using Matter = classical::PlainMatter;
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr int    kMaxColumns = 4096;
@@ -257,16 +260,57 @@ classical::RevolveOptions RingRevolveOptions (const TerminalCall &call, const Ri
 	return options;
 }
 
+// Piece de revolution complete de `points` : matters[i], matiere de l'arete
+// (i, i + 1) de la section (TH-34).
+void RevolvedPiece (const TerminalCall &call, const std::vector<classical::SectionPoint> &points,
+                    const classical::RevolveOptions &options, const std::vector<Matter> &matters, PieceOutput &out)
+{
+	std::vector<unsigned> edges;
+	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return classical::RevolveSection (points, options, &edges); });
+	TholosFaceMatters faces;
+	faces.reserve (edges.size ());
+	for (const unsigned edge : edges)
+		faces.push_back (matters.at (edge));
+	out.Piece (*mesh, std::move (faces));
+}
+
 // Revolution complete de `points` sur la grille de l'anneau (TH-3), une piece.
 // Rend N, nombre de segments du tour.
 int RevolveOnRing (const TerminalCall &call, const RingObject &ring, const std::vector<classical::SectionPoint> &points,
-                   PieceOutput &out)
+                   const std::vector<Matter> &matters, PieceOutput &out)
 {
 	int fullTurn = 0;
 	const classical::RevolveOptions options = RingRevolveOptions (call, ring, fullTurn);
-	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return classical::RevolveSection (points, options); });
-	out.Piece (*mesh, std::any ());
+	RevolvedPiece (call, points, options, matters, out);
 	return fullTurn;
+}
+
+// Piece d'une seule matiere.
+void UniformPiece (PieceOutput &out, const Mesh &mesh, Matter matter)
+{
+	out.Piece (mesh, TholosFaceMatters (mesh.GetNFaces (), matter));
+}
+
+// Argument positionnel `rank` : un nom de matiere pour toute la section, ou un par
+// arete, separes par une espace.
+std::vector<Matter> SectionMatters (const TerminalCall &call, std::size_t rank, std::size_t edgeCount)
+{
+	std::vector<Matter> matters;
+	std::istringstream names (call.positional.at (rank).string);
+	for (std::string name; names >> name;)
+	{
+		const auto known = std::find_if (classical::kPlainMatters.begin (), classical::kPlainMatters.end (),
+		                                 [&name] (Matter m) { return name == classical::PlainMatterName (m); });
+		if (known == classical::kPlainMatters.end ())
+			Refuse (call, "matiere \"" + name + "\" inconnue");
+		matters.push_back (*known);
+	}
+	if (matters.size () == 1)
+		matters.resize (edgeCount, matters.front ());
+	if (matters.size () != edgeCount)
+		Refuse (call, std::to_string (matters.size ()) + " matieres pour une section de " + std::to_string (edgeCount) +
+		                  " aretes (une seule, ou une par arete)");
+	return matters;
 }
 
 void DoRevolution (const TerminalCall &call, PieceOutput &out)
@@ -279,7 +323,7 @@ void DoRevolution (const TerminalCall &call, PieceOutput &out)
 	std::vector<classical::SectionPoint> points (section.values.size ());
 	for (std::size_t i = 0; i < points.size (); ++i)
 		points[i] = {section.values[i], section.h[i]};
-	RevolveOnRing (call, ring, points, out);
+	RevolveOnRing (call, ring, points, SectionMatters (call, 1, points.size ()), out);
 }
 
 // Entablement de l'anneau (TH-14) : pied sur le haut de la colonne posee
@@ -307,7 +351,7 @@ void DoEntablature (const TerminalCall &call, PieceOutput &out)
 		settings.friezeFactor = Positive (call, "frise");
 	const std::vector<classical::SectionPoint> points =
 	    Geometry (call, [&] { return classical::TholosEntablatureSection (settings); });
-	const int fullTurn = RevolveOnRing (call, ring, points, out);
+	const int fullTurn = RevolveOnRing (call, ring, points, std::vector<Matter> (points.size (), Matter::Marble), out);
 
 	// Dessus de la section (TH-15) : sommets a la plus grande cote.
 	auto object = std::make_shared<SupportObject> ();
@@ -366,9 +410,14 @@ void DoWall (const TerminalCall &call, PieceOutput &out)
 	int fullTurn = 0;
 	RingRevolveOptions (call, ring, fullTurn);
 	settings.fullTurnSegments = fullTurn;
-	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return classical::TholosWallMesh (settings); });
+	std::vector<classical::TholosWallFace> roles;
+	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return classical::TholosWallMesh (settings, &roles); });
 	const double apothem = Geometry (call, [&] { return classical::TholosWallInnerApothem (settings); });
-	out.Piece (*mesh, std::any ());
+	TholosFaceMatters matters;
+	matters.reserve (roles.size ());
+	for (const classical::TholosWallFace role : roles)
+		matters.push_back (role == classical::TholosWallFace::Inner ? Matter::Plaster : Matter::CutStone);
+	out.Piece (*mesh, std::move (matters));
 
 	auto object = std::make_shared<SupportObject> ();
 	object->ring = support.ring;
@@ -393,7 +442,8 @@ void DoDrum (const TerminalCall &call, PieceOutput &out)
 	const double z0 = support.top, z1 = support.top + height;
 	const std::vector<classical::SectionPoint> points = {
 	    {support.topInner, z0}, {support.topOuter, z0}, {support.topOuter, z1}, {support.topInner, z1}};
-	const int fullTurn = RevolveOnRing (call, *support.ring, points, out);
+	const std::vector<Matter> matters = {Matter::CutStone, Matter::CutStone, Matter::CutStone, Matter::Plaster};
+	const int fullTurn = RevolveOnRing (call, *support.ring, points, matters, out);
 
 	auto object = std::make_shared<SupportObject> ();
 	object->ring = support.ring;
@@ -452,6 +502,9 @@ void DoDome (const TerminalCall &call, PieceOutput &out)
 	const double z0 = support.top;
 	std::vector<classical::SectionPoint> points;
 	points.reserve (2 * static_cast<std::size_t> (meridian) + 2);
+	// Base et extrados en tuile, intrados en enduit.
+	std::vector<Matter> matters;
+	matters.reserve (points.capacity ());
 	points.push_back ({inner, z0});
 	points.push_back ({outer, z0});
 	for (int j = 1; j < meridian; ++j)
@@ -461,14 +514,15 @@ void DoDome (const TerminalCall &call, PieceOutput &out)
 	}
 	// Sommets d'axe ecrits r = 0 (TH-5).
 	points.push_back ({0.0, z0 + height});
+	matters.assign (points.size (), Matter::Tile);
 	points.push_back ({0.0, z0 + innerHeight});
 	for (int j = meridian - 1; j >= 1; --j)
 	{
 		const double phi = (kPi / 2.0) * j / meridian;
 		points.push_back ({inner * std::cos (phi), z0 + innerHeight * std::sin (phi)});
 	}
-	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return classical::RevolveSection (points, options); });
-	out.Piece (*mesh, std::any ());
+	matters.resize (points.size (), Matter::Plaster);
+	RevolvedPiece (call, points, options, matters, out);
 	out.Anchor ("sommet", z0 + height);
 }
 
@@ -595,7 +649,7 @@ void DoPose (const TerminalCall &call, PieceOutput &out)
 		const float z = ring.foot == 0.0 ? p[2] : static_cast<float> (static_cast<double> (p[2]) + ring.foot);
 		piece.SetVertex (v, static_cast<float> (q[0]), static_cast<float> (q[1]), z);
 	}
-	out.Piece (piece, std::any ());
+	UniformPiece (out, piece, Matter::Marble);
 }
 
 // Piedestal separe (B6, TH-30) : cube de cote `cote`, de z = pied au pied des
@@ -656,7 +710,7 @@ void DoPedestal (const TerminalCall &call, PieceOutput &out)
 		triangles.push_back ({i, j, j + 4});
 		triangles.push_back ({i, j + 4, i + 4});
 	}
-	out.Piece (*classical::MakeTriangleMesh (positions, triangles), std::any ());
+	UniformPiece (out, *classical::MakeTriangleMesh (positions, triangles), Matter::CutStone);
 }
 
 NamedParameter Key (const char *key, const char *unit, ArgumentForm form = ArgumentForm::Expr)
@@ -687,7 +741,7 @@ LibraryDeclaration TholosLibrary (TholosColumnBuilder build)
 
 	TerminalDeclaration revolution;
 	revolution.name = "revolution";
-	revolution.positional = {ObjectParameter ("anneau")};
+	revolution.positional = {ObjectParameter ("anneau"), PositionalParameter (Genre::Str)};
 	revolution.named = {Key ("section", "m", ArgumentForm::Polygon), Key ("segments", "1")};
 	revolution.pieces = DoRevolution;
 	l.terminals.push_back (std::move (revolution));
@@ -774,6 +828,36 @@ std::shared_ptr<const GrammarTree> TholosGrammar ()
 	static const std::shared_ptr<const GrammarTree> grammar =
 	    LoadTholosGrammar (TholosGrammarText (), "embedded:grammar_tholos.grammar");
 	return grammar;
+}
+
+std::vector<classical::ClassifiedRange> TholosMatterRanges (const Instance &instance, const std::vector<MeshPart> &parts)
+{
+	std::vector<classical::ClassifiedRange> ranges;   // une par suite de faces de meme matiere
+	const auto choice = instance.parameters.find ("materiaux");
+	if (choice == instance.parameters.end () || choice->second != "oui")
+		return ranges;
+	for (const MeshPart &part : parts)
+	{
+		const auto *matters = std::any_cast<TholosFaceMatters> (&part.tag);
+		if (!matters)
+			continue;
+		if (matters->size () != part.faceCount)
+			throw std::invalid_argument (part.terminal + " : " + std::to_string (matters->size ()) + " matieres pour " +
+			                             std::to_string (part.faceCount) + " faces");
+		for (unsigned f = 0; f < part.faceCount; ++f)
+		{
+			if (f == 0 || (*matters)[f] != (*matters)[f - 1])
+				ranges.push_back ({part.firstFace + f, 0, classical::PlainMatterName ((*matters)[f])});
+			++ranges.back ().faceCount;
+		}
+	}
+	return ranges;
+}
+
+void ApplyTholosMaterials (const Instance &instance, const std::vector<MeshPart> &parts, Mesh &mesh)
+{
+	const std::vector<classical::ClassifiedRange> ranges = TholosMatterRanges (instance, parts);
+	classical::ApplyClassMaterials (mesh, ranges.data (), ranges.size (), classical::PlainMatterPalette ());
 }
 
 } // namespace cgarchi::shape_grammar

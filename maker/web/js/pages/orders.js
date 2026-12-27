@@ -15,8 +15,7 @@ runPage(async () => {
 
   // Catalogue de la categorie "classical" (classical_parametric_catalog.cpp),
   // liste plate, sans groupe : Classical Column et Classical Colonnade. Greek
-  // Temple en est exclu : ses monuments ne sont pas des ordres, et Hephaistos
-  // complet pese 1,6 M de faces. Tholos aussi : elle a sa page (tholos.js).
+  // Temple et Tholos en sont exclus : chacun a sa page (temple.js, tholos.js).
   const EXCLUDED_SHAPES = new Set(["Greek Temple", "Tholos"]);
   const shapes = JSON.parse(ctx.Module.listShapes("classical"))
     .map((e) => e.name)

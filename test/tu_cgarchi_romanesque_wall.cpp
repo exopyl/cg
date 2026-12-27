@@ -6,6 +6,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -118,6 +119,123 @@ TEST (TEST_cgarchi_romanesque_wall, the_outline_may_slope_through_the_thickness_
 	const rc::Piece g = PieceOf (*rq::StraightWallMesh (gable, Place));
 	EXPECT_EQ (rc::Defect (g), "");
 	EXPECT_NEAR (rc::Volume (g), 0.9 * (48.0 + 5.0 + 4.0 + 0.5) - BayVolume (*gable.door), 2e-5);
+}
+
+// Une ligne partage un parement en deux roles : volume, aires et fermeture.
+TEST (TEST_cgarchi_romanesque_wall, a_line_shares_a_face_between_two_roles)
+{
+	rq::StraightWall wall = Rectangle (8.0, 6.0, 0.9);
+	wall.bays = {rq::SplayedWindow (1.5, 2.0, 0.25, 1.2, 1.7, 0.3, 0.9, 24), rq::StraightBay (6.0, 4.6, 0.3, 1.0, 0.9, 24)};
+	wall.door = rq::RecessedPortal (4.5, 0.0, 0.75, 3.0, 2, 0.22, 0.9, 24);
+	std::vector<rq::WallFace> roles;
+	const rc::Piece plain = PieceOf (*rq::StraightWallMesh (wall, Place, &roles));
+	ASSERT_EQ (roles.size (), plain.f.size ());
+	const auto area = [] (const rc::Piece &p, const std::vector<rq::WallFace> &r, rq::WallFace role) {
+		double sum = 0.0;
+		for (std::size_t f = 0; f < p.f.size (); ++f)
+			if (r[f] == role)
+				sum += rc::Length (rc::Cross (rc::Sub (p.v[p.f[f][1]], p.v[p.f[f][0]]), rc::Sub (p.v[p.f[f][2]], p.v[p.f[f][0]]))) / 2.0;
+		return sum;
+	};
+	const double outer = area (plain, roles, rq::WallFace::Outer), inner = area (plain, roles, rq::WallFace::Inner);
+	EXPECT_EQ (area (plain, roles, rq::WallFace::OuterInset) + area (plain, roles, rq::WallFace::InnerBeyond), 0.0);
+	EXPECT_NEAR (outer, 48.0 - BayArea (0.25, 0.95, 24) - BayArea (0.3, 0.7, 24) - BayArea (1.19, 2.25, 24), 1e-5);
+
+	wall.outerInset = rq::OffsetArch (*wall.door, 0.35, 24);
+	for (const std::vector<rq::Point2> &line : std::vector<std::vector<rq::Point2>> {{{0, 4.2}, {4, 4.4}, {8, 4.2}}, {{8, 4.2}, {4, 4.4}, {0, 4.2}}})
+	{
+		wall.innerBeyond = line;
+		const rc::Piece shared = PieceOf (*rq::StraightWallMesh (wall, Place, &roles));
+		ASSERT_EQ (roles.size (), shared.f.size ());
+		EXPECT_EQ (rc::Defect (shared), "");
+		EXPECT_NEAR (rc::Volume (shared), rc::Volume (plain), 2e-5);
+		const double inset = area (shared, roles, rq::WallFace::OuterInset), beyond = area (shared, roles, rq::WallFace::InnerBeyond);
+		EXPECT_NEAR (inset, BayArea (1.54, 2.25, 24) - BayArea (1.19, 2.25, 24), 1e-5);
+		EXPECT_NEAR (beyond, 8.0 * 1.7 - BayArea (0.3, 0.7, 24), 1e-5);
+		EXPECT_NEAR (area (shared, roles, rq::WallFace::Outer) + inset, outer, 1e-5);
+		EXPECT_NEAR (area (shared, roles, rq::WallFace::Inner) + beyond, inner, 1e-5);
+	}
+
+	const auto refusal = [&] (std::vector<rq::Point2> line) {
+		return RefusalOf ([&] {
+			wall.innerBeyond = std::move (line);
+			rq::StraightWallMesh (wall, Place);
+		});
+	};
+	EXPECT_NE (refusal ({{0, 4.2}, {7, 4.2}}).find ("n'est pas sur un bord"), std::string::npos);
+	EXPECT_NE (refusal ({{0, 4.2}, {8, 6}}).find ("n'est pas sur un bord"), std::string::npos);
+	EXPECT_NE (refusal ({{0, 4.2}, {4, 4.4}, {0, 5}}).find ("sur le meme bord"), std::string::npos);
+	EXPECT_NE (refusal ({{0, 5}, {8, 5}}).find ("hors du mur"), std::string::npos);   // coupe la seconde baie
+}
+
+// Une ligne qui quitte le contour est refusee, quelles que soient les aires des
+// deux parties ; une ligne acceptee ne change ni la fermeture ni le volume.
+TEST (TEST_cgarchi_romanesque_wall, a_sharing_line_stays_inside_the_outline)
+{
+	const auto refusal = [] (rq::StraightWall wall, std::vector<rq::Point2> line, bool outer = false) {
+		(outer ? wall.outerInset : wall.innerBeyond) = std::move (line);
+		return RefusalOf ([&] { rq::StraightWallMesh (wall, Place); });
+	};
+	const char *leaves = "sort du contour";
+	const rq::StraightWall plain = Rectangle (4.0, 5.0, 1.0);
+	EXPECT_NE (refusal (plain, {{3, 5}, {5, 6}, {4, 4}}).find (leaves), std::string::npos);            // contourne un angle
+	EXPECT_NE (refusal (plain, {{0, 2}, {2, 2}, {5, 3}, {2, 4}, {4, 4.5}}).find (leaves), std::string::npos);   // sort et rentre
+	EXPECT_NE (refusal (plain, {{0, 2}, {2, 5}, {4, 2}}).find (leaves), std::string::npos);            // touche le bord
+	EXPECT_EQ (refusal (plain, {{0, 2}, {2, 4}, {4, 2}}), "");
+
+	// Contour en U : lignes qui passent dans l'echancrure.
+	rq::StraightWall notched = plain;
+	notched.outer = {{0, 0}, {4, 0}, {4, 5}, {3, 5}, {3, 2}, {1, 2}, {1, 5}, {0, 5}};
+	notched.inner = notched.outer;
+	EXPECT_NE (refusal (notched, {{0, 4}, {4, 4}}).find (leaves), std::string::npos);
+	EXPECT_NE (refusal (notched, {{1, 4}, {3, 4}}).find (leaves), std::string::npos);
+	EXPECT_NE (refusal (notched, {{0.5, 5}, {3.5, 5}}).find (leaves), std::string::npos);
+	EXPECT_EQ (refusal (notched, {{0, 1}, {4, 1}}), "");
+	EXPECT_EQ (refusal (notched, {{0, 4}, {1, 3}}), "");
+
+	// Baie traversee, et entaille du portail traversee.
+	rq::StraightWall pierced = plain;
+	pierced.bays = {rq::StraightBay (2.0, 3.0, 0.4, 1.2, 1.0, 24)};
+	EXPECT_NE (refusal (pierced, {{0, 3.5}, {4, 3.5}}).find ("hors du mur"), std::string::npos);
+	EXPECT_EQ (refusal (pierced, {{0, 2.5}, {4, 2.5}}), "");
+	rq::StraightWall door = plain;
+	door.door = rq::StraightBay (2.0, 0.0, 0.5, 2.0, 1.0, 24);
+	EXPECT_NE (refusal (door, {{0, 1}, {4, 1}}, true).find (leaves), std::string::npos);
+	EXPECT_NE (refusal (door, {{0, 1}, {4, 1}}).find (leaves), std::string::npos);
+
+	std::mt19937 random (20261227u);
+	const auto unit = [&] { return static_cast<double> (random ()) / 4294967296.0; };
+	std::size_t accepted = 0, refused = 0;
+	for (int i = 0; i < 3000; ++i)
+	{
+		rq::StraightWall wall = i % 2 == 0 ? notched : pierced;
+		const rc::Piece whole = PieceOf (*rq::StraightWallMesh (wall, Place));
+		const auto onEdge = [&] {
+			const std::size_t e = random () % wall.inner.size ();
+			const rq::Point2 &a = wall.inner[e], &b = wall.inner[(e + 1) % wall.inner.size ()];
+			const double t = 0.05 + 0.9 * unit ();
+			return rq::Point2 {a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])};
+		};
+		wall.innerBeyond = {onEdge ()};
+		for (int k = static_cast<int> (random () % 4u); k > 0; --k)
+			wall.innerBeyond.push_back ({-0.5 + 5.0 * unit (), -0.5 + 6.0 * unit ()});
+		wall.innerBeyond.push_back (onEdge ());
+		std::string line;
+		for (const rq::Point2 &p : wall.innerBeyond)
+			line += "(" + std::to_string (p[0]) + ", " + std::to_string (p[1]) + ") ";
+		std::unique_ptr<Mesh> mesh;
+		if (!RefusalOf ([&] { mesh = rq::StraightWallMesh (wall, Place); }).empty ())
+		{
+			++refused;
+			continue;
+		}
+		++accepted;
+		const rc::Piece shared = PieceOf (*mesh);
+		EXPECT_EQ (rc::Defect (shared), "") << line;
+		EXPECT_NEAR (rc::Volume (shared), rc::Volume (whole), 2e-5) << line;
+	}
+	EXPECT_GT (accepted, 200u);
+	EXPECT_GT (refused, 200u);
 }
 
 // Une symetrie de placement ne retourne pas les normales.

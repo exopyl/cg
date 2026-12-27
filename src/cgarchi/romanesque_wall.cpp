@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -26,6 +27,7 @@ constexpr double kPi = 3.14159265358979323846;
 // omis : pas de colonne plus etroite.
 constexpr double kGridMargin = 0.25;
 constexpr double kAreaSlack = 1e-4;   // relatif : arrondi float des sommets triangules
+constexpr double kOnEdge = 1e-9;      // m : extremite d'une ligne de partage tenue pour posee sur une arete
 
 using Loop = std::vector<Point2>;
 using Triangle = std::array<unsigned, 3>;
@@ -221,6 +223,7 @@ struct Solid
 {
 	std::vector<Point3>   positions;
 	std::vector<Triangle> triangles;
+	std::vector<WallFace> roles;
 
 	unsigned Add (const Point3 &p)
 	{
@@ -242,9 +245,26 @@ struct Solid
 		}
 	}
 
-	// Maillage a volume positif.
-	std::unique_ptr<Mesh> Take ()
+	// Donne le role `role` aux triangles ajoutes depuis le dernier appel.
+	void Mark (WallFace role) { roles.resize (triangles.size (), role); }
+
+	// Paroi entre une arete a -> b du parement exterieur et son arete a' -> b' du
+	// parement interieur, avec au plus un sommet pose sur chacune.
+	void Side (unsigned a, unsigned b, unsigned b2, unsigned a2, const unsigned *onFront, const unsigned *onBack)
 	{
+		if (onFront)
+			triangles.push_back ({a, *onFront, b2});
+		triangles.push_back ({onFront ? *onFront : a, b, b2});
+		if (onBack)
+			triangles.push_back ({a, b2, *onBack});
+		triangles.push_back ({a, onBack ? *onBack : b2, a2});
+	}
+
+	// Maillage a volume positif.
+	std::unique_ptr<Mesh> Take (std::vector<WallFace> *faces)
+	{
+		if (faces)
+			*faces = std::move (roles);
 		double volume = 0.0;
 		const Point3 o = positions.front ();
 		const auto rel = [&] (unsigned v) {
@@ -284,6 +304,122 @@ void AppendBay (Solid &solid, const std::vector<Indices> &rings)
 		const Indices front (rings[s].rbegin (), rings[s].rend ()), back (rings[s + 1].rbegin (), rings[s + 1].rend ());
 		solid.Band (front, back, true);
 	}
+}
+
+// Parement a trianguler : un contour, ses trous, et le partage eventuel de l'un
+// et des autres par une ligne.
+struct Face
+{
+	std::vector<Loop>    loops;   // contour, puis trous
+	std::vector<Indices> ids;
+};
+
+struct EdgePoint
+{
+	unsigned id = 0;
+	Point2   at {};
+};
+
+struct SplitFace
+{
+	Face                             near;    // porte le sommet 0 du contour
+	std::optional<Face>              far;
+	std::map<std::size_t, EdgePoint> onEdge;  // arete du contour -> extremite de la ligne
+
+	const EdgePoint *On (std::size_t edge) const
+	{
+		const auto it = onEdge.find (edge);
+		return it == onEdge.end () ? nullptr : &it->second;
+	}
+};
+
+// Arete de `loop` qui porte `p` hors de ses sommets.
+std::size_t EdgeOf (const Loop &loop, const Point2 &p, const std::string &face)
+{
+	for (std::size_t i = 0; i < loop.size (); ++i)
+	{
+		const Point2 &a = loop[i], &b = loop[(i + 1) % loop.size ()];
+		if (PointSegment (p, a, b) <= kOnEdge && std::hypot (p[0] - a[0], p[1] - a[1]) >= kMinGap &&
+		    std::hypot (p[0] - b[0], p[1] - b[1]) >= kMinGap)
+			return i;
+	}
+	Refuse ("ligne de partage dont une extremite n'est pas sur un bord, parement " + face);
+}
+
+// Refuse une ligne qui n'est pas dans `outline`, extremites exceptees : elle ne
+// s'approche d'aucune arete a moins de kMinGap, hors de ses deux extremites posees
+// sur les aretes `first` et `last`, et part vers l'interieur.
+void RequireWithin (const Loop &line, const Loop &outline, std::size_t first, std::size_t last, const std::string &face)
+{
+	const auto edge = [&outline] (std::size_t e) { return std::pair {outline[e], outline[(e + 1) % outline.size ()]}; };
+	const std::size_t segments = line.size () - 1;
+	bool within = Inside ({(line[0][0] + line[1][0]) / 2.0, (line[0][1] + line[1][1]) / 2.0}, outline) &&
+	              PointSegment (line[1], edge (first).first, edge (first).second) >= kMinGap &&
+	              PointSegment (line[segments - 1], edge (last).first, edge (last).second) >= kMinGap;
+	for (std::size_t s = 0; s < segments && within; ++s)
+		for (std::size_t e = 0; e < outline.size () && within; ++e)
+			if (!(s == 0 && e == first) && !(s == segments - 1 && e == last))
+				within = SegmentDistance (line[s], line[s + 1], edge (e).first, edge (e).second) >= kMinGap;
+	if (!within)
+		Refuse ("ligne de partage qui sort du contour ou en touche un bord, parement " + face);
+}
+
+// Partage `whole` par `line` ; `add` cree un sommet du parement.
+template <typename Add>
+SplitFace Split (Face whole, Loop line, const std::string &face, const Add &add)
+{
+	SplitFace split;
+	if (line.empty ())
+	{
+		split.near = std::move (whole);
+		return split;
+	}
+	for (const Point2 &p : line)
+		if (!std::isfinite (p[0]) || !std::isfinite (p[1]))
+			Refuse ("ligne de partage non finie, parement " + face);
+	const Loop outline = whole.loops.front ();
+	const Indices outlineIds = whole.ids.front ();
+	std::size_t first = EdgeOf (outline, line.front (), face), last = EdgeOf (outline, line.back (), face);
+	if (first == last)
+		Refuse ("ligne de partage dont les extremites sont sur le meme bord, parement " + face);
+	if (first > last)
+	{
+		std::reverse (line.begin (), line.end ());
+		std::swap (first, last);
+	}
+	RequireWithin (line, outline, first, last, face);
+	Indices lineIds;
+	for (const Point2 &p : line)
+		lineIds.push_back (add (p));
+	split.onEdge = {{first, {lineIds.front (), line.front ()}}, {last, {lineIds.back (), line.back ()}}};
+
+	const auto cut = [first, last] (const auto &contour, const auto &between, bool near) {
+		const auto at = [&contour] (std::size_t i) { return contour.begin () + static_cast<std::ptrdiff_t> (i); };
+		auto part = contour;
+		if (near)
+		{
+			part.assign (contour.begin (), at (first + 1));
+			part.insert (part.end (), between.begin (), between.end ());
+			part.insert (part.end (), at (last + 1), contour.end ());
+		}
+		else
+		{
+			part.assign (at (first + 1), at (last + 1));
+			part.insert (part.end (), between.rbegin (), between.rend ());
+		}
+		return part;
+	};
+	split.near = {{cut (outline, line, true)}, {cut (outlineIds, lineIds, true)}};
+	split.far = Face {{cut (outline, line, false)}, {cut (outlineIds, lineIds, false)}};
+	for (std::size_t h = 1; h < whole.loops.size (); ++h)
+	{
+		Face &part = Inside (whole.loops[h][0], split.far->loops.front ()) ? *split.far : split.near;
+		part.loops.push_back (whole.loops[h]);
+		part.ids.push_back (whole.ids[h]);
+	}
+	for (const Face *part : {&split.near, &*split.far})
+		RequireFit (part->loops.front (), std::vector<Loop> (part->loops.begin () + 1, part->loops.end ()), face + " partage");
+	return split;
 }
 
 Loop Shifted (Loop loop, double du)
@@ -335,7 +471,19 @@ ArchedBay RecessedPortal (double axis, double foot, double halfWidth, double hei
 	return bay;
 }
 
-std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::function<Point3 (double, double, double)> &place)
+std::vector<Point2> OffsetArch (ArchedBay bay, double distance, int archSegments)
+{
+	bay.archSegments = archSegments;
+	const BayStage &s = bay.stages.at (0);
+	const Loop c = Shifted (StageContour (bay, {0.0, s.halfWidth + distance, s.sill}, false), bay.axis);
+	Loop line = {c[0]};
+	line.insert (line.end (), c.rbegin (), c.rend () - 2);
+	line.push_back (c[1]);
+	return line;
+}
+
+std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::function<Point3 (double, double, double)> &place,
+                                        std::vector<WallFace> *faces)
 {
 	if (!(wall.thickness > 0.0) || !std::isfinite (wall.thickness))
 		Refuse ("epaisseur du mur <= 0");
@@ -401,38 +549,51 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 	};
 	const Indices front = addLoop (frontLoop, 0.0), back = addLoop (backLoop, wall.thickness);
 
-	std::vector<Loop> frontLoops = {frontLoop}, backLoops = {backLoop};
-	std::vector<Indices> frontIds = {front}, backIds = {back};
+	Face frontFace {{frontLoop}, {front}}, backFace {{backLoop}, {back}};
 	for (std::size_t b = 0; b < wall.bays.size (); ++b)
 	{
 		const double axis = wall.bays[b].axis;
 		const std::vector<Indices> rings =
 		    AddStages (solid, wall.bays[b], false, [&] (double u, double z, double w) { return place (axis + u, z, w); });
 		AppendBay (solid, rings);
-		frontLoops.push_back (frontHoles[b]);
-		backLoops.push_back (backHoles[b]);
-		frontIds.push_back (rings.front ());
-		backIds.push_back (rings.back ());
+		frontFace.loops.push_back (frontHoles[b]);
+		backFace.loops.push_back (backHoles[b]);
+		frontFace.ids.push_back (rings.front ());
+		backFace.ids.push_back (rings.back ());
 	}
-	std::vector<Triangle> face = Triangulate (frontLoops, frontIds);
-	Reverse (face);
-	solid.Append (face);
-	solid.Append (Triangulate (backLoops, backIds));
+	solid.Mark (WallFace::Bay);
+	const auto adder = [&] (double w) { return [&solid, &place, w] (const Point2 &p) { return solid.Add (place (p[0], p[1], w)); }; };
+	const SplitFace outer = Split (std::move (frontFace), wall.outerInset, "exterieur", adder (0.0));
+	const SplitFace inner = Split (std::move (backFace), wall.innerBeyond, "interieur", adder (wall.thickness));
+	const auto cover = [&] (const Face &part, bool isOuter, WallFace role) {
+		std::vector<Triangle> face = Triangulate (part.loops, part.ids);
+		if (isOuter)
+			Reverse (face);
+		solid.Append (face);
+		solid.Mark (role);
+	};
+	cover (outer.near, true, WallFace::Outer);
+	if (outer.far)
+		cover (*outer.far, true, WallFace::OuterInset);
+	cover (inner.near, false, WallFace::Inner);
+	if (inner.far)
+		cover (*inner.far, false, WallFace::InnerBeyond);
 
 	// Bords du contour, du sommet qui termine le pied au sommet 0.
 	const std::size_t doorSize = wall.door ? doorLines.front ().size () : 0;
 	const std::size_t footEnd = 1 + doorSize;
-	const auto rim = [&] (const Indices &loop) {
-		Indices line (loop.begin () + static_cast<std::ptrdiff_t> (footEnd), loop.end ());
-		line.push_back (loop[0]);
-		return line;
+	const auto side = [&] (std::size_t e) {
+		const std::size_t j = (e + 1) % front.size ();
+		const EdgePoint *onFront = outer.On (e), *onBack = inner.On (e);
+		solid.Side (front[e], front[j], back[j], back[e], onFront ? &onFront->id : nullptr, onBack ? &onBack->id : nullptr);
 	};
-	solid.Band (rim (front), rim (back), false);
+	for (std::size_t e = footEnd; e < front.size (); ++e)
+		side (e);
 	if (!wall.door)
-	{
-		solid.Band ({front[0], front[1]}, {back[0], back[1]}, false);
-		return solid.Take ();
-	}
+		side (0);
+	solid.Mark (WallFace::Edge);
+	if (!wall.door)
+		return solid.Take (faces);
 
 	// Lignes du portail : les parements portent la premiere et la derniere.
 	std::vector<Indices> lines;
@@ -448,10 +609,21 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 	}
 	for (std::size_t s = 0; s + 1 < lines.size (); ++s)
 		solid.Band (lines[s], lines[s + 1], false);
+	solid.Mark (WallFace::Bay);
 
-	// Pied du mur de part et d'autre du portail, dans le plan (u, w).
+	// Pied du mur de part et d'autre du portail, dans le plan (u, w), sommets des
+	// lignes de partage compris.
 	Loop left = {{wall.outer[0][0], 0.0}}, right = {{wall.outer[1][0], 0.0}, {wall.inner[1][0], wall.thickness}};
 	Indices leftIds = {front[0]}, rightIds = {front[footEnd], back[footEnd]};
+	const auto addOnFoot = [] (Loop &loop, Indices &ids, const EdgePoint *point, double w) {
+		if (point)
+		{
+			loop.push_back ({point->at[0], w});
+			ids.push_back (point->id);
+		}
+	};
+	addOnFoot (left, leftIds, outer.On (0), 0.0);
+	addOnFoot (right, rightIds, inner.On (doorSize), wall.thickness);
 	for (std::size_t s = 0; s < lines.size (); ++s)
 	{
 		const std::size_t r = lines.size () - 1 - s;
@@ -460,14 +632,17 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 		right.push_back ({doorLines[r].back ()[0], wall.door->stages[r].depth});
 		rightIds.push_back (lines[r].back ());
 	}
+	addOnFoot (left, leftIds, inner.On (0), wall.thickness);
+	addOnFoot (right, rightIds, outer.On (doorSize), 0.0);
 	left.push_back ({wall.inner[0][0], wall.thickness});
 	leftIds.push_back (back[0]);
 	solid.Append (Triangulate ({left}, {leftIds}));
 	solid.Append (Triangulate ({right}, {rightIds}));
-	return solid.Take ();
+	solid.Mark (WallFace::Edge);
+	return solid.Take (faces);
 }
 
-std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall)
+std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall, std::vector<WallFace> *faces)
 {
 	if (!(wall.innerRadius > 0.0) || !(wall.outerRadius > wall.innerRadius) || !std::isfinite (wall.outerRadius))
 		Refuse ("rayons de l'abside mal definis");
@@ -498,6 +673,7 @@ std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall)
 		}));
 		AppendBay (solid, rings.back ());
 	}
+	solid.Mark (WallFace::Bay);
 
 	// Un parement : colonnes entre les angles de coupe, qui sont ceux de la grille
 	// hors des baies et ceux des sommets de cintre dans les baies.
@@ -592,6 +768,7 @@ std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall)
 		if (outer)
 			Reverse (face);
 		solid.Append (face);
+		solid.Mark (outer ? WallFace::Outer : WallFace::Inner);
 		return edge;
 	};
 	const Edge front = buildFace (wall.outerRadius, true), back = buildFace (wall.innerRadius, false);
@@ -599,7 +776,8 @@ std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall)
 	classical::AppendZipper (front.top, front.at, back.top, back.at, true, solid.triangles);
 	solid.Band ({front.bottom.back (), front.top.back ()}, {back.bottom.back (), back.top.back ()}, false);
 	solid.Band ({front.top.front (), front.bottom.front ()}, {back.top.front (), back.bottom.front ()}, false);
-	return solid.Take ();
+	solid.Mark (WallFace::Edge);
+	return solid.Take (faces);
 }
 
 } // namespace romanesque

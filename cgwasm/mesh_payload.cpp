@@ -24,14 +24,12 @@ void MeshPayloadBuffers::Clear ()
 	indices.clear ();
 }
 
-namespace
-{
-
-// Un materiau du maillage -> l'objet JS qui le decrit.
 emscripten::val DescribeMaterial (Material *mat)
 {
 	using namespace emscripten;
 	val m = val::object ();
+	if (mat != nullptr && !mat->GetName ().empty ())
+		m.set ("name", mat->GetName ());
 
 	// MATERIAL_PBR : decrit par sa PROJECTION Phong, faute de branche propre.
 	// Sans elle, la cascade ci-dessous retomberait sur kind:"none" et l'apercu
@@ -99,8 +97,6 @@ emscripten::val DescribeMaterial (Material *mat)
 	m.set ("kind", std::string ("none"));
 	return m;
 }
-
-} // namespace
 
 emscripten::val BuildMeshPayload (const Mesh *mesh, MeshPayloadBuffers &bufs)
 {

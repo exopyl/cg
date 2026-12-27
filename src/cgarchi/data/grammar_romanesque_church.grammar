@@ -34,12 +34,14 @@ param clocher enum { aucun, mur, tour } = mur "clocher-mur, tour carree a l'oues
 param baies int 1..3 = 2 "baies de cloches, par face pour la tour ; sans effet si clocher = aucun"
 param baie real 0.3..2 m = 0.8 "largeur d'une baie de cloches ; sans effet si clocher = aucun"
 param largeurClocher real 0..12 m = 0 "largeur du clocher-mur ou cote de la tour ; 0 : deduite des baies ; sans effet si clocher = aucun"
+param materiaux enum { oui, non } = oui "une matiere par face ; non : modele uni"
 param segments int 32..512 = 96 "segments d'un tour complet, portes au multiple de 8 superieur"
 
 let avecMur = clocher == "mur"
 let avecTour = clocher == "tour"
+let avecMateriaux = materiaux == "oui"
 
-# Cotes fixes, conventions sauf mention (RM-5 a RM-14).
+# Cotes fixes, conventions sauf mention (RM-5 a RM-14, RM-20).
 let tuile = 0.2                     # epaisseur verticale de la couverture
 let avantToit = 0.4                 # debord horizontal du toit de la nef
 let rive = 0.25                     # debord du toit sur un pignon
@@ -133,6 +135,14 @@ require not avecTour or demiClocher <= yExt + arrondi : largeurClocher "tour plu
 require not avecTour or demiPortailExt + 3 * jeu <= demiClocher + arrondi : portail "portail trop large pour la tour"
 require not avecTour or demiFacade + jeu <= demiClocher - epaisseur + arrondi : largeurClocher "tour trop etroite pour le portail ou la fenetre de facade"
 
+# Partage de deux parements, chacun vu en partie dehors et en partie dedans : les
+# lignes passent la ou une autre piece les cache (RM-20). Revers du clocher-mur : a
+# mi-epaisseur de la couverture de la nef. Pignon est : au-dela du cul-de-four, dont
+# elle a les segments, sous le toit de l'abside et dans l'epaisseur de son mur.
+let zCoupe = hauteur + tuile / 2
+let retraitAbside = 0.1
+let anneauAbside = if avecMateriaux then piedDroit + retraitAbside else 0
+
 let marge = max(saillie + 0.2, 0.5)               # dalle au-dela des murs
 
 axiom Eglise
@@ -161,7 +171,7 @@ Sol --> roman.sol {
 }
 
 # Mur gouttereau, entre les deux pignons ; dessus incline au dessous du toit.
-MurLateral(cote: str, y: num) --> roman.mur(cote) {
+MurLateral(cote: str, y: num) --> roman.mur(cote, "enduit") {
     contour = polygone u [-xInt, xInt, xInt, -xInt] h [0, 0, hauteur, hauteur] m
     contourInterieur = polygone u [-xInt, xInt, xInt, -xInt] h [0, 0, zMurInt, zMurInt] m
     position = y m
@@ -176,7 +186,7 @@ MurLateral(cote: str, y: num) --> roman.mur(cote) {
 
 # Facade ouest. Clocher-mur : pignon releve en rampants au-dessus du toit, puis
 # souche du clocher. Tour : pignon simple, perce du seul passage.
-Facade : avecMur --> roman.mur("ouest") {
+Facade : avecMur --> roman.mur("ouest", "enduit") {
     contour = polygone u [-yExt, yExt, yExt, demiClocher, demiClocher, 0, -demiClocher, -demiClocher, -yExt] h [0, 0, zRampant, zEpaule, zClocher, zClocher + demiClocher * pente, zClocher, zEpaule, zRampant] m
     position = -xExt m
     epaisseur = epaisseur m
@@ -187,6 +197,8 @@ Facade : avecMur --> roman.mur("ouest") {
     hauteurFenetre = hFenetre m
     ebrasement = ebrasement ratio
     tableau = tableau ratio
+    horsToit = polygone u [-yExt, 0, yExt] h [zCoupe, zCoupe + yExt * pente, zCoupe] m
+    nombreHorsToit = if avecMateriaux then 3 else 0 1
     cloches = polygone u [each k in 0 .. baies - 1 : axeCloche(k)] h [each k in 0 .. baies - 1 : zCloches] m
     largeurCloche = baie m
     hauteurCloche = hCloche m
@@ -196,7 +208,7 @@ Facade : avecMur --> roman.mur("ouest") {
     ressaut = ressaut m
 }
 
-Facade : avecTour --> roman.mur("ouest") {
+Facade : avecTour --> roman.mur("ouest", "enduit") {
     contour = polygone u [-yExt, yExt, yExt, 0, -yExt] h [0, 0, hauteur, zFaite, hauteur] m
     position = -xExt m
     epaisseur = epaisseur m
@@ -207,7 +219,7 @@ Facade : avecTour --> roman.mur("ouest") {
     ressaut = ressaut m
 }
 
-Facade --> roman.mur("ouest") {
+Facade --> roman.mur("ouest", "enduit") {
     contour = polygone u [-yExt, yExt, yExt, 0, -yExt] h [0, 0, hauteur, zFaite, hauteur] m
     position = -xExt m
     epaisseur = epaisseur m
@@ -226,7 +238,7 @@ Facade --> roman.mur("ouest") {
 
 # Pignon est, ouvert de l'arc triomphal ; abside appuyee a son parement.
 Chevet --> {
-    roman.mur("est") {
+    roman.mur("est", "enduit") {
         contour = polygone u [-yExt, yExt, yExt, 0, -yExt] h [0, 0, hauteur, zFaite, hauteur] m
         position = xExt m
         epaisseur = epaisseur m
@@ -235,6 +247,7 @@ Chevet --> {
         hauteurPortail = hauteurAbside + rArc m
         ressauts = 0 1
         ressaut = ressaut m
+        abside = anneauAbside m
     }
     roman.abside {
         rayon = rAbside m
@@ -273,7 +286,7 @@ Contreforts : saillie > 0 --> {
 
 PaireContreforts(x: num) --> Contrefort(x, -yExt - saillie, -yExt) Contrefort(x, yExt, yExt + saillie)
 
-Contrefort(x: num, ya: num, yb: num) --> roman.boite {
+Contrefort(x: num, ya: num, yb: num) --> roman.boite("pierre_taillee") {
     x0 = x - largeurContrefort / 2 m
     x1 = x + largeurContrefort / 2 m
     y0 = ya m
@@ -288,7 +301,7 @@ ToitNef --> Batiere(yExt + avantToit, zFaite, tuile, if avecMur then -xInt else 
 
 # Couverture a deux versants de demi-largeur d, d'epaisseur verticale t, dessous
 # au faite a zf.
-Batiere(d: num, zf: num, t: num, xa: num, xb: num) --> roman.prisme {
+Batiere(d: num, zf: num, t: num, xa: num, xb: num) --> roman.prisme("tuile") {
     section = polygone u [-d, 0, d, d, 0, -d] h [zf - d * pente, zf, zf - d * pente, zf - d * pente + t, zf + t, zf - d * pente + t] m
     debut = xa m
     fin = xb m
@@ -298,9 +311,10 @@ Batiere(d: num, zf: num, t: num, xa: num, xb: num) --> roman.prisme {
 Clocher : avecMur --> Batiere(demiClocher + 0.15, zClocher + demiClocher * pente, 0.12, -xExt - 0.15, -xInt + 0.15)
 
 # Tour carree accolee a la facade, quatre murs perces de baies de cloches ; le
-# mur ouest porte le portail, le mur est le passage vers la nef.
+# mur ouest porte le portail, le mur est le passage vers la nef. Dedans, moellon
+# nu : les baies de cloches ne sont pas closes (RM-18).
 Clocher : avecTour --> {
-    roman.mur("ouest") {
+    roman.mur("ouest", "moellon") {
         contour = polygone u [-demiClocher, demiClocher, demiClocher, -demiClocher] h [0, 0, zClocher, zClocher] m
         position = xTour m
         epaisseur = epaisseur m
@@ -319,7 +333,7 @@ Clocher : avecTour --> {
         ressauts = ressauts 1
         ressaut = ressaut m
     }
-    roman.mur("est") {
+    roman.mur("est", "moellon") {
         contour = polygone u [-demiClocher, demiClocher, demiClocher, -demiClocher] h [0, 0, zClocher, zClocher] m
         position = -xExt m
         epaisseur = epaisseur m
@@ -343,7 +357,7 @@ Clocher : avecTour --> {
     }
 }
 
-FlancTour(cote: str, y: num) --> roman.mur(cote) {
+FlancTour(cote: str, y: num) --> roman.mur(cote, "moellon") {
     contour = polygone u [xTour + epaisseur, -xExt - epaisseur, -xExt - epaisseur, xTour + epaisseur] h [0, 0, zClocher, zClocher] m
     position = y m
     epaisseur = epaisseur m

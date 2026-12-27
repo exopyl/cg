@@ -43,6 +43,11 @@ namespace cgarchi
 //   Bell opening width   baie             0,3 .. 2 m    defaut 0,8
 //   Belfry width         largeurClocher   0 .. 12 m     defaut 0 (deduite des baies)
 //   Segments             segments         32 .. 512     defaut 96
+//   Materials            materiaux        Yes (oui), No (non)
+//
+// Materials = Yes : chaque face porte l'un des cinq materiaux de
+// romanesque_materials.h. No : aucun materiau, modele uni. Le volume est le meme ;
+// deux parements sont decoupes autrement (convention RM-20).
 //
 // Bell openings, Bell opening width et Belfry width sont sans effet si Belfry =
 // None. Un reel est ecrit par ShortestFloatText (parameterized_tholos.h) : aux
@@ -82,6 +87,7 @@ public:
 		float bellOpeningWidth   = 0.8f;
 		float belfryWidth        = 0.f;   // 0 : deduite des baies
 		int   segments           = 96;
+		int   materials          = 0;     // 0 : oui, 1 : non
 	};
 
 	// Reglage numerique : nom du parametre de la forme, nom dans la grammaire,
@@ -115,7 +121,7 @@ public:
 	std::size_t PieceCount () const { return m_pieces; }
 
 protected:
-	// Instancie et derive romanesque-church/v2. Leve GrammarError pour un refus
+	// Instancie et derive romanesque-church/v2, materiaux poses. Leve GrammarError pour un refus
 	// de la grammaire. Une classe derivee peut la remplacer.
 	virtual Derivation Derive (const shape_grammar::GrammarParameters &params) const;
 

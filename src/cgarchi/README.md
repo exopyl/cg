@@ -41,21 +41,24 @@ catalogues et leur sérialisation.
 - **démonstrations** : `surface_architecture` (arcs échantillonnés, balayage de moulure, `Rosace`, `ArcBrise`, blocs) ;
 - **monuments au catalogue** : « Greek Temple » (`parameterized_greek_temple.h`), un monument du dépôt (Héphaïstos,
   Arès, Parthénon) construit par `BuildMonumentMesh` depuis son document embarqué, en millimètres, avec ou sans
-  cella et intérieur ; construction différée au premier `Regenerate` ; avertit d'un monument partiel et d'un
+  cella et intérieur, uni ou avec un matériau par pierre (`Materials`, `No` par défaut ; `classical_monument_matters.h`,
+  registre MT-25 à MT-29) ; construction différée au premier `Regenerate` ; avertit d'un monument partiel et d'un
   maillage lourd (`Warnings ()`) ;
 - **tholos au catalogue** : « Tholos » (`parameterized_tholos.h`, `shape.classical.tholos`), temple rond de Vitruve
   dérivé de la grammaire embarquée `tholos/v2` (`data/grammar_tholos.grammar`, bibliothèque `tholos`,
-  `shape_grammar_tholos.h`), en mètres ; onze réglages, ceux de la grammaire, de mêmes domaines et de mêmes défauts
-  (type, ordre, `d`, colonnes, marches, giron, segments, frise, toiture, référence de la coupole, piédestaux ; colonnes et
+  `shape_grammar_tholos.h`), en mètres ; douze réglages, ceux de la grammaire, de mêmes domaines et de mêmes défauts
+  (type, ordre, `d`, colonnes, marches, giron, segments, frise, toiture, référence de la coupole, piédestaux, matériaux ; colonnes et
   giron à 0 : valeur de la fiche pour le type ; réel non fini remis à son défaut) ; chaque réel est écrit par le
   plus court texte `%.<p>g` qui redonne son `float`, d'où, aux défauts, le maillage de `cgarchi-cli grammar
   tholos/v2` au bit près ; un refus de la grammaire rend un maillage vide et `LastError ()` (« catégorie (sujet) :
-  message ») ;
+  message »). Une matière par face au réglage `Materials` = `Yes`, absente par défaut (TH-34 à TH-36) ;
+- **matières antiques en couleurs unies** : table commune au temple et à la tholos, noms et teintes
+  (`classical_plain_matters.h`) ;
 - **église romane au catalogue** : « Romanesque Church » (`parameterized_romanesque_church.h`,
   `shape.romanesque.church`), petite église rurale à nef unique et abside semi-circulaire, dérivée de la grammaire
   embarquée `romanesque-church/v2` (`data/grammar_romanesque_church.grammar`, bibliothèque `roman`,
-  `shape_grammar_roman.h`), en mètres ; vingt-deux réglages, ceux de la grammaire ; refus rendus comme ceux de la
-  tholos. Ses murs percés de baies en plein cintre, droits ou en demi-cylindre, sont des volumes fermés
+  `shape_grammar_roman.h`), en mètres ; vingt-trois réglages, ceux de la grammaire ; refus rendus comme ceux de la
+  tholos. Une matière par face (`romanesque_materials.h`), sauf au réglage `Materials` = `No`. Ses murs percés de baies en plein cintre, droits ou en demi-cylindre, sont des volumes fermés
   (`romanesque_wall.h`). Conventions, contrôles et limites : `docs/romanesque_church_implementation.md` ;
 - **catalogues** : `GothicParametricShapes()`, `ClassicalParametricShapes()` et `RomanesqueParametricShapes()`. Une
   forme paramétrique gothique, classique ou romane s'ajoute à l'une de ces trois listes ; la réunion avec celle de `cgmesh` se lit chez le consommateur,

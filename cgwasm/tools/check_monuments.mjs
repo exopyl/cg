@@ -8,16 +8,19 @@
 // tas WebAssembly après l'appel (heapSizeBytes : le tas ne rend pas sa mémoire,
 // la valeur est le plus haut atteint jusque-là), octets alloués juste après
 // l'appel puis après releaseMeshDataCreased (heapUsedBytes), avertissements.
+// Chaque cas est fait à Materials = No, puis Yes : mêmes triangles, un groupe par
+// matière attendue (material_groups.mjs).
 //
 // Échoue (code 1) si un nombre de triangles diffère de celui du natif
 // (TEST_cgarchi_parameterized_greek_temple*, opus.cli), si une génération
-// rend une erreur, si un avertissement attendu manque, ou si les normales ne
-// sont pas parallèles aux positions. Code 2 : usage.
+// rend une erreur, si un avertissement attendu manque, si les normales ne sont
+// pas parallèles aux positions, ou si une matière est mal posée. Code 2 : usage.
 
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
+import { materialGroupFailures, TEMPLE_MATTERS, templeMatterFailures } from "./material_groups.mjs";
 
 const webDir = process.argv[2];
 if (!webDir) {
@@ -61,44 +64,66 @@ const rows = [];
 const heapAtStart = Module.heapSizeBytes();
 const order = (process.env.CHECK_MONUMENTS_ORDER ?? "Hephaistos,Ares,Parthenon").split(",");
 
+const copy = (d) => ({
+  positions: new Float32Array(d.positions),
+  indices: new Uint32Array(d.indices),
+  normals: new Float32Array(d.normals),
+  groups: d.groups,
+  materials: d.materials,
+});
+
+function measure(id, monument, interior, materials) {
+  const key = `${monument}/${interior}`, label = `${key}, Materials=${materials}`;
+  if (!Module.setParam(id, "Interior", interior) || !Module.setParam(id, "Materials", materials)) {
+    failures.push(`${label} : paramètres refusés`);
+    return null;
+  }
+  const t0 = performance.now();
+  const data = Module.meshDataCreased(id, 22);
+  const ms = Math.round(performance.now() - t0);
+  const { nf, nv } = data;
+  const heap = Module.heapSizeBytes();
+  const usedWithBuffers = Module.heapUsedBytes();
+  const mesh = copy(data);
+  Module.releaseMeshDataCreased();
+  const usedAfterRelease = Module.heapUsedBytes();
+  const warnings = Module.shapeWarnings(id);
+  const error = Module.shapeError(id);
+
+  rows.push({ label, nf, nv, ms, matters: mesh.materials.map((m) => m.name).join(), heapMiB: mib(heap),
+              usedMiB: mib(usedWithBuffers), usedAfterReleaseMiB: mib(usedAfterRelease), warnings });
+  if (error) failures.push(`${label} : erreur « ${error} »`);
+  if (nf !== NATIVE_FACES[key]) failures.push(`${label} : ${nf} triangles, ${NATIVE_FACES[key]} en natif`);
+  if (mesh.normals.length !== mesh.positions.length)
+    failures.push(`${label} : ${mesh.normals.length} composantes de normales pour ${mesh.positions.length} de positions`);
+  const lines = warnings ? warnings.split("\n") : [];
+  if (monument === "Ares" && !lines.some((l) => PARTIAL.test(l))) failures.push(`${label} : avertissement de monument partiel absent`);
+  if (monument !== "Ares" && lines.some((l) => PARTIAL.test(l))) failures.push(`${label} : ${monument} dit partiel`);
+  if ((nf > 300000) !== lines.some((l) => HEAVY.test(l))) failures.push(`${label} : avertissement de taille incohérent (${nf} triangles)`);
+  return mesh;
+}
+
 for (const monument of order) {
   for (const interior of [1, 0]) {
-    const key = `${monument}/${interior}`;
     const id = Module.createShape("Greek Temple");
     if (id < 0) {
       failures.push("Greek Temple absente du catalogue");
       break;
     }
     const params = JSON.parse(Module.getParams(id));
-    const choices = params.find((p) => p.id === "Monument")?.choices ?? [];
-    const index = choices.indexOf(monument);
-    if (index < 0 || !Module.setParam(id, "Monument", index) || !Module.setParam(id, "Interior", interior)) {
-      failures.push(`${key} : paramètres refusés`);
+    const index = (params.find((p) => p.id === "Monument")?.choices ?? []).indexOf(monument);
+    if (index < 0 || !Module.setParam(id, "Monument", index)) {
+      failures.push(`${monument} : monument refusé`);
       Module.destroyShape(id);
       continue;
     }
-    const t0 = performance.now();
-    const data = Module.meshDataCreased(id, 22);
-    const ms = Math.round(performance.now() - t0);
-    const nf = data.nf;
-    const nv = data.nv;
-    const normalsOk = data.normals.length === data.positions.length;
-    const heap = Module.heapSizeBytes();
-    const usedWithBuffers = Module.heapUsedBytes();
-    Module.releaseMeshDataCreased();
-    const usedAfterRelease = Module.heapUsedBytes();
-    const warnings = Module.shapeWarnings(id);
-    const error = Module.shapeError(id);
+    const plain = measure(id, monument, interior, 1), dressed = measure(id, monument, interior, 0);
     Module.destroyShape(id);
-
-    rows.push({ key, nf, nv, ms, heapMiB: mib(heap), usedMiB: mib(usedWithBuffers), usedAfterReleaseMiB: mib(usedAfterRelease), warnings });
-    if (error) failures.push(`${key} : erreur « ${error} »`);
-    if (nf !== NATIVE_FACES[key]) failures.push(`${key} : ${nf} triangles, ${NATIVE_FACES[key]} en natif`);
-    if (!normalsOk) failures.push(`${key} : ${data.normals.length} composantes de normales pour ${data.positions.length} de positions`);
-    const lines = warnings ? warnings.split("\n") : [];
-    if (monument === "Ares" && !lines.some((l) => PARTIAL.test(l))) failures.push(`${key} : avertissement de monument partiel absent`);
-    if (monument !== "Ares" && lines.some((l) => PARTIAL.test(l))) failures.push(`${key} : ${monument} dit partiel`);
-    if ((nf > 300000) !== lines.some((l) => HEAVY.test(l))) failures.push(`${key} : avertissement de taille incohérent (${nf} triangles)`);
+    if (!plain || !dressed) continue;
+    const label = `${monument}/${interior}`;
+    if (plain.groups.length !== 0) failures.push(`${label}, Materials=1 : ${plain.groups.length} groupes`);
+    failures.push(...materialGroupFailures(label, plain, dressed, TEMPLE_MATTERS[monument][interior]));
+    failures.push(...templeMatterFailures(label, monument, dressed));
   }
 }
 

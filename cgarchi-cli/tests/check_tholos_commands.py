@@ -8,7 +8,8 @@ Critere (1) du jalon H7 de src/cgarchi/docs/tholos_grammar_feasibility.md
 ordres, avec le nombre de pieces et de faces des defauts et le GLB d'empreinte
 DEFAULT_MD5 ; l'identifiant est celui de la grammaire (`tholos/v2`) : `tholos`
 seul est un chemin de fichier, illisible (code 1) ; un refus de la grammaire
-rend sa categorie et son sujet (code 1). Chaque controle enonce le
+rend sa categorie et son sujet (code 1) ; `materiaux=oui` nomme une matiere par
+materiau du GLB, sans changer le nombre de faces. Chaque controle enonce le
 comportement attendu ; les fichiers sont ecrits dans un repertoire temporaire
 supprime a la fin, et la CLI est lancee dans un sous-repertoire vide de
 celui-ci (un chemin relatif n'y designe aucun fichier). Sortie : une ligne
@@ -22,6 +23,7 @@ import argparse
 import hashlib
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -37,6 +39,41 @@ DEFAULTS = {
     ("periptere", "ionique"): ("37971084e7f006d440cd16f10c5f9678", 31, 554264),
     ("periptere", "corinthien"): ("1f3d87b2cab3fba5ab32f880f39b9d4d", 31, 540824),
 }
+
+
+# Un sol d'eglise et un tambour de marbre a dessus dalle.
+MIXED_GRAMMAR = """grammar melange/v2
+uses tholos
+uses roman
+param materiaux enum { non, oui } = non
+axiom A
+A --> {
+    roman.sol {
+        ouest = -9 m
+        est = 7 m
+        demiLargeur = 4 m
+        rayon = 3 m
+        centre = 7 m
+        tourOuest = -9 m
+        demiTour = 4 m
+        epaisseur = 0.2 m
+        segments = 32 1
+    }
+    tholos.colonne("ionique") {
+        module = 0.5 m
+        elancement = 1 ratio
+    } -> co
+    tholos.anneau(co) {
+        rayon = 4.3 m
+        colonnes = 12 1
+        phase = 285 deg
+    } -> an
+    tholos.revolution(an, "marbre marbre dallage marbre") {
+        section = polygone u [0, 1, 1, 0] h [0, 0, 1, 1] m
+        segments = 32 1
+    }
+}
+"""
 
 
 class Checks:
@@ -77,6 +114,25 @@ def md5(p: str) -> str:
         return hashlib.md5(f.read()).hexdigest()
 
 
+def gltf(p: str) -> dict:
+    """Partie JSON d'un GLB."""
+    with open(p, "rb") as f:
+        data = f.read()
+    return json.loads(data[20:20 + struct.unpack_from("<I", data, 12)[0]])
+
+
+def material_faces(g: dict) -> dict[str, int]:
+    """Triangles de chaque materiau nomme, une primitive par materiau."""
+    faces: dict[str, int] = {}
+    for mesh in g["meshes"]:
+        for primitive in mesh["primitives"]:
+            name = g["materials"][primitive["material"]].get("name", "") if "material" in primitive else ""
+            if name in faces:
+                raise ValueError("deux primitives pour " + name)
+            faces[name] = g["accessors"][primitive["indices"]]["count"] // 3
+    return faces
+
+
 def run_checks(c: Checks) -> None:
     run, path, check = c.run, c.path, c.check
 
@@ -115,6 +171,33 @@ def run_checks(c: Checks) -> None:
           code == 1 and j and j.get("ok") is False and j.get("category") == "contrainte" and j.get("subject") == "colonnes"
           and not os.path.exists(glb),
           "code %s, %s" % (code, j))
+
+    # 5. materiaux=oui : un materiau et une primitive par matiere, memes faces qu'aux
+    #    defauts ; materiaux=non : le GLB des defauts.
+    for kind, order in (("monoptere", "ionique"), ("periptere", "ionique")):
+        digest, _, faces = DEFAULTS[(kind, order)]
+        glb = path("matieres_%s.glb" % kind)
+        code, j = run("grammar", "tholos/v2", "--param", "type=" + kind, "--param", "materiaux=oui", "--glb", glb)
+        found = material_faces(gltf(glb)) if code == 0 and os.path.exists(glb) else {}
+        check("grammar tholos/v2 %s materiaux=oui : cinq matieres, %d faces" % (kind, faces),
+              set(found) == {"pierre_taillee", "dallage", "marbre", "enduit", "tuile"}
+              and min(found.values()) > 0 and sum(found.values()) == faces,
+              "code %s, %s" % (code, found))
+        glb = path("sans_matieres_%s.glb" % kind)
+        code, j = run("grammar", "tholos/v2", "--param", "type=" + kind, "--param", "materiaux=non", "--glb", glb)
+        got = md5(glb) if code == 0 and os.path.exists(glb) else None
+        check("grammar tholos/v2 %s materiaux=non : le GLB des defauts" % kind, got == digest, "code %s, md5 %s" % (code, got))
+
+    # 6. Grammaire qui melange les bibliotheques tholos et roman : une matiere commune
+    #    aux deux donne un seul materiau.
+    source, glb = path("melange.grammar"), path("melange.glb")
+    with open(source, "w", encoding="utf-8", newline="\n") as f:
+        f.write(MIXED_GRAMMAR)
+    code, j = run("grammar", source, "--param", "materiaux=oui", "--glb", glb)
+    found = material_faces(gltf(glb)) if code == 0 and os.path.exists(glb) else {}
+    check("grammaire tholos et roman materiaux=oui : une primitive par matiere",
+          set(found) == {"dallage", "marbre"} and sum(found.values()) == j.get("faces"),
+          "code %s, %s" % (code, found or j))
 
 
 def main() -> int:

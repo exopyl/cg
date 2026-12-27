@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <cgarchi/classical_monument.h>
+#include <cgarchi/classical_monument_matters.h>
 #include "mesh.h"
 
 namespace cgarchi
@@ -114,6 +115,7 @@ std::vector<Parameter> ParameterizedGreekTemple::GetParameters ()
 	return {
 		Parameter::MakeEnum ("Monument", &m_monument, {"Hephaistos", "Ares", "Parthenon"}),
 		Parameter::MakeBool ("Interior", &m_interior),
+		Parameter::MakeEnum ("Materials", &m_materials, {"Yes", "No"}),
 	};
 }
 
@@ -130,6 +132,12 @@ void ParameterizedGreekTemple::Regenerate ()
 		classical::MonumentBuild build =
 			m_interior ? classical::BuildMonumentMesh (embedded) : classical::BuildMonumentMesh (classical::MonumentExterior (embedded));
 		std::unique_ptr<Mesh> mesh = std::move (build.mesh);
+		if (Materials ())
+		{
+			const classical::MonumentMatterView view (embedded);
+			const std::vector<classical::ClassifiedRange> ranges = classical::ClassifyTempleParts (view, build.parts);
+			classical::ApplyClassMaterials (*mesh, ranges.data (), ranges.size (), classical::PlainMatterPalette ());
+		}
 		mesh->scale (kMillimetresPerMetre);
 
 		std::string warnings = GreekTempleMonumentWarning (name);

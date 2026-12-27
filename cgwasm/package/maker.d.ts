@@ -114,7 +114,25 @@ export interface MakerMeshData extends MakerMeshViews {
 export interface MakerCreasedMeshData extends MakerMeshViews {
   /** 3 × `nv` composantes : une normale par sommet. */
   normals: Float32Array;
+  /** Plages d'index par matériau ; vide pour un maillage sans matériau. */
+  groups: MakerMaterialGroup[];
+  /** Matériau de chaque plage. */
+  materials: MakerMaterial[];
 }
+
+/** `count` index à partir de `start`, du matériau `materials[material]`. */
+export interface MakerMaterialGroup {
+  start: number;
+  count: number;
+  material: number;
+}
+
+/** Couleurs et texels en sRGB ; composantes de couleur dans [0, 1]. */
+export type MakerMaterial = { name?: string } & (
+  | { kind: "color"; r: number; g: number; b: number }
+  | { kind: "texture"; width: number; height: number; rgba: Uint8Array }
+  | { kind: "none" }
+);
 
 /** Module instancié. Les fonctions rendant du JSON rendent une chaîne à passer à `JSON.parse`. */
 export interface MakerModule {

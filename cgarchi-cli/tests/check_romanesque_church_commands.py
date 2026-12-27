@@ -4,7 +4,8 @@
     python cgarchi-cli/tests/check_romanesque_church_commands.py <cgarchi-cli> [--timeout <s>]
 
 `grammar romanesque-church/v2 --glb` rend `ok` pour les trois clochers, avec le
-nombre de pieces et de faces des defauts ; un refus de la grammaire rend sa
+nombre de pieces et de faces des defauts, et un GLB d'une primitive par matiere,
+materiaux nommes ; `materiaux=non` rend le modele uni, d'une seule primitive ; un refus de la grammaire rend sa
 categorie et son sujet (code 1), sans GLB. Les fichiers sont ecrits dans un
 repertoire temporaire supprime a la fin. Sortie : une ligne VERT/ROUGE par
 controle, puis le compte. Code de sortie : 0 si tout est vert, 1 sinon.
@@ -14,13 +15,17 @@ Bibliotheque standard seule.
 import argparse
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
 
 GRAMMAR = "romanesque-church/v2"
-# clocher -> (pieces, faces) aux defauts (romanesque_church_implementation.md, par. 6).
-DEFAULTS = {"mur": (19, 7114), "tour": (23, 8044), "aucun": (18, 6854)}
+# clocher -> (pieces, faces) aux defauts (romanesque_church_implementation.md, par. 2).
+DEFAULTS = {"mur": (19, 7222), "tour": (23, 8146), "aucun": (18, 6956)}
+# faces sans materiaux.
+PLAIN = {"mur": 7114, "tour": 8044, "aucun": 6854}
+MATTERS = ["dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
 # parametres refuses -> sujet.
 REFUSALS = {("abside=6",): "abside", ("travees=10", "fenetre=1"): "fenetre", ("portail=4",): "portail"}
 
@@ -34,6 +39,16 @@ def run(exe: str, timeout: float, glb: str, params: tuple[str, ...]) -> tuple[in
         return done.returncode, json.loads(done.stdout.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as e:
         return done.returncode, {"_sortie_invalide": str(e)}
+
+
+def primitive_materials(glb: str) -> list[str]:
+    """Nom du materiau de chaque primitive d'un GLB, tries."""
+    if not os.path.exists(glb):
+        return []
+    with open(glb, "rb") as f:
+        data = f.read()
+    j = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]])
+    return sorted(j["materials"][p["material"]].get("name", "") for m in j["meshes"] for p in m["primitives"])
 
 
 def main() -> int:
@@ -59,7 +74,15 @@ def main() -> int:
             code, j = run(exe, args.timeout, glb, params)
             check("%s %s : %d pieces, %d faces" % (GRAMMAR, " ".join(params), pieces, faces),
                   code == 0 and j.get("ok") is True and j.get("grammar") == GRAMMAR and j.get("pieces") == pieces
-                  and j.get("faces") == faces and os.path.exists(glb), "code %s, %s" % (code, j))
+                  and j.get("faces") == faces and primitive_materials(glb) == MATTERS,
+                  "code %s, %s, %s" % (code, j, primitive_materials(glb)))
+        for belfry, faces in PLAIN.items():
+            glb = os.path.join(out, "uni_%s.glb" % belfry)
+            code, j = run(exe, args.timeout, glb, ("clocher=" + belfry, "materiaux=non"))
+            names = primitive_materials(glb)
+            check("%s clocher=%s materiaux=non : %d faces, une primitive" % (GRAMMAR, belfry, faces),
+                  code == 0 and j.get("faces") == faces and len(names) == 1 and names[0] not in MATTERS,
+                  "code %s, %s, %s" % (code, j, names))
         for i, (params, subject) in enumerate(REFUSALS.items()):
             glb = os.path.join(out, "refus%d.glb" % i)
             code, j = run(exe, args.timeout, glb, params)

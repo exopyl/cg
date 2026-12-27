@@ -33,6 +33,7 @@
 
 #include <vector>
 
+class Material;
 class Mesh;
 
 namespace maker
@@ -51,12 +52,17 @@ struct MeshPayloadBuffers
 	void Clear ();
 };
 
+// Description JS d'un materiau, une entree de `materials` ci-dessous ; nul : kind
+// "none".
+emscripten::val DescribeMaterial (Material *mat);
+
 // Objet JS { positions, normals, uvs, colors, indices, groups, materials, nv, nf }.
 //
 // `groups` : [{ start, count, material }] -- des plages d'indices, a passer telles
 // quelles a geometry.addGroup (three) ou a drawElements (WebGL).
 // `materials` : une entree PAR PLAGE, dans le meme ordre, de la forme
 //   { kind: "texture", width, height, rgba } | { kind: "color", r, g, b } | { kind: "none" }
+// avec `name`, le nom du materiau, s'il en a un.
 // `kind: "none"` designe une face sans materiau : au JS de lui donner sa couleur
 // par defaut, celle du selecteur.
 //

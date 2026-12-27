@@ -113,6 +113,12 @@ body {
 /* Note explicative sous un controle (pas un label). */
 .hint-sm { margin: 0; font-size: 11px; line-height: 1.4; color: var(--muted); }
 
+/* Legende des materiaux d'un modele : pastille et libelle. */
+.group[hidden] { display: none; }
+.legend { margin: 10px 0; }
+.legend-row { display: flex; align-items: center; gap: 8px; font-size: 11px; line-height: 1.4; }
+.legend-chip { flex: none; width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--muted); }
+
 /* Apercu de l'image source importee (relief colore). */
 .preview { margin: 0; display: flex; flex-direction: column; gap: 4px; }
 .preview[hidden] { display: none; }

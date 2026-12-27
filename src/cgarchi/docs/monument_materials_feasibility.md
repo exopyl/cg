@@ -182,8 +182,8 @@ void ApplyClassMaterials (Mesh &, const ClassifiedRange *ranges, std::size_t cou
   CLI, sans toucher L2 ni L3 (critère M5).
 
 **Vocabulaire commun des groupes d'éléments (D18).** Colonne, entablement, degré, mur, couverture,
-plafond, ornement, sculpture, pierre, verre… Chaque famille fournit sa table vers ce vocabulaire,
-et une seule palette élément ou matière sert partout. La **provenance reste propre aux familles
+plafond, ornement, sculpture, pierre, verre… Chaque famille a sa table et sa palette ;
+une clé commune à deux familles a la même teinte partout (registre MT-30). La **provenance reste propre aux familles
 documentées** : monuments, et `doric-temple/v2` si son `MonumentData` est exposé (D20).
 
 Fichiers proposés, tous dans cgarchi :
@@ -256,7 +256,7 @@ généralisé et les plages conservées. Pour le gothique, la granularité s'arr
 
 | Famille | Identité produite | Perdue à l'assemblage ? |
 |---|---|---|
-| Tholos (grammaire tholos/v2) | `MeshPart` avec une étiquette vide. Le terminal `tholos.revolution` sert à au moins six pièces (stylobate, marche, autel, toit, socle, fleuron) ; seul le **symbole de règle** les distingue | Oui : `ParameterizedTholos::Derive` ne garde que le nombre de pièces, puis `MoveInto` vide la liste (`parameterized_tholos.cpp:97-101`, `shape_grammar_core.cpp:230-243`) [V] |
+| Tholos (grammaire tholos/v2) | `MeshPart` étiqueté de la matière de chaque face (`TholosFaceMatters`, TH-36). Le terminal `tholos.revolution` sert à au moins six pièces (stylobate, marche, autel, toit, socle, fleuron) : l'étiquette donne leur matière, pas leur rôle | Non pour la matière : `ApplyTholosMaterials` la lit avant `MoveInto` [V] |
 | Grammaire de colonnes | Trois terminaux (tour, volutes, acanthe) ; `member` par sommet du profil | Oui, par `MoveInto` (`shape_grammar_column.cpp:~624`) |
 | Acanthe et chapiteaux | `CapitalPiece{kind ∈ 8 familles}` (`classical_acanthus.h:22-66`) | Oui : `AppendOrnament` ne recopie que la géométrie (`parameterized_classical.cpp:236-259`) |
 | Colonne et colonnade isolées | Colonne, entablement, ornements (`OrnamentKind`, 10 sortes) | Oui : `AssembleColonnadeMesh` ne garde pas les plages (`:383-423`) |
@@ -308,6 +308,8 @@ s'intercalent selon le besoin de textures.
 | M3 | ≤ 10 classes en vue porteur-source ; quelques dizaines en jeu exact [E] | `TempleProvenanceView::Classes`, puis GLB de M4 relu par `cgarchi-cli/tests/check_monument_commands.py` au lieu de `glbinfo.py` | [M] Porteur : 8 classes de source (F, O, Or, P, W, Or+P, P+W, sans source), 5 de statut. Jeu exact : 14 classes de source, dont 7 avec « sans-source », et 7 de statut. Sur 864 plages, assertions de `TEST_cgarchi_classical_material_views.the_classes_of_the_parthenon_are_listed_in_legend_order` ; égales au calcul fait depuis le JSON embarqué (`each_piece_has_the_class_computed_from_the_embedded_json`) | Porteur : aucun. Jeu exact : prédiction fausse, 14 et 7 au lieu de quelques dizaines | [V] Au plus une classe par entrée de la table (39), et les colonnes intérieures héritent toutes de `columns.*`. [M] Aucune pièce n'a un jeu d'un seul statut : la palette donne donc une couleur par ensemble rencontré |
 | M4 | N primitives et N matériaux nommés par leur clé ; `--view none` identique à l'octet | `check_monument_commands.py`, relecture du GLB écrit (au lieu de `glbinfo.py`), validée sur 7 GLB altérés, dont deux en position | [M] Parthénon : 8, 14, 5 et 7 primitives et matériaux pour `source`, `source-detail`, `statut` et `statut-detail`, chacun avec la couleur et le nombre de faces de sa légende ; octets de l'accesseur POSITION égaux à ceux de `none` ; largeur de la krépis 33 927,59 mm, celle des cotes du document | Aucun | [V] `BuildCreaseSplitMesh` recopie matériaux et ids (M0) ; l'export écrit une primitive par matériau |
 | M5 | Aucun fichier de M1 à M3 modifié | md5 des fichiers avant et après le lot | [M] Aucun : `classical_element_view.{h,cpp}` et leur test sont neufs ; hors d'eux, seuls `cgarchi-cli/main.cpp` (deux fabriques et une ligne de `kMonumentViews`), son README et `check_monument_commands.py` changent. Classes rencontrées, complet / `--exterieur` : Parthénon 12 / 7, Héphaïsteion 11 / 6, Arès 1 / 1 ; Parthénon raffiné (extérieur, sans sima ni couverture) : 6, les mêmes que sans raffinement, pièce par pièce | Aucun | [V] La vue ne lit que l'élément de l'adresse ; `TemplePieceView`, `ApplyClassMaterials` et la table de la CLI suffisent |
+| G2 | Nombre de primitives = nombre de classes rencontrées | `cgarchi-cli/tests/check_grammar_view_commands.py`, relecture du GLB écrit | [M] Oui : `doric-temple/v2` 9 classes (6 sans cella), `colonne-cinq-ordres/v2` 1 (toscan), 2 (ionique : corps tourné et volutes) ou 2 (corinthien avec ornement : corps tourné et acanthe), `rose-roue/v2` et `rose-zones/v2` 1. Matériaux, couleurs et faces de la légende retrouvés dans le GLB ; octets de POSITION égaux à ceux de `none` | Temple : le test attendait 8 classes avec cella, il y en a 9 | [V] La cella in antis pose deux frises de porche (`PorchFrieze`), donc `element:frise-cella`, oubliée dans l'attente |
+| G2 | `--view none` : GLB identique à l'octet | sha256, binaire d'avant le lot (`--reference` du même script) | [M] Oui : 11 cas sur les 6 grammaires embarquées, matières de la tholos et de l'église comprises, sans `--view` et avec `--view none` | Aucun | [V] Hors vue `element`, les mêmes appels posent les mêmes matières |
 | G1 | Sommets et faces inchangés pour les 5 grammaires | sha256 | | | |
 | G3 | 4 sites, 10 à 50 lignes chacun [E] | `git diff --stat` | | | |
 | C2 | GLB plus lourd d'au moins 17 Mo ; sommets exportés + 10 à 40 % [E] | sonde temporaire et relecture du GLB par un script temporaire (au lieu de `glbinfo.py`), Parthénon complet, vue `none`, carreau de 1 m | [M] 85,06 Mo et 2 107 288 sommets sans UV ; colonnes sur un cylindre : 106,96 Mo (+ 21,9) et 2 264 796 sommets (+ 7,5 %) ; colonnes développées : 107,39 Mo (+ 22,3) et 2 278 242 sommets (+ 8,1 %). `TEXCOORD_0` présent, 2 873 562 faces, positions par coin identiques | Poids : aucun. Sommets : prédiction trop haute | [V] Les arêtes vives dédoublaient déjà les sommets par leurs normales, et les coutures d'UV y tombent presque toutes (0,63 % puis 0,27 % de la longueur des arêtes douces des colonnes). Poids : 8 octets d'UV par sommet (18,1 Mo) et 24 octets par sommet ajouté (3,8 Mo) |
@@ -325,8 +327,10 @@ s'intercalent selon le besoin de textures.
 - **D14** — stratégie et densité des UV.
 - **D15** — promouvoir un jour la projection d'UV et l'application par plages dans cgmesh (code
   générique).
-- **D17** — étiquette des grammaires : terminal, symbole ou étiquette typée par bibliothèque.
-- **D18** — vocabulaire commun des groupes d'éléments et palette unique, ou palettes par famille.
+- **D17** — **tranchée le 2026-12-28 (G2)** : la vue lit `MeshPart::terminal` et `MeshPart::tag` tels qu'ils sont ; ni le noyau ni
+  le symbole de règle ne changent (G1). Registre MT-30.
+- **D18** — **tranchée le 2026-12-28 (G2)** : clés préfixées `element:`, une palette par famille ; une clé commune à deux familles
+  a la même teinte partout. Registre MT-30.
 - **D19** — `MoveInto` vide la liste des pièces : changer le contrat (`TakeParts()`) ou copier
   avant l'appel.
 - **D20** — exposer ou non la provenance de `doric-temple/v2`.

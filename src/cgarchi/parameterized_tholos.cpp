@@ -46,6 +46,7 @@ void ClampTholosSettings (ParameterizedTholos::Settings &s)
 	s.roof          = std::clamp (s.roof, 0, 1);
 	s.domeReference = std::clamp (s.domeReference, 0, 1);
 	s.pedestals     = std::clamp (s.pedestals, 0, 1);
+	s.materials     = std::clamp (s.materials, 0, 1);
 }
 
 shape_grammar::GrammarParameters TholosGrammarParameters (const ParameterizedTholos::Settings &s)
@@ -56,6 +57,7 @@ shape_grammar::GrammarParameters TholosGrammarParameters (const ParameterizedTho
 	static const char *const kRoofs[] = {"coupole", "conique"};
 	static const char *const kDomeReferences[] = {"stylobate", "marches"};
 	static const char *const kPedestals[] = {"aucun", "separes"};
+	static const char *const kMaterials[] = {"oui", "non"};
 	return {
 		{"type", kTypes[std::clamp (s.type, 0, 1)]},
 		{"ordre", kOrders[std::clamp (s.order, 0, 1)]},
@@ -68,6 +70,7 @@ shape_grammar::GrammarParameters TholosGrammarParameters (const ParameterizedTho
 		{"toiture", kRoofs[std::clamp (s.roof, 0, 1)]},
 		{"referenceCoupole", kDomeReferences[std::clamp (s.domeReference, 0, 1)]},
 		{"piedestaux", kPedestals[std::clamp (s.pedestals, 0, 1)]},
+		{"materiaux", kMaterials[std::clamp (s.materials, 0, 1)]},
 	};
 }
 
@@ -91,6 +94,7 @@ std::vector<Parameter> ParameterizedTholos::GetParameters ()
 		Parameter::MakeEnum ("Roof", &s.roof, {"Dome", "Conical"}),
 		Parameter::MakeEnum ("Dome reference", &s.domeReference, {"Stylobate", "Steps included"}),
 		Parameter::MakeEnum ("Pedestals", &s.pedestals, {"None", "Separate"}),
+		Parameter::MakeEnum ("Materials", &s.materials, {"Yes", "No"}),
 	};
 }
 
@@ -101,9 +105,11 @@ ParameterizedTholos::Derivation ParameterizedTholos::Derive (const shape_grammar
 	sg::MeshSink sink;
 	sg::Derive (instance, sink);
 	Derivation d;
-	d.pieces = sink.Parts ().size ();
+	const std::vector<sg::MeshPart> parts = sink.Parts ();
+	d.pieces = parts.size ();
 	d.mesh = std::make_unique<Mesh> ();
 	sink.MoveInto (*d.mesh);
+	sg::ApplyTholosMaterials (instance, parts, *d.mesh);
 	return d;
 }
 
