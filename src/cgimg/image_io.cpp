@@ -4,7 +4,11 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <new>
 #include <string>
+#include <vector>
 
 #include "image.h"
 #include "image_io.h"
@@ -55,6 +59,19 @@ int ImgIO::load (Img& img, char const *filename, char const *path)
 	     return import_tga (img, fullPath.string().c_str());
 	if (ext == ".pbm" || ext == ".pgm" || ext == ".ppm")
 	     return import_pnm (img, fullPath.string().c_str());
+	if (ext == ".tif" || ext == ".tiff" || ext == ".cel")
+	{
+		try
+		{
+			std::ifstream in (fullPath, std::ios::binary);
+			const std::vector<unsigned char> bytes ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char> ());
+			return load_from_memory (img, bytes.data (), bytes.size ());
+		}
+		catch (const std::bad_alloc&)
+		{
+			return -1;
+		}
+	}
 
 	return -1;
 }

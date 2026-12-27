@@ -8,6 +8,7 @@
 // cgmesh (vmeshes.cpp) when both libraries are linked into the same binary.
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
+#include "stb_image_alloc.h"
 #include <stb/stb_image.h>
 
 int ImgIO::import_png (Img& img, const char *filename)

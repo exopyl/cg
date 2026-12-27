@@ -9,6 +9,7 @@
 #ifdef CGIMG_WITH_JPG
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
+#include "stb_image_alloc.h"
 #include <stb/stb_image.h>
 
 int ImgIO::import_jpg (Img& img, const char *filename)

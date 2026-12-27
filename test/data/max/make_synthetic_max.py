@@ -34,6 +34,9 @@ legacy_edit_mesh.max (R2) : un noeud "X" par effet d'un Edit Mesh, suivi de "X="
 maillage attendu ecrit sans modificateur ; puis un noeud par motif de refus.
 legacy_repeated_edit.max (R2) : legacy_repeated.max, le maillage sous un Edit Mesh.
 
+legacy_mixed.max (R2) : un noeud par cas de Double Sided, Blend et Top/Bottom, puis un par
+format d'image ; maps/quad.tif, ramp.cel, deflate.tif et packed.jpg leur servent.
+
 Usage : python make_synthetic_max.py [dossier_de_sortie]
 """
 import math
@@ -192,15 +195,15 @@ def legacy_tools(r2):
         output = add('Output', leaf(0x2034, u32s(out_pb)), leaf(0x0002, u32s(2 if inverted else 0)))
         return add('Bitmap', leaf(0x2034, u32s(placement, output)), node(0x5010, leaf(0x1230, utf16(path))))
 
-    def standard(name, diffuse, channels):
+    def standard(name, diffuse, channels, gloss=0.4, opacity=1.0, disabled=()):
         slots, amounts = [-1] * 24, []
         for c, m, *rest in channels:
             amount = rest[0] if rest else 1.0
             slots[2 * c], slots[2 * c + 1] = add('Float', leaf(0x2501, f32s(amount))), m
             amounts.append(leaf(0x5100 + c, f32s(amount)))
         maps = add('Texmaps', leaf(0x2034, u32s(*slots)),
-                   leaf(0x5003, u32s(sum(1 << c for c, *_ in channels))), *amounts)
-        pb = add(None, param_block((0.1, 0.1, 0.1), diffuse, (0.9, 0.9, 0.9), 0.4, 0.5, 0.0, 1.0))
+                   leaf(0x5003, u32s(sum(1 << c for c, *_ in channels if c not in disabled))), *amounts)
+        pb = add(None, param_block((0.1, 0.1, 0.1), diffuse, (0.9, 0.9, 0.9), gloss, 0.5, 0.0, opacity))
         return add('Standard', leaf(0x2034, u32s(pb, maps)), node(0x4000, leaf(0x4001, utf16(name))),
                    leaf(0x5000, u32s(0x10 if name == 'Grille' else 0)))
 
@@ -335,6 +338,140 @@ def limits_scene():
             ('Fourth', 'quad.png', 'soft.png')]):
         channels = [(1, bitmap(colour, inverted=True)), (8, bitmap(relief))]
         legacy_node(name, 0, unit, standard(name, (1.0, 0.0, 0.0), channels), (2.0 * i, 0, 0))
+    return node(0x2003, *objects)
+
+
+MIXED_CLASSES = [('Double Sided', 0x210, 0, 0x0C00), ('Blend', 0x250, 0, 0x0C00), ('Top/Bottom', 0x100, 0, 0x0C00),
+                 ('Raytrace', 0x27190FF4, 0x329B106E, 0x0C00)]
+M = {name: len(LEGACY) + i for i, (name, *_rest) in enumerate(MIXED_CLASSES)}
+
+
+def integer_block(*values):
+    """ParamBlock dont les parametres 3 et au-dela sont entiers, comme ceux d'un Blend."""
+    return node(L['ParamBlock'], *[
+        node(0x0002, leaf(0x0003, u32s(i)), leaf(0x0100, f32s(v)) if i < 3 else leaf(0x0101, u32s(v)))
+        for i, v in enumerate(values)])
+
+
+def mixed_scene():
+    """Materiaux composes : un noeud par cas, qui porte le nom de son materiau principal."""
+    objects, add, bitmap, standard, legacy_node = legacy_tools(True)
+    unit, bare, box = [add(None, m) for m in (square(), square(mapped=False), cube())]
+    red, blue = (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)
+
+    def compound(kind, name, values, *references):
+        pb = add(None, integer_block(*values))
+        return add(None, node(M[kind], leaf(0x2034, u32s(pb, *references)), node(0x4000, leaf(0x4001, utf16(name)))))
+
+    def sided(name, front, back, translucency=0.0):
+        return compound('Double Sided', name, (translucency,), front, back)
+
+    def blend(name, first, second, mask=-1, amount=0.0, curve=0):
+        return compound('Blend', name, (amount, 0.25, 0.75, curve, 0), first, second, mask)
+
+    def split(name, top, bottom, position=0.0, width=0.0):
+        return compound('Top/Bottom', name, (position, width), top, bottom)
+
+    def plain(name, colour=red, channels=(), **k):
+        return standard(name, colour, channels, **k)
+
+    def soft(**k):
+        return bitmap('soft.png', **k)
+
+    count = 0
+
+    def put(name, mtl, mesh=unit, **k):
+        nonlocal count
+        legacy_node(name, 0, mesh, mtl, (4.0 * count, 0, 0), **k)
+        count += 1
+
+    quad = [(1, bitmap('quad.png'))]
+    unknown = add(None, node(M['Raytrace'], leaf(0x2034, b'')))
+
+    # Double Sided
+    put('TwoSame', sided('TwoSame', plain('TwoSame'), plain('Other')))
+    put('TwoColours', sided('TwoColours', plain('TwoColours'), plain('Back', blue)))
+    put('TwoMaps', sided('TwoMaps', plain('TwoMaps', red, quad), plain('Back')))
+    put('TwoAmounts', sided('TwoAmounts', plain('TwoAmounts', red, quad),
+                            plain('Back', red, [(1, quad[0][1], 0.5)])))
+    put('TwoSwitched', sided('TwoSwitched', plain('TwoSwitched', red, quad), plain('Back', red, quad, disabled=(1,))))
+    put('TwoOff', sided('TwoOff', plain('TwoOff', red, quad, disabled=(1,)), plain('Back')))
+    put('TwoZero', sided('TwoZero', plain('TwoZero', red, [(1, quad[0][1], 0.0)]), plain('Back')))
+    put('TwoShine', sided('TwoShine', plain('TwoShine'), plain('Back', gloss=0.9)))
+    put('TwoGlass', sided('TwoGlass', plain('TwoGlass'), plain('Back', opacity=0.5)))
+    put('TwoNoBack', sided('TwoNoBack', plain('TwoNoBack'), -1))
+    put('TwoNoFront', sided('TwoNoFront', -1, plain('TwoNoFront')))
+    put('TwoNone', sided('TwoNone', -1, -1))
+    put('TwoLucent', sided('TwoLucent', plain('TwoLucent'), plain('Other'), 0.5))
+    put('TwoDeep', sided('TwoDeepOuter', sided('TwoDeepInner', plain('TwoDeep'), plain('Other')), plain('Back', blue)))
+    put('TwoMulti', sided('TwoMultiOuter', add('Multi', leaf(0x2034, u32s(plain('TwoMulti'), plain('Unused')))),
+                          plain('Back', blue)))
+
+    # Blend : quad.png sous flat.png
+    flat = [(1, bitmap('flat.png'))]
+    under, over = plain('Under', red, quad), plain('Over', red, flat)
+    put('MixGrey', blend('MixGrey', under, over, soft()))
+    put('MixInverted', blend('MixInverted', under, over, soft(inverted=True)))
+    put('MixPlaced', blend('MixPlaced', under, over, bitmap('grille.png', scale=(0.5, 1.0))))
+    put('MixOutside', blend('MixOutside', under, over, bitmap('grille.png', scale=(2.0, 1.0), tiling=0)))
+    put('MixOutsideInverted', blend('MixOutsideInverted', under, over,
+                                    bitmap('grille.png', scale=(2.0, 1.0), tiling=0, inverted=True)))
+    put('MixPlain', blend('MixPlain', plain('Red'), plain('Blue', blue), soft()))
+    put('MixPart', blend('MixPart', plain('Red'), plain('Blue', blue), amount=0.25))
+    put('MixPartMaps', blend('MixPartMaps', plain('Red', red, [(1, bitmap('quad.png'), 0.5)]), over, amount=0.25))
+    put('MixFirst', blend('MixZero', plain('MixFirst'), plain('Blue', blue)))
+    put('MixSecond', blend('MixOne', plain('Red'), plain('MixSecond', blue), amount=1.0))
+    put('MixMasked', blend('MixMasked', plain('Red'), plain('Blue', blue), soft(), amount=1.0))
+    put('MixEqual', blend('MixEqual', plain('Red'), plain('Also'), soft()))
+    put('MixGlass', blend('MixGlass', plain('Red'), plain('Clear', blue, opacity=0.5), bitmap('grille.png')))
+    put('MixGlassSmall', blend('MixGlassSmall', plain('Red'), plain('Clear', blue, opacity=0.5),
+                               bitmap('grille.png', scale=(4.0, 1.0), tiling=0)))
+    put('MixShine', blend('MixShine', plain('Red', gloss=0.1), plain('Blue', blue, gloss=0.9),
+                          bitmap('soft.png', scale=(0.3, 1.0), tiling=0)))
+    put('MixShineSecond', blend('MixShineSecond', plain('Red', gloss=0.1), plain('Blue', blue, gloss=0.9),
+                                bitmap('flat.png')))
+    put('MixRelief', blend('MixRelief', plain('Red', red, [(8, soft(), 0.5)]), plain('Blue', blue), bitmap('flat.png')))
+    put('MixReliefs', blend('MixReliefs', plain('Red', red, [(8, soft(), 0.25)]), plain('Same', red, [(8, soft(), 1.0)]),
+                            amount=0.5))
+    put('MixLost', blend('MixLostOuter', plain('MixLost'), plain('Blue', blue), bitmap('absent.png')))
+    put('MixBare', blend('MixBareOuter', plain('MixBare'), plain('Blue', blue), soft()), bare)
+    put('MixCurve', blend('MixCurve', under, over, soft(), curve=1))
+    put('MixUnknown', blend('MixUnknownOuter', unknown, plain('MixUnknown', blue), soft()))
+    put('MixUnknownSecond', blend('MixUnknownSecondOuter', plain('MixUnknownSecond', blue), unknown, soft()))
+    put('MixMissing', blend('MixMissingOuter', plain('MixMissing', blue), -1, soft()))
+    put('MixNested', blend('MixNested', blend('Inner', plain('Red'), plain('Blue', blue), amount=0.5),
+                           plain('Green', (0.0, 1.0, 0.0)), amount=0.5))
+    put('MixSided', sided('MixSidedOuter', blend('MixSided', plain('Red'), plain('Blue', blue), amount=0.5),
+                          plain('Back')))
+    put('GreyUnknown', unknown)
+
+    # Top/Bottom, sur le cube [0, 2]^3 : une couleur par orientation dans le monde.
+    halves = [plain('Top'), plain('Bottom', blue)]
+    put('Split', split('Split', *halves), box)
+    put('SplitHigh', split('SplitHigh', *halves, position=0.6), box)
+    put('SplitLow', split('SplitLow', *halves, position=-0.6), box)
+    put('SplitTurned', split('SplitTurned', *halves, position=0.6), box, quat=max_quat((1, 0, 0), 180))
+    put('SplitMirrored', split('SplitMirrored', *halves, position=0.6), box, scale=(1, 1, -1))
+    put('SplitWide', split('SplitWide', *halves, position=0.6, width=0.25), box)
+    put('SplitNoTop', split('SplitNoTop', -1, halves[1]), box)
+    put('SplitInside', sided('SplitInside', add('Multi', leaf(0x2034, u32s(split('Inside', *halves, position=0.6)))),
+                             plain('Back')), box)
+    put('SplitMixed', blend('SplitMixed', split('Halves', *halves, position=0.6), plain('Green', (0.0, 1.0, 0.0)),
+                            amount=0.5), box)
+
+    # Boucles : un materiau qui se contient lui-meme.
+    for kind, name in (('Double Sided', 'LoopSided'), ('Blend', 'LoopBlend'), ('Top/Bottom', 'LoopSplit')):
+        pb = add(None, integer_block(0.5, 0.25, 0.75, 0, 0) if kind == 'Blend' else integer_block(0.0))
+        me = len(objects)
+        add(None, node(M[kind], leaf(0x2034, u32s(pb, me, me)), node(0x4000, leaf(0x4001, utf16(name)))))
+        put(name, me)
+
+    # Images : formats reconnus a leur contenu, et refus motives.
+    for name, path in (('ImageTiff', 'quad.tif'), ('ImageCel', 'ramp.cel'), ('ImageDeflate', 'deflate.tif'),
+                       ('ImagePacked', 'packed.jpg'), ('ImageAccent', 'C:\\OLD\\H\u00c9LICE.PNG'),
+                       ('ImageOutside', '..\\outside.png'), ('ImageLink', 'link.png'),
+                       ('ImageWhole', 'restart.jpg'), ('ImageLost', 'lost.jpg')):
+        put(name, plain(name, red, [(1, bitmap(path))]))
     return node(0x2003, *objects)
 
 
@@ -926,6 +1063,41 @@ def legacy_directory(classes=LEGACY):
                     for name, a, b, sc in classes)
 
 
+def tiff(width, height, pixel, compression=1):
+    """RVB 8 bits, une bande, sans compression quoi que dise `compression`."""
+    strip = b''.join(bytes(pixel(x, y)) for y in range(height) for x in range(width))
+    tags = [(256, width), (257, height), (258, None), (259, compression), (262, 2), (273, 8), (277, 3),
+            (278, height), (279, len(strip))]
+    directory = 8 + len(strip)
+    after = directory + 2 + 12 * len(tags) + 4
+    return (b'II*\0' + u32s(directory) + strip + struct.pack('<H', len(tags))
+            + b''.join(struct.pack('<HHII', t, 3, 3, after) if v is None else struct.pack('<HHII', t, 4, 1, v)
+                       for t, v in tags) + u32s(0) + struct.pack('<HHH', 8, 8, 8))
+
+
+def cel(width, height):
+    """Animator, palette de gris sur 6 bits, indices croissants de gauche a droite."""
+    return (struct.pack('<HHHHHBBI', 0x9119, width, height, 0, 0, 8, 0, width * height).ljust(32, b'\0')
+            + bytes(i // 4 for i in range(256) for _ in range(3))
+            + bytes(x * 255 // (width - 1) for _ in range(height) for x in range(width)))
+
+
+def jpeg(side, lost=()):
+    """Gris 200 uni, side x side blocs, un marqueur de reprise apres chaque bloc, sauf ceux de `lost`."""
+    def segment(marker, data):
+        return struct.pack('>BBH', 0xFF, marker, len(data) + 2) + data
+    count = side * side
+    # Table DC : 0 -> categorie 0, 10 -> categorie 7 ; table AC : 0 -> fin de bloc.
+    head = (b'\xff\xd8' + segment(0xDB, bytes((0,)) + bytes((8,)) * 64)
+            + segment(0xC0, struct.pack('>BHHBBBB', 8, 8 * side, 8 * side, 1, 1, 0x11, 0))
+            + segment(0xC4, bytes((0, 1, 1)) + bytes(14) + bytes((0, 7)))
+            + segment(0xC4, bytes((0x10, 1)) + bytes(15) + bytes((0,)))
+            + segment(0xDD, struct.pack('>H', 1)) + segment(0xDA, bytes((1, 1, 0, 0, 63, 0))))
+    block = bytes((0b10100100, 0b00111111))    # 10, puis 72 sur 7 bits, 0, bourrage
+    return head + b''.join(block + (bytes((0xFF, 0xD0 + i % 8)) if i + 1 < count and i not in lost else b'')
+                           for i in range(count)) + b'\xff\xd9'
+
+
 def png(width, height, pixel):
     """RGB, 8 bits."""
     raw = b''.join(b'\0' + bytes(c for x in range(width) for c in pixel(x, y)) for y in range(height))
@@ -1036,7 +1208,8 @@ if __name__ == '__main__':
         print(name, len(data), 'bytes')
     for name, classes, content in (('legacy_edit_mesh.max', EDIT_CLASSES, edit_scene()),
                                    ('legacy_repeated_edit.max', EDIT_CLASSES, repeated_edit_scene()),
-                                   ('legacy_modifiers.max', STACK_CLASSES, modifiers_scene())):
+                                   ('legacy_modifiers.max', STACK_CLASSES, modifiers_scene()),
+                                   ('legacy_mixed.max', MIXED_CLASSES, mixed_scene())):
         data = compound_file({'ClassDirectory2': legacy_directory(LEGACY + classes), 'Scene': content})
         with open(os.path.join(outdir, name), 'wb') as f:
             f.write(data)
@@ -1050,6 +1223,14 @@ if __name__ == '__main__':
     # Quadrants : rouge et vert en haut, bleu et gris en bas.
     with open(os.path.join(outdir, 'maps', 'quad.png'), 'wb') as f:
         f.write(png(4, 4, lambda x, y: ((200, 0, 0), (0, 160, 0), (0, 0, 240), (80, 80, 80))[y // 2 * 2 + x // 2]))
+    for name, content in (('quad.tif', tiff(4, 4, lambda x, y: ((200, 0, 0), (0, 160, 0), (0, 0, 240), (80, 80, 80))
+                                            [y // 2 * 2 + x // 2])),
+                          ('deflate.tif', tiff(4, 4, lambda x, y: (0, 0, 0), 8)),
+                          ('ramp.cel', cel(4, 4)),
+                          ('restart.jpg', jpeg(8)), ('lost.jpg', jpeg(8, (20, 21, 22))),
+                          ('packed.jpg', bytes((0, 6)) + bytes(range(40)))):
+        with open(os.path.join(outdir, 'maps', name), 'wb') as f:
+            f.write(content)
     with open(os.path.join(outdir, 'maps', 'flat.png'), 'wb') as f:
         f.write(png(4, 4, lambda x, y: (250, 240, 10)))
     # Gris 0,2 0,4 0,6 0,8 de gauche a droite.

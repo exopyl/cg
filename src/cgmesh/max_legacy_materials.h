@@ -8,9 +8,10 @@
 #include "max_legacy.h"
 
 #include <cstdint>
+#include <map>
 #include <memory>
+#include <set>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace cgmax {
@@ -25,12 +26,13 @@ class LegacyMaterials
 public:
 	// Plafonds, en pixels, toutes textures d'un fichier : images decodees pour la
 	// couleur, images decodees pour le relief seul, textures cuites (la couleur
-	// d'abord).
+	// d'abord). `steps` compte le travail : cartes evaluees, points mesures compris.
 	struct Limits
 	{
 		uint64_t decodedColour = 256ull << 20;
 		uint64_t decodedRelief = 64ull << 20;
 		uint64_t baked         = 256ull << 20;
+		uint64_t steps         = 1ull << 30;
 	};
 
 	LegacyMaterials (const Scene& scene, const char* maxFilename, Reporter& report);
@@ -39,10 +41,14 @@ public:
 	LegacyMaterials (const LegacyMaterials&) = delete;
 	LegacyMaterials& operator= (const LegacyMaterials&) = delete;
 
-	// Entree du materiau `object` (-1 : aucun) pour une face d'ID `faceId`, un
-	// Multi/Sub-Object etant suivi. Une entree par (materiau, presence d'UV) :
-	// un maillage sans UV recoit la teinte seule.
-	unsigned int entryFor (int32_t object, uint32_t faceId, bool hasUv);
+	// Entree du materiau `object` (-1 : aucun) pour une face d'ID `faceId`, les
+	// materiaux composes etant suivis. Une entree par (materiau montre, presence d'UV) :
+	// un maillage sans UV recoit la teinte seule. `up` est la composante verticale de la
+	// normale, dans le monde ; elle ne compte que si usesNormals.
+	unsigned int entryFor (int32_t object, uint32_t faceId, bool hasUv, double up = 1.0);
+
+	// Vrai si le materiau peut dependre de l'orientation des faces.
+	bool usesNormals (int32_t object);
 
 	// Etend a (u, v) la zone d'UV brutes ou l'entree est employee.
 	void extend (unsigned int entry, float u, float v);
@@ -63,13 +69,17 @@ private:
 	struct Entry;
 	struct Baker;
 
-	int32_t resolve (int32_t object, uint32_t faceId);
+	void resolve (int32_t object, uint32_t faceId, double up, int depth, int& blends, std::vector<int32_t>& path);
 
 	const Scene& m_scene;
 	Reporter& m_report;
 	std::unique_ptr<Baker> m_baker;
 	std::vector<Entry> m_entries;
-	std::unordered_map<int64_t, unsigned int> m_index;   // (objet, UV) -> entree
+	std::map<std::vector<int32_t>, unsigned int> m_index;   // (chemin de resolve, UV) -> entree
+	std::set<int32_t> m_told;                               // materiaux composes deja commentes
+	std::set<int32_t> m_upward;                             // materiaux menant a un Top/Bottom
+	bool m_upwardKnown = false;
+	size_t m_mixedEntries = 0;                              // entrees nees d'un Blend
 };
 
 } // namespace cgmax

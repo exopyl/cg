@@ -275,3 +275,23 @@ TEST(TEST_cgmesh_io_obj_materials, a_single_material_mesh_still_exports_its_colo
     std::remove("./piece.obj");
     std::remove("./piece.mtl");
 }
+
+// Une texture TIFF, reconnue par Img::load, sort du GLB en PNG : glTF n'admet que
+// le PNG et le JPEG.
+TEST(TEST_cgmesh_io_obj_materials, a_tiff_texture_leaves_as_png)
+{
+    writeFile("./tiff_piece.mtl", "newmtl paint\nKd 1 1 1\nmap_Kd ./test/data/max/maps/quad.tif\n");
+    writeFile("./tiff_piece.obj", "mtllib tiff_piece.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\n"
+                                  "usemtl paint\nf 1/1 2/2 3/3\n");
+    Mesh mesh;
+    ASSERT_EQ(MeshIO::import_obj(mesh, "./tiff_piece.obj"), 0);
+    ASSERT_EQ(mesh.save("./tiff_piece.glb"), 0);
+    std::ifstream in("./tiff_piece.glb", std::ios::binary);
+    const std::string glb((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+    EXPECT_NE(glb.find("\"image/png\""), std::string::npos);
+    EXPECT_NE(glb.find("\x89PNG"), std::string::npos);
+    EXPECT_EQ(glb.find("image/tiff"), std::string::npos);
+    for (const char* f : { "./tiff_piece.mtl", "./tiff_piece.obj", "./tiff_piece.glb" })
+        std::remove(f);
+}

@@ -12,7 +12,8 @@ Ce qui appartient au module :
   histogramme, mires de test ;
 - la disparité stéréo (`disparity.h`, `image_disparity_birchfield.h`), la couleur et la palette.
 
-Formats (`image_io.h`) : BMP, TGA et PNM en lecture et en écriture ; PNG et JPEG en **lecture seule** (stb_image ne
+Formats (`image_io.h`) : BMP, TGA et PNM en lecture et en écriture ; TIFF (`image_tiff.h` : 8 bits par composante, en
+bandes, sans compression, LZW ou PackBits) et CEL d'Animator (`image_cel.h`) en lecture seule ; PNG et JPEG en **lecture seule** (stb_image ne
 fournit pas d'encodeur : `ImgIO::export_png` rend −1, `image_io_png.cpp:52-58`).
 
 Ce qui n'y appartient pas : aucun maillage, aucun code gothique ni architectural. `cgimg` n'inclut que `cgmath`

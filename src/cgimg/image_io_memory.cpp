@@ -1,8 +1,13 @@
 #include <limits.h>
 #include <stdlib.h>
+#include <cstring>
+
+#include <vector>
 
 #include "image.h"
+#include "image_cel.h"
 #include "image_io.h"
+#include "image_tiff.h"
 
 // ===========================================================================
 //  Decodage depuis un buffer en memoire (ImgIO::load_from_memory)
@@ -32,6 +37,7 @@
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
+#include "stb_image_alloc.h"
 #include <stb/stb_image.h>
 
 int ImgIO::load_from_memory (Img& img, const unsigned char *data, size_t size)
@@ -51,6 +57,21 @@ int ImgIO::load_from_memory (Img& img, const unsigned char *data, size_t size)
 	// deborder, et le test doit donc porter sur la valeur AVANT conversion.
 	if (size > static_cast<size_t> (INT_MAX))
 		return -1;
+
+	// Formats que stb ne connait pas, reconnus a leur contenu.
+	std::vector<unsigned char> rgba;
+	unsigned int width = 0, height = 0;
+	const bool tiff = cgtiff::matches (data, size);
+	if (tiff || cgcel::probe (data, size, width, height))
+	{
+		if (tiff ? !cgtiff::decode (data, size, width, height, rgba).empty ()
+		         : !cgcel::decode (data, size, width, height, rgba))
+			return -1;
+		if (img.resize_memory (width, height) != 0)
+			return -1;
+		std::memcpy (img.m_pPixels, rgba.data (), rgba.size ());
+		return 0;
+	}
 
 	int w = 0, h = 0, channels = 0;
 

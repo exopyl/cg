@@ -28,6 +28,20 @@
 //     relief, absente en R1 [H, etaye : 2 vaut 1 partout sauf sur des cartes de
 //     relief (5,0) d'un fichier R1 ; les memes cartes, enregistrees en R2, portent
 //     5,0 en 2 ET en 3. Le relief prend donc 3 s'il existe, 2 sinon, jamais les deux].
+//   Double Sided : reference 0 = ParamBlock (0 translucidite, nulle partout), 1 =
+//     materiau de face, 2 = materiau d'envers ; une reference absente vaut un cote sans
+//     materiau [H].
+//   Top/Bottom : reference 0 = ParamBlock, 1 = materiau du dessus, 2 = du dessous.
+//     Parametre 0 = position de la limite, comparee a la composante verticale de la
+//     normale, de -1 a 1 [H, etaye : valeurs vues -0,6, 0 et -2e-8, reste d'un calcul
+//     centre sur zero] ; parametre 1 = largeur du degrade [H]. Verticale du MONDE [H :
+//     aucun bloc ne distingue le repere].
+//   Blend : reference 0 = ParamBlock (0 quantite, 1 et 2 bornes de la courbe, 3 courbe
+//     active [H]), 1 et 2 = materiaux, 3 = masque. Le masque REMPLACE la quantite [H,
+//     etaye : elle est nulle dans tous les fichiers a masque] ; blanc = materiau 2. Une
+//     image employee comme masque compte par sa seule couleur : inversee et non repetee,
+//     elle vaut 1 hors de sa tuile [H, etaye : une piece de carrosserie y retrouve la
+//     teinte de ses voisines].
 //   Composite : references = couches, de bas en haut. Mask : 0 = carte, 1 =
 //     masque.
 //
@@ -43,6 +57,14 @@
 //     niveau de gris d'un masque ou d'une opacite : moyenne des trois canaux.
 //   - Opacite issue d'une carte : MASK, seuil 0,5, si au plus un quart de la carte
 //     est intermediaire, BLEND sinon.
+//   - Double Sided : la geometrie n'est pas doublee. Le materiau de face couvre les
+//     deux cotes, avec un message si l'envers se voit autrement.
+//   - Top/Bottom : un materiau par face, selon la moyenne de ses trois normales ; pas
+//     de degrade.
+//   - Blend : couleurs, opacites et hauteurs des deux materiaux melangees selon le
+//     masque dans l'arbre de cartes, puis cuites. Un seul coefficient de brillance par
+//     materiau produit : celui du materiau dominant. Melanger des hauteurs n'est pas
+//     melanger des eclairages : approche, et signale.
 //   - Le flou du Placement (blur) ne regle que le filtrage : non repris.
 //
 // CUISSON. Une image seule, a 100 %, sans opacite et repetee, est livree telle
@@ -75,6 +97,9 @@
 #include "max_legacy_materials.h"
 #include "max_legacy_blocks.h"
 
+#include "cgimg/image_cel.h"
+#include "cgimg/image_jpeg_check.h"
+#include "cgimg/image_tiff.h"
 #include "io_path_guard.h"
 #include "material_convert.h"
 #include "material_pbr.h"
@@ -84,6 +109,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -104,12 +130,19 @@ constexpr double   kMaxBakeSide     = 8192.0;
 constexpr int      kMaxMapDepth     = 16;
 constexpr int      kMaxMapNodes     = 64;             // par canal
 constexpr int      kMaxSubMtlDepth  = 8;
+constexpr int      kMaxBlends       = 15;             // fondus en un seul materiau, imbriques compris
+constexpr size_t   kMaxMixedEntries = 256;            // materiaux produits par fusion ; 8 au plus dans les fichiers
 constexpr uint32_t kMaxParameters   = 64;             // d'un ParamBlock ; 13 au plus dans les fichiers
 constexpr int      kMaxBitmapParts  = 16;             // objets designes par une image, 3 dans les fichiers
 constexpr size_t   kMaxPathLength   = 4096;           // d'une image, en octets du fichier
 constexpr int      kMaxPeriod       = 64;             // tuiles de la premiere image
 constexpr double   kPeriodTolerance = 1e-4;
 constexpr double   kMaxPlacement    = 1e6;
+
+constexpr int kShareGrid = 64;                        // cote des grilles de mesure
+constexpr int kAlphaGrid = 256;
+
+constexpr int32_t kTwoSided = 1;                      // drapeau de LegacyMaterials::resolve
 
 constexpr int kChannelDiffuse = 1;
 constexpr int kChannelOpacity = 6;
@@ -132,6 +165,9 @@ constexpr const char* kChannelNames[] = {
 constexpr int kChannels = (int)(sizeof (kChannelNames) / sizeof (kChannelNames[0]));
 
 bool isMultiMtl (const ClassKey& k)   { return k.is (0x200, 0, 0x0C00); }
+bool isDoubleSided (const ClassKey& k) { return k.is (0x210, 0, 0x0C00); }
+bool isBlend (const ClassKey& k)      { return k.is (0x250, 0, 0x0C00); }
+bool isTopBottom (const ClassKey& k)  { return k.is (0x100, 0, 0x0C00); }
 bool isTexmaps (const ClassKey& k)    { return k.a == 0x1200 && k.b == 0 && (k.super == 0x0100 || k.super == 0x1080); }
 bool isBitmap (const ClassKey& k)     { return k.is (0x240, 0, 0x0C10); }
 bool isMask (const ClassKey& k)       { return k.is (0x220, 0, 0x0C10); }
@@ -239,8 +275,8 @@ uint32_t le16 (const std::string& b, size_t o) { return ((uint32_t)(unsigned cha
 
 // Dimensions annoncees par l'en-tete, AVANT tout decodage : une image compressee
 // de quelques Mo peut en demander des milliers une fois decodee. false si le
-// format n'est pas reconnu.
-bool probeSize (const std::string& b, uint64_t& w, uint64_t& h)
+// format n'est pas lu, `why` disant pourquoi.
+bool probeSize (const std::string& b, uint64_t& w, uint64_t& h, std::string& why)
 {
 	const size_t n = b.size ();
 	const char* mime = cgpbr::encodedImageMimeType (b);
@@ -277,6 +313,16 @@ bool probeSize (const std::string& b, uint64_t& w, uint64_t& h)
 		}
 		return false;
 	}
+	const auto* bytes = reinterpret_cast<const unsigned char*> (b.data ());
+	unsigned int width = 0, height = 0;
+	if (cgtiff::matches (bytes, n) || cgcel::probe (bytes, n, width, height))
+	{
+		if (cgtiff::matches (bytes, n))
+			why = cgtiff::probe (bytes, n, width, height);
+		w = width;
+		h = height;
+		return why.empty ();
+	}
 	if (n >= 26 && b.compare (0, 2, "BM") == 0)
 	{
 		w = ((uint64_t)le16 (b, 20) << 16) | le16 (b, 18);
@@ -302,21 +348,45 @@ bool probeSize (const std::string& b, uint64_t& w, uint64_t& h)
 			return true;
 		}
 	}
+	// PKWARE DCL (Implode) : litteraux 0 ou 1, puis dictionnaire de 1, 2 ou 4 Kio.
+	if (n >= 4 && (unsigned char)b[0] <= 1 && b[1] >= 4 && b[1] <= 6)
+		why = "not an image, looks compressed with PKWARE DCL Implode";
 	return false;
 }
 
-std::string lowerAscii (std::string s)
+// Nom de fichier UTF-8 sans egard a la casse : ASCII, et les lettres accentuees de
+// U+00C0 a U+00DE, codees C3 80 a C3 9E (C3 97 est le signe de multiplication).
+std::string foldCase (std::string s)
 {
-	for (char& c : s)
-		if (c >= 'A' && c <= 'Z')
-			c = (char)(c - 'A' + 'a');
+	for (size_t i = 0; i < s.size (); ++i)
+	{
+		const unsigned char c = (unsigned char)s[i];
+		const bool accented = i > 0 && (unsigned char)s[i - 1] == 0xC3 && c >= 0x80 && c <= 0x9E && c != 0x97;
+		if ((c >= 'A' && c <= 'Z') || accented)
+			s[i] = (char)(c + 0x20);
+	}
 	return s;
+}
+
+// Faux si le nom n'a pas d'equivalent en UTF-8 (moitie de paire UTF-16 sous Windows).
+bool utf8FileName (const std::filesystem::path& path, std::string& name)
+{
+	try
+	{
+		name = path.filename ().u8string ();
+		return true;
+	}
+	catch (const std::exception&)
+	{
+		return false;
+	}
 }
 
 // Textures cherchees par NOM DE FICHIER, sans egard a la casse, dans le dossier du
 // .max puis dans son sous-dossier maps. Le chemin du fichier est une donnee non
 // fiable : il n'est jamais ouvert, son dernier composant n'est que compare a la
-// liste des fichiers presents dans ces deux dossiers.
+// liste des fichiers presents dans ces deux dossiers. Un lien, fichier ou dossier, n'est
+// pas suivi : il peut designer un fichier d'ailleurs.
 //
 // Deux comptes de pixels decodes, couleur et relief. Une image demandee par les deux
 // est au compte de la couleur, et une image refusee au relief se redemande pour la
@@ -342,7 +412,7 @@ public:
 	{
 		const size_t sep = storedPath.find_last_of ("/\\:");
 		const std::string name = sep == std::string::npos ? storedPath : storedPath.substr (sep + 1);
-		const std::string key = lowerAscii (name);
+		const std::string key = foldCase (name);
 		const auto known = m_images.find (key);
 		if (known != m_images.end () && (forRelief || !known->second.forRelief))
 			return known->second.image;
@@ -385,17 +455,20 @@ private:
 		namespace fs = std::filesystem;
 		std::error_code ec;
 		std::vector<fs::path> files;
+		std::string name;
 		for (fs::directory_iterator it (dir, ec), end; !ec && it != end; it.increment (ec))
 		{
 			std::error_code type;
-			if (it->is_regular_file (type))
+			const fs::file_type kind = it->symlink_status (type).type ();
+			if (kind == fs::file_type::regular)
 				files.push_back (it->path ());
-			else if (subdirs && it->is_directory (type) && lowerAscii (it->path ().filename ().u8string ()) == "maps")
+			else if (subdirs && kind == fs::file_type::directory && utf8FileName (it->path (), name) && foldCase (name) == "maps")
 				subdirs->push_back (it->path ());
 		}
 		std::sort (files.begin (), files.end ());
 		for (const fs::path& f : files)
-			m_files.emplace (lowerAscii (f.filename ().u8string ()), f);
+			if (utf8FileName (f, name))
+				m_files.emplace (foldCase (name), f);
 	}
 
 	std::shared_ptr<const SourceImage> load (const std::string& name, const std::string& key, uint64_t& left)
@@ -417,9 +490,10 @@ private:
 		std::ifstream in (file->second, std::ios::binary);
 		in.read (&(*data)[0], (std::streamsize)bytes);
 		uint64_t w = 0, h = 0;
-		if (!in || !probeSize (*data, w, h))
+		std::string why;
+		if (!in || !probeSize (*data, w, h, why))
 		{
-			m_report.once ("texture " + logName (name) + ": unknown image format");
+			m_report.once ("texture " + logName (name) + ": " + (why.empty () ? "unknown image format" : why));
 			return nullptr;
 		}
 		if (w == 0 || h == 0 || w > kMaxImagePixels / h || w * h > left)
@@ -436,9 +510,11 @@ private:
 		}
 		const uint64_t pixels = (uint64_t)image->width () * image->height ();
 		left -= std::min (pixels, left);
+		if (const char* defect = cgjpeg::incomplete (reinterpret_cast<const unsigned char*> (data->data ()), data->size ()))
+			m_report.once ("texture " + logName (name) + ": " + defect);
 
 		auto out = std::make_shared<SourceImage> ();
-		out->name = file->second.filename ().u8string ();
+		utf8FileName (file->second, out->name);
 		for (uint64_t i = 0; i < pixels && out->opaque; ++i)
 			out->opaque = image->data ()[4 * i + 3] == 255;
 		out->image = std::move (image);
@@ -465,7 +541,7 @@ enum class Role : uint8_t { colour, height, heightMask };
 
 struct MapNode
 {
-	enum class Kind : uint8_t { bitmap, mask, composite };
+	enum class Kind : uint8_t { bitmap, mask, composite, constant, mix };
 	Kind kind = Kind::bitmap;
 
 	// bitmap
@@ -475,9 +551,17 @@ struct MapNode
 	bool invert = false;
 	double gain = 1.0;                      // multiplie la valeur lue ; relief seulement
 
-	// mask : [carte, masque] ; composite : couches de bas en haut
-	std::vector<std::unique_ptr<MapNode>> children;
+	Colour constant;
+	double strength = 1.0;                  // multiplie l'alpha rendu
+
+	// mask : [carte, masque] ; composite : couches de bas en haut ; mix : [a, b, masque],
+	// nuls permis, a et b valant alors 0 et le masque `amount`
+	std::vector<std::shared_ptr<MapNode>> children;
+	double amount = 0.0;                    // mix : part de b sans masque
+	double share[2] = { 1.0, 1.0 };         // mix : facteurs de a et de b
 };
+
+using MapPtr = std::shared_ptr<MapNode>;
 
 void collectBitmaps (const MapNode* node, std::vector<const MapNode*>& out)
 {
@@ -487,6 +571,16 @@ void collectBitmaps (const MapNode* node, std::vector<const MapNode*>& out)
 		out.push_back (node);
 	for (const auto& c : node->children)
 		collectBitmaps (c.get (), out);
+}
+
+// Cartes evaluees pour un point de l'arbre.
+uint64_t stepsOf (const MapNode* node)
+{
+	uint64_t n = node ? 1 : 0;
+	if (node)
+		for (const auto& c : node->children)
+			n += stepsOf (c.get ());
+	return n;
 }
 
 // Indice de texel ramene dans l'image, selon la repetition de l'axe.
@@ -503,7 +597,9 @@ long long wrapTexel (long long i, long long n, Wrap wrap)
 
 Colour sampleBitmap (const MapNode& node, double u, double v, bool nearest)
 {
+	// Hors de la tuile : rien, donc noir, donc blanc si l'image est inversee.
 	Colour out;
+	out.r = out.g = out.b = node.invert ? 1.0 : 0.0;
 	double s[2];
 	node.placement.apply (u, v, s[0], s[1]);
 	for (int k = 0; k < 2; ++k)
@@ -562,10 +658,41 @@ Colour sampleBitmap (const MapNode& node, double u, double v, bool nearest)
 
 double intensity (const Colour& c) { return (c.r + c.g + c.b) / 3.0; }
 
-Colour evaluate (const MapNode& node, double u, double v, bool nearest)
+Colour evaluate (const MapNode& node, double u, double v, bool nearest);
+
+// Part de b dans un mix.
+double mixAt (const MapNode& node, double u, double v, bool nearest)
+{
+	if (!node.children[2])
+		return node.amount;
+	const MapNode& mask = *node.children[2];
+	const Colour m = evaluate (mask, u, v, nearest);
+	return clamp01 (intensity (m) * (mask.kind == MapNode::Kind::bitmap ? 1.0 : m.a));
+}
+
+Colour evaluateKind (const MapNode& node, double u, double v, bool nearest)
 {
 	switch (node.kind)
 	{
+	case MapNode::Kind::constant:
+		return node.constant;
+	case MapNode::Kind::mix:
+	{
+		const double t = mixAt (node, u, v, nearest);
+		Colour out;
+		out.a = 1.0;
+		for (size_t i = 0; i < 2; ++i)
+		{
+			if (!node.children[i])
+				continue;
+			const Colour c = evaluate (*node.children[i], u, v, nearest);
+			const double k = c.a * node.share[i] * (i == 0 ? 1.0 - t : t);
+			out.r += k * c.r;
+			out.g += k * c.g;
+			out.b += k * c.b;
+		}
+		return out;
+	}
 	case MapNode::Kind::mask:
 	{
 		Colour c = evaluate (*node.children[0], u, v, nearest);
@@ -598,6 +725,47 @@ Colour evaluate (const MapNode& node, double u, double v, bool nearest)
 	default:
 		return sampleBitmap (node, u, v, nearest);
 	}
+}
+
+Colour evaluate (const MapNode& node, double u, double v, bool nearest)
+{
+	Colour c = evaluateKind (node, u, v, nearest);
+	c.a *= node.strength;
+	return c;
+}
+
+MapPtr constantNode (double r, double g, double b)
+{
+	auto node = std::make_shared<MapNode> ();
+	node->kind = MapNode::Kind::constant;
+	node->constant = { r, g, b, 1.0 };
+	return node;
+}
+
+// `map` posee a `amount` sur un fond uni.
+MapPtr layered (MapPtr ground, const MapPtr& map, double amount)
+{
+	if (!map)
+		return ground;
+	auto top = std::make_shared<MapNode> (*map);
+	top->strength *= amount;
+	auto node = std::make_shared<MapNode> ();
+	node->kind = MapNode::Kind::composite;
+	node->children = { std::move (ground), std::move (top) };
+	return node;
+}
+
+// Melange de deux arbres ; un seul fond uni si les deux le sont, a l'identique.
+MapPtr mixed (const MapPtr& a, const MapPtr& b, const MapPtr& mask, double amount)
+{
+	if (a && b && a->kind == MapNode::Kind::constant && b->kind == MapNode::Kind::constant
+	    && a->constant.r == b->constant.r && a->constant.g == b->constant.g && a->constant.b == b->constant.b)
+		return a;
+	auto node = std::make_shared<MapNode> ();
+	node->kind = MapNode::Kind::mix;
+	node->children = { a, b, mask };
+	node->amount = amount;
+	return node;
 }
 
 // ---------- Materiau Standard ---------------------------------------------------------
@@ -644,17 +812,22 @@ struct ColourPlan
 	bool asIs = false;       // octets du fichier livres sans cuisson
 	Layout layout;
 	uint64_t pixels = 0;     // a cuire
+	uint64_t steps = 0;      // cartes evaluees par point, couleur et opacite
 	bool granted = true;     // faux : refusee par le plafond
+};
+
+// Un materiau Standard et ses cartes, ou plusieurs fondus en un.
+struct Surface
+{
+	StandardData data;
+	MapPtr diffuse, opacity, relief;
+	bool translucent = false;    // fond un materiau transparent partout avec un autre
 };
 
 } // namespace
 
-struct LegacyMaterials::Entry
+struct LegacyMaterials::Entry : Surface
 {
-	StandardData data;
-	std::unique_ptr<MapNode> diffuse;
-	std::unique_ptr<MapNode> opacity;
-	std::unique_ptr<MapNode> relief;
 	Affine base;                 // UV brutes -> repere p
 	Region used;                 // en p ; ignoree si `anyUse` est faux
 	bool anyUse = false;
@@ -666,11 +839,27 @@ struct LegacyMaterials::Entry
 struct LegacyMaterials::Baker
 {
 	Baker (const Scene& s, const char* maxFilename, const Limits& limits, Reporter& r)
-		: scene (s), report (r), views (s), images (maxFilename, limits, r), pixelsLeft (limits.baked) {}
+		: scene (s), report (r), views (s), images (maxFilename, limits, r), pixelsLeft (limits.baked), stepsLeft (limits.steps) {}
 
+	// Masque d'un Blend, lu et mesure une fois.
+	struct BlendMask
+	{
+		bool usable = true;         // faux : le premier materiau reste seul
+		MapPtr map;                 // nul : la quantite
+		double part = 0.0;          // part moyenne du second materiau sur une tuile d'UV
+	};
+
+	const BlendMask& blendMask (int32_t object, const std::string& name, bool hasUv);
+	bool grant (uint64_t pixels, uint64_t steps);
+	MapChannel channelOf (const ObjectViews::View& texmaps, int channel, bool& disabled);
 	StandardData readStandard (int32_t object);
-	std::unique_ptr<MapNode> readMap (int32_t object, const std::string& material, Role role, int depth, int& budget);
-	std::unique_ptr<MapNode> readBitmap (int32_t object, const std::string& material, Role role);
+	Surface readSurface (int32_t standard, bool hasUv);
+	Surface blend (int32_t object, Surface a, Surface b, bool hasUv);
+	Surface build (const std::vector<int32_t>& path, size_t& at, bool hasUv);
+	bool sameLook (int32_t a, int32_t b);
+	std::string nameOf (int32_t object);
+	MapPtr readMap (int32_t object, const std::string& material, Role role, int depth, int& budget);
+	MapPtr readBitmap (int32_t object, const std::string& material, Role role);
 	void readPlacement (int32_t object, const std::string& what, MapNode& node);
 	void readOutput (int32_t object, const std::string& what, bool relief, MapNode& node);
 	void convert (Entry& e);
@@ -692,6 +881,8 @@ struct LegacyMaterials::Baker
 	std::unordered_map<int32_t, ParamBlock> blocks;
 	ImageLibrary images;
 	uint64_t pixelsLeft;                                // a cuire, toutes textures
+	uint64_t stepsLeft;                                 // cartes a evaluer, un point a la fois
+	std::map<std::pair<int32_t, bool>, BlendMask> blendMasks;   // par (Blend, presence d'UV)
 	std::map<std::string, cgpbr::TextureRef> reliefs;   // par reliefKey ; sans image : constant
 };
 
@@ -703,12 +894,49 @@ const ParamBlock& LegacyMaterials::Baker::parameters (int32_t object)
 	return known != blocks.end () ? known->second : blocks.emplace (object, readParamBlock (scene, object)).first->second;
 }
 
+std::string LegacyMaterials::Baker::nameOf (int32_t object)
+{
+	const Chunk* base = views[object].find (0x4000);
+	return base ? utf16ToUtf8 (base->find (0x4001)) : std::string ();
+}
+
+// Prend sur ce qui reste a cuire et a evaluer, ou rien.
+bool LegacyMaterials::Baker::grant (uint64_t pixels, uint64_t steps)
+{
+	if (pixels > pixelsLeft || steps > stepsLeft)
+		return false;
+	pixelsLeft -= pixels;
+	stepsLeft -= steps;
+	return true;
+}
+
+// Carte et quantite d'un canal ; `disabled` si le canal porte une carte eteinte.
+MapChannel LegacyMaterials::Baker::channelOf (const ObjectViews::View& texmaps, int channel, bool& disabled)
+{
+	MapChannel out;
+	uint32_t enabled = 0xFFFFFFFFu;
+	if (const Chunk* c = texmaps.find (0x5003))
+		c->u32 (0, enabled);
+	const int32_t map = texmaps.reference (2 * (uint32_t)channel + 1);
+	disabled = map >= 0 && !((enabled >> channel) & 1u);
+	if (map < 0 || disabled)
+		return out;
+	float amount = 1.f;
+	const Chunk* own = texmaps.find ((uint16_t)(0x5100 + channel));
+	const Chunk* value = views[texmaps.reference (2 * (uint32_t)channel)].find (0x2501);
+	if (!(value && value->f32 (0, 1, &amount)) && own)
+		own->f32 (0, 1, &amount);
+	out.map = map;
+	out.amount = channel != kChannelRelief ? clamp01 (amount)
+		: std::isfinite (amount) ? std::max (-kMaxReliefAmount, std::min ((double)amount, kMaxReliefAmount)) : 0.0;
+	return out;
+}
+
 StandardData LegacyMaterials::Baker::readStandard (int32_t object)
 {
 	StandardData d;
 	const ObjectViews::View& o = views[object];
-	if (const Chunk* base = o.find (0x4000))
-		d.name = utf16ToUtf8 (base->find (0x4001));
+	d.name = nameOf (object);
 	if (d.name.empty ())
 		d.name = "max_material";
 	const std::string what = "material " + logName (d.name);
@@ -738,28 +966,15 @@ StandardData LegacyMaterials::Baker::readStandard (int32_t object)
 	if (!mk || !isTexmaps (*mk))
 		return d;
 	const ObjectViews::View& tm = views[maps];
-	uint32_t enabled = 0xFFFFFFFFu;
-	if (const Chunk* c = tm.find (0x5003))
-		c->u32 (0, enabled);
 	std::string ignored;
 	for (int c = 0; c < kChannels; ++c)
 	{
-		const int32_t map = tm.reference (2 * (uint32_t)c + 1);
-		if (map < 0)
-			continue;
-		if (!((enabled >> c) & 1u))
-		{
+		bool disabled = false;
+		d.channels[c] = channelOf (tm, c, disabled);
+		if (disabled)
 			report.once (what + ": disabled " + kChannelNames[c] + " map ignored");
+		if (d.channels[c].map < 0)
 			continue;
-		}
-		float amount = 1.f;
-		const Chunk* own = tm.find ((uint16_t)(0x5100 + c));
-		const Chunk* value = views[tm.reference (2 * (uint32_t)c)].find (0x2501);
-		if (!(value && value->f32 (0, 1, &amount)) && own)
-			own->f32 (0, 1, &amount);
-		d.channels[c].map = map;
-		d.channels[c].amount = c != kChannelRelief ? clamp01 (amount)
-			: std::isfinite (amount) ? std::max (-kMaxReliefAmount, std::min ((double)amount, kMaxReliefAmount)) : 0.0;
 		if (c != kChannelDiffuse && c != kChannelOpacity && c != kChannelRelief)
 			ignored += (ignored.empty () ? "" : ", ") + std::string (kChannelNames[c]);
 	}
@@ -768,7 +983,7 @@ StandardData LegacyMaterials::Baker::readStandard (int32_t object)
 	return d;
 }
 
-std::unique_ptr<MapNode> LegacyMaterials::Baker::readMap (int32_t object, const std::string& material,
+MapPtr LegacyMaterials::Baker::readMap (int32_t object, const std::string& material,
                                                           Role role, int depth, int& budget)
 {
 	if (object < 0)
@@ -786,7 +1001,7 @@ std::unique_ptr<MapNode> LegacyMaterials::Baker::readMap (int32_t object, const 
 		return readBitmap (object, material, role);
 
 	const ObjectViews::View& o = views[object];
-	auto node = std::make_unique<MapNode> ();
+	auto node = std::make_shared<MapNode> ();
 	if (isMask (*k))
 	{
 		node->kind = MapNode::Kind::mask;
@@ -809,13 +1024,13 @@ std::unique_ptr<MapNode> LegacyMaterials::Baker::readMap (int32_t object, const 
 			if (budget < 0)
 				break;
 		}
-		return node->children.empty () ? nullptr : std::move (node);
+		return node->children.empty () ? nullptr : node;
 	}
 	report.once (what + ": map class " + logName (k->name) + " not converted");
 	return nullptr;
 }
 
-std::unique_ptr<MapNode> LegacyMaterials::Baker::readBitmap (int32_t object, const std::string& material,
+MapPtr LegacyMaterials::Baker::readBitmap (int32_t object, const std::string& material,
                                                              Role role)
 {
 	const ObjectViews::View& o = views[object];
@@ -832,7 +1047,7 @@ std::unique_ptr<MapNode> LegacyMaterials::Baker::readBitmap (int32_t object, con
 	const std::string path = utf16ToUtf8 (stored);
 	if (path.empty ())
 		return refuse ("bitmap without a file name");
-	auto node = std::make_unique<MapNode> ();
+	auto node = std::make_shared<MapNode> ();
 	node->source = images.find (path, role != Role::colour);
 	if (!node->source)
 		return nullptr;
@@ -923,6 +1138,197 @@ void LegacyMaterials::Baker::readOutput (int32_t object, const std::string& what
 	if ((flags & ~2u) != 0 || pb.number (0, 1.0) != 1.0 || pb.number (1, 0.0) != 0.0
 	    || (!relief && pb.number (2, 1.0) != 1.0))
 		report.once (what + ": output adjustments not converted");
+}
+
+// ---------- Materiaux composes ----------------------------------------------------------
+
+// Vrai si deux materiaux Standard se convertissent a l'identique, au nom pres.
+bool LegacyMaterials::Baker::sameLook (int32_t a, int32_t b)
+{
+	if (a == b)
+		return true;
+	const int32_t objects[2] = { a, b };
+	const ParamBlock* values[2];
+	MapChannel maps[2][3];
+	for (int i = 0; i < 2; ++i)
+	{
+		const ClassKey* k = scene.object (objects[i]) ? scene.classOf ((size_t)objects[i]) : nullptr;
+		if (!k || !isStandardMtl (*k))
+			return false;
+		values[i] = &parameters (views[objects[i]].reference (0));
+		const int32_t texmaps = views[objects[i]].reference (1);
+		const int channels[3] = { kChannelDiffuse, kChannelOpacity, kChannelRelief };
+		for (size_t c = 0; c < 3; ++c)
+		{
+			bool disabled = false;
+			if (scene.object (texmaps))
+				maps[i][c] = channelOf (views[texmaps], channels[c], disabled);
+			if (maps[i][c].amount == 0.0)
+				maps[i][c] = MapChannel ();
+		}
+	}
+	const auto colour = [] (const ParamBlock& p) {
+		const auto it = p.params.find (1);
+		return it == p.params.end () ? std::array<float, 3> {} : it->second.v;
+	};
+	for (int c = 0; c < 3; ++c)
+		if (maps[0][c].map != maps[1][c].map || maps[0][c].amount != maps[1][c].amount)
+			return false;
+	return colour (*values[0]) == colour (*values[1])
+		&& values[0]->number (3, 0.0) == values[1]->number (3, 0.0)
+		&& values[0]->number (6, 1.0) == values[1]->number (6, 1.0);
+}
+
+Surface LegacyMaterials::Baker::readSurface (int32_t standard, bool hasUv)
+{
+	Surface s;
+	if (standard < 0)
+	{
+		s.data.name = "max_material";
+		report.once ("faces without a readable material, grey used");
+		return s;
+	}
+	s.data = readStandard (standard);
+	const MapChannel& diffuse = s.data.channels[kChannelDiffuse];
+	const MapChannel& opacity = s.data.channels[kChannelOpacity];
+	const MapChannel& relief = s.data.channels[kChannelRelief];
+	if (hasUv)
+	{
+		int budget = kMaxMapNodes;
+		if (diffuse.amount > 0.0)
+			s.diffuse = readMap (diffuse.map, s.data.name, Role::colour, 0, budget);
+		budget = kMaxMapNodes;
+		if (opacity.amount > 0.0)
+			s.opacity = readMap (opacity.map, s.data.name, Role::colour, 0, budget);
+		budget = kMaxMapNodes;
+		if (relief.amount != 0.0)
+			s.relief = readMap (relief.map, s.data.name, Role::height, 0, budget);
+	}
+	else if (diffuse.map >= 0 || opacity.map >= 0 || relief.map >= 0)
+		report.once ("material " + logName (s.data.name) + ": used by a mesh without UVs, colour only there");
+	return s;
+}
+
+const LegacyMaterials::Baker::BlendMask& LegacyMaterials::Baker::blendMask (int32_t object, const std::string& name, bool hasUv)
+{
+	const auto known = blendMasks.find ({ object, hasUv });
+	if (known != blendMasks.end ())
+		return known->second;
+	BlendMask& out = blendMasks[{ object, hasUv }];
+	const std::string what = "material " + logName (name);
+	const ObjectViews::View& o = views[object];
+	const ParamBlock& pb = parameters (o.reference (0));
+	out.part = clamp01 (pb.number (0, 0.0));
+	if (o.reference (3) < 0)
+		return out;
+	int budget = kMaxMapNodes;
+	if (hasUv)
+		out.map = readMap (o.reference (3), name, Role::colour, 0, budget);
+	const char* why = !hasUv ? "used by a mesh without UVs" : !out.map ? "blend mask not readable"
+		: !grant (0, kShareGrid * kShareGrid * stepsOf (out.map.get ())) ? "texture budget exhausted" : nullptr;
+	if (why)
+	{
+		report.once (what + ": " + why + ", first of its two materials used");
+		out.usable = false;
+		return out;
+	}
+	if (pb.number (3, 0.0) != 0.0)
+		report.once (what + ": mixing curve not converted");
+	const MapPtr share = mixed (nullptr, constantNode (1, 1, 1), out.map, 0.0);
+	out.part = 0.0;
+	for (int y = 0; y < kShareGrid; ++y)
+		for (int x = 0; x < kShareGrid; ++x)
+			out.part += mixAt (*share, (x + 0.5) / kShareGrid, (y + 0.5) / kShareGrid, true) / (kShareGrid * kShareGrid);
+	return out;
+}
+
+// Fond `a` et `b` selon le masque ou la quantite du Blend `object`.
+Surface LegacyMaterials::Baker::blend (int32_t object, Surface a, Surface b, bool hasUv)
+{
+	Surface out;
+	out.data.name = nameOf (object);
+	if (out.data.name.empty ())
+		out.data.name = a.data.name;
+	const std::string what = "material " + logName (out.data.name);
+	const BlendMask& selector = blendMask (object, out.data.name, hasUv);
+	if (!selector.usable)
+		return a;
+	const MapPtr& mask = selector.map;
+	const double amount = selector.part, part = selector.part;   // la quantite ne sert que sans masque
+
+	const auto colourOf = [] (const Surface& s) {
+		return layered (constantNode (s.data.diffuse[0], s.data.diffuse[1], s.data.diffuse[2]), s.diffuse,
+		                s.data.channels[kChannelDiffuse].amount);
+	};
+	const auto opacityOf = [] (const Surface& s) {
+		return layered (constantNode (s.data.opacity, s.data.opacity, s.data.opacity), s.opacity,
+		                s.data.channels[kChannelOpacity].amount);
+	};
+	out.diffuse = mixed (colourOf (a), colourOf (b), mask, amount);
+	out.opacity = mixed (opacityOf (a), opacityOf (b), mask, amount);
+
+	// Le materiau dominant sur une tuile d'UV.
+	const Surface& main = part > 0.5 ? b : a;
+
+	// Sans image, l'arbre se reduit a une valeur ; avec, elle sert de repli.
+	const auto settle = [] (MapPtr& tree, double fallback[3], int n, double t, const Surface& p, const Surface& q, bool colour) {
+		std::vector<const MapNode*> bitmaps;
+		collectBitmaps (tree.get (), bitmaps);
+		const Colour c = evaluate (*tree, 0.0, 0.0, true);
+		const double value[3] = { c.r, c.g, c.b };
+		for (int i = 0; i < n; ++i)
+			fallback[i] = bitmaps.empty () ? value[i]
+				: colour ? p.data.diffuse[i] * (1.0 - t) + q.data.diffuse[i] * t
+				         : p.data.opacity * (1.0 - t) + q.data.opacity * t;
+		if (bitmaps.empty ())
+			tree = nullptr;
+	};
+	settle (out.diffuse, out.data.diffuse, 3, part, a, b, true);
+	settle (out.opacity, &out.data.opacity, 1, part, a, b, false);
+
+	const double relief[2] = { a.relief ? a.data.channels[kChannelRelief].amount : 0.0,
+	                           b.relief ? b.data.channels[kChannelRelief].amount : 0.0 };
+	const double strongest = std::max (std::fabs (relief[0]), std::fabs (relief[1]));
+	if (strongest > 0.0)
+	{
+		out.relief = mixed (a.relief, b.relief, mask, amount);
+		for (int i = 0; i < 2; ++i)
+			out.relief->share[i] = relief[i] / strongest;
+		out.data.channels[kChannelRelief].amount = strongest;
+	}
+	out.data.glossiness = main.data.glossiness;
+	out.data.twoSided = a.data.twoSided || b.data.twoSided;
+	out.translucent = a.translucent || b.translucent || a.data.opacity < 1.0 || b.data.opacity < 1.0;
+
+	std::string approximate;
+	if (a.data.glossiness != b.data.glossiness)
+		approximate = std::string ("shininess of the ") + (part > 0.5 ? "second" : "first") + " one used everywhere";
+	if (strongest > 0.0)
+		approximate += std::string (approximate.empty () ? "" : ", ") + "reliefs mixed as heights";
+	if (a.data.twoSided != b.data.twoSided)
+		approximate += std::string (approximate.empty () ? "" : ", ") + "both made two-sided";
+	if (!approximate.empty ())
+		report.once (what + ": blend of two materials approximate: " + approximate);
+	return out;
+}
+
+// Surface decrite par `path` a partir de `at`, laisse apres elle.
+Surface LegacyMaterials::Baker::build (const std::vector<int32_t>& path, size_t& at, bool hasUv)
+{
+	const int32_t object = path[at], flags = path[at + 1];
+	at += 2;
+	const ClassKey* k = object < 0 ? nullptr : scene.classOf ((size_t)object);
+	Surface s;
+	if (k && isBlend (*k))
+	{
+		Surface a = build (path, at, hasUv);
+		Surface b = build (path, at, hasUv);
+		s = blend (object, std::move (a), std::move (b), hasUv);
+	}
+	else
+		s = readSurface (object, hasUv);
+	s.data.twoSided = s.data.twoSided || (flags & kTwoSided) != 0;
+	return s;
 }
 
 // ---------- Cuisson -----------------------------------------------------------------------
@@ -1093,9 +1499,9 @@ void LegacyMaterials::Baker::planColour (Entry& e)
 		return;
 	e.plan.layout = chooseLayout (e, colour);
 	e.plan.pixels = bakePixels (colour, e.base.inverse (), e.plan.layout.region);
-	e.plan.granted = e.plan.pixels <= pixelsLeft;
-	if (e.plan.granted)
-		pixelsLeft -= e.plan.pixels;
+	const uint64_t opacity = stepsOf (e.opacity.get ());
+	e.plan.steps = stepsOf (e.diffuse.get ()) + opacity;
+	e.plan.granted = grant (e.plan.pixels, e.plan.pixels * e.plan.steps + kAlphaGrid * kAlphaGrid * opacity);
 }
 
 void LegacyMaterials::Baker::convert (Entry& e)
@@ -1142,9 +1548,9 @@ void LegacyMaterials::Baker::convert (Entry& e)
 			const uint64_t own = bakePixels (colour, toRaw, layout.region);
 			const uint64_t extra = pixels > e.plan.pixels ? pixels - e.plan.pixels : 0;
 			if (common.exact && reduction (common.region, density) >= layout.scale && e.plan.granted
-			    && pixels <= std::max (kMaxColourGrowth * own, kSmallColourImage) && extra <= pixelsLeft)
+			    && pixels <= std::max (kMaxColourGrowth * own, kSmallColourImage)
+			    && grant (extra, extra * (stepsOf (e.diffuse.get ()) + stepsOf (e.opacity.get ()))))
 			{
-				pixelsLeft -= extra;
 				layout = common;
 				if (keepBytes)
 					report.once (what + ": colour image baked again over several tiles to match its relief");
@@ -1236,17 +1642,20 @@ bool LegacyMaterials::Baker::bakeColour (Entry& e, MaterialPbr& material, std::s
 	{
 		// Lu au plus proche voisin : le filtrage cree des valeurs intermediaires
 		// au bord d'un pochoir pourtant binaire.
-		constexpr int kGrid = 256;
-		int middle = 0;
-		for (int y = 0; y < kGrid; ++y)
-			for (int x = 0; x < kGrid; ++x)
-			{
-				double u = 0, v = 0;
-				rawAt (e.baked, toRaw, (x + 0.5) / kGrid, (y + 0.5) / kGrid, u, v);
-				const double a = alphaAt (u, v, true);
-				middle += a > 0.125 && a < 0.875;
-			}
-		material.SetAlphaMode (4 * middle > kGrid * kGrid ? cgpbr::AlphaMode::blend : cgpbr::AlphaMode::mask);
+		std::atomic<int> middle { 0 };
+		cgmesh_internal::ParallelRanges ((unsigned int)kAlphaGrid, 16u, [&] (unsigned int begin, unsigned int end) {
+			int here = 0;
+			for (unsigned int y = begin; y < end; ++y)
+				for (int x = 0; x < kAlphaGrid; ++x)
+				{
+					double u = 0, v = 0;
+					rawAt (e.baked, toRaw, (x + 0.5) / kAlphaGrid, (y + 0.5) / kAlphaGrid, u, v);
+					const double a = alphaAt (u, v, true);
+					here += a > 0.125 && a < 0.875;
+				}
+			middle += here;
+		});
+		material.SetAlphaMode (e.translucent || 4 * middle > kAlphaGrid * kAlphaGrid ? cgpbr::AlphaMode::blend : cgpbr::AlphaMode::mask);
 		factors.baseColor[3] = 1.f;
 	}
 
@@ -1294,6 +1703,8 @@ struct KeyWriter
 		add (n->wrap[1]);
 		add (n->invert);
 		add (n->gain);
+		for (double v : { n->constant.r, n->constant.g, n->constant.b, n->constant.a, n->strength, n->amount, n->share[0], n->share[1] })
+			add (v);
 		add (n->children.size ());
 		for (const auto& c : n->children)
 			addTree (c.get ());
@@ -1342,12 +1753,11 @@ bool LegacyMaterials::Baker::bakeRelief (const Entry& e, cgpbr::TextureRef& ref)
 	unsigned int size[2] = { 1, 1 };
 	imageSize (e, bitmaps, e.baked, what, size);
 	const uint64_t pixels = (uint64_t)size[0] * size[1];
-	if (pixels > pixelsLeft)
+	if (!grant (pixels, pixels * stepsOf (e.relief.get ())))
 	{
 		report.once (what + ": texture budget exhausted, relief ignored");
 		return false;
 	}
-	pixelsLeft -= pixels;
 
 	const Affine toRaw = e.base.inverse ();
 	std::vector<float> heights ((size_t)pixels);
@@ -1431,87 +1841,182 @@ LegacyMaterials::~LegacyMaterials () = default;
 
 size_t LegacyMaterials::size () const { return m_entries.size (); }
 
-// Materiau effectif : objet Standard, ou -1.
-int32_t LegacyMaterials::resolve (int32_t object, uint32_t faceId)
+bool LegacyMaterials::usesNormals (int32_t object)
 {
-	for (int depth = 0; depth < kMaxSubMtlDepth; ++depth)
+	if (!m_upwardKnown)
 	{
-		const Chunk* o = m_scene.object (object);
-		const ClassKey* k = o ? m_scene.classOf ((size_t)object) : nullptr;
-		if (!k)
-			return -1;
-		if (isStandardMtl (*k))
-			return object;
-		if (!isMultiMtl (*k))
+		// En remontant les references depuis chaque Top/Bottom : un seul parcours, quels
+		// que soient les partages et les boucles.
+		m_upwardKnown = true;
+		std::vector<int32_t> pending;
+		for (size_t i = 0; i < m_scene.objects.size (); ++i)
 		{
-			m_report.once ("material class " + logName (k->name) + " not converted, grey used");
-			return -1;
+			const ClassKey* k = m_scene.classOf (i);
+			if (k && isTopBottom (*k))
+				pending.push_back ((int32_t)i);
 		}
-		// Nombre d'emplacements, vides compris : c'est lui, le module. Une liste creuse
-		// peut en declarer davantage qu'elle n'en nomme.
-		const ObjectViews::View& multi = m_baker->views[object];
-		uint32_t count = multi.slots;
-		if (!multi.find (0x2034))
+		std::unordered_map<int32_t, std::vector<int32_t>> parents;
+		for (size_t i = 0; !pending.empty () && i < m_scene.objects.size (); ++i)
 		{
-			uint32_t declared = 0;
-			const Chunk* c = multi.find (0x4002);
-			if (c && c->u32 (0, declared) && declared != 0)
-				count = declared;
+			const ClassKey* k = m_scene.classOf (i);
+			if (k && (isMultiMtl (*k) || isDoubleSided (*k) || isBlend (*k) || isTopBottom (*k)))
+				for (const auto& r : m_baker->views[(int32_t)i].references)
+					parents[r.second].push_back ((int32_t)i);
 		}
-		const int32_t next = count > 0 ? multi.reference (faceId % count) : -1;
-		if (next < 0)
-			return -1;
-		object = next;
+		while (!pending.empty ())
+		{
+			const int32_t o = pending.back ();
+			pending.pop_back ();
+			if (!m_upward.insert (o).second)
+				continue;
+			const auto p = parents.find (o);
+			if (p != parents.end ())
+				pending.insert (pending.end (), p->second.begin (), p->second.end ());
+		}
 	}
-	m_report.once ("sub-materials nested too deeply, grey used");
-	return -1;
+	return m_upward.count (object) != 0;
 }
 
-unsigned int LegacyMaterials::entryFor (int32_t object, uint32_t faceId, bool hasUv)
+// Le materiau que montre une face, en paires (objet, drapeaux) ajoutees a `path` : un
+// objet Standard, ou -1 ; ou bien un Blend, suivi de ses deux materiaux.
+void LegacyMaterials::resolve (int32_t object, uint32_t faceId, double up, int depth, int& blends,
+                               std::vector<int32_t>& path)
 {
-	const int32_t standard = resolve (object, faceId);
-	const int64_t key = 2 * (int64_t)standard + (hasUv ? 1 : 0);
-	const auto known = m_index.find (key);
+	int32_t flags = 0;
+	const auto end = [&] (int32_t o) { path.push_back (o); path.push_back (flags); };
+	// Une fois par objet : le texte n'est pas recompose pour chaque face.
+	const auto tell = [&] (const char* text) {
+		if (m_told.insert (object).second)
+			m_report.once ("material " + logName (m_baker->nameOf (object)) + ": " + text);
+	};
+	for (; depth < kMaxSubMtlDepth; ++depth)
+	{
+		const ClassKey* k = m_scene.object (object) ? m_scene.classOf ((size_t)object) : nullptr;
+		if (!k)
+			return end (-1);
+		if (isStandardMtl (*k))
+			return end (object);
+		const ObjectViews::View& o = m_baker->views[object];
+		if (isMultiMtl (*k))
+		{
+			// Nombre d'emplacements, vides compris : c'est lui, le module. Une liste creuse
+			// peut en declarer davantage qu'elle n'en nomme.
+			uint32_t count = o.slots;
+			if (!o.find (0x2034))
+			{
+				uint32_t declared = 0;
+				const Chunk* c = o.find (0x4002);
+				if (c && c->u32 (0, declared) && declared != 0)
+					count = declared;
+			}
+			object = count > 0 ? o.reference (faceId % count) : -1;
+			continue;
+		}
+		if (!isDoubleSided (*k) && !isTopBottom (*k) && !isBlend (*k))
+		{
+			m_report.once ("material class " + logName (k->name) + " not converted, grey used");
+			return end (-1);
+		}
+
+		const ParamBlock& pb = m_baker->parameters (o.reference (0));
+		int32_t first = o.reference (1), second = o.reference (2);
+		if (first < 0 || second < 0)
+		{
+			if (first >= 0 || second >= 0)
+				tell ("one of its two materials is missing, the other used");
+			object = std::max (first, second);
+			continue;
+		}
+		if (isDoubleSided (*k))
+		{
+			if (m_told.count (object) == 0)
+			{
+				if (pb.number (0, 0.0) != 0.0)
+					m_report.once ("material " + logName (m_baker->nameOf (object)) + ": translucency not converted");
+				if (!m_baker->sameLook (first, second))
+					tell ("its back side has another material, the front one used on both sides");
+				m_told.insert (object);
+			}
+			flags |= kTwoSided;
+			object = first;
+			continue;
+		}
+		if (isTopBottom (*k))
+		{
+			if (pb.number (1, 0.0) != 0.0)
+				tell ("top and bottom materials split face by face, gradual limit not converted");
+			object = up > pb.number (0, 0.0) ? first : second;
+			continue;
+		}
+		const double amount = clamp01 (pb.number (0, 0.0));
+		if (o.reference (3) < 0 && (amount == 0.0 || amount == 1.0))
+		{
+			object = amount == 0.0 ? first : second;
+			continue;
+		}
+		if (--blends < 0)
+		{
+			tell ("too many blended materials, first one used");
+			object = first;
+			continue;
+		}
+		// Un materiau illisible laisse la place a l'autre.
+		const size_t start = path.size ();
+		end (object);
+		const size_t a = path.size ();
+		resolve (first, faceId, up, depth + 1, blends, path);
+		const size_t b = path.size ();
+		resolve (second, faceId, up, depth + 1, blends, path);
+		if (path[a] < 0 || path[b] < 0)
+		{
+			tell ("one of its two materials is missing, the other used");
+			if (path[b] < 0)
+				path.resize (b);
+			else
+				path.erase (path.begin () + (std::ptrdiff_t)a, path.begin () + (std::ptrdiff_t)b);
+			path[a + 1] |= flags;
+			path.erase (path.begin () + (std::ptrdiff_t)start, path.begin () + (std::ptrdiff_t)a);
+		}
+		return;
+	}
+	m_report.once ("sub-materials nested too deeply, grey used");
+	end (-1);
+}
+
+unsigned int LegacyMaterials::entryFor (int32_t object, uint32_t faceId, bool hasUv, double up)
+{
+	std::vector<int32_t> path;
+	int blends = kMaxBlends;
+	resolve (object, faceId, up, 0, blends, path);
+	path.push_back (hasUv ? 1 : 0);
+	auto known = m_index.find (path);
+	// Deux Multi/Sub-Object fondus donnent un materiau par couple d'emplacements : passe
+	// le plafond, les fondus laissent la place a leur premier materiau.
+	if (known == m_index.end () && m_mixedEntries >= kMaxMixedEntries)
+	{
+		path.clear ();
+		blends = 0;
+		resolve (object, faceId, up, 0, blends, path);
+		path.push_back (hasUv ? 1 : 0);
+		known = m_index.find (path);
+	}
 	if (known != m_index.end ())
 		return known->second;
+	m_mixedEntries += path.size () > 3;
 
 	Entry e;
-	if (standard >= 0)
-	{
-		e.data = m_baker->readStandard (standard);
-		const MapChannel& diffuse = e.data.channels[kChannelDiffuse];
-		const MapChannel& opacity = e.data.channels[kChannelOpacity];
-		const MapChannel& relief = e.data.channels[kChannelRelief];
-		if (hasUv)
-		{
-			int budget = kMaxMapNodes;
-			if (diffuse.amount > 0.0)
-				e.diffuse = m_baker->readMap (diffuse.map, e.data.name, Role::colour, 0, budget);
-			budget = kMaxMapNodes;
-			if (opacity.amount > 0.0)
-				e.opacity = m_baker->readMap (opacity.map, e.data.name, Role::colour, 0, budget);
-			budget = kMaxMapNodes;
-			if (relief.amount != 0.0)
-				e.relief = m_baker->readMap (relief.map, e.data.name, Role::height, 0, budget);
-			std::vector<const MapNode*> bitmaps;
-			collectBitmaps (e.diffuse.get (), bitmaps);
-			collectBitmaps (e.opacity.get (), bitmaps);
-			collectBitmaps (e.relief.get (), bitmaps);
-			// Repere p = UV brutes si le placement de la premiere image ecrase le plan.
-			if (!bitmaps.empty () && bitmaps.front ()->placement.invertible ())
-				e.base = bitmaps.front ()->placement;
-		}
-		else if (diffuse.map >= 0 || opacity.map >= 0 || relief.map >= 0)
-			m_report.once ("material " + logName (e.data.name) + ": used by a mesh without UVs, colour only there");
-	}
-	else
-	{
-		e.data.name = "max_material";
-		m_report.once ("faces without a readable material, grey used");
-	}
+	size_t at = 0;
+	static_cast<Surface&> (e) = m_baker->build (path, at, hasUv);
+	std::vector<const MapNode*> bitmaps;
+	collectBitmaps (e.diffuse.get (), bitmaps);
+	collectBitmaps (e.opacity.get (), bitmaps);
+	collectBitmaps (e.relief.get (), bitmaps);
+	// Repere p = UV brutes si le placement de la premiere image ecrase le plan.
+	if (!bitmaps.empty () && bitmaps.front ()->placement.invertible ())
+		e.base = bitmaps.front ()->placement;
 	m_entries.push_back (std::move (e));
 	const unsigned int index = (unsigned int)m_entries.size () - 1;
-	m_index.emplace (key, index);
+	m_index.emplace (std::move (path), index);
 	return index;
 }
 

@@ -21,6 +21,7 @@
 #pragma warning(push)
 #pragma warning(disable: 4505)
 #endif
+#include "../../../src/cgimg/stb_image_alloc.h"
 #include <stb/stb_image.h>
 #ifdef _MSC_VER
 #pragma warning(pop)

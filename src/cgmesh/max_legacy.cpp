@@ -125,6 +125,7 @@ private:
 		std::vector<float> positions;         // monde
 		std::vector<uint32_t> corners;
 		std::vector<uint32_t> smoothing;      // par face
+		std::vector<uint32_t> ids;            // par face, ID de materiau ; vide apres assignMaterials
 		std::vector<unsigned int> entries;    // par face, entree de LegacyMaterials
 		std::vector<float> uvs;               // 2 par coin, brutes ; vide sans UV
 	};
@@ -157,7 +158,8 @@ private:
 	const MeshBlocks& meshOf (int32_t object);
 	bool withinBudget ();
 	bool readObject (int32_t object, int32_t material, RawMesh& mesh, std::string& err);
-	bool readMesh (const MeshBlocks& blocks, int32_t material, RawMesh& mesh, std::string& err);
+	bool readMesh (const MeshBlocks& blocks, RawMesh& mesh, std::string& err);
+	void assignMaterials (int32_t material, RawMesh& mesh);
 	void cornerNormals (const RawMesh& mesh, std::vector<float>& normals);
 	LegacyPart weld (RawMesh& mesh, const std::vector<unsigned int>& materialOf, const std::vector<char>& relief);
 
@@ -385,7 +387,7 @@ bool Reader::readObject (int32_t object, int32_t material, RawMesh& mesh, std::s
 	else
 		base = meshOf (baseIndex);
 	if (!derived)
-		return readMesh (base, material, mesh, err);
+		return readMesh (base, mesh, err);
 
 	EditedMesh edited;
 	std::string note;
@@ -393,10 +395,10 @@ bool Reader::readObject (int32_t object, int32_t material, RawMesh& mesh, std::s
 		return false;
 	if (!note.empty ())
 		m_notes.add (mesh.name, ": " + note);
-	return readMesh (edited.blocks (), material, mesh, err);
+	return readMesh (edited.blocks (), mesh, err);
 }
 
-bool Reader::readMesh (const MeshBlocks& blocks, int32_t material, RawMesh& mesh, std::string& err)
+bool Reader::readMesh (const MeshBlocks& blocks, RawMesh& mesh, std::string& err)
 {
 	const Chunk* vc = blocks.vertices;
 	const Chunk* fc = blocks.faces;
@@ -438,10 +440,9 @@ bool Reader::readMesh (const MeshBlocks& blocks, int32_t material, RawMesh& mesh
 
 	mesh.corners.resize ((size_t)nf * 3);
 	mesh.smoothing.resize (nf);
-	mesh.entries.resize (nf);
+	mesh.ids.resize (nf);
 	if (hasUv)
 		mesh.uvs.resize ((size_t)nf * 6);
-	std::unordered_map<uint32_t, unsigned int> entryOfId;
 	// Seuls les sommets designes par une face sont repris, dans l'ordre de leur
 	// premier usage : le cout d'un noeud suit ses faces, quel que soit le nombre de
 	// sommets du maillage. Table directe quand elle reste petite devant les faces.
@@ -485,12 +486,40 @@ bool Reader::readMesh (const MeshBlocks& blocks, int32_t material, RawMesh& mesh
 		fc->u32 (off + 12, mesh.smoothing[f]);
 		uint32_t flags = 0;
 		fc->u32 (off + 16, flags);
-		const uint32_t id = flags >> 16;
-		const auto known = entryOfId.find (id);
-		mesh.entries[f] = known != entryOfId.end () ? known->second
-			: entryOfId.emplace (id, m_materials.entryFor (material, id, hasUv)).first->second;
+		mesh.ids[f] = flags >> 16;
 	}
 	return true;
+}
+
+// Materiau de chaque face d'un maillage deja place dans le monde.
+void Reader::assignMaterials (int32_t material, RawMesh& mesh)
+{
+	const bool hasUv = !mesh.uvs.empty ();
+	mesh.entries.resize (mesh.ids.size ());
+	if (m_materials.usesNormals (material))
+	{
+		std::vector<float> normals;
+		cornerNormals (mesh, normals);
+		for (size_t f = 0; f < mesh.ids.size (); ++f)
+		{
+			double sum[3] = { 0, 0, 0 };
+			for (size_t c = 0; c < 9; ++c)
+				sum[c % 3] += normals[9 * f + c];
+			const double length = std::sqrt (sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+			mesh.entries[f] = m_materials.entryFor (material, mesh.ids[f], hasUv, length > 0.0 ? sum[2] / length : 0.0);
+		}
+	}
+	else
+	{
+		std::unordered_map<uint32_t, unsigned int> entryOfId;
+		for (size_t f = 0; f < mesh.ids.size (); ++f)
+		{
+			const auto known = entryOfId.find (mesh.ids[f]);
+			mesh.entries[f] = known != entryOfId.end () ? known->second
+				: entryOfId.emplace (mesh.ids[f], m_materials.entryFor (material, mesh.ids[f], hasUv)).first->second;
+		}
+	}
+	mesh.ids = std::vector<uint32_t> ();
 }
 
 // Normales par coin (3 flottants), unitaires.
@@ -724,6 +753,7 @@ bool Reader::convert (LegacyModel& model)
 					std::swap (mesh.uvs[6 * f + 3], mesh.uvs[6 * f + 5]);
 				}
 			}
+		assignMaterials (mtl == refs.end () ? -1 : mtl->second, mesh);
 		for (size_t c = 0; 2 * c < mesh.uvs.size (); ++c)
 			m_materials.extend (mesh.entries[c / 3], mesh.uvs[2 * c], mesh.uvs[2 * c + 1]);
 		meshes.push_back (std::move (mesh));

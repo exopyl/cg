@@ -1078,6 +1078,7 @@ bool VMeshesIO::export_3ds(VMeshes& vm, const char* filename)
 #include <vector>
 
 #include <nlohmann/json.hpp>
+#include "cgimg/stb_image_alloc.h"
 #include <stb/stb_image.h>
 #include <tinygltf/tiny_gltf.h>
 

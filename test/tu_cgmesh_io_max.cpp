@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -19,6 +20,7 @@
 #include "../src/cgmesh/vmeshes_io.h"
 #include "../src/cgmesh/mesh.h"
 #include "../src/cgmesh/material.h"
+#include "../src/cgmesh/material_convert.h"
 #include "../src/cgmesh/material_pbr.h"
 #include "../src/cgmesh/max_file.h"
 #include "../src/cgmesh/max_legacy.h"
@@ -41,6 +43,8 @@
 //   * legacy_maps.max : un carre par arbre de cartes (max_legacy_materials.cpp) ;
 //   * legacy_relief_r1.max et _r2.max : un carre par cas de relief ;
 //   * legacy_relief_limits.max : couleurs et reliefs face aux plafonds ;
+//   * legacy_mixed.max : un noeud par cas de Double Sided, Blend et Top/Bottom, et par
+//     format d'image ;
 //   * legacy_repeated.max et legacy_repeated_edit.max : un maillage repete au-dela du
 //     plafond, le second sous un Edit Mesh ;
 //   * legacy_edit_mesh.max : un noeud par effet d'un Edit Mesh, avec le maillage attendu,
@@ -528,16 +532,18 @@ using Rgba = std::vector<int>;
 const Rgba kRed = { 200, 0, 0, 255 }, kGreen = { 0, 160, 0, 255 }, kBlue = { 0, 0, 240, 255 },
            kGrey = { 80, 80, 80, 255 }, kFlat = { 250, 240, 10, 255 };
 
-class TEST_cgmesh_io_max_maps : public ::testing::Test
+// Carres [0, 1]^2 portant chacun le materiau de leur nom.
+class PaintedSquares : public ::testing::Test
 {
 protected:
+	explicit PaintedSquares (const char* file) : m_file (file) {}
+
 	void SetUp () override
 	{
 		::testing::internal::CaptureStderr ();
-		const bool ok = VMeshesIO::load (m_vm, "./test/data/max/legacy_maps.max");
+		const bool ok = VMeshesIO::load (m_vm, m_file);
 		m_err = ::testing::internal::GetCapturedStderr ();
 		ASSERT_TRUE (ok) << m_err;
-		ASSERT_EQ (m_vm.GetNMeshes (), 12u) << "un sommet non fini que rien ne designe ne compte pas";
 	}
 
 	const MaterialPbr* material (const std::string& name)
@@ -587,6 +593,21 @@ protected:
 
 	VMeshes m_vm;
 	std::string m_err;
+
+private:
+	const char* m_file;
+};
+
+class TEST_cgmesh_io_max_maps : public PaintedSquares
+{
+protected:
+	TEST_cgmesh_io_max_maps () : PaintedSquares ("./test/data/max/legacy_maps.max") {}
+
+	void SetUp () override
+	{
+		PaintedSquares::SetUp ();
+		ASSERT_EQ (m_vm.GetNMeshes (), 12u) << "un sommet non fini que rien ne designe ne compte pas";
+	}
 };
 
 }  // namespace
@@ -704,6 +725,49 @@ TEST_F (TEST_cgmesh_io_max_maps, overflowing_uvs_become_zero)
 // Une pente de 0,2 par texel, sur 2 texels de profondeur (kReliefDepth) : pente 0,4,
 // normale (-0,4 ; 0 ; 1) / 1,0770, soit les octets 80, 128, 246.
 
+// Materiaux composes et formats d'images : legacy_mixed.max.
+class TEST_cgmesh_io_max_mixed : public PaintedSquares
+{
+protected:
+	TEST_cgmesh_io_max_mixed () : PaintedSquares ("./test/data/max/legacy_mixed.max") {}
+
+	bool said (const std::string& material, const std::string& text) const
+	{
+		return m_err.find ("material \"" + material + "\": " + text) != std::string::npos;
+	}
+
+	// Teinte unie, en sRGB, sans image de couleur.
+	void expectPlain (const std::string& name, double r, double g, double b, bool twoSided)
+	{
+		SCOPED_TRACE (name);
+		const MaterialPbr* m = material (name);
+		ASSERT_NE (m, nullptr) << m_err;
+		EXPECT_FALSE (m->HasMap (cgpbr::MapSlot::base_color));
+		const double expected[3] = { r, g, b };
+		for (int k = 0; k < 3; ++k)
+			EXPECT_NEAR (m->GetFactors ().baseColor[k], cgpbr::srgbToLinear (expected[k]), 1e-5);
+		EXPECT_EQ (m->IsDoubleSided (), twoSided);
+	}
+
+	// Materiau des faces d'un cube, par la verticale de leur normale : +1, 0, -1.
+	std::map<int, std::set<std::string>> bySide (const std::string& name)
+	{
+		std::map<int, std::set<std::string>> out;
+		Mesh* m = partNamed (m_vm, name);
+		if (!m)
+			return out;
+		for (unsigned int f = 0; f < m->GetNFaces (); ++f)
+		{
+			float p[3][3];
+			for (unsigned int c = 0; c < 3; ++c)
+				m->GetVertex ((unsigned int)m->GetFaceVertex (f, c), p[c]);
+			const float nz = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
+			out[nz > 1.f ? 1 : nz < -1.f ? -1 : 0].insert (m->GetMaterial (m->GetFaceMaterialId (f))->GetName ());
+		}
+		return out;
+	}
+};
+
 class LegacyRelief : public ::testing::TestWithParam<const char*>
 {
 protected:
@@ -734,6 +798,299 @@ protected:
 	VMeshes m_vm;
 	std::string m_err;
 };
+
+TEST_F (TEST_cgmesh_io_max_mixed, a_double_sided_material_shows_its_front_on_both_sides)
+{
+	for (const char* name : { "TwoSame", "TwoColours", "TwoShine", "TwoGlass", "TwoLucent", "TwoDeep", "TwoMulti" })
+		expectPlain (name, 1, 0, 0, true);
+	EXPECT_EQ (material ("TwoGlass")->GetFactors ().baseColor[3], 1.f);
+	expectPlain ("TwoOff", 1, 0, 0, true);
+	expectPlain ("TwoZero", 1, 0, 0, true);
+	expectSeen ("TwoMaps", 0.2, 0.8, kRed);
+	EXPECT_TRUE (material ("TwoMaps")->IsDoubleSided ());
+
+	const char* const differs = "its back side has another material, the front one used on both sides";
+	for (const char* name : { "TwoColours", "TwoMaps", "TwoAmounts", "TwoSwitched", "TwoShine", "TwoGlass", "TwoDeepOuter", "TwoMultiOuter" })
+		EXPECT_TRUE (said (name, differs)) << name << "\n" << m_err;
+	for (const char* name : { "TwoSame", "TwoOff", "TwoZero", "TwoDeepInner", "TwoLucent", "TwoNoBack", "TwoNoFront" })
+		EXPECT_FALSE (said (name, differs)) << name;
+	EXPECT_TRUE (said ("TwoLucent", "translucency not converted"));
+	EXPECT_FALSE (said ("TwoSame", "translucency"));
+}
+
+TEST_F (TEST_cgmesh_io_max_mixed, a_missing_side_leaves_the_other)
+{
+	for (const char* name : { "TwoNoBack", "TwoNoFront" })
+	{
+		expectPlain (name, 1, 0, 0, false);
+		EXPECT_TRUE (said (name, "one of its two materials is missing, the other used")) << name;
+	}
+	EXPECT_FALSE (said ("TwoNone", "one of its two materials"));
+	EXPECT_NE (pbrNamed (*partNamed (m_vm, "TwoNone"), "max_material"), nullptr);
+}
+
+TEST_F (TEST_cgmesh_io_max_mixed, a_blend_follows_its_mask)
+{
+	// soft.png : 0,2 0,4 0,6 0,8 ; rampe lineaire entre deux centres de texel.
+	const auto between = [] (const Rgba& a, const Rgba& b, double t) {
+		Rgba c;
+		for (size_t k = 0; k < 4; ++k)
+			c.push_back ((int)std::lround (a[k] + (b[k] - a[k]) * t));
+		return c;
+	};
+	expectSeen ("MixGrey", 0.125, 0.875, between (kRed, kFlat, 0.2));
+	expectSeen ("MixGrey", 0.875, 0.125, between (kGrey, kFlat, 0.8));
+	expectSeen ("MixInverted", 0.125, 0.875, between (kRed, kFlat, 0.8));
+	expectSeen ("MixCurve", 0.125, 0.875, between (kRed, kFlat, 0.2));
+	EXPECT_TRUE (said ("MixCurve", "mixing curve not converted"));
+	EXPECT_FALSE (said ("MixGrey", "mixing curve")) << m_err;
+	EXPECT_FALSE (said ("MixGrey", "blend of two materials approximate")) << "meme brillance, aucun relief";
+	EXPECT_EQ (material ("MixGrey")->GetAlphaMode (), cgpbr::AlphaMode::opaque);
+}
+
+TEST_F (TEST_cgmesh_io_max_mixed, a_blend_mask_keeps_its_own_placement)
+{
+	// Masque etire : blanc jusqu'a u = 0,5, noir ensuite, a l'echelle 0,5.
+	expectSeen ("MixPlaced", 0.3, 0.8, kFlat);
+	expectSeen ("MixPlaced", 0.7, 0.8, kGreen);
+
+	// Tuile unique sur [0,25 ; 0,75] : hors d'elle le masque est noir, blanc s'il est inverse.
+	expectSeen ("MixOutside", 0.2, 0.8, kRed);
+	expectSeen ("MixOutside", 0.35, 0.8, kFlat);
+	expectSeen ("MixOutside", 0.8, 0.8, kGreen);
+	expectSeen ("MixOutsideInverted", 0.2, 0.8, kFlat);
+	expectSeen ("MixOutsideInverted", 0.35, 0.8, kRed);
+	expectSeen ("MixOutsideInverted", 0.8, 0.8, kFlat);
+}
+
+TEST_F (TEST_cgmesh_io_max_mixed, a_blend_without_a_mask_uses_its_amount)
+{
+	expectPlain ("MixPart", 0.75, 0, 0.25, false);
+	expectPlain ("MixNested", 0.25, 0.5, 0.25, false);
+	expectPlain ("MixFirst", 1, 0, 0, false);
+	expectPlain ("MixSecond", 0, 0, 1, false);
+	expectPlain ("MixEqual", 1, 0, 0, false);
+	expectPlain ("MixSided", 0.5, 0, 0.5, true);
+	expectSeen ("MixPlain", 0.125, 0.5, { 204, 0, 51, 255 });
+	expectSeen ("MixMasked", 0.125, 0.5, { 204, 0, 51, 255 });   // le masque remplace la quantite
+
+	// Rouge du materiau a moitie sous quad.png, puis un quart de flat.png.
+	expectSeen ("MixPartMaps", 0.2, 0.8, { (int)std::lround (0.75 * (255 + 200) / 2 + 0.25 * 250), 60, 3, 255 });
+}
+
+TEST_F (TEST_cgmesh_io_max_mixed, a_blend_with_a_transparent_material_blends_its_opacity)
+{
+	expectSeen ("MixGlass", 0.2, 0.5, { 0, 0, 255, 128 });
+	expectSeen ("MixGlass", 0.8, 0.5, { 255, 0, 0, 255 });
+	EXPECT_EQ (material ("MixGlass")->GetAlphaMode (), cgpbr::AlphaMode::blend);
+	EXPECT_EQ (material ("MixGlassSmall")->GetAlphaMode (), cgpbr::AlphaMode::blend) << "transparent sur un huitieme";
+	EXPECT_EQ (material ("MixPlain")->GetAlphaMode (), cgpbr::AlphaMode::opaque);
+}
+
+TEST_F (TEST_cgmesh_io_max_mixed, a_blend_keeps_one_shininess_and_says_it)
+{
+	const float dull = material ("MixShine")->GetFactors ().roughness, shiny = material ("MixShineSecond")->GetFactors ().roughness;
+	EXPECT_NEAR (dull, std::sqrt (std::sqrt (2.0 / (2.0 + 2.0))), 1e-5);
+	EXPECT_NEAR (shiny, std::sqrt (std::sqrt (2.0 / (512.0 + 2.0))), 1e-5);
+	EXPECT_TRUE (said ("MixShine", "blend of two materials approximate: shininess of the first one used everywhere\n")) << m_err;
+	EXPECT_TRUE (said ("MixShineSecond", "blend of two materials approximate: shininess of the second one used everywhere\n"));
+}
+
+TEST_F (TEST_cgmesh_io_max_mixed, blended_reliefs_are_heights)
+{
+	// flat.png vaut (250 + 240 + 10) / 765 : le relief restant est celui du premier materiau.
+	const auto slope = [&] (const char* name) {
+		const Img& n = *material (name)->GetMap (cgpbr::MapSlot::normal).image;
+		const unsigned char* p = n.data () + 4 * (n.width () * (n.height () / 2) + n.width () / 2);
+		return -(p[0] / 127.5 - 1.0) / (p[2] / 127.5 - 1.0) * material (name)->GetFactors ().normalScale;
+	};
+	ASSERT_TRUE (material ("MixRelief")->HasMap (cgpbr::MapSlot::normal));
+	ASSERT_TRUE (material ("MixReliefs")->HasMap (cgpbr::MapSlot::normal));
+	EXPECT_FLOAT_EQ (material ("MixRelief")->GetFactors ().normalScale, 0.5f);
+	EXPECT_FLOAT_EQ (material ("MixReliefs")->GetFactors ().normalScale, 1.f);
+	const double full = slope ("MixReliefs") / (0.5 * 0.25 + 0.5 * 1.0);
+	EXPECT_GT (std::fabs (full), 0.1);
+	EXPECT_NEAR (slope ("MixRelief"), full * 0.5 * (1.0 - 500.0 / 765.0), 0.02);
+	EXPECT_TRUE (said ("MixRelief", "blend of two materials approximate: reliefs mixed as heights\n")) << m_err;
+}
+
+TEST_F (TEST_cgmesh_io_max_mixed, an_unusable_part_of_a_blend_leaves_the_other_material)
+{
+	expectPlain ("MixLost", 1, 0, 0, false);
+	EXPECT_TRUE (said ("MixLostOuter", "blend mask not readable, first of its two materials used")) << m_err;
+	expectPlain ("MixBare", 1, 0, 0, false);
+	EXPECT_TRUE (said ("MixBareOuter", "used by a mesh without UVs, first of its two materials used")) << m_err;
+	for (const char* name : { "MixUnknown", "MixUnknownSecond", "MixMissing" })
+	{
+		expectPlain (name, 0, 0, 1, false);
+		EXPECT_TRUE (said (std::string (name) + "Outer", "one of its two materials is missing, the other used")) << name;
+	}
+	EXPECT_NE (m_err.find ("material class \"Raytrace\" not converted, grey used"), std::string::npos);
+	EXPECT_NE (pbrNamed (*partNamed (m_vm, "GreyUnknown"), "max_material"), nullptr);
+}
+
+TEST_F (TEST_cgmesh_io_max_mixed, top_and_bottom_follow_the_world_vertical)
+{
+	using Sides = std::map<int, std::set<std::string>>;
+	const Sides high { { 1, { "Top" } }, { 0, { "Bottom" } }, { -1, { "Bottom" } } };
+	EXPECT_EQ (bySide ("SplitHigh"), high);
+	EXPECT_EQ (bySide ("SplitTurned"), high) << "noeud retourne";
+	EXPECT_EQ (bySide ("SplitMirrored"), high) << "echelle negative";
+	EXPECT_EQ (bySide ("SplitWide"), high);
+	EXPECT_EQ (bySide ("SplitInside"), high) << "sous un Double Sided et un Multi/Sub-Object";
+	EXPECT_EQ (bySide ("Split"), high) << "une face verticale est sous la limite 0";
+	EXPECT_EQ (bySide ("SplitLow"), (Sides { { 1, { "Top" } }, { 0, { "Top" } }, { -1, { "Bottom" } } }));
+	EXPECT_EQ (bySide ("SplitNoTop"), (Sides { { 1, { "Bottom" } }, { 0, { "Bottom" } }, { -1, { "Bottom" } } }));
+
+	const char* const gradual = "top and bottom materials split face by face, gradual limit not converted";
+	EXPECT_TRUE (said ("SplitWide", gradual)) << m_err;
+	EXPECT_FALSE (said ("SplitHigh", gradual));
+
+	// Fondu avec du vert : rouge en haut, bleu ailleurs.
+	Mesh& m = *partNamed (m_vm, "SplitMixed");
+	std::set<std::vector<int>> colours;
+	for (unsigned int i = 0; i < m.GetNMaterials (); ++i)
+		if (m.GetMaterial (i)->GetName () == "SplitMixed")
+		{
+			const float* c = dynamic_cast<const MaterialPbr*> (m.GetMaterial (i))->GetFactors ().baseColor;
+			colours.insert ({ c[0] > 0.1f, c[1] > 0.1f, c[2] > 0.1f });
+		}
+	EXPECT_EQ (colours, (std::set<std::vector<int>> { { 1, 1, 0 }, { 0, 1, 1 } }));
+}
+
+TEST_F (TEST_cgmesh_io_max_mixed, a_material_inside_itself_ends_in_grey)
+{
+	for (const char* name : { "LoopSided", "LoopBlend", "LoopSplit" })
+		EXPECT_NE (pbrNamed (*partNamed (m_vm, name), "max_material"), nullptr) << name;
+	EXPECT_NE (m_err.find ("sub-materials nested too deeply, grey used"), std::string::npos) << m_err;
+}
+
+TEST_F (TEST_cgmesh_io_max_mixed, images_are_recognised_by_their_content)
+{
+	expectSeen ("ImageTiff", 0.2, 0.8, kRed);
+	expectSeen ("ImageTiff", 0.8, 0.2, kGrey);
+	expectSeen ("ImageCel", 0.1, 0.5, { 0, 0, 0, 255 });
+	expectSeen ("ImageCel", 0.9, 0.5, { 255, 255, 255, 255 });
+	EXPECT_STREQ (cgpbr::encodedImageMimeType (*material ("ImageTiff")->GetMap (cgpbr::MapSlot::base_color).encoded), "image/png");
+	for (const char* line : { "texture \"deflate.tif\": TIFF compression 8 not supported",
+	                          "texture \"packed.jpg\": not an image, looks compressed with PKWARE DCL Implode",
+	                          "texture \"H\xC3\x89" "LICE.PNG\" not found next to the file nor in maps/",
+	                          "texture \"outside.png\" not found next to the file nor in maps/" })
+		EXPECT_NE (m_err.find (line), std::string::npos) << line << "\n" << m_err;
+}
+
+// Un JPEG au marqueur de reprise perdu est lu, sa partie manquante noire, et signale.
+TEST_F (TEST_cgmesh_io_max_mixed, an_incomplete_jpeg_is_reported)
+{
+	expectSeen ("ImageWhole", 0.9, 0.1, { 200, 200, 200, 255 });
+	expectSeen ("ImageLost", 0.1, 0.9, { 200, 200, 200, 255 });
+	expectSeen ("ImageLost", 0.9, 0.1, { 0, 0, 0, 255 });
+	EXPECT_NE (m_err.find ("texture \"lost.jpg\": damaged JPEG, restart marker lost, part of the image is missing"), std::string::npos) << m_err;
+	EXPECT_EQ (m_err.find ("texture \"restart.jpg\""), std::string::npos);
+
+	// Octets du fichier livres tels quels ; relus dans un GLB, la partie manquante est noire.
+	EXPECT_STREQ (cgpbr::encodedImageMimeType (*material ("ImageLost")->GetMap (cgpbr::MapSlot::base_color).encoded), "image/jpeg");
+	const char* path = "tu_lost_jpeg.glb";
+	ASSERT_EQ (partNamed (m_vm, "ImageLost")->save (path), 0);
+	VMeshes back;
+	ASSERT_TRUE (VMeshesIO::load (back, path));
+	const MaterialPbr* m = dynamic_cast<const MaterialPbr*> (back.GetMeshes ().front ()->GetMaterial (0));
+	ASSERT_NE (m, nullptr);
+	const auto& ref = m->GetMap (cgpbr::MapSlot::base_color);
+	ASSERT_NE (ref.image, nullptr);
+	EXPECT_EQ (ref.image->data ()[0], 200);
+	EXPECT_EQ (ref.image->data ()[4 * (64 * 64 - 1)], 0);
+	std::remove (path);
+}
+
+// Le fichier et ses images dans un dossier a part.
+TEST (TEST_cgmesh_io_max, images_are_only_taken_from_the_folder_and_its_maps)
+{
+	namespace fs = std::filesystem;
+	const fs::path root = "tu_max_folder", model = root / "model";
+	const auto load = [&] {
+		VMeshes vm;
+		::testing::internal::CaptureStderr ();
+		EXPECT_TRUE (VMeshesIO::load (vm, (model / "scene.max").string ().c_str ()));
+		return ::testing::internal::GetCapturedStderr ();
+	};
+	const auto missing = [] (const std::string& err, const std::string& name) {
+		return err.find ("texture \"" + name + "\" not found") != std::string::npos;
+	};
+	std::error_code ec;
+	fs::remove_all (root, ec);
+	for (const char* maps : { "", "Maps" })
+	{
+		SCOPED_TRACE (maps);
+		fs::create_directories (model / maps);
+		fs::copy_file ("./test/data/max/legacy_mixed.max", model / "scene.max");
+		fs::copy_file ("./test/data/max/maps/quad.png", root / "outside.png");
+		fs::copy_file ("./test/data/max/maps/quad.png", model / maps / fs::u8path ("h\xC3\xA9" "lice.png"));
+		fs::create_directory (model / "other");
+		fs::copy_file ("./test/data/max/maps/quad.png", model / "other" / "quad.png");
+		std::string err = load ();
+		EXPECT_FALSE (missing (err, "H\xC3\x89" "LICE.PNG")) << "casse de l'accent\n" << err;
+		EXPECT_TRUE (missing (err, "outside.png")) << "un dossier au-dessus";
+		EXPECT_TRUE (missing (err, "quad.png")) << "un autre sous-dossier";
+		EXPECT_TRUE (missing (err, "link.png"));
+
+		fs::remove_all (root);
+	}
+}
+
+// Creer un lien demande un droit que Windows n'accorde pas toujours.
+TEST (TEST_cgmesh_io_max, links_are_not_followed)
+{
+	namespace fs = std::filesystem;
+	const fs::path root = "tu_max_links", file = root / "file", folder = root / "folder", elsewhere = root / "elsewhere";
+	fs::remove_all (root);
+	fs::create_directories (file);
+	fs::create_directories (folder);
+	fs::create_directories (elsewhere);
+	fs::copy_file ("./test/data/max/maps/quad.png", elsewhere / "quad.png");
+	std::error_code ec;
+	fs::create_symlink (fs::absolute (elsewhere / "quad.png"), file / "quad.png", ec);
+	if (!ec)
+		fs::create_directory_symlink (fs::absolute (elsewhere), folder / "maps", ec);
+	if (ec)
+	{
+		fs::remove_all (root);
+		GTEST_SKIP () << "liens symboliques refuses par le systeme : " << ec.message ();
+	}
+	for (const fs::path& model : { file, folder })
+	{
+		fs::copy_file ("./test/data/max/legacy_mixed.max", model / "scene.max");
+		VMeshes vm;
+		::testing::internal::CaptureStderr ();
+		EXPECT_TRUE (VMeshesIO::load (vm, (model / "scene.max").string ().c_str ()));
+		const std::string err = ::testing::internal::GetCapturedStderr ();
+		EXPECT_NE (err.find ("texture \"quad.png\" not found"), std::string::npos) << model;
+	}
+	fs::remove_all (root);
+}
+
+#ifdef _WIN32
+// Un fichier voisin au nom sans equivalent UTF-8 n'est aucune texture, et ne fait rien perdre.
+TEST (TEST_cgmesh_io_max, a_neighbour_with_a_broken_name_is_ignored)
+{
+	namespace fs = std::filesystem;
+	const fs::path root = "tu_max_names";
+	fs::remove_all (root);
+	fs::create_directories (root / "maps");
+	fs::copy_file ("./test/data/max/legacy_mixed.max", root / "scene.max");
+	fs::copy_file ("./test/data/max/maps/quad.png", root / "maps" / "quad.png");
+	for (const fs::path& dir : { root, root / "maps" })
+		std::ofstream (dir / fs::path (std::wstring (L"a") + wchar_t (0xD800) + L".png"), std::ios::binary) << "x";
+	fs::create_directory (root / fs::path (std::wstring (L"maps") + wchar_t (0xD800)));
+	VMeshes vm;
+	::testing::internal::CaptureStderr ();
+	EXPECT_TRUE (VMeshesIO::load (vm, (root / "scene.max").string ().c_str ()));
+	const std::string err = ::testing::internal::GetCapturedStderr ();
+	EXPECT_EQ (err.find ("texture \"quad.png\" not found"), std::string::npos);
+	EXPECT_NE (partNamed (vm, "ImageTiff"), nullptr);
+	fs::remove_all (root);
+}
+#endif
 
 TEST_P (LegacyRelief, heights_become_normals_and_the_amount_the_scale)
 {
@@ -986,6 +1343,57 @@ TEST (TEST_cgmesh_io_max, the_same_relief_is_baked_once)
 		EXPECT_TRUE (c.has (name, cgpbr::MapSlot::base_color)) << name;
 		EXPECT_EQ (c.has (name, cgpbr::MapSlot::normal), std::string (name) != "Second") << name;
 	}
+}
+
+// Chaque point coute autant que son arbre a de cartes.
+TEST (TEST_cgmesh_io_max, the_work_of_baking_is_bounded)
+{
+	cgmax::LegacyMaterials::Limits limits;
+	limits.steps = 5 * 16 + 8;      // une carte par texel : les cinq couleurs, pas un relief de plus
+	Converted c = convertWith (limits);
+	for (const char* name : kLimited)
+	{
+		EXPECT_TRUE (c.has (name, cgpbr::MapSlot::base_color)) << name;
+		EXPECT_FALSE (c.has (name, cgpbr::MapSlot::normal)) << name;
+	}
+
+	const char* path = "./test/data/max/legacy_mixed.max";
+	std::string err;
+	cgmax::Scene scene;
+	ASSERT_TRUE (cgmax::loadScene (path, scene, err)) << err;
+	const auto baked = [&] (const std::string& wanted, uint64_t steps, std::string& messages) {
+		limits.steps = steps;
+		::testing::internal::CaptureStderr ();
+		cgmax::Reporter report ("test");
+		bool textured = false;
+		for (int32_t i = 0; scene.object (i) != nullptr; ++i)
+		{
+			const cgmax::ClassKey* k = scene.classOf ((size_t)i);
+			if (!k || !k->is (0x250, 0, 0x0C00))
+				continue;
+			cgmax::LegacyMaterials materials (scene, path, report, limits);
+			const unsigned int entry = materials.entryFor (i, 0, true);
+			materials.extend (entry, 0.f, 0.f);
+			materials.extend (entry, 1.f, 1.f);
+			materials.convert ();
+			const auto m = materials.take (entry);
+			const auto* pbr = dynamic_cast<const MaterialPbr*> (m.get ());
+			textured = textured || (m->GetName () == wanted && pbr && pbr->HasMap (cgpbr::MapSlot::base_color));
+		}
+		messages = ::testing::internal::GetCapturedStderr ();
+		return textured;
+	};
+	// MixGrey : la mesure du masque, puis fusion, deux couches de deux cartes et masque sur 4 x 4.
+	const uint64_t measure = 64 * 64, bake = 16 * (1 + 2 * 3 + 1);
+	EXPECT_TRUE (baked ("MixGrey", measure + bake, err));
+	EXPECT_FALSE (baked ("MixGrey", measure + bake - 1, err));
+	EXPECT_NE (err.find ("material \"MixGrey\": texture budget exhausted, colour only"), std::string::npos) << err;
+	EXPECT_FALSE (baked ("MixGrey", measure - 1, err));
+	EXPECT_NE (err.find ("material \"MixGrey\": texture budget exhausted, first of its two materials used"), std::string::npos) << err;
+	// MixGlass : la grille d'opacite compte aussi.
+	const uint64_t glass = measure + 8 * 8 * (4 + 4) + 256 * 256 * 4;
+	EXPECT_TRUE (baked ("MixGlass", glass, err));
+	EXPECT_FALSE (baked ("MixGlass", glass - 1, err));
 }
 
 TEST (TEST_cgmesh_io_max, an_image_refused_to_the_relief_still_serves_the_colour)
@@ -1927,6 +2335,64 @@ TEST (TEST_cgmesh_io_max, objects_shared_by_materials_are_scanned_once)
 		EXPECT_EQ (run.first.find ("skipped"), std::string::npos) << run.first.substr (0, 400);
 		EXPECT_LT (run.second, kSeconds);
 	}
+}
+
+// Le cout d'un materiau compose ne suit pas le nombre de faces fois sa profondeur, ni une
+// arborescence de fondus.
+TEST (TEST_cgmesh_io_max, crowded_mixed_materials_stay_bounded)
+{
+	for (const uint32_t cls : { 0x210u, 0x250u, 0x100u })
+	{
+		SCOPED_TRACE (cls);
+		SharedPrimitive s;
+		const uint16_t first = (uint16_t)s.scene.classes.size ();
+		s.scene.classes.insert (s.scene.classes.end (), { { cls, 0, 0x0C00, "Mixed" }, { 2, 0, 0x0C00, "Standard" }, { 0x200, 0, 0x0C00, "Multi" } });
+		const int32_t half = s.add (SharedObject::group (SharedPrimitive::paramBlock,
+			{ SharedObject::group (0x0002, { s.block (0x0003, { 0 }), s.block (0x0100, { SharedPrimitive::bits (0.5f) }) }) }));
+		std::vector<int32_t> level (2);
+		for (int32_t& m : level)
+			m = s.add (SharedObject::group ((uint16_t)(first + 1), {}));
+		// Chaque etage designe deux fois l'etage du dessous.
+		for (int depth = 0; depth < 7; ++depth)
+			level = { s.add (SharedObject::group (first, { s.block (0x2034, { half, level[0], level[1] }) })),
+			          s.add (SharedObject::group (first, { s.block (0x2034, { half, level[1], level[0] }) })) };
+		const int32_t count = 60000;
+		const int32_t multi = s.add (SharedObject::group ((uint16_t)(first + 2), { s.block (0x2034, std::vector<int32_t> (count, level[0])) }));
+		s.scene.objects.push_back (SharedObject::group (SharedObject::node, { s.block (0x2034, { -1, s.triangles (count), -1, multi }) }));
+		const auto run = s.read ();
+		EXPECT_EQ (run.first.find ("skipped"), std::string::npos) << run.first.substr (0, 400);
+		EXPECT_EQ (run.first.find ("too many blended materials, first one used") != std::string::npos, cls == 0x250u) << run.first.substr (0, 400);
+		EXPECT_LT (run.second, kSeconds);
+	}
+}
+
+// Le masque d'un Blend partage se mesure une fois, et deux Multi/Sub-Object fondus ne
+// donnent pas un materiau par couple d'emplacements sans borne.
+TEST (TEST_cgmesh_io_max, a_blend_of_multiple_materials_is_bounded)
+{
+	SharedPrimitive s;
+	const uint16_t first = (uint16_t)s.scene.classes.size ();
+	s.scene.classes.insert (s.scene.classes.end (), { { 0x250, 0, 0x0C00, "Blend" }, { 2, 0, 0x0C00, "Standard" }, { 0x200, 0, 0x0C00, "Multi" } });
+	const int32_t half = s.add (SharedObject::group (SharedPrimitive::paramBlock,
+		{ SharedObject::group (0x0002, { s.block (0x0003, { 0 }), s.block (0x0100, { SharedPrimitive::bits (0.5f) }) }) }));
+	const auto multi = [&] (size_t slots) {
+		std::vector<int32_t> refs (slots);
+		for (int32_t& r : refs)
+			r = s.add (SharedObject::group ((uint16_t)(first + 1), {}));
+		return s.add (SharedObject::group ((uint16_t)(first + 2), { s.block (0x2034, refs) }));
+	};
+	const int32_t a = multi (40), b = multi (39);
+	const int32_t blend = s.add (SharedObject::group (first, { s.block (0x2034, { half, a, b }) }));
+	cgmax::Reporter report ("test");
+	::testing::internal::CaptureStderr ();
+	cgmax::LegacyMaterials materials (s.scene, "shared", report);
+	std::set<unsigned int> entries;
+	for (uint32_t id = 0; id < 40 * 39; ++id)
+		entries.insert (materials.entryFor (blend, id, true));
+	EXPECT_EQ (entries.size (), 256u + 40u) << "256 couples, puis les premiers materiaux seuls";
+	EXPECT_EQ (materials.size (), entries.size ());
+	const std::string err = ::testing::internal::GetCapturedStderr ();
+	EXPECT_NE (err.find ("too many blended materials, first one used"), std::string::npos) << err;
 }
 
 // Le nombre et la longueur des lignes ne suivent ni les noeuds ni les classes du fichier.

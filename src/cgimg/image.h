@@ -73,7 +73,8 @@ public:
 	//
 	// Le format est reconnu au CONTENU (nombres magiques), pas a l'extension :
 	// il n'y a pas de nom de fichier ici. La couverture est donc plus large que
-	// celle de load -- PNG, JPEG, BMP, TGA, PNM, GIF, PSD, HDR, PIC -- et ne
+	// celle de load -- PNG, JPEG, BMP, TGA, PNM, GIF, PSD, HDR, PIC, TIFF
+	// (image_tiff.h) et CEL d'Autodesk Animator (image_cel.h) -- et ne
 	// depend pas de CGIMG_WITH_PNG / CGIMG_WITH_JPG.
 	int load_from_memory (const unsigned char *data, size_t size);
 

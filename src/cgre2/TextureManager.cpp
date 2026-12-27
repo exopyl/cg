@@ -9,6 +9,7 @@
 // stbi_ function to `static`). The two copies coexist peacefully.
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
+#include "../cgimg/stb_image_alloc.h"
 #include <stb/stb_image.h>
 
 #include <array>
