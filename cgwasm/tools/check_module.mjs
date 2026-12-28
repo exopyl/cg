@@ -11,7 +11,8 @@
 //     forme (paramIdFailures, param_ids.mjs) ;
 //   - meshDataCreased rend les triangles de meshData, et des groupes de matériau
 //     contigus et complets s'il y en a (material_groups.mjs) ; pour l'église, cinq
-//     matières nommées, aucune à `Materials` = `No`, avec chacun des clochers ;
+//     matières nommées, aucune à `Materials` = `No`, avec chacun des clochers, UV et
+//     images à `Textured` seulement, et OBJ en couleurs unies avec perte déclarée ;
 //     de même pour la basilique, avec le refus d'une abside plus large que la nef ;
 //     pour la tholos (types, toitures, piédestaux) et le temple grec (trois
 //     monuments sans intérieur), aucune par défaut, celles attendues à `Yes`,
@@ -29,8 +30,9 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
+import { inflateRawSync } from "node:zlib";
 import {
-  BASILICA, CHURCH, ROMAN_MATTERS, romanMatterFailures, materialGroupFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
+  BASILICA, CHURCH, ROMAN_MATTERS, romanMatterFailures, romanTextureFailures, flattenedObjFailures, materialGroupFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
   THOLOS, tholosMatterFailures, tholosMatters,
 } from "./material_groups.mjs";
 import { paramIdFailures } from "./param_ids.mjs";
@@ -117,6 +119,7 @@ const copy = (mesh) => ({
   positions: mesh.positions.slice(),
   indices: mesh.indices.slice(),
   ...(mesh.normals && { normals: mesh.normals.slice() }),
+  ...(mesh.uvs && { uvs: mesh.uvs.slice() }),
 });
 const creasedOf = (id) => {
   const creased = copy(Module.meshDataCreased(id, 22));
@@ -148,13 +151,14 @@ for (const name of all) {
 if (all.includes(CHURCH)) {
   const id = Module.createShape(CHURCH);
   for (const belfry of [0, 1, 2]) {
-    for (const materials of [0, 1]) {
+    for (const materials of [0, 1, 2]) {
       const label = `${CHURCH}, Belfry=${belfry}, Materials=${materials}`;
       Module.setParam(id, "Belfry", belfry);
       Module.setParam(id, "Materials", materials);
       const mesh = copy(Module.meshData(id)), creased = creasedOf(id);
-      failures.push(...materialGroupFailures(label, mesh, creased, materials === 0 ? ROMAN_MATTERS[CHURCH] : []));
-      if (materials === 0) failures.push(...romanMatterFailures(label, creased));
+      failures.push(...materialGroupFailures(label, mesh, creased, materials !== 1 ? ROMAN_MATTERS[CHURCH] : []));
+      if (materials !== 1) failures.push(...romanMatterFailures(label, creased));
+      failures.push(...romanTextureFailures(label, creased, materials === 2));
     }
   }
   Module.destroyShape(id);
@@ -164,12 +168,13 @@ if (all.includes(CHURCH)) {
 
 if (all.includes(BASILICA)) {
   const id = Module.createShape(BASILICA);
-  for (const materials of [1, 0]) {
+  for (const materials of [2, 1, 0]) {
     const label = `${BASILICA}, Materials=${materials}`;
     Module.setParam(id, "Materials", materials);
     const mesh = copy(Module.meshData(id)), creased = creasedOf(id);
-    failures.push(...materialGroupFailures(label, mesh, creased, materials === 0 ? ROMAN_MATTERS[BASILICA] : []));
-    if (materials === 0) failures.push(...romanMatterFailures(label, creased));
+    failures.push(...materialGroupFailures(label, mesh, creased, materials !== 1 ? ROMAN_MATTERS[BASILICA] : []));
+    if (materials !== 1) failures.push(...romanMatterFailures(label, creased));
+    failures.push(...romanTextureFailures(label, creased, materials === 2));
   }
   // Abside plus large que la nef : maillage vide, motif rendu par shapeError.
   Module.setParam(id, "Apse diameter", 12);
@@ -179,6 +184,39 @@ if (all.includes(BASILICA)) {
   Module.destroyShape(id);
 } else {
   failures.push(`forme absente du catalogue : ${BASILICA}`);
+}
+
+// MTL d'une archive OBJ (en-têtes locaux du zip), "" s'il manque.
+function mtlOf(zip) {
+  const b = Buffer.from(zip);
+  for (let p = 0; p + 30 < b.length && b.readUInt32LE(p) === 0x04034b50;) {
+    const size = b.readUInt32LE(p + 18), nameEnd = p + 30 + b.readUInt16LE(p + 26), start = nameEnd + b.readUInt16LE(p + 28);
+    const raw = b.subarray(start, start + size);
+    if (b.toString("latin1", p + 30, nameEnd).endsWith(".mtl"))
+      return (b.readUInt16LE(p + 8) === 8 ? inflateRawSync(raw) : raw).toString("utf8");
+    p = start + size;
+  }
+  return "";
+}
+
+// Export OBJ des matières texturées, par la forme puis par un graphe ; une forme sans image ne
+// déclare pas de perte.
+for (const [name, type] of [[CHURCH, "shape.romanesque.church"], [BASILICA, "shape.romanesque.basilica"]]) {
+  if (!all.includes(name)) continue;
+  const id = Module.createShape(name);
+  Module.setParam(id, "Materials", 0);
+  if (Module.exportObj(id, "x").loss !== undefined) failures.push(`${name}, OBJ en couleurs : perte déclarée`);
+  Module.setParam(id, "Materials", 2);
+  const byShape = Module.exportObj(id, "x");
+  failures.push(...flattenedObjFailures(`${name}, OBJ`, byShape.loss, mtlOf(byShape.bytes.slice()), ROMAN_MATTERS[name]));
+  Module.destroyShape(id);
+  Module.graphReset();
+  const node = Module.graphAddNode(type, 0, 0);
+  if (!Module.graphSetInt(node, "Materials", 2)) failures.push(`${name}, graphe : Materials refusé`);
+  Module.graphEvaluate(node);
+  const byGraph = Module.graphExportObjZip(0, "x");
+  failures.push(...flattenedObjFailures(`${name}, OBJ du graphe`, byGraph.loss, mtlOf(byGraph.bytes.slice()), ROMAN_MATTERS[name]));
+  Module.graphReset();
 }
 
 if (all.includes(THOLOS)) {

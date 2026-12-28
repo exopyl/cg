@@ -121,6 +121,7 @@
 #include <cgarchi/shape_grammar_temple.h>
 #include <cgarchi/shape_grammar_roman.h>
 #include <cgarchi/shape_grammar_tholos.h>
+#include <cgarchi/textures/romanesque_textures.h>
 #include <cgarchi/textures/stone_textures.h>
 
 #include "material.h"
@@ -597,7 +598,7 @@ void ParseGrammarOptions (const std::vector<std::string> &args, cgarchi::shape_g
 		throw CliError {2, "--glb : chemin .glb attendu : " + out};
 }
 
-// Materiaux que la grammaire pose selon son propre parametre (tholos, roman).
+// Materiaux, et UV, que la grammaire pose selon son propre parametre (tholos, roman).
 void ApplyGrammarMatters (const cgarchi::shape_grammar::Instance &instance,
                           const std::vector<cgarchi::shape_grammar::MeshPart> &parts, Mesh &mesh)
 {
@@ -605,9 +606,13 @@ void ApplyGrammarMatters (const cgarchi::shape_grammar::Instance &instance,
 	std::vector<cgarchi::classical::ClassifiedRange> matters = sg::RomanMatterRanges (instance, parts);
 	const std::vector<cgarchi::classical::ClassifiedRange> tholosMatters = sg::TholosMatterRanges (instance, parts);
 	matters.insert (matters.end (), tholosMatters.begin (), tholosMatters.end ());
-	cgarchi::classical::MaterialPalette palette = cgarchi::romanesque::MatterPalette ();
+	if (sg::IsRomanTextured (instance))
+		cgarchi::UseRomanesqueTextures ();
+	cgarchi::classical::MaterialPalette palette =
+	    sg::IsRomanTextured (instance) ? cgarchi::romanesque::TexturedMatterPalette () : cgarchi::romanesque::MatterPalette ();
 	palette.merge (cgarchi::classical::PlainMatterPalette ());   // noms communs, memes teintes
 	cgarchi::classical::ApplyClassMaterials (mesh, matters.data (), matters.size (), palette);
+	sg::ApplyRomanUv (instance, parts, mesh);
 }
 
 // Colore `mesh` par element et rend la legende ; CliError 2 si une piece de la

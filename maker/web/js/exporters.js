@@ -66,8 +66,8 @@ export function downloadObj(Module, id, base) {
 // n'est telecharge), { warning } quand le maillage exporte n'est pas strict,
 // { print } le rapport d'impression (print-report/v1), { printFailure } quand
 // il n'a pas pu etre produit ou lu. Une rose gothique (Gothic Rose Window, Gothic
-// Rose Zones) ne rend que { warning }, quand son maillage n'est pas strict ; null
-// pour toute autre forme.
+// Rose Zones) ne rend que { warning }, quand son maillage n'est pas strict. { loss } :
+// ce que le format n'a pas ecrit (images d'un OBJ) ; null sans rien a dire.
 export function exportVerdict(res) {
   return guardVerdict(res);
 }
@@ -93,6 +93,7 @@ export function reportExportVerdict(banner, verdict, setStatus) {
   }
   const alerts = [], notes = [];
   if (verdict && verdict.warning !== undefined) alerts.push(`maillage non strict — ${verdict.warning}`);
+  if (verdict && verdict.loss !== undefined) notes.push(verdict.loss);
   if (verdict && verdict.printFailure !== undefined)
     alerts.push(`contrôle d'impression indisponible — ${verdict.printFailure}`);
   else if (verdict && verdict.print) {
@@ -110,13 +111,13 @@ export function reportExportVerdict(banner, verdict, setStatus) {
 // Meme archive, source nodale : `port` est un port de sortie du graphe, pas un
 // identifiant d'objet. Rend false quand le port ne porte pas de maillage --
 // l'appelant a alors quelque chose a dire a l'utilisateur, ce qu'un export muet
-// ne permettrait pas.
+// ne permettrait pas ; sinon { loss }, ce que le format n'a pas ecrit, ou undefined.
 export function downloadObjFromGraph(Module, port, base) {
   const res = Module.graphExportObjZip(port, base || "model");
   const bytes = new Uint8Array(res.bytes);   // copie hors du tas WASM
   if (!bytes.length) return false;
   saveBlob(new Blob([bytes], { type: "application/zip" }), res.name + ".zip");
-  return true;
+  return { loss: res.loss };
 }
 
 // GLB (glTF binaire) : UN SEUL fichier, materiaux compris, la ou l'OBJ reference

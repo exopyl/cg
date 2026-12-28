@@ -5,6 +5,9 @@
 #include <cstddef>
 
 #include <memory>
+#include <string>
+
+#include <cgarchi/romanesque_materials.h>   // MatterPalette (teinte moyenne)
 
 #include "../src/cgimg/image.h"
 #include "material.h"
@@ -24,6 +27,31 @@ void MeshPayloadBuffers::Clear ()
 	indices.clear ();
 }
 
+namespace
+{
+
+// Teinte moyenne de l'image : la couleur unie de la matiere romane de ce nom, dont
+// tools/make_romanesque_textures.py fait la moyenne ; gris moyen pour un autre nom.
+void SetMeanColor (emscripten::val &m, const std::string &name)
+{
+	float r = 0.7f, g = 0.7f, b = 0.7f;
+	const auto palette = cgarchi::romanesque::MatterPalette ();
+	const auto entry = palette.find (name);
+	if (entry != palette.end ()) {
+		const std::unique_ptr<Material> plain = entry->second ();
+		if (auto *color = dynamic_cast<MaterialColor *> (plain.get ())) {
+			r = color->GetFloatRed ();
+			g = color->GetFloatGreen ();
+			b = color->GetFloatBlue ();
+		}
+	}
+	m.set ("r", r);
+	m.set ("g", g);
+	m.set ("b", b);
+}
+
+} // namespace
+
 emscripten::val DescribeMaterial (Material *mat)
 {
 	using namespace emscripten;
@@ -31,16 +59,26 @@ emscripten::val DescribeMaterial (Material *mat)
 	if (mat != nullptr && !mat->GetName ().empty ())
 		m.set ("name", mat->GetName ());
 
-	// MATERIAL_PBR : decrit par sa PROJECTION Phong, faute de branche propre.
-	// Sans elle, la cascade ci-dessous retomberait sur kind:"none" et l'apercu
-	// perdrait la couleur en silence.
-	//
-	// BRANCHE DEFENSIVE, aujourd'hui INATTEIGNABLE : le seul producteur de
-	// MaterialPbr est cgpbr::materialFromGltf, dont l'unite -- comme
-	// vmeshes_io.cpp, qui l'appelle -- est EXCLUE de la liste de sources
-	// Emscripten (src/cgmesh/CMakeLists.txt). maker n'importe donc aucun glTF.
-	// Elle est ici pour que l'ajout futur d'un import ne reintroduise pas la
-	// perte silencieuse.
+	// MATERIAL_PBR a image encodee (eglise et basilique texturees) : le fichier tel
+	// quel, que le navigateur decode. COPIE (slice) : il survit au maillage.
+	if (const MaterialPbr *pbr = dynamic_cast<const MaterialPbr *> (mat)) {
+		const auto &encoded = pbr->GetMap (cgpbr::MapSlot::base_color).encoded;
+		const char *mime = encoded ? cgpbr::encodedImageMimeType (*encoded) : nullptr;
+		if (mime != nullptr) {
+			m.set ("kind", std::string ("image"));
+			m.set ("mime", std::string (mime));
+			m.set ("bytes", val (typed_memory_view (encoded->size (),
+			                                        reinterpret_cast<const unsigned char *> (encoded->data ())))
+			                    .call<val> ("slice"));
+			SetMeanColor (m, mat->GetName ());
+			return m;
+		}
+	}
+
+	// Autre MATERIAL_PBR : decrit par sa PROJECTION Phong, sans quoi la cascade
+	// ci-dessous retomberait sur kind:"none" et l'apercu perdrait la couleur en
+	// silence. Aucun producteur dans ce module : l'import glTF (vmeshes_io.cpp) est
+	// exclu de la liste de sources Emscripten (src/cgmesh/CMakeLists.txt).
 	std::unique_ptr<Material> projected;
 	if (MaterialPbr *pbr = dynamic_cast<MaterialPbr *> (mat)) {
 		projected = cgpbr::toPhong (*pbr);

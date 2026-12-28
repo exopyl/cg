@@ -29,7 +29,7 @@ struct Choice
 	const char *grammar;   // valeur de la grammaire
 };
 const std::vector<Choice> kFacadeWindows = {{"Yes", "oui"}, {"No", "non"}};
-const std::vector<Choice> kMaterials = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kMaterials = {{"Yes", "oui"}, {"No", "non"}, {"Textured", "textures"}};
 const std::vector<Choice> kBelfries = {{"Bell gable", "mur"}, {"Tower", "tour"}, {"None", "aucun"}};
 
 int LastOf (const std::vector<Choice> &choices)

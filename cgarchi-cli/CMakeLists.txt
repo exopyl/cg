@@ -6,7 +6,7 @@ project(cgarchi-cli)
 # "classical-column/v1" en entree, maillage OBJ / GLB / STL et rapport JSON en
 # sortie. Le serveur MCP de mcp/ l'appelle.
 add_executable(cgarchi-cli main.cpp)
-target_link_libraries(cgarchi-cli PRIVATE cgarchi cgarchi_stone_textures)
+target_link_libraries(cgarchi-cli PRIVATE cgarchi cgarchi_stone_textures cgarchi_romanesque_textures)
 # Arguments relus en UTF-16 (CommandLineToArgvW).
 if (WIN32)
     target_link_libraries(cgarchi-cli PRIVATE shell32)

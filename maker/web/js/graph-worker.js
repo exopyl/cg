@@ -212,7 +212,8 @@ function rendererName() {
 // dans ce meme thread : rien ne passe par un message.
 // Empreinte bon marche des materiaux : dimensions, taille et un echantillon a
 // pas premier pour une texture ; la couleur pour un aplat. On ne hache pas les
-// millions d'octets d'une image.
+// millions d'octets d'une image. Un fichier d'image (kind "image") s'affiche ici en
+// teinte moyenne.
 function materialSignature(materials) {
   return materials.map((m) => {
     if (m.kind === "texture") {
@@ -220,7 +221,7 @@ function materialSignature(materials) {
       for (let i = 0; i < m.rgba.length; i += 997) sum = (sum + m.rgba[i]) | 0;
       return `t${m.width}x${m.height}:${m.rgba.length}:${sum}`;
     }
-    if (m.kind === "color") return `c${m.r.toFixed(4)},${m.g.toFixed(4)},${m.b.toFixed(4)}`;
+    if (m.kind === "color" || m.kind === "image") return `c${m.r.toFixed(4)},${m.g.toFixed(4)},${m.b.toFixed(4)}`;
     return "n";
   }).join("|");
 }
@@ -394,7 +395,7 @@ function drawFrame(tint) {
       } else {
         gl.uniform1i(uniforms.useTex, 0);
         gl.uniform3fv(uniforms.tint,
-                      m && m.kind === "color" ? [m.r, m.g, m.b] : fallback);
+                      m && (m.kind === "color" || m.kind === "image") ? [m.r, m.g, m.b] : fallback);
       }
       // L'offset est en OCTETS, les indices en Uint32 : 4 octets par indice.
       gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.start * 4);

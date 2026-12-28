@@ -754,8 +754,9 @@ export async function runTemplate(name) {
   // les référence par `mtllib`. Les livrer zippés ramène l'export coloré à un
   // seul téléchargement.
   el("downloadObjBtn").addEventListener("click", () => {
-    if (!downloadObjFromGraph(Module, 0, el("filename").value || name))
-      setStatus("rien a exporter — le nœud de sortie n'a pas rendu de maillage");
+    const done = downloadObjFromGraph(Module, 0, el("filename").value || name);
+    if (!done) setStatus("rien a exporter — le nœud de sortie n'a pas rendu de maillage");
+    else if (done.loss) setStatus(`Export effectué · ${done.loss}`);
   });
 
   // GLB : les MEMES materiaux, mais en UN seul fichier -- un glTF binaire les

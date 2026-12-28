@@ -5,7 +5,8 @@
 
 `grammar romanesque-basilica/v2 --glb` rend `ok`, avec le nombre de pieces attendu,
 et un GLB d'une primitive par matiere, materiaux nommes, d'encombrement connu aux
-defauts ; `materiaux=non` rend le modele uni, d'une seule primitive ; un refus de la
+defauts ; `materiaux=non` rend le modele uni, d'une seule primitive, et
+`materiaux=textures` des UV et un PNG par matiere ; un refus de la
 grammaire rend sa categorie et son sujet (code 1), et `--view element` est refusee
 (code 2), sans GLB. Le nombre de faces n'est pas compare a une valeur ecrite ici.
 Les fichiers sont ecrits dans un repertoire temporaire supprime a la fin. Sortie :
@@ -110,6 +111,15 @@ def main() -> int:
         check("%s materiaux=non : une primitive, moins de faces" % GRAMMAR,
               code == 0 and j.get("pieces") == 50 and 0 < j.get("faces", 0) < faces and len(names) == 1 and names[0] not in MATTERS,
               "code %s, %s faces contre %s, %s" % (code, j.get("faces"), faces, names))
+
+        glb = os.path.join(out, "textures.glb")
+        code, j = run(exe, args.timeout, glb, ("materiaux=textures",))
+        d = document(glb)
+        uvs = sum("TEXCOORD_0" in p["attributes"] for m in d.get("meshes", []) for p in m["primitives"])
+        pngs = sum(i.get("mimeType") == "image/png" for i in d.get("images", []))
+        check("%s materiaux=textures : memes faces, 5 UV, 5 PNG" % GRAMMAR,
+              code == 0 and j.get("faces") == faces and primitive_materials(d) == MATTERS and (uvs, pngs) == (5, 5),
+              "code %s, %s faces, %d UV, %d PNG" % (code, j.get("faces"), uvs, pngs))
 
         for i, (params, subject) in enumerate(REFUSALS.items()):
             glb = os.path.join(out, "refus%d.glb" % i)

@@ -72,6 +72,8 @@
 #include <cgarchi/parameterized_greek_temple.h> // ParameterizedGreekTemple (shapeWarnings, shapeError, regenerate)
 #include <cgarchi/parameterized_romanesque_basilica.h> // ParameterizedRomanesqueBasilica (shapeError)
 #include <cgarchi/parameterized_romanesque_church.h>   // ParameterizedRomanesqueChurch (shapeError)
+#include <cgarchi/romanesque_materials.h>               // FlattenTexturedMatters (exportObj)
+#include <cgarchi/textures/romanesque_textures.h>       // UseRomanesqueTextures
 #include <cgarchi/parameterized_tholos.h>       // ParameterizedTholos (shapeError, regenerate)
 #include <cgarchi/parameterized_gothic_rose_base.h>  // ParameterizedGothicRoseBase (shapeWarnings, shapeError, gothicExportGuard)
 #include <cgarchi/parameterized_gothic.h>   // ParameterizedGothicWindow (createGothicFromJson, exportGothicJson)
@@ -666,6 +668,18 @@ emscripten::val gothicPrintReport(int id)
     return out;
 }
 
+// Archive OBJ+MTL de `mesh`. Elle n'embarque pas d'image : les matieres texturees y
+// sont en couleur unie, et `loss` le dit. Le maillage n'est copie que dans ce cas.
+static std::string objZipBytes(const Mesh& mesh, const std::string& name, emscripten::val& out)
+{
+    if (!cgarchi::romanesque::HasTexturedMatters(mesh))
+        return MeshIO::export_obj_zip_bytes(mesh, name);
+    Mesh flat = mesh;
+    cgarchi::romanesque::FlattenTexturedMatters(flat);
+    out.set("loss", std::string("images omises, matières en couleur unie : le GLB les embarque"));
+    return MeshIO::export_obj_zip_bytes(flat, name);
+}
+
 // Export OBJ de la forme courante, materiaux compris : delegue a
 // MeshIO::export_obj_zip_bytes, qui ecrit aussi le .mtl compagnon et met les
 // deux dans une archive.
@@ -678,6 +692,8 @@ emscripten::val gothicPrintReport(int id)
 //
 // Passe par MEMFS parce que MeshIO ecrit par NOM DE FICHIER -- donc exactement
 // le meme code qu'en natif, couvert par les memes tests d'E/S.
+//
+// Matieres texturees : `loss` (objZipBytes).
 //
 // Une Gothic Window passe par gothicExportGuard : `refused` ou `warning`.
 emscripten::val exportObj(int id, const std::string& base)
@@ -702,7 +718,7 @@ emscripten::val exportObj(int id, const std::string& base)
                 if (isalnum((unsigned char)c) || c == '-' || c == '_') safe += c;
             if (safe.empty()) safe = "model";
 
-            g_exportBytes = MeshIO::export_obj_zip_bytes(*m, safe);
+            g_exportBytes = objZipBytes(*m, safe, out);
             if (g_exportBytes.empty())
                 std::fprintf(stderr, "exportObj: zip failed\n");
             else
@@ -1234,7 +1250,8 @@ emscripten::val meshData(int id)
 // Maillage a materiaux : les triangles sont ranges par materiau, et `groups` et
 // `materials` les decrivent comme BuildMeshPayload (mesh_payload.h) ; un sommet
 // partage par deux materiaux n'est pas dedouble. Sans materiau : les deux tableaux
-// sont vides et les triangles gardent l'ordre des faces.
+// sont vides et les triangles gardent l'ordre des faces. `uvs` : un couple par sommet,
+// ou vide si le maillage n'a pas de coordonnees de texture.
 //
 // Pour un maillage lourd, le JS n'a ainsi ni a souder ni a calculer de normales :
 // c'est la geometrie qu'opus exporte en GLB (opus.cli). `nv` compte les sommets
@@ -1242,6 +1259,7 @@ emscripten::val meshData(int id)
 static std::vector<float>        g_cpos;
 static std::vector<unsigned int> g_cidx;
 static std::vector<float>        g_cnrm;
+static std::vector<float>        g_cuv;
 
 // Range `indices`, un triangle par face de `mesh`, par materiau dans l'ordre des
 // ids, les faces sans materiau en dernier ; une entree de `groups` et de
@@ -1279,6 +1297,7 @@ emscripten::val meshDataCreased(int id, double angleDeg)
     std::vector<float>().swap(g_cpos);
     std::vector<unsigned int>().swap(g_cidx);
     std::vector<float>().swap(g_cnrm);
+    std::vector<float>().swap(g_cuv);
 
     IParameterized* obj = find(id);
     if (obj) {
@@ -1289,6 +1308,9 @@ emscripten::val meshDataCreased(int id, double angleDeg)
             g_cpos = split.GetVertices();
             g_cidx = split.GetTriangles();
             g_cnrm = split.GetVertexNormals();
+            // Paralleles aux sommets (BuildCreaseSplitMesh) ; vide sans UV.
+            if (split.GetNTextureCoordinates() == split.GetNVertices())
+                g_cuv = split.GetTextureCoordinates();
             if (split.GetNMaterials() > 0)
                 groupByMaterial(split, g_cidx, groups, materials);
         }
@@ -1298,6 +1320,7 @@ emscripten::val meshDataCreased(int id, double angleDeg)
     out.set("positions", val(typed_memory_view(g_cpos.size(), g_cpos.data())));
     out.set("indices",   val(typed_memory_view(g_cidx.size(), g_cidx.data())));
     out.set("normals",   val(typed_memory_view(g_cnrm.size(), g_cnrm.data())));
+    out.set("uvs",       val(typed_memory_view(g_cuv.size(), g_cuv.data())));
     out.set("nv", (int)(g_cpos.size() / 3));
     out.set("nf", (int)(g_cidx.size() / 3));
     return out;
@@ -1310,6 +1333,7 @@ void releaseMeshDataCreased()
     std::vector<float>().swap(g_cpos);
     std::vector<unsigned int>().swap(g_cidx);
     std::vector<float>().swap(g_cnrm);
+    std::vector<float>().swap(g_cuv);
 }
 
 // Taille courante du tas WebAssembly, en octets (emscripten_get_heap_size). Le
@@ -1390,7 +1414,7 @@ std::string graphExportObj(unsigned int port)
 
 // Export UTILISATEUR d'une page GABARIT : l'archive OBJ+MTL, donc les materiaux.
 // Calque de exportObj(id), a ceci pres que le maillage vient d'un port de sortie
-// de graphe et non d'un objet identifie.
+// de graphe et non d'un objet identifie. Meme `loss`.
 emscripten::val graphExportObjZip(unsigned int port, const std::string& base)
 {
     using namespace emscripten;
@@ -1408,7 +1432,7 @@ emscripten::val graphExportObjZip(unsigned int port, const std::string& base)
             if (isalnum((unsigned char)c) || c == '-' || c == '_') safe += c;
         if (safe.empty()) safe = "model";
 
-        g_exportBytes = MeshIO::export_obj_zip_bytes(*mesh, safe);
+        g_exportBytes = objZipBytes(*mesh, safe, out);
         if (!g_exportBytes.empty())
             out.set("name", safe);
     }
@@ -1442,6 +1466,9 @@ emscripten::val graphExportGlb(unsigned int port, const std::string& base)
                                            (const unsigned char*)g_exportBytes.data())));
     return out;
 }
+
+// Images de l'eglise et de la basilique, avant toute forme.
+[[maybe_unused]] static const bool g_romanesqueTextures = (cgarchi::UseRomanesqueTextures(), true);
 
 EMSCRIPTEN_BINDINGS(maker)
 {

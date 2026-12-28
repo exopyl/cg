@@ -25,8 +25,9 @@ constexpr float kMinProjection = 0.01f;   // m, `saillieMin` de la grammaire
 constexpr float S::*kProjections[] = {&S::pilasterProjection, &S::impostProjection, &S::buttressProjection};
 
 // Choix de `Materials` et valeurs de `materiaux`, dans le meme ordre.
-const std::vector<std::string> kMaterialChoices = {"Yes", "No"};
-constexpr const char *kMaterialValues[] = {"oui", "non"};
+const std::vector<std::string> kMaterialChoices = {"Yes", "No", "Textured"};
+constexpr const char *kMaterialValues[] = {"oui", "non", "textures"};
+constexpr int kLastMaterial = 2;
 
 } // namespace
 
@@ -83,7 +84,7 @@ void ClampRomanesqueBasilicaSettings (Basilica::Settings &s)
 			s.*projection = std::max (s.*projection, kMinProjection);
 	for (const Basilica::IntRange &r : Basilica::IntRanges ())
 		s.*r.field = std::clamp (s.*r.field, r.min, r.max);
-	s.materials = std::clamp (s.materials, 0, 1);
+	s.materials = std::clamp (s.materials, 0, kLastMaterial);
 }
 
 shape_grammar::GrammarParameters RomanesqueBasilicaGrammarParameters (const Basilica::Settings &s)
@@ -93,7 +94,7 @@ shape_grammar::GrammarParameters RomanesqueBasilicaGrammarParameters (const Basi
 		params[r.grammar] = ShortestFloatText (s.*r.field);
 	for (const Basilica::IntRange &r : Basilica::IntRanges ())
 		params[r.grammar] = std::to_string (s.*r.field);
-	params["materiaux"] = kMaterialValues[std::clamp (s.materials, 0, 1)];
+	params["materiaux"] = kMaterialValues[std::clamp (s.materials, 0, kLastMaterial)];
 	return params;
 }
 

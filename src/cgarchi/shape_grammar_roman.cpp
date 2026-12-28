@@ -1,5 +1,6 @@
 #include <cgarchi/shape_grammar_roman.h>
 
+#include <algorithm>
 #include <any>
 #include <array>
 #include <cmath>
@@ -137,9 +138,32 @@ Matter MatterArgument (const TerminalCall &call, std::size_t rank)
 }
 
 // Piece d'une seule matiere.
-void Uniform (PieceOutput &out, const Mesh &mesh, Matter matter)
+void Uniform (PieceOutput &out, const Mesh &mesh, Matter matter, romanesque::UvMap uv)
 {
-	out.Piece (mesh, FaceMatters (mesh.GetNFaces (), matter));
+	out.Piece (mesh, RomanPiece {FaceMatters (mesh.GetNFaces (), matter), std::move (uv)});
+}
+
+// Normales sortantes des faces planes d'un prisme de section `outline`, a `cap` pres :
+// (u, v) -> a u + b v, abouts en -cap et cap.
+std::vector<Point3> PrismNormals (const std::vector<Point2> &outline, const Point3 &a, const Point3 &b, const Point3 &cap)
+{
+	std::vector<Point3> normals = {cap, {-cap[0], -cap[1], -cap[2]}};
+	double area = 0.0;
+	for (std::size_t i = 0; i < outline.size (); ++i)
+	{
+		const Point2 &p = outline[i], &q = outline[(i + 1) % outline.size ()];
+		area += p[0] * q[1] - q[0] * p[1];
+	}
+	for (std::size_t i = 0; i < outline.size (); ++i)
+	{
+		const Point2 &p = outline[i], &q = outline[(i + 1) % outline.size ()];
+		const double du = q[0] - p[0], dv = q[1] - p[1], length = std::hypot (du, dv);
+		if (!(length > 0.0))
+			continue;
+		const double u = (area < 0.0 ? -dv : dv) / length, v = (area < 0.0 ? du : -du) / length;
+		normals.push_back ({a[0] * u + b[0] * v, a[1] * u + b[1] * v, a[2] * u + b[2] * v});
+	}
+	return normals;
 }
 
 // `outer` et `inset` : les deux parties du parement exterieur, celle du sommet 0
@@ -249,8 +273,9 @@ void DoWall (const TerminalCall &call, PieceOutput &out)
 		}
 	}
 	std::vector<romanesque::WallFace> faces;
-	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return romanesque::StraightWallMesh (wall, place, &faces); });
-	out.Piece (*mesh, WallMatters (faces, inner, outer, inset));
+	romanesque::UvMap uv;
+	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return romanesque::StraightWallMesh (wall, place, &faces, &uv); });
+	out.Piece (*mesh, RomanPiece {WallMatters (faces, inner, outer, inset), std::move (uv)});
 }
 
 void DoApse (const TerminalCall &call, PieceOutput &out)
@@ -273,8 +298,9 @@ void DoApse (const TerminalCall &call, PieceOutput &out)
 		                                                wall.segments / 4));
 	}
 	std::vector<romanesque::WallFace> faces;
-	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return romanesque::ApseWallMesh (wall, &faces); });
-	out.Piece (*mesh, WallMatters (faces, Matter::Plaster));
+	romanesque::UvMap uv;
+	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return romanesque::ApseWallMesh (wall, &faces, &uv); });
+	out.Piece (*mesh, RomanPiece {WallMatters (faces, Matter::Plaster), std::move (uv)});
 }
 
 // Section (r, z) : lit de pose sur le mur, parement exterieur, egout, pan du
@@ -316,7 +342,8 @@ void DoCrown (const TerminalCall &call, PieceOutput &out)
 	classical::RevolveOptions options;
 	options.segments = segments;
 	options.sector = classical::RevolveSector {-kPi / 2.0, kPi / 2.0};
-	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return classical::RevolveSection (section, options); });
+	romanesque::UvMap uv;
+	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return classical::RevolveSection (section, options, &uv.ofFace); });
 	for (unsigned v = 0; v < mesh->GetNVertices (); ++v)
 	{
 		float p[3];
@@ -334,7 +361,16 @@ void DoCrown (const TerminalCall &call, PieceOutput &out)
 		matters.insert (matters.end (), static_cast<std::size_t> (offAxis) * static_cast<std::size_t> (sectors), edges[i]);
 	}
 	matters.resize (mesh->GetNFaces (), Matter::Rubble);
-	out.Piece (*mesh, std::move (matters));
+
+	// Surface de chaque arete, puis des abouts, dans le plan du pignon.
+	romanesque::ConeUv pan = romanesque::TiledCone (centre, outer + overhang, slope, sectors, 1), underside = pan, eaves = pan;
+	underside.side = -1;
+	eaves.run = 0.0;
+	eaves.rise = 1.0;
+	uv.surfaces = {romanesque::PlaneUv {{0.0, 0.0, -1.0}}, romanesque::CylinderUv {centre, outer, 1}, underside, eaves, pan};
+	uv.surfaces.resize (section.size (), romanesque::DomeUv {centre, springing, inner});
+	uv.surfaces.emplace_back (romanesque::PlaneUv {{-1.0, 0.0, 0.0}});
+	out.Piece (*mesh, RomanPiece {std::move (matters), std::move (uv)});
 }
 
 void DoPrism (const TerminalCall &call, PieceOutput &out)
@@ -345,8 +381,9 @@ void DoPrism (const TerminalCall &call, PieceOutput &out)
 		Refuse (call, "debut >= fin");
 	const std::vector<Point2> section = Points (call, "section");
 	const Matter matter = MatterArgument (call, 0);
-	Uniform (out, *Geometry (call, [&] { return classical::detail::PrismMesh (section, classical::detail::Extrusion::AlongX, x0, x1); }),
-	         matter);
+	const std::unique_ptr<Mesh> mesh =
+	    Geometry (call, [&] { return classical::detail::PrismMesh (section, classical::detail::Extrusion::AlongX, x0, x1); });
+	Uniform (out, *mesh, matter, romanesque::PlanarUv (*mesh, PrismNormals (section, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0})));
 }
 
 void DoBox (const TerminalCall &call, PieceOutput &out)
@@ -357,14 +394,15 @@ void DoBox (const TerminalCall &call, PieceOutput &out)
 	if (!(x0 < x1) || !(y0 < y1) || !(z0 < z1))
 		Refuse (call, "boite sans volume");
 	const Matter matter = MatterArgument (call, 0);
-	Uniform (out, *Geometry (call, [&] { return classical::detail::BoxMesh (x0, x1, y0, y1, z0, z1); }), matter);
+	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return classical::detail::BoxMesh (x0, x1, y0, y1, z0, z1); });
+	Uniform (out, *mesh, matter, romanesque::PlanarUv (*mesh, PrismNormals ({{0.0, 0.0}, {1.0, 0.0}, {1.0, 1.0}, {0.0, 1.0}}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0})));
 }
 
 void DoPyramid (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
-	const double cx = Value (call, "centre"), h = Positive (call, "demiCote"), z0 = Value (call, "pied");
-	const double z1 = z0 + Positive (call, "bandeau"), z2 = z1 + h * Positive (call, "pente");
+	const double cx = Value (call, "centre"), h = Positive (call, "demiCote"), z0 = Value (call, "pied"), slope = Positive (call, "pente");
+	const double z1 = z0 + Positive (call, "bandeau"), z2 = z1 + h * slope;
 	std::vector<Point3> positions;
 	for (const double z : {z0, z1})
 		for (const Point2 &c : {Point2 {-h, -h}, Point2 {h, -h}, Point2 {h, h}, Point2 {-h, h}})
@@ -378,7 +416,15 @@ void DoPyramid (const TerminalCall &call, PieceOutput &out)
 		triangles.push_back ({i, j + 4, i + 4});
 		triangles.push_back ({i + 4, j + 4, 8});
 	}
-	Uniform (out, *classical::MakeTriangleMesh (positions, triangles), Matter::Tile);
+	std::vector<Point3> normals = {{0.0, 0.0, -1.0}};
+	const double level = slope / std::hypot (1.0, slope), up = 1.0 / std::hypot (1.0, slope);
+	for (const Point2 &d : {Point2 {0.0, -1.0}, Point2 {1.0, 0.0}, Point2 {0.0, 1.0}, Point2 {-1.0, 0.0}})
+	{
+		normals.push_back ({d[0], d[1], 0.0});
+		normals.push_back ({d[0] * level, d[1] * level, up});
+	}
+	const std::unique_ptr<Mesh> mesh = classical::MakeTriangleMesh (positions, triangles);
+	Uniform (out, *mesh, Matter::Tile, romanesque::PlanarUv (*mesh, normals));
 }
 
 // Ecart de demi-largeur sous lequel la dalle de la tour affleure celle de la nef ;
@@ -423,8 +469,26 @@ void DoGround (const TerminalCall &call, PieceOutput &out)
 	outline.insert (outline.end (), north.begin (), north.end ());
 	for (std::size_t i = north.size (); i-- > 0;)
 		outline.push_back ({north[i][0], -north[i][1]});
-	Uniform (out, *Geometry (call, [&] { return classical::detail::PrismMesh (outline, classical::detail::Extrusion::AlongZ, -thickness, 0.0); }),
-	         Matter::Paving);
+	const std::unique_ptr<Mesh> mesh =
+	    Geometry (call, [&] { return classical::detail::PrismMesh (outline, classical::detail::Extrusion::AlongZ, -thickness, 0.0); });
+	romanesque::UvMap uv = romanesque::PlanarUv (*mesh, PrismNormals (outline, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}));
+	// Chant du demi-disque : les faces verticales a l'est de la dalle de la nef.
+	uv.surfaces.emplace_back (romanesque::CylinderUv {centre, radius, 1});
+	for (unsigned f = 0; f < mesh->GetNFaces (); ++f)
+	{
+		double x = 0.0, least = 1.0, most = -1.0;
+		for (unsigned k = 0; k < 3; ++k)
+		{
+			float p[3];
+			mesh->GetVertex (static_cast<unsigned> (mesh->GetFaceVertex (f, k)), p);
+			x += p[0] / 3.0;
+			least = std::min (least, static_cast<double> (p[2]));
+			most = std::max (most, static_cast<double> (p[2]));
+		}
+		if (most > least && x > east + kFlushSlack)
+			uv.ofFace[f] = static_cast<unsigned> (uv.surfaces.size () - 1);
+	}
+	Uniform (out, *mesh, Matter::Paving, std::move (uv));
 }
 
 NamedParameter Key (const char *key, const char *unit, bool required = true, ArgumentForm form = ArgumentForm::Expr)
@@ -521,9 +585,10 @@ std::vector<classical::ClassifiedRange> RomanMatterRanges (const Instance &insta
 		return ranges;
 	for (const MeshPart &part : parts)
 	{
-		const auto *matters = std::any_cast<FaceMatters> (&part.tag);
-		if (!matters)
+		const auto *piece = std::any_cast<RomanPiece> (&part.tag);
+		if (!piece)
 			continue;
+		const FaceMatters *matters = &piece->matters;
 		if (matters->size () != part.faceCount)
 			throw std::invalid_argument (part.terminal + " : " + std::to_string (matters->size ()) + " matieres pour " +
 			                             std::to_string (part.faceCount) + " faces");
@@ -537,10 +602,39 @@ std::vector<classical::ClassifiedRange> RomanMatterRanges (const Instance &insta
 	return ranges;
 }
 
+bool IsRomanTextured (const Instance &instance)
+{
+	const auto choice = instance.parameters.find ("materiaux");
+	return choice != instance.parameters.end () && choice->second == "textures";
+}
+
+void ApplyRomanUv (const Instance &instance, const std::vector<MeshPart> &parts, Mesh &mesh)
+{
+	if (!IsRomanTextured (instance))
+		return;
+	romanesque::UvWriter writer (mesh);
+	for (const MeshPart &part : parts)
+	{
+		const auto *piece = std::any_cast<RomanPiece> (&part.tag);
+		if (!piece)
+			continue;
+		if (piece->matters.size () != part.faceCount || piece->uv.ofFace.size () != part.faceCount)
+			throw std::invalid_argument (part.terminal + " : " + std::to_string (piece->uv.ofFace.size ()) + " surfaces pour " +
+			                             std::to_string (part.faceCount) + " faces");
+		if (part.firstFace > mesh.GetNFaces () || part.faceCount > mesh.GetNFaces () - part.firstFace)
+			throw std::invalid_argument (part.terminal + " : faces hors du maillage");
+		for (unsigned f = 0; f < part.faceCount; ++f)
+			writer.Add (part.firstFace + f, piece->uv.surfaces.at (piece->uv.ofFace[f]), romanesque::MatterTileMeters (piece->matters[f]));
+	}
+	writer.Write (mesh);
+}
+
 void ApplyRomanMaterials (const Instance &instance, const std::vector<MeshPart> &parts, Mesh &mesh)
 {
 	const std::vector<classical::ClassifiedRange> ranges = RomanMatterRanges (instance, parts);
-	classical::ApplyClassMaterials (mesh, ranges.data (), ranges.size (), romanesque::MatterPalette ());
+	const bool textured = IsRomanTextured (instance);
+	classical::ApplyClassMaterials (mesh, ranges.data (), ranges.size (), textured ? romanesque::TexturedMatterPalette () : romanesque::MatterPalette ());
+	ApplyRomanUv (instance, parts, mesh);
 }
 
 } // namespace cgarchi::shape_grammar

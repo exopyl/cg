@@ -43,10 +43,13 @@ namespace cgarchi
 //   Bell opening width   baie             0,3 .. 2 m    defaut 0,8
 //   Belfry width         largeurClocher   0 .. 12 m     defaut 0 (deduite des baies)
 //   Segments             segments         32 .. 512     defaut 96
-//   Materials            materiaux        Yes (oui), No (non)
+//   Materials            materiaux        Yes (oui), No (non), Textured (textures)
 //
 // Materials = Yes : chaque face porte l'un des cinq materiaux de
-// romanesque_materials.h. No : aucun materiau, modele uni. Le volume est le meme ;
+// romanesque_materials.h, en couleur unie. No : aucun materiau, modele uni.
+// Textured : ceux de Yes, sur la meme geometrie, avec des coordonnees de texture
+// (romanesque_uv.h) et les images enregistrees par RegisterMatterImages ; sans elles, les
+// couleurs unies. Le volume est toujours le meme ; de Yes ou Textured a No,
 // deux parements sont decoupes autrement (convention RM-20).
 //
 // Bell openings, Bell opening width et Belfry width sont sans effet si Belfry =
@@ -87,7 +90,7 @@ public:
 		float bellOpeningWidth   = 0.8f;
 		float belfryWidth        = 0.f;   // 0 : deduite des baies
 		int   segments           = 96;
-		int   materials          = 0;     // 0 : oui, 1 : non
+		int   materials          = 0;     // 0 : oui, 1 : non, 2 : textures
 	};
 
 	// Reglage numerique : nom du parametre de la forme, nom dans la grammaire,

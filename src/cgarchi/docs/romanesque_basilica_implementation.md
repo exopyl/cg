@@ -21,8 +21,9 @@ abside voûtée en cul-de-four, des dosserets et des tailloirs, des solins et de
 - Aucune paire de pièces ne montre deux faces coplanaires superposées tournées du même côté ; rien ne traverse un toit.
 - Une combinaison impossible est refusée par une contrainte (`require`) qui nomme le paramètre et le motif. Dans tout le
   domaine des réglages, le résultat est un maillage fermé ou un tel refus.
-- Chaque face porte une matière, une couleur unie (§ 6) ; `materiaux = non` rend le modèle uni.
-- Hors du lot : trois absides, clochers, tribune, transept, fermes de charpente, sculpture, textures.
+- Chaque face porte une matière, une couleur unie (§ 6) ; `materiaux = textures` y ajoute coordonnées de texture et images ;
+  `materiaux = non` rend le modèle uni.
+- Hors du lot : trois absides, clochers, tribune, transept, fermes de charpente, sculpture, cartes de relief.
 
 ## 2. Repère, pièces
 
@@ -122,6 +123,7 @@ Numérotation propre à la basilique ; les règles communes à l'église gardent
 | RB-19 | Tolérances : contrainte satisfaite à 1 µm près ; dosserets, tailloirs et contreforts saillent d'au moins 0,01 m, ou il n'y en a pas (RM-15) |
 | RB-20 | Deux parements vus en partie dehors et en partie dedans, partagés par une ligne cachée (§ 6.2) : murs de nef, à mi-épaisseur de l'appentis au nu du mur ; mur est, comme RM-20 |
 | RB-21 | Mur est : la même section des trois vaisseaux que la façade ; R ne la donne que pour la façade |
+| RB-22 | Images, carreaux et développement : RM-22 à RM-26. Appentis comme les pans de la nef ; piles et arcades comme les baies ; dosserets, tailloirs et solin comme toute face plane |
 
 ## 5. Contraintes
 
@@ -188,6 +190,10 @@ La pile est ce qui reste du mur : ses joues sont en pierre taillée, ses deux nu
 Les deux sont facultatives. Les GLB de l'église, trois clochers avec et sans matériaux, sont identiques à l'octet avant et
 après leur ajout [M, sha256, `cgarchi-cli` Release].
 
+### 6.3 Coordonnées de texture et images
+
+Celles de l'église : `romanesque_church_implementation.md`, § 5.3, étirements de la basilique compris.
+
 ## 7. Réglages
 
 | Forme | Grammaire | Bornes | Défaut |
@@ -216,7 +222,7 @@ après leur ajout [M, sha256, `cgarchi-cli` Release].
 | Portal orders | `ressauts` | 0 à 3 | 2 |
 | Buttress projection | `saillie` | 0 : aucun, ou 0,01 à 1 m | 0,3 |
 | Segments | `segments` | 32 à 512, au multiple de 8 supérieur | 96 |
-| Materials | `materiaux` | `oui`, `non` | `oui` |
+| Materials | `materiaux` | `oui`, `non`, `textures` | `oui` ; la page s'ouvre sur `textures` |
 
 Un réel non fini reprend son défaut, une valeur hors bornes est ramenée à la borne, une saillie entre 0 et 0,01 m est portée
 à 0,01 m. Un refus vide le maillage ; `LastError ()` en donne « catégorie (sujet) : message ».
@@ -227,7 +233,7 @@ puis `hauteur`. Aux défauts, `appuiHaut` peut descendre de 0,24 m et la pente m
 ## 8. Contrôles
 
 `test/tu_cgarchi_romanesque_basilica.cpp` (21 tests), `cgarchi-cli/tests/check_romanesque_basilica_commands.py`
-(11 contrôles, hors CI), `cgwasm/tools/check_module.mjs` (matières et refus de la forme dans `maker.wasm`, CI). Contrôles
+(12 contrôles, hors CI), `test/tu_cgarchi_romanesque_uv.cpp` (avec l'église), `cgwasm/tools/check_module.mjs` (matières et refus de la forme dans `maker.wasm`, CI). Contrôles
 communs avec l'église : `test/romanesque_mesh_checks.h`, `test/romanesque_matter_checks.h`.
 
 - Mur à arcades : volume et aires de parement analytiques, avec et sans `sousToit` ; mêmes baies que `cloches` ; clés
@@ -251,13 +257,13 @@ Aucun nombre de faces n'est figé dans les tests.
 - Un seul modèle de fenêtre, une seule épaisseur de mur, une seule pente.
 - Le mur nu entre arcades et fenêtres hautes, environ 3 m aux défauts, ne porte ni tribune ni bandeau.
 - Le jeu minimal de 0,10 m est géométrique : un réglage admis n'est pas forcément constructible ni vraisemblable.
-- Joint du mur d'abside et du couronnement, triangles de la face cachée du couronnement, `meshData` et matières sans texture :
+- Joint du mur d'abside et du couronnement, triangles de la face cachée du couronnement, `meshData` et textures :
   mêmes limites que l'église.
 - Exactitude sous GCC (contraction FMA) : tests à tolérance, non lancés sous GCC [H].
 
 ## 10. À reporter dans debt_cgarchi.md
 
-- conventions RB-9 à RB-21 sans source, et RB-6, RB-7 lues sur une seule gravure : à confronter à un relevé de la Basse-Œuvre ;
+- conventions RB-9 à RB-22 sans source, et RB-6, RB-7 lues sur une seule gravure : à confronter à un relevé de la Basse-Œuvre ;
 - une centaine de lignes (estimation) de `let` et de `require` communes aux deux grammaires, faute d'inclusion dans le langage ;
 - enveloppes `ParameterizedRomanesqueChurch` et `ParameterizedRomanesqueBasilica` : bornage, écriture des paramètres et
   capture des refus écrits deux fois ;
@@ -291,3 +297,4 @@ Prédictions de l'étude (§ 6.3) :
   0,15 m au-dessus de sa cote n'est vue que par sa cote : elle reste cachée, derrière le solin.
 - **2026-12-28** — Symétrie des matières : les appuis gauches des fenêtres de l'abside, plus grandes que celles de l'église,
   demandent une tolérance de normale plus large (3 × 10⁻³ au lieu de 10⁻³ sur le cosinus).
+- **2026-12-28** — Textures : troisième valeur de `materiaux` (journal de l'église).

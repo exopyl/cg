@@ -114,6 +114,8 @@ export interface MakerMeshData extends MakerMeshViews {
 export interface MakerCreasedMeshData extends MakerMeshViews {
   /** 3 × `nv` composantes : une normale par sommet. */
   normals: Float32Array;
+  /** 2 × `nv` coordonnées de texture (u à droite, v vers le bas), ou vide si le maillage n'en a pas. */
+  uvs: Float32Array;
   /** Plages d'index par matériau ; vide pour un maillage sans matériau. */
   groups: MakerMaterialGroup[];
   /** Matériau de chaque plage. */
@@ -127,10 +129,14 @@ export interface MakerMaterialGroup {
   material: number;
 }
 
-/** Couleurs et texels en sRGB ; composantes de couleur dans [0, 1]. */
+/**
+ * Couleurs et texels en sRGB ; composantes de couleur dans [0, 1]. `image` : fichier PNG ou
+ * JPEG, à répéter sur les `uvs`, et sa teinte moyenne.
+ */
 export type MakerMaterial = { name?: string } & (
   | { kind: "color"; r: number; g: number; b: number }
   | { kind: "texture"; width: number; height: number; rgba: Uint8Array }
+  | { kind: "image"; mime: string; bytes: Uint8Array; r: number; g: number; b: number }
   | { kind: "none" }
 );
 

@@ -77,7 +77,10 @@ set_source_files_properties(
 # de D27 : l'artefact etant unique, les pages qui n'ouvrent jamais le graphe
 # portent le poids du canvas. Le chiffre est mesure avant/apres sur le meme etat
 # de l'arbre, jamais estime.
-target_link_libraries(maker PRIVATE cggraph_canvas cggraph_ui cggraph_nodes cgarchi cgmesh)
+#
+# cgarchi_romanesque_textures porte les images de l'eglise et de la basilique
+# (1,5 Mo) ; celles du temple (cgarchi_stone_textures) ne sont pas liees.
+target_link_libraries(maker PRIVATE cggraph_canvas cggraph_ui cggraph_nodes cgarchi_romanesque_textures cgarchi cgmesh)
 
 # Sortie : dist/, hors du suivi de git. Un module suivi par git a une date que le
 # build ne maitrise pas : un fichier restaure parait plus recent que les objets,

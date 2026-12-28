@@ -901,7 +901,7 @@ TEST (TEST_cgarchi_romanesque_basilica, the_shape_applies_its_parameters_and_rep
 	EXPECT_EQ (basilica.LastError (), "");
 	EXPECT_EQ (basilica.GetSettings ().apseDiameter, 7.f);
 	EXPECT_EQ (basilica.GetSettings ().segments, 512);
-	EXPECT_EQ (basilica.GetSettings ().materials, 1);
+	EXPECT_EQ (basilica.GetSettings ().materials, 2);
 }
 
 // Les materiaux de la forme sont ceux des pieces ; Materials = No n'en pose aucun.

@@ -274,7 +274,7 @@ set_tests_properties(TU_glutess_main_probe PROPERTIES
     PASS_REGULAR_EXPRESSION "\\[  PASSED  \\] 1 test\\."
     FAIL_REGULAR_EXPRESSION "AddressSanitizer|runtime error")
 
-target_link_libraries(${PROJECT_NAME} cgmath cgimg cgmesh cgarchi cgarchi_stone_textures cggraph cggraph_nodes cggraph_ui)
+target_link_libraries(${PROJECT_NAME} cgmath cgimg cgmesh cgarchi cgarchi_stone_textures cgarchi_romanesque_textures cggraph cggraph_nodes cggraph_ui)
 if ( WIN32 )
     target_link_libraries(${PROJECT_NAME} cgnet)
 endif ()

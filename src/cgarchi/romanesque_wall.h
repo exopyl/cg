@@ -38,6 +38,8 @@ namespace cgarchi
 namespace romanesque
 {
 
+struct UvMap;   // romanesque_uv.h
+
 using Point2 = std::array<double, 2>;   // (u, z)
 using Point3 = std::array<double, 3>;
 
@@ -111,9 +113,10 @@ std::vector<Point2> OffsetArch (ArchedBay bay, double distance, int archSegments
 
 // `place` envoie (u, z, w) dans le repere de l'edifice ; isometrie, directe ou
 // non : l'orientation du maillage est retablie par le signe du volume. `faces`,
-// s'il est donne, recoit le role de chaque face, dans l'ordre du maillage.
+// s'il est donne, recoit le role de chaque face, dans l'ordre du maillage ; `uv`, la
+// surface ou elle se developpe, `place` gardant alors la verticale z.
 std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::function<Point3 (double, double, double)> &place,
-                                        std::vector<WallFace> *faces = nullptr);
+                                        std::vector<WallFace> *faces = nullptr, UvMap *uv = nullptr);
 
 // Mur en demi-cylindre d'axe vertical (centerX, 0), cote x >= centerX, angles de
 // -pi / 2 a pi / 2. `segments` : segments du tour complet, multiple de 8. Les
@@ -130,8 +133,8 @@ struct ApseWall
 	std::vector<ArchedBay> bays;
 };
 
-// `faces` : comme StraightWallMesh ; Outer, Inner, Bay et Edge seulement.
-std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall, std::vector<WallFace> *faces = nullptr);
+// `faces` et `uv` : comme StraightWallMesh ; Outer, Inner, Bay et Edge seulement.
+std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall, std::vector<WallFace> *faces = nullptr, UvMap *uv = nullptr);
 
 } // namespace romanesque
 } // namespace cgarchi

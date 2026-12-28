@@ -1,7 +1,7 @@
 # Petite église romane : contrat, conventions, contrôles
 
 Grammaire `romanesque-church/v2` (`data/grammar_romanesque_church.grammar`), bibliothèque `roman`
-(`shape_grammar_roman.h`), murs percés (`romanesque_wall.h`), matières (`romanesque_materials.h`), forme « Romanesque Church » du catalogue
+(`shape_grammar_roman.h`), murs percés (`romanesque_wall.h`), matières (`romanesque_materials.h`), coordonnées de texture (`romanesque_uv.h`), forme « Romanesque Church » du catalogue
 (`parameterized_romanesque_church.h`, `shape.romanesque.church`), page `maker/web/church.html`.
 
 Source : `C:\home\doc\papers\Architecture\Roman\README.md`, noté **R** ; statuts de R : [T] dit par le texte, [F] lu sur
@@ -19,8 +19,9 @@ des contreforts plats et un clocher au choix : clocher-mur (défaut), tour carr�
 - Aucune paire de pièces ne montre deux faces coplanaires superposées tournées du même côté.
 - Une combinaison impossible est refusée par une contrainte (`require`) qui nomme le paramètre et le motif. Dans tout
   le domaine des réglages, le résultat est un maillage fermé ou un tel refus.
-- Chaque face porte une matière, une couleur unie (§ 5) ; `materiaux = non` rend le modèle uni.
-- Hors du lot : bas-côtés, transept, voûte de nef, coupole, tour de croisée, sculpture, fermes de charpente, textures.
+- Chaque face porte une matière, une couleur unie (§ 5) ; `materiaux = textures` y ajoute coordonnées de texture et images
+  (§ 5.3) ; `materiaux = non` rend le modèle uni.
+- Hors du lot : bas-côtés, transept, voûte de nef, coupole, tour de croisée, sculpture, fermes de charpente, cartes de relief.
 
 ## 2. Repère, pièces
 
@@ -113,13 +114,18 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-19 | Teintes, sRGB : pierre taillée 214, 197, 160 ; moellon 166, 148, 124 ; enduit 243, 234, 210 ; tuile 178, 94, 64 ; dallage 156, 156, 152. R ne donne aucune valeur chiffrée ; seul le fond jaunâtre de l'enduit en vient. Choisies pour se distinguer en éclairage simple |
 | RM-20 | Deux parements vus en partie dehors et en partie dedans sont partagés par une ligne cachée sous une autre pièce (§ 5.2) : revers du clocher-mur, à mi-épaisseur de la couverture de la nef ; pignon est, à 0,10 m au-delà du cul-de-four, d'un cintre aux mêmes segments : les deux lignes brisées sont homothétiques, et l'écart ne descend pas sous 0,10 × cos(180° / `segments`), soit 99,5 mm à 32 segments. Sans objet si `materiaux = non` |
 | RM-21 | Tranches des murs en moellon, rampants du clocher-mur compris (pas de chaperon) ; dessous des toits en tuile, faute de charpente ; dalle entière en dallage ; contreforts entiers en pierre taillée |
+| RM-22 | Images synthétiques, produites par `tools/make_romanesque_textures.py` : couleur de base seule, état d'origine, sans salissure ni mousse ; teinte moyenne de RM-19. Seules les tuiles portent une ombre cuite, sous chaque rang et dans les courants |
+| RM-23 | Appareil dessiné. Moellon : assises de 0,12 à 0,23 m, pierres de 0,17 à 0,42 m, joints de 18 mm. Pierre taillée : assises de 0,28 à 0,33 m, blocs de 0,42 à 0,85 m, joints de 5 mm. Tuiles canal : couvrants au pas de 0,20 m, rangs de 0,33 m. Dalles : rangs de 0,42 à 0,62 m, longueurs de 0,45 à 0,95 m. Tirées dans ces intervalles puis ajustées au carreau ; aucune mesure de R |
+| RM-24 | Carreaux : moellon et dallage 3 m, pierre taillée et enduit 2,4 m, tuile 2 m. UV en mètres, divisées par ce côté |
+| RM-25 | Développement ancré au repère de l'édifice : V = −z sur toute face verticale, U horizontal ; toits, V dans la pente ; face horizontale, U selon x. Cylindres au rayon de la face. Cintre : bande déroulée d'une naissance à l'autre, U gardant son sens, joints rayonnants, au rayon moyen des bandes qui se suivent ; la rupture d'image est à l'une des deux naissances, là où l'œil attend un joint |
+| RM-26 | Demi-cône : groupes de secteurs portant un nombre entier de canaux parallèles, raccordés en noue sur l'axe d'un canal ; le pas à l'égout s'écarte de 0,20 m. Cul-de-four : projection azimutale équivalente de Lambert, d'axe à 45° |
 
 ## 5. Matières
 
 ### 5.1 Matière par type de face
 
 Le constructeur de la pièce donne la matière ; aucune n'est déduite d'une normale. Matériaux du maillage, du GLB et du
-MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage` (`MaterialColor`).
+MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage` (`MaterialColor` ; `MaterialPbr` avec les images).
 
 | Pièce | Face | Matière | Vue |
 |---|---|---|---|
@@ -151,7 +157,7 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage` (`MaterialColor`
 ### 5.2 Chaîne, et exception de géométrie
 
 - `StraightWallMesh` et `ApseWallMesh` rendent le rôle de chaque face (`WallFace`) ; les terminaux de `roman` en font une
-  matière, dans l'étiquette de la pièce (`FaceMatters`) ; `ApplyRomanMaterials` pose les matériaux sur le maillage
+  matière, dans l'étiquette de la pièce (`RomanPiece`) ; `ApplyRomanMaterials` pose les matériaux sur le maillage
   assemblé, car le puits des grammaires ne recopie pas les ids. Forme du catalogue et `cgarchi-cli grammar` y passent.
 - `maker` affiche par `meshDataCreased`, qui rend des groupes d'index et des matériaux ; exports OBJ, avec son MTL, et GLB
   par le maillage lui-même. Le STL n'a pas de matière.
@@ -161,6 +167,26 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage` (`MaterialColor`
   `segments / 2 + 3` sommets, 102 faces de plus aux défauts.
 - Une ligne de partage qui sort du contour du parement, ou en touche un bord ailleurs qu'à ses extrémités, est refusée.
   Le signe des aires des deux parties ne suffit pas : une ligne qui traverse le portail les laisse positives.
+
+### 5.3 Coordonnées de texture et images
+
+- Chaque constructeur rend, avec la matière, la surface où chaque face se développe (`UvMap`) ; `ApplyRomanUv` en tire les UV
+  du maillage assemblé, si `materiaux = textures`. Géométrie, matières et ordre des faces sont ceux de `oui`.
+- U va vers la droite et V vers le bas, vus de dehors de la pièce ; aucune face n'est en miroir.
+- Étirement mesuré, plus petit et plus grand facteur sur chaque triangle [M], défauts de l'église / de la basilique :
+
+| Surface | Part de l'aire | Étirement |
+|---|---|---|
+| Plans, cylindres, jambages | 90 % / 92 % | 1,000 à 1,003 / 1,000 à 1,017 |
+| Appuis et cintres des baies | 7,7 % / 7,2 % | 0,79 à 1,35 |
+| Demi-cône : pan, dessous, égout | 1,6 % / 0,7 % | 0,89 à 1,00 / 0,97 à 1,01 |
+| Cul-de-four | 1,0 % / 0,6 % | 0,70 à 1,38 (0,693 à 32 segments) ; bornes 0,71 à 1,41 et aires exactes sur la sphère, non sur ses facettes |
+
+- Images : cinq PNG à palette, 1 473 213 octets, dans la cible `cgarchi_romanesque_textures`. `cgarchi` n'en contient aucune :
+  `maker`, `cgarchi-cli` et les tests les enregistrent (`UseRomanesqueTextures`). Un programme qui ne le fait pas, comme
+  `sinaia`, obtient les UV et les couleurs unies.
+- GLB : PNG embarqués tels quels et `TEXCOORD_0`. OBJ : `cgmesh` n'y écrit pas d'image ; `maker` remplace alors les matières
+  par leur couleur unie et la page le dit. Les `vt` sont écrits sans retourner V, comme pour tout export OBJ de `cgmesh`.
 
 ## 6. Réglages
 
@@ -188,7 +214,7 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage` (`MaterialColor`
 | Bell opening width | `baie` | 0,3 à 2 m | 0,8 |
 | Belfry width | `largeurClocher` | 0 à 12 m, 0 : déduite | 0 |
 | Segments | `segments` | 32 à 512, au multiple de 8 supérieur | 96 |
-| Materials | `materiaux` | `oui`, `non` | `oui` |
+| Materials | `materiaux` | `oui`, `non`, `textures` | `oui` ; la page s'ouvre sur `textures` |
 
 Un réel non fini reprend son défaut, une valeur hors bornes est ramenée à la borne ; une saillie
 entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avance de 5 mm) et refusée par la grammaire. Un refus vide le maillage ;
@@ -197,8 +223,8 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 ## 7. Contrôles
 
 `test/tu_cgarchi_romanesque_wall.cpp` (9 tests), `test/tu_cgarchi_romanesque_church.cpp` (17 tests),
-`test/tu_cgarchi_romanesque_materials.cpp` (11 tests), `cgarchi-cli/tests/check_romanesque_church_commands.py`
-(10 contrôles, hors CI) ; groupes de matériau de `maker` : `cgwasm/tools/material_groups.mjs`, appelé par `check_module.mjs`
+`test/tu_cgarchi_romanesque_materials.cpp` (11 tests), `test/tu_cgarchi_romanesque_uv.cpp` (15 tests, église et basilique),
+`cgarchi-cli/tests/check_romanesque_church_commands.py` (13 contrôles, hors CI) ; groupes de matériau de `maker` : `cgwasm/tools/material_groups.mjs`, appelé par `check_module.mjs`
 (CI, job `maker-wasm`).
 
 - Fermeture : chaque arête orientée portée une fois et son opposée une fois ; volume positif ; aucun triangle de hauteur
@@ -216,6 +242,12 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
   ni l'abside ; limite entre enduit et moellon d'un même plan toujours cachée ; au
   pignon est, 99 mm au moins entre cette limite et le cul-de-four maillé, 0,10 m sous le dessus du toit de l'abside ; symétrie nord-sud ; pièces inchangées
   hors des deux parements partagés ; ids gardés par la fusion, la copie à arêtes vives et le GLB.
+- UV, quatre réglages de l'église et trois de la basilique : une par coin, finie ; étirement borné et sens direct sur chaque
+  triangle ; V = −z et U commun sur les faces verticales ; V dans la pente des quatre types de toit ; raccord du demi-cône ;
+  cintres sans rupture d'une naissance à l'autre ; aucune UV en `oui` et `non` ; GLB à cinq images. `oui` et `non` donnent les mêmes GLB qu'avant, à l'octet, sur 12 réglages.
+- Images : `tools/make_romanesque_textures.py --check` (hors CI) contrôle format, raccord, uniformité, teinte, poids et
+  déterminisme, et soumet à chacun une image fautive ; pour le raccord, douze rognages par matière et par sens, refusés sauf au
+  plus un en hauteur, qui tombe dans l'axe d'un joint d'assise.
 
 ## 8. Limites
 
@@ -229,7 +261,13 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 - Le plein minimal de 0,10 m est géométrique : un réglage admis n'est pas forcément constructible ni vraisemblable.
 - La pente vaut pour tous les toits ; au-dessus de 0,49 elle sort du domaine de la tuile creuse de R.
 - `baies`, `baie` et `largeurClocher` sont sans effet si `clocher = aucun`.
-- Matières : couleurs unies, sans texture ni joints. Pas de bandeau de pierre taillée autour des baies, ni de chaîne
+- Cintres : l'image se rompt à la naissance de l'un des deux jambages. Baies de l'abside : sur l'arête vive entre deux bandes
+  d'ébrasement différent, décalage de 9 mm au plus, le mur étant courbe. Demi-cône : aux noues, les tuiles se raccordent par leur
+  dessin, non par leur teinte, tirée par tuile : le changement de couleur suit la ligne de pente.
+- Textures : couleur de base seule, sans relief. Les assises ne s'arrêtent pas aux angles ni aux baies : une pierre peut être
+  coupée par une arête, sans harpage ni claveaux taillés à la largeur de l'arc. Rangs de tuiles coupés à l'égout et au faîte, sans
+  faîtière ; rives et égouts montrent la même image. Répétition visible de loin sur un grand mur.
+- Matières : pas de bandeau de pierre taillée autour des baies, ni de chaîne
   d'angle : les baies ne montrent leur pierre que par leurs joues, l'arc triomphal que par son intrados.
 - Le dessous des toits est en tuile : ni voliges ni charpente. La tranche du mur sous l'égout de l'abside et les rampants du
   clocher-mur sont en moellon, sans corniche ni chaperon.
@@ -241,13 +279,19 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 
 À numéroter à la suite des entrées du registre de dette :
 
-- conventions RM-5 à RM-15 et RM-18 à RM-21 sans source : à confronter à un relevé d'église rurale romane ;
+- conventions RM-5 à RM-15 et RM-18 à RM-26 sans source : à confronter à un relevé d'église rurale romane ;
 - rapport des baies de cloches (RM-4a) repris de clochers rhénans, faute de mesure d'un clocher-mur ;
 - joint du mur d'abside et du couronnement à facettes différentes (§ 8) ;
 - `check_romanesque_church_commands.py` n'est lancé par aucun job de la CI, comme les autres `check_*.py` ;
 - intérieur sans charpente et tour sans plancher (§ 8) ;
-- matières : encadrements en relief, chaînes d'angle, chaperons et textures à faire (§ 8) ; couleurs par sommet de `meshData`
-  inexactes pour l'église.
+- matières : encadrements en relief, chaînes d'angle, chaperons à faire (§ 8) ; couleurs par sommet de `meshData`
+  inexactes pour l'église ;
+- textures : relief (carte de normales), claveaux, faîtières et harpage à faire (§ 8) ; côté des carreaux écrit deux fois, dans le
+  script et dans `romanesque_materials.cpp`, sans contrôle croisé ;
+- export OBJ de `cgmesh` : `vt` écrits sans retourner V, alors que l'import le retourne ;
+- `maker`, reliefs d'image : texture déclarée `SRGBColorSpace` dans un rendu sans gestion des couleurs, donc sans doute trop
+  sombre [H, non mesuré] ;
+- `make_romanesque_textures.py --check` n'est lancé par aucun job de la CI.
 
 ## 10. Journal
 
@@ -277,3 +321,15 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
   rendait 20,667. Écart du pignon est au cul-de-four : 2,0 mm à `abside = 10`, `segments = 32` ; cintre passé de
   `segments / 4` à `segments / 2`, d'où 48 faces de plus aux défauts. `nombreHorsToit` différent de 0 et du nombre de points
   refusé. Tests vus rouges avant chaque correction ; `material_groups.mjs` vu rouge sur quatre mutations de `groupByMaterial`.
+- **2026-12-28** — Textures, église et basilique : troisième valeur de `materiaux`, UV par pièce, cinq images. Vu sur les captures de
+  `maker` : images trop sombres, le rendu d'o3dv n'ayant pas de gestion des couleurs ; texels désormais pris tels quels. Le premier
+  contrôle de raccord des images acceptait une image rognée d'un demi-rang : il compare maintenant le bord à ses lignes voisines.
+- **2026-12-28** — Mutations volontaires des textures, sources restaurées : 11 essayées, 11 rouges (plans, cylindres, cintres, joues,
+  appuis, cul-de-four, demi-cône, pool d'UV). Cinq prévues, non lancées faute de place sur le disque : développement des jambages
+  ébrasés, UV posées en `oui`, normale de la pyramide, image manquante ou illisible admise.
+- **2026-12-28** — Relecture des textures. U changeait de signe à la clé des cintres, d'où une couture au milieu des intrados :
+  cintre déroulé d'un seul tenant. Le contrôle des assises classait les faces d'après leur propre V, donc ne pouvait échouer sur
+  un jambage décalé : classement par la matière et la forme. Le contrôle de raccord des images acceptait la plupart des
+  rognages de la pierre taillée : médiane des écarts lissés. Export OBJ d'un graphe : matières blanches, sans perte déclarée ;
+  même mise en couleur unie que l'export d'une forme, et copie du maillage seulement s'il y a une image.
+  Dix-neuf mutations des textures vues rouges.

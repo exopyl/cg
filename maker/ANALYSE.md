@@ -429,7 +429,8 @@ congés du fût et les cannelures et +25 747 pour la colonnade, données compris
 `meshDataCreased`, qui rend `groups` et `materials` comme `graphMeshData`, vides pour une forme sans matériau ; la page en
 tire sa légende (`js/legend.js`, commun aux pages `church`, `temple` et `tholos`), et son sélecteur de couleur ne sert qu'à
 `Materials` = `No`. `Greek Temple` et `Tholos` rendent leurs matières de même, au réglage `Materials` = `Yes`, qui n'est pas
-leur défaut : leurs pages l'appliquent à l'ouverture (`INITIAL`). Depuis le 2026-12-28, la catégorie contient aussi
+leur défaut : leurs pages l'appliquent à l'ouverture (`INITIAL`). Église et basilique s'ouvrent sur `Materials` = `Textured` :
+`uvs` et matériaux de genre `image`, dont `js/viewer.js` décode le PNG et montre la teinte moyenne en attendant. Depuis le 2026-12-28, la catégorie contient aussi
 `Romanesque Basilica` (`parameterized_romanesque_basilica.h`, grammaire `romanesque-basilica/v2` ;
 `src/cgarchi/docs/romanesque_basilica_implementation.md`), servie par `basilica.html`.
 

@@ -41,7 +41,7 @@ export function createViewer({
   // deplacement inutilisable.
   let ownMaterials = null;
   let ownMaterialSig = "";
-  // Genre de chaque materiau construit ("texture" | "color" | "none"), garde
+  // Genre de chaque materiau construit ("texture" | "image" | "color" | "none"), garde
   // pour que le picker continue de piloter les SEULS materiaux qui n'ont pas de
   // couleur a eux.
   let ownMaterialKinds = [];
@@ -53,7 +53,9 @@ export function createViewer({
   function disposeOwnMaterials() {
     if (!ownMaterials) return;
     for (const m of ownMaterials) {
+      m.userData.disposed = true;
       if (m.map && m.map.dispose) m.map.dispose();
+      if (m.userData.bitmap) m.userData.bitmap.close();   // rend l'image decodee
       if (m.dispose) m.dispose();
     }
     ownMaterials = null;
@@ -71,6 +73,10 @@ export function createViewer({
         let sum = 0;
         for (let i = 0; i < m.rgba.length; i += 997) sum = (sum + m.rgba[i]) | 0;
         parts.push(`t${m.width}x${m.height}:${m.rgba.length}:${sum}`);
+      } else if (m.kind === "image") {
+        let sum = 0;
+        for (let i = 0; i < m.bytes.length; i += 997) sum = (sum + m.bytes[i]) | 0;
+        parts.push(`i${m.name}:${m.bytes.length}:${sum}`);
       } else if (m.kind === "color") {
         parts.push(`c${m.r.toFixed(4)},${m.g.toFixed(4)},${m.b.toFixed(4)}`);
       } else {
@@ -78,6 +84,34 @@ export function createViewer({
       }
     }
     return parts.join("|");
+  }
+
+  // Decode `desc.bytes` et pose l'image sur `material`, qui garde sa teinte moyenne
+  // jusque-la, ou si le decodage echoue. L'image se repete sur les UV, dont le v
+  // descend comme ses lignes : pas de retournement.
+  async function loadImage(material, desc) {
+    try {
+      const bitmap = await createImageBitmap(new Blob([desc.bytes], { type: desc.mime }),
+                                             { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+      if (material.userData.disposed) { bitmap.close(); return; }
+      const tex = new THREE.Texture(bitmap);
+      tex.flipY = false;
+      // o3dv calcule et affiche en valeurs sRGB (ColorManagement coupe, sortie
+      // srgb-linear) : texels tels quels, comme les couleurs unies. SRGBColorSpace les
+      // assombrirait.
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.anisotropy = 8;
+      tex.needsUpdate = true;
+      material.userData.bitmap = bitmap;
+      material.map = tex;
+      material.color.set("#ffffff");   // `color` MULTIPLIE la texture
+      material.needsUpdate = true;
+      if (viewer) viewer.GetViewer().Render();
+    } catch (e) { console.error(e); }
   }
 
   function buildOwnMaterials(materials) {
@@ -108,9 +142,10 @@ export function createViewer({
         m.map = tex;
         // BLANC obligatoire : sous three, `color` MULTIPLIE la texture.
         if (m.color) m.color.set("#ffffff");
-      } else if (desc.kind === "color") {
+      } else if (desc.kind === "color" || desc.kind === "image") {
         m.map = null;
         if (m.color) m.color.setRGB(desc.r, desc.g, desc.b);
+        if (desc.kind === "image") loadImage(m, desc);
       } else {
         m.map = null;
       }
@@ -302,7 +337,7 @@ export function createViewer({
     // couleur, comme avant. Passer par les groupes le figerait sur la couleur du
     // modele d'o3dv et rendrait le selecteur inoperant.
     const useGroups = groups.length > 0 && baseMaterial !== null
-      && materials.some((m) => m.kind === "texture" || m.kind === "color");
+      && materials.some((m) => m.kind !== "none");
 
     if (useGroups) {
       for (const gr of groups) g.addGroup(gr.start, gr.count, gr.material);

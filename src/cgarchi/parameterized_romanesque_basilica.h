@@ -44,13 +44,16 @@ namespace cgarchi
 //   Portal orders        ressauts         0 .. 3        defaut 2
 //   Buttress projection  saillie          0 .. 1 m      defaut 0,3 ; 0 : aucun
 //   Segments             segments         32 .. 512     defaut 96
-//   Materials            materiaux        Yes (oui), No (non)
+//   Materials            materiaux        Yes (oui), No (non), Textured (textures)
 //
 // Une saillie (Pilaster, Impost, Buttress projection) entre 0 et 0,01 m est
 // portee a 0,01 m, minimum de la grammaire.
 //
 // Materials = Yes : chaque face porte l'un des cinq materiaux de
-// romanesque_materials.h. No : aucun materiau, modele uni. Le volume est le meme ;
+// romanesque_materials.h, en couleur unie. No : aucun materiau, modele uni.
+// Textured : ceux de Yes, sur la meme geometrie, avec des coordonnees de texture
+// (romanesque_uv.h) et les images enregistrees par RegisterMatterImages ; sans elles, les
+// couleurs unies. Le volume est toujours le meme ; de Yes ou Textured a No,
 // trois parements sont decoupes autrement (les murs de nef et le mur est).
 //
 // Un reel est ecrit par ShortestFloatText (parameterized_tholos.h) : aux defauts,
@@ -91,7 +94,7 @@ public:
 		int   portalOrders       = 2;
 		float buttressProjection = 0.3f;
 		int   segments           = 96;
-		int   materials          = 0;     // 0 : oui, 1 : non
+		int   materials          = 0;     // 0 : oui, 1 : non, 2 : textures
 	};
 
 	// Reglage numerique : nom du parametre de la forme, nom dans la grammaire,

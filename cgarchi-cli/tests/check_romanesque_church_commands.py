@@ -5,7 +5,8 @@
 
 `grammar romanesque-church/v2 --glb` rend `ok` pour les trois clochers, avec le
 nombre de pieces et de faces des defauts, et un GLB d'une primitive par matiere,
-materiaux nommes ; `materiaux=non` rend le modele uni, d'une seule primitive ; un refus de la grammaire rend sa
+materiaux nommes ; `materiaux=non` rend le modele uni, d'une seule primitive ; `materiaux=textures`, les memes faces
+avec des UV et un PNG par matiere ; un refus de la grammaire rend sa
 categorie et son sujet (code 1), sans GLB. Les fichiers sont ecrits dans un
 repertoire temporaire supprime a la fin. Sortie : une ligne VERT/ROUGE par
 controle, puis le compte. Code de sortie : 0 si tout est vert, 1 sinon.
@@ -41,6 +42,19 @@ def run(exe: str, timeout: float, glb: str, params: tuple[str, ...]) -> tuple[in
         return done.returncode, {"_sortie_invalide": str(e)}
 
 
+def textures(glb: str) -> tuple[int, int]:
+    """Primitives a coordonnees de texture et materiaux a image PNG d'un GLB."""
+    if not os.path.exists(glb):
+        return 0, 0
+    with open(glb, "rb") as f:
+        data = f.read()
+    j = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]])
+    uvs = sum("TEXCOORD_0" in p["attributes"] for m in j["meshes"] for p in m["primitives"])
+    images = [j["images"][j["textures"][m["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]
+              for m in j["materials"] if "baseColorTexture" in m.get("pbrMetallicRoughness", {})]
+    return uvs, sum(i.get("mimeType") == "image/png" for i in images)
+
+
 def primitive_materials(glb: str) -> list[str]:
     """Nom du materiau de chaque primitive d'un GLB, tries."""
     if not os.path.exists(glb):
@@ -74,8 +88,14 @@ def main() -> int:
             code, j = run(exe, args.timeout, glb, params)
             check("%s %s : %d pieces, %d faces" % (GRAMMAR, " ".join(params), pieces, faces),
                   code == 0 and j.get("ok") is True and j.get("grammar") == GRAMMAR and j.get("pieces") == pieces
-                  and j.get("faces") == faces and primitive_materials(glb) == MATTERS,
+                  and j.get("faces") == faces and primitive_materials(glb) == MATTERS and textures(glb) == (0, 0),
                   "code %s, %s, %s" % (code, j, primitive_materials(glb)))
+        for belfry, (_, faces) in DEFAULTS.items():
+            glb = os.path.join(out, "textures_%s.glb" % belfry)
+            code, j = run(exe, args.timeout, glb, ("clocher=" + belfry, "materiaux=textures"))
+            check("%s clocher=%s materiaux=textures : %d faces, 5 UV, 5 PNG" % (GRAMMAR, belfry, faces),
+                  code == 0 and j.get("faces") == faces and primitive_materials(glb) == MATTERS and textures(glb) == (5, 5),
+                  "code %s, %s, %s" % (code, j, textures(glb)))
         for belfry, faces in PLAIN.items():
             glb = os.path.join(out, "uni_%s.glb" % belfry)
             code, j = run(exe, args.timeout, glb, ("clocher=" + belfry, "materiaux=non"))

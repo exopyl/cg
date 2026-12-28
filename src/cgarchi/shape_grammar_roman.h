@@ -18,9 +18,10 @@
 // Tout repere autre que l'identite est refuse (pieces deja placees). Chaque
 // terminal emet une piece, fermee, normales sortantes ; aucun ne rend d'ancre.
 //
-// Etiquette d'une piece (MeshPart::tag) : FaceMatters, la matiere de chacune de
-// ses faces (romanesque_materials.h). ApplyRomanMaterials en fait les materiaux
-// du maillage. `matiere` et `interieur` ci-dessous sont des noms de matiere.
+// Etiquette d'une piece (MeshPart::tag) : RomanPiece, la matiere de chacune de ses
+// faces (romanesque_materials.h) et la surface ou elle se developpe
+// (romanesque_uv.h). ApplyRomanMaterials en fait les materiaux et les UV du
+// maillage. `matiere` et `interieur` ci-dessous sont des noms de matiere.
 //
 // Terminaux :
 //
@@ -104,6 +105,7 @@
 #include <vector>
 
 #include <cgarchi/romanesque_materials.h>
+#include <cgarchi/romanesque_uv.h>
 #include <cgarchi/shape_grammar_core.h>
 #include <cgarchi/shape_grammar_core_library.h>
 
@@ -114,6 +116,12 @@ namespace cgarchi::shape_grammar
 
 // Matiere de chaque face d'une piece, dans l'ordre de ses faces.
 using FaceMatters = std::vector<romanesque::Matter>;
+
+struct RomanPiece
+{
+	FaceMatters       matters;
+	romanesque::UvMap uv;
+};
 
 // Declaration de la bibliotheque `roman`.
 LibraryDeclaration RomanLibrary ();
@@ -141,10 +149,21 @@ std::shared_ptr<const GrammarTree> RomanesqueBasilicaGrammar ();
 // plages et les palettes reunies : les deux palettes ont des noms communs.
 std::vector<classical::ClassifiedRange> RomanMatterRanges (const Instance &instance, const std::vector<MeshPart> &parts);
 
+// Vrai si l'instance a un parametre `materiaux` qui vaut "textures".
+bool IsRomanTextured (const Instance &instance);
+
+// Si IsRomanTextured, pose sur `mesh`, en metres et assemble des pieces `parts`, les UV des
+// faces de `roman`, un carreau pour MatterTileMeters de sa matiere (UvWriter) ;
+// sinon sans effet. Une mise a l'echelle ulterieure ne change pas les UV. Leve
+// std::invalid_argument si une etiquette n'a pas une surface par face, ou si les
+// pieces sortent du maillage.
+void ApplyRomanUv (const Instance &instance, const std::vector<MeshPart> &parts, Mesh &mesh);
+
 // Donne a `mesh`, assemble des pieces `parts` d'un puits (MeshSink::Parts, a lire
 // avant MoveInto), un materiau par matiere rencontree et l'id de chaque face des
 // pieces de `roman`. Les autres pieces gardent les leurs. Sans effet si l'instance
-// a un parametre `materiaux` qui vaut "non". Leve std::invalid_argument
+// a un parametre `materiaux` qui vaut "non" ; UV (ApplyRomanUv) et
+// TexturedMatterPalette s'il vaut "textures". Leve std::invalid_argument
 // (ApplyClassMaterials) si les pieces ne sont pas celles du maillage.
 void ApplyRomanMaterials (const Instance &instance, const std::vector<MeshPart> &parts, Mesh &mesh);
 

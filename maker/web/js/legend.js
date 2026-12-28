@@ -8,7 +8,7 @@
 // modele uni.
 export function showLegend(labels, materials) {
   const legend = document.getElementById("legend");
-  const colored = materials.filter((m) => m.kind === "color");
+  const colored = materials.filter((m) => m.kind === "color" || m.kind === "image");
   legend.replaceChildren(...colored.map((m) => {
     const row = document.createElement("div");
     row.className = "legend-row";

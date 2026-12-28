@@ -91,6 +91,34 @@ export function romanMatterFailures(label, creased) {
   return failures;
 }
 
+// Église et basilique, `Materials` = `Textured` : un couple d'UV fini par sommet et un
+// PNG par matériau. Sinon : ni UV ni image.
+export function romanTextureFailures(label, creased, textured) {
+  const { uvs, nv, materials } = creased, failures = [];
+  if (uvs?.length !== (textured ? 2 * nv : 0)) return [`${label} : ${uvs?.length} composantes d'UV pour ${nv} sommets`];
+  if (uvs.some((x) => !Number.isFinite(x))) failures.push(`${label} : UV non finie`);
+  for (const m of materials) {
+    const png = m.kind === "image" && m.mime === "image/png" && [0x89, 0x50, 0x4e, 0x47].every((b, i) => m.bytes[i] === b);
+    if (textured ? !png : m.kind !== "color") failures.push(`${label} : « ${m.name} » de genre ${m.kind}`);
+    if (![m.r, m.g, m.b].every((c) => c > 0 && c < 1)) failures.push(`${label} : « ${m.name} » sans teinte`);
+  }
+  return failures;
+}
+
+// Archive OBJ d'un modèle texturé : `loss` renseigné, et dans le MTL une couleur propre à chaque
+// matière, jamais blanche. `mtl` : son texte.
+export function flattenedObjFailures(label, loss, mtl, names) {
+  const failures = loss ? [] : [`${label} : perte des images non déclarée`];
+  const colours = new Map([...mtl.matchAll(/newmtl (\S+)([\s\S]*?)(?=newmtl|$)/g)]
+    .map(([, name, body]) => [name, /^\s*Kd\s+(.+)$/m.exec(body)?.[1].trim().split(/\s+/).map(Number)]));
+  for (const name of names) {
+    const kd = colours.get(name);
+    if (!kd || kd.length !== 3 || !kd.every((c) => c > 0 && c < 1)) failures.push(`${label} : « ${name} » de couleur ${kd}`);
+  }
+  if (new Set([...colours.values()].map(String)).size < names.length) failures.push(`${label} : matières de même couleur`);
+  return failures;
+}
+
 export const THOLOS = "Tholos";
 
 // Ordre de première rencontre, celui de construction des pièces : l'enduit de la
@@ -186,6 +214,8 @@ function selfTest() {
     groups: heights.map((_, i) => ({ start: 3 * i, count: 3, material: i })),
     materials: names.map((name) => ({ name })),
   });
+  const image = { name: "tuile", kind: "image", mime: "image/png", bytes: [0x89, 0x50, 0x4e, 0x47], r: 0.5, g: 0.5, b: 0.5 };
+  const textured = { nv: 1, uvs: [0, 0], materials: [image] };
   const placed = [
     ["tholos en ordre", tholosMatterFailures("", stack([-1, 0, 2], ["pierre_taillee", "dallage", "tuile"])), 0],
     ["tholos, sol en marbre", tholosMatterFailures("", stack([-1, 0, 2], ["pierre_taillee", "marbre", "tuile"])), 1],
@@ -195,6 +225,13 @@ function selfTest() {
     ["basilique, pied de mur dans la dalle", romanMatterFailures("", stack([0, -0.1, 9], ["dallage", "enduit", "tuile"])), 0],
     ["église, dallage en l'air", romanMatterFailures("", stack([0, 4, 9], ["dallage", "dallage", "tuile"])), 1],
     ["église, tuile basse", romanMatterFailures("", stack([0, 2, 9], ["dallage", "tuile", "tuile"])), 1],
+    ["église texturée", romanTextureFailures("", textured, true), 0],
+    ["église texturée, sans UV", romanTextureFailures("", { ...textured, uvs: [] }, true), 1],
+    ["église texturée, UV non finie", romanTextureFailures("", { ...textured, uvs: [NaN, 0] }, true), 1],
+    ["église texturée, image illisible", romanTextureFailures("", { ...textured, materials: [{ ...image, bytes: [0, 0, 0, 0] }] }, true), 1],
+    ["église en couleurs, avec image", romanTextureFailures("", { ...textured, uvs: [] }, false), 1],
+    ["OBJ en couleurs", flattenedObjFailures("", "images", "newmtl a\nKd 0.5 0.4 0.3\nnewmtl b\nKd 0.2 0.4 0.3\n", ["a", "b"]), 0],
+    ["OBJ blanc, sans perte déclarée", flattenedObjFailures("", undefined, "newmtl a\nKd 1 1 1\nnewmtl b\nKd 1 1 1\n", ["a", "b"]), 4],
     ["temple en ordre", templeMatterFailures("", "Parthenon", stack([0, 50, 90], ["pierre_piree", "marbre_pentelique", "marbre_paros"])), 0],
     ["temple, fondation en haut", templeMatterFailures("", "Hephaistos", stack([0, 50], ["marbre_pentelique", "poros"])), 1],
     ["temple, tuiles en bas", templeMatterFailures("", "Parthenon", stack([0, 50, 20], ["pierre_piree", "marbre_pentelique", "marbre_paros"])), 1],

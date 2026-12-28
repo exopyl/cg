@@ -16,7 +16,7 @@
 
 export const PRINT_CONSTRAINTS_KEY = "maker.printConstraints.v1";
 
-// Champs de garde d'un resultat WASM -> verdict { refused?, warning?, print?,
+// Champs de garde d'un resultat WASM -> verdict { refused?, warning?, loss?, print?,
 // printFailure? }, `print` deja lu ; null quand il n'y a rien a dire (forme
 // non gothique).
 export function guardVerdict(res) {
@@ -24,6 +24,7 @@ export function guardVerdict(res) {
   const v = {};
   if (res.refused !== undefined) v.refused = res.refused;
   if (res.warning !== undefined) v.warning = res.warning;
+  if (res.loss !== undefined) v.loss = res.loss;
   if (res.printFailure !== undefined) v.printFailure = res.printFailure;
   if (res.print !== undefined) {
     try {

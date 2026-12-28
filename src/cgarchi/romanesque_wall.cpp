@@ -10,6 +10,7 @@
 #include <utility>
 
 #include <cgarchi/classical_mesh.h>
+#include <cgarchi/romanesque_uv.h>
 
 #include "mesh.h"
 #include "polygon2.h"
@@ -224,6 +225,7 @@ struct Solid
 	std::vector<Point3>   positions;
 	std::vector<Triangle> triangles;
 	std::vector<WallFace> roles;
+	UvMap                 uv;
 
 	unsigned Add (const Point3 &p)
 	{
@@ -248,6 +250,13 @@ struct Solid
 	// Donne le role `role` aux triangles ajoutes depuis le dernier appel.
 	void Mark (WallFace role) { roles.resize (triangles.size (), role); }
 
+	// Pose sur `surface` les triangles ajoutes depuis le dernier appel.
+	void Unfold (const UvSurface &surface)
+	{
+		uv.surfaces.push_back (surface);
+		uv.ofFace.resize (triangles.size (), static_cast<unsigned> (uv.surfaces.size () - 1));
+	}
+
 	// Paroi entre une arete a -> b du parement exterieur et son arete a' -> b' du
 	// parement interieur, avec au plus un sommet pose sur chacune.
 	void Side (unsigned a, unsigned b, unsigned b2, unsigned a2, const unsigned *onFront, const unsigned *onBack)
@@ -261,10 +270,12 @@ struct Solid
 	}
 
 	// Maillage a volume positif.
-	std::unique_ptr<Mesh> Take (std::vector<WallFace> *faces)
+	std::unique_ptr<Mesh> Take (std::vector<WallFace> *faces, UvMap *unfolded)
 	{
 		if (faces)
 			*faces = std::move (roles);
+		if (unfolded)
+			*unfolded = std::move (uv);
 		double volume = 0.0;
 		const Point3 o = positions.front ();
 		const auto rel = [&] (unsigned v) {
@@ -296,13 +307,15 @@ std::vector<Indices> AddStages (Solid &solid, const ArchedBay &bay, bool sillUnd
 	return rings;
 }
 
-// Bandes d'une baie fermee, dont les contours directs ont la matiere a droite.
-void AppendBay (Solid &solid, const std::vector<Indices> &rings)
+// Bandes d'une baie fermee, dont les contours directs ont la matiere a droite ;
+// `surfaces` : une par bande (BayBands).
+void AppendBay (Solid &solid, const std::vector<Indices> &rings, const std::vector<UvSurface> &surfaces)
 {
 	for (std::size_t s = 0; s + 1 < rings.size (); ++s)
 	{
 		const Indices front (rings[s].rbegin (), rings[s].rend ()), back (rings[s + 1].rbegin (), rings[s + 1].rend ());
 		solid.Band (front, back, true);
+		solid.Unfold (surfaces[s]);
 	}
 }
 
@@ -422,6 +435,22 @@ SplitFace Split (Face whole, Loop line, const std::string &face, const Add &add)
 	return split;
 }
 
+Point3 Minus (const Point3 &a, const Point3 &b)
+{
+	return {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+}
+
+// Normale unitaire de la paroi portee par `along` et `into`, du cote de `outward`.
+Point3 SideNormal (const Point3 &along, const Point3 &into, const Point3 &outward)
+{
+	Point3 n = {along[1] * into[2] - along[2] * into[1], along[2] * into[0] - along[0] * into[2], along[0] * into[1] - along[1] * into[0]};
+	const double length = std::sqrt (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+	const double sign = n[0] * outward[0] + n[1] * outward[1] + n[2] * outward[2] < 0.0 ? -1.0 : 1.0;
+	for (double &c : n)
+		c *= sign / length;
+	return n;
+}
+
 Loop Shifted (Loop loop, double du)
 {
 	for (Point2 &p : loop)
@@ -483,7 +512,7 @@ std::vector<Point2> OffsetArch (ArchedBay bay, double distance, int archSegments
 }
 
 std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::function<Point3 (double, double, double)> &place,
-                                        std::vector<WallFace> *faces)
+                                        std::vector<WallFace> *faces, UvMap *uv)
 {
 	if (!(wall.thickness > 0.0) || !std::isfinite (wall.thickness))
 		Refuse ("epaisseur du mur <= 0");
@@ -540,6 +569,10 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 	if (!(Area (wall.outer) > 0.0) || !(Area (wall.inner) > 0.0) || !(Area (frontLoop) > 0.0) || !(Area (backLoop) > 0.0))
 		Refuse ("contour du mur en sens indirect, ou portail hors du mur");
 
+	const Point3 corner = place (0.0, 0.0, 0.0), across = Minus (place (1.0, 0.0, 0.0), corner), inward = Minus (place (0.0, 0.0, 1.0), corner);
+	const Point3 outward = {-inward[0], -inward[1], -inward[2]};
+	const auto bands = [&] (const ArchedBay &bay) { return BayBands (bay, place (bay.axis, bay.springing, 0.0), across, inward); };
+
 	Solid solid;
 	const auto addLoop = [&] (const Loop &loop, double w) {
 		Indices ids;
@@ -555,7 +588,7 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 		const double axis = wall.bays[b].axis;
 		const std::vector<Indices> rings =
 		    AddStages (solid, wall.bays[b], false, [&] (double u, double z, double w) { return place (axis + u, z, w); });
-		AppendBay (solid, rings);
+		AppendBay (solid, rings, bands (wall.bays[b]));
 		frontFace.loops.push_back (frontHoles[b]);
 		backFace.loops.push_back (backHoles[b]);
 		frontFace.ids.push_back (rings.front ());
@@ -571,6 +604,7 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 			Reverse (face);
 		solid.Append (face);
 		solid.Mark (role);
+		solid.Unfold (PlaneUv {isOuter ? outward : inward});
 	};
 	cover (outer.near, true, WallFace::Outer);
 	if (outer.far)
@@ -586,6 +620,11 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 		const std::size_t j = (e + 1) % front.size ();
 		const EdgePoint *onFront = outer.On (e), *onBack = inner.On (e);
 		solid.Side (front[e], front[j], back[j], back[e], onFront ? &onFront->id : nullptr, onBack ? &onBack->id : nullptr);
+		// Contour direct : le dehors est a droite de l'arete.
+		const double du = frontLoop[j][0] - frontLoop[e][0], dz = frontLoop[j][1] - frontLoop[e][1];
+		solid.Unfold (PlaneUv {SideNormal (Minus (solid.positions[front[j]], solid.positions[front[e]]),
+		                                   Minus (solid.positions[back[e]], solid.positions[front[e]]),
+		                                   {dz * across[0], dz * across[1], -du})});
 	};
 	for (std::size_t e = footEnd; e < front.size (); ++e)
 		side (e);
@@ -593,7 +632,7 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 		side (0);
 	solid.Mark (WallFace::Edge);
 	if (!wall.door)
-		return solid.Take (faces);
+		return solid.Take (faces, uv);
 
 	// Lignes du portail : les parements portent la premiere et la derniere.
 	std::vector<Indices> lines;
@@ -607,8 +646,12 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 		else
 			lines.push_back (addLoop (doorLines[s], wall.door->stages[s].depth));
 	}
+	const std::vector<UvSurface> doorBands = bands (*wall.door);
 	for (std::size_t s = 0; s + 1 < lines.size (); ++s)
+	{
 		solid.Band (lines[s], lines[s + 1], false);
+		solid.Unfold (doorBands[s]);
+	}
 	solid.Mark (WallFace::Bay);
 
 	// Pied du mur de part et d'autre du portail, dans le plan (u, w), sommets des
@@ -639,10 +682,11 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 	solid.Append (Triangulate ({left}, {leftIds}));
 	solid.Append (Triangulate ({right}, {rightIds}));
 	solid.Mark (WallFace::Edge);
-	return solid.Take (faces);
+	solid.Unfold (PlaneUv {{0.0, 0.0, -1.0}});
+	return solid.Take (faces, uv);
 }
 
-std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall, std::vector<WallFace> *faces)
+std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall, std::vector<WallFace> *faces, UvMap *uv)
 {
 	if (!(wall.innerRadius > 0.0) || !(wall.outerRadius > wall.innerRadius) || !std::isfinite (wall.outerRadius))
 		Refuse ("rayons de l'abside mal definis");
@@ -671,7 +715,8 @@ std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall, std::vector<WallFace> 
 			const double r = wall.outerRadius - w;
 			return place (bay.axis + std::asin (u / r), z, r);
 		}));
-		AppendBay (solid, rings.back ());
+		const double c = std::cos (bay.axis), s = std::sin (bay.axis);
+		AppendBay (solid, rings.back (), BayBands (bay, place (bay.axis, bay.springing, wall.outerRadius), {-s, c, 0.0}, {-c, -s, 0.0}));
 	}
 	solid.Mark (WallFace::Bay);
 
@@ -769,15 +814,19 @@ std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall, std::vector<WallFace> 
 			Reverse (face);
 		solid.Append (face);
 		solid.Mark (outer ? WallFace::Outer : WallFace::Inner);
+		solid.Unfold (CylinderUv {wall.centerX, r, outer ? 1 : -1});
 		return edge;
 	};
 	const Edge front = buildFace (wall.outerRadius, true), back = buildFace (wall.innerRadius, false);
 	classical::AppendZipper (front.bottom, front.at, back.bottom, back.at, false, solid.triangles);
+	solid.Unfold (PlaneUv {{0.0, 0.0, -1.0}});
 	classical::AppendZipper (front.top, front.at, back.top, back.at, true, solid.triangles);
+	solid.Unfold (PlaneUv {{0.0, 0.0, 1.0}});
 	solid.Band ({front.bottom.back (), front.top.back ()}, {back.bottom.back (), back.top.back ()}, false);
 	solid.Band ({front.top.front (), front.bottom.front ()}, {back.top.front (), back.bottom.front ()}, false);
 	solid.Mark (WallFace::Edge);
-	return solid.Take (faces);
+	solid.Unfold (PlaneUv {{-1.0, 0.0, 0.0}});
+	return solid.Take (faces, uv);
 }
 
 } // namespace romanesque

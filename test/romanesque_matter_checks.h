@@ -55,9 +55,9 @@ inline Model ModelOf (const std::shared_ptr<const sg::GrammarTree> &tree, const 
 	Model m;
 	for (const sg::MeshPart &part : sink.Parts ())
 	{
-		const auto *matters = std::any_cast<sg::FaceMatters> (&part.tag);
+		const auto *tag = std::any_cast<sg::RomanPiece> (&part.tag);
 		m.pieces.push_back (PieceOf (part.terminal, sink.Vertices (), part.firstVertex, part.vertexCount, sink.Faces (), part.firstFace, part.faceCount));
-		m.matters.push_back (matters ? *matters : sg::FaceMatters ());
+		m.matters.push_back (tag ? tag->matters : sg::FaceMatters ());
 		const Piece &piece = m.pieces.back ();
 		if (m.matters.back ().size () != piece.f.size ())
 		{

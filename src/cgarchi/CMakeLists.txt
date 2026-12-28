@@ -264,38 +264,53 @@ target_link_libraries(cgarchi PUBLIC cgmesh)
 
 add_library(cg::cgarchi ALIAS cgarchi)
 
-# Textures de pierre (textures/stone_textures.h), octets des PNG embarques de meme.
-# Cible a part, hors de la cible par defaut : cgarchi et maker n'en portent rien,
-# seul un programme qui la lie la construit. Liste explicite : nom du PNG, puis
-# fonction qui rend ses octets.
-add_library(cgarchi_stone_textures STATIC EXCLUDE_FROM_ALL
-    ${PROJECT_SOURCE_DIR}/textures/stone_textures.h
-    ${PROJECT_SOURCE_DIR}/textures/stone_textures.cpp)
-set(CGARCHI_STONE_TEXTURES
+# Textures (textures/*.h), octets des PNG embarques de meme. Cibles a part, hors de
+# la cible par defaut : cgarchi n'en porte rien, seul un programme qui lie l'une
+# d'elles la construit et en paie les octets.
+#
+# cgarchi_add_textures(<cible> <en-tete et source, sans extension> <dossier des PNG>
+#                      <nom du PNG> <fonction qui rend ses octets> ...)
+function(cgarchi_add_textures target source folder)
+    add_library(${target} STATIC EXCLUDE_FROM_ALL
+        ${PROJECT_SOURCE_DIR}/textures/${source}.h
+        ${PROJECT_SOURCE_DIR}/textures/${source}.cpp)
+    set(textures ${ARGN})
+    while(textures)
+        list(POP_FRONT textures textureName textureFunction)
+        set(texturePng "${PROJECT_SOURCE_DIR}/data/${folder}/${textureName}.png")
+        set(textureCpp "${CMAKE_CURRENT_BINARY_DIR}/generated/texture_${textureName}.cpp")
+        add_custom_command(
+            OUTPUT  "${textureCpp}"
+            COMMAND ${CMAKE_COMMAND}
+                    -DINPUT=${texturePng}
+                    -DOUTPUT=${textureCpp}
+                    -DNAMESPACE=cgarchi
+                    -DFUNCTION=${textureFunction}
+                    -DHEADER=cgarchi/textures/${source}.h
+                    -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+            DEPENDS "${texturePng}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+            COMMENT "Embedding data/${folder}/${textureName}.png"
+            VERBATIM)
+        target_sources(${target} PRIVATE "${textureCpp}")
+    endwhile()
+    target_link_libraries(${target} PUBLIC cgarchi)
+    target_compile_options(${target} PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra>
+        $<$<CXX_COMPILER_ID:MSVC>:/W4>)
+endfunction()
+
+# Temple (cgarchi-cli, tests) : 2,8 Mo.
+cgarchi_add_textures(cgarchi_stone_textures stone_textures textures
     marbre-pentelique PentelicMarblePng
     marbre-paros      ParianMarblePng
     pierre-piree      PiraeusStonePng)
-while(CGARCHI_STONE_TEXTURES)
-    list(POP_FRONT CGARCHI_STONE_TEXTURES textureName textureFunction)
-    set(texturePng "${PROJECT_SOURCE_DIR}/data/textures/${textureName}.png")
-    set(textureCpp "${CMAKE_CURRENT_BINARY_DIR}/generated/texture_${textureName}.cpp")
-    add_custom_command(
-        OUTPUT  "${textureCpp}"
-        COMMAND ${CMAKE_COMMAND}
-                -DINPUT=${texturePng}
-                -DOUTPUT=${textureCpp}
-                -DNAMESPACE=cgarchi
-                -DFUNCTION=${textureFunction}
-                -DHEADER=cgarchi/textures/stone_textures.h
-                -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
-        DEPENDS "${texturePng}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
-        COMMENT "Embedding data/textures/${textureName}.png"
-        VERBATIM)
-    target_sources(cgarchi_stone_textures PRIVATE "${textureCpp}")
-endwhile()
-target_link_libraries(cgarchi_stone_textures PUBLIC cgarchi)
-target_compile_options(cgarchi_stone_textures PRIVATE
-    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra>
-    $<$<CXX_COMPILER_ID:MSVC>:/W4>)
+
+# Eglise et basilique romanes (maker, cgarchi-cli, tests) : 1,5 Mo.
+cgarchi_add_textures(cgarchi_romanesque_textures romanesque_textures textures_romanes
+    moellon        RomanesqueRubblePng
+    pierre_taillee RomanesqueCutStonePng
+    enduit         RomanesquePlasterPng
+    tuile          RomanesqueTilePng
+    dallage        RomanesquePavingPng)
 
 install(TARGETS cgarchi DESTINATION .)

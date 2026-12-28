@@ -39,10 +39,10 @@ param ebrasement real 1..2.5 = 1.7 "largeur interieure des fenetres, en largeurs
 param portail real 0.8..4 m = 2 "largeur du passage du portail ; hauteur double"
 param ressauts int 0..3 = 2 "ressauts du portail"
 param saillie real 0..1 m = 0.3 "saillie des contreforts, au moins 0,01 m ; 0 : aucun"
-param materiaux enum { oui, non } = oui "une matiere par face ; non : modele uni"
+param materiaux enum { oui, non, textures } = oui "une matiere par face ; non : modele uni ; textures : avec leurs images"
 param segments int 32..512 = 96 "segments d'un tour complet, portes au multiple de 8 superieur"
 
-let avecMateriaux = materiaux == "oui"
+let avecMateriaux = materiaux != "non"
 
 # Cotes fixes, conventions (RB-9 a RB-18).
 let tuile = 0.2                     # epaisseur verticale de la couverture

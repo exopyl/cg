@@ -61,6 +61,10 @@ couvrent tous les indices. `materials[i]` porte `name`, vide si le matériau n'a
 `graphMeshData` (`maker.d.ts`). Les deux tableaux sont vides pour une forme sans matériau, et pour « Romanesque Church »,
 « Romanesque Basilica », « Tholos » et « Greek Temple » au réglage `Materials` = `1` (`No`), qui est le défaut des deux dernières.
 
+L'église et la basilique ont un troisième réglage, `Materials` = `2` (`Textured`) : `uvs` porte alors deux composantes par
+sommet, et chaque matériau est de genre `image`, un PNG à répéter (`mime`, `bytes`) et sa teinte moyenne. `uvs` est vide
+autrement ; c'est une vue, à copier comme `positions`.
+
 `maker.wasm` est cherché à côté de `maker.js` ; `locateFile` permet de le servir d'ailleurs.
 
 ## Charger sous Node
