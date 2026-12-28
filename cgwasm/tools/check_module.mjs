@@ -10,7 +10,7 @@
 //   - chaque entrée de getParams porte un `id` chaîne non vide, distinct dans sa
 //     forme (paramIdFailures, param_ids.mjs) ;
 //   - meshDataCreased rend les triangles de meshData, et des groupes de matériau
-//     contigus et complets s'il y en a (material_groups.mjs) ; pour l'église, cinq
+//     contigus et complets s'il y en a (material_groups.mjs) ; pour l'église, six
 //     matières nommées, aucune à `Materials` = `No`, avec chacun des clochers, UV et
 //     images à `Textured` seulement, et OBJ en couleurs unies avec perte déclarée ;
 //     de même pour la basilique, avec le refus d'une abside plus large que la nef ;
@@ -161,6 +161,11 @@ if (all.includes(CHURCH)) {
       failures.push(...romanTextureFailures(label, creased, materials === 2));
     }
   }
+  // Sans charpente : ni bois, ni sa matière.
+  Module.setParam(id, "Materials", 0);
+  Module.setParam(id, "Roof framing", 1);
+  failures.push(...materialGroupFailures(`${CHURCH}, Roof framing=1`, copy(Module.meshData(id)), creasedOf(id), ROMAN_MATTERS[CHURCH].filter((m) => m !== "bois")));
+  Module.setParam(id, "Roof framing", 0);
   Module.destroyShape(id);
 } else {
   failures.push(`forme absente du catalogue : ${CHURCH}`);
@@ -176,6 +181,11 @@ if (all.includes(BASILICA)) {
     if (materials !== 1) failures.push(...romanMatterFailures(label, creased));
     failures.push(...romanTextureFailures(label, creased, materials === 2));
   }
+  // Sans charpente : ni bois, ni sa matière.
+  Module.setParam(id, "Materials", 0);
+  Module.setParam(id, "Roof framing", 1);
+  failures.push(...materialGroupFailures(`${BASILICA}, Roof framing=1`, copy(Module.meshData(id)), creasedOf(id), ROMAN_MATTERS[BASILICA].filter((m) => m !== "bois")));
+  Module.setParam(id, "Roof framing", 0);
   // Abside plus large que la nef : maillage vide, motif rendu par shapeError.
   Module.setParam(id, "Apse diameter", 12);
   const refused = Module.meshData(id).nf, error = Module.shapeError(id);

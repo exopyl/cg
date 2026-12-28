@@ -26,6 +26,7 @@ namespace cgarchi
 //   Bays                 travees          1 .. 10       defaut 4
 //   Wall thickness       epaisseur        0,5 .. 2 m    defaut 0,9
 //   Roof slope           pente            0,2 .. 1,2    defaut 0,4
+//   Roof framing         charpente        Yes (oui), No (non)
 //   Apse diameter        abside           2 .. 10 m     defaut 4,5
 //   Apse height          hauteurAbside    1,5 .. 10 m   defaut 3,6
 //   Apse windows         fenetresAbside   0 .. 3        defaut 3
@@ -45,7 +46,10 @@ namespace cgarchi
 //   Segments             segments         32 .. 512     defaut 96
 //   Materials            materiaux        Yes (oui), No (non), Textured (textures)
 //
-// Materials = Yes : chaque face porte l'un des cinq materiaux de
+// Roof framing = Yes : fermes, pannes et chevrons de bois sous les toits de la nef. No : rien
+// sous la couverture ; les autres pieces sont les memes.
+//
+// Materials = Yes : chaque face porte l'un des six materiaux de
 // romanesque_materials.h, en couleur unie. No : aucun materiau, modele uni.
 // Textured : ceux de Yes, sur la meme geometrie, avec des coordonnees de texture
 // (romanesque_uv.h) et les images enregistrees par RegisterMatterImages ; sans elles, les
@@ -90,6 +94,7 @@ public:
 		float bellOpeningWidth   = 0.8f;
 		float belfryWidth        = 0.f;   // 0 : deduite des baies
 		int   segments           = 96;
+		int   roofFraming        = 0;     // 0 : oui, 1 : non
 		int   materials          = 0;     // 0 : oui, 1 : non, 2 : textures
 	};
 

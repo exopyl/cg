@@ -27,6 +27,7 @@ const MATTERS = {
   enduit: "Enduit : murs et voûte, dedans",
   tuile: "Tuile : toits",
   dallage: "Dallage : sol",
+  bois: "Bois : charpente, nef",
 };
 
 runPage(async () => {

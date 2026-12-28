@@ -8,7 +8,8 @@
 # la nef dans oeuvre a l'origine, longueurs en metres.
 #
 # Ordre des pieces : sol, murs de la nef (sud, nord, ouest, est), abside (mur,
-# couronnement), contreforts, toit, clocher.
+# couronnement), contreforts, toit, clocher, charpente (fermes d'ouest en est,
+# faitage, pannes, chevrons).
 
 grammar romanesque-church/v2
 uses roman
@@ -34,6 +35,7 @@ param clocher enum { aucun, mur, tour } = mur "clocher-mur, tour carree a l'oues
 param baies int 1..3 = 2 "baies de cloches, par face pour la tour ; sans effet si clocher = aucun"
 param baie real 0.3..2 m = 0.8 "largeur d'une baie de cloches ; sans effet si clocher = aucun"
 param largeurClocher real 0..12 m = 0 "largeur du clocher-mur ou cote de la tour ; 0 : deduite des baies ; sans effet si clocher = aucun"
+param charpente enum { oui, non } = oui "charpente de la nef : fermes, pannes et chevrons ; non : rien sous la tuile"
 param materiaux enum { oui, non, textures } = oui "une matiere par face ; non : modele uni ; textures : avec leurs images"
 param segments int 32..512 = 96 "segments d'un tour complet, portes au multiple de 8 superieur"
 
@@ -135,6 +137,70 @@ require not avecTour or demiClocher <= yExt + arrondi : largeurClocher "tour plu
 require not avecTour or demiPortailExt + 3 * jeu <= demiClocher + arrondi : portail "portail trop large pour la tour"
 require not avecTour or demiFacade + jeu <= demiClocher - epaisseur + arrondi : largeurClocher "tour trop etroite pour le portail ou la fenetre de facade"
 
+# Charpente (RM-27 a RM-33). Une ferme par separation de travees : entrait, deux
+# arbaletriers, poincon, entrait retrousse ; pannes posees sur les arbaletriers et
+# calees par des chantignoles ; faitage sur la tete du poincon ; chevrons.
+# Profondeurs comptees perpendiculairement a la pente, depuis le dessous de la tuile :
+# chevrons de 0 a dChevron, pannes jusqu'a dPanne, arbaletriers jusqu'a dArbaletrier.
+let avecCharpente = charpente == "oui"
+let hChevron = 0.12                 # source [T], comme cotePanne et hArbaletrier
+let cotePanne = 0.2
+let hArbaletrier = 0.2
+let hEntrait = 0.25                 # source [F]
+let hRetrousse = 0.16
+let demiEntrait = 0.125             # demi-largeurs le long de la nef, toutes differentes :
+let demiPoincon = 0.11              # les joues de deux pieces ne sont pas dans un meme plan
+let demiArbaletrier = 0.1
+let demiRetrousse = 0.08
+let demiChantignole = 0.07
+let demiChevron = 0.06
+let pasChevrons = 0.5
+let dansTuile = 0.03                # penetration d'un chevron dans la tuile
+let retraitChevron = 0.08           # du bout des chevrons a l'egout
+let encastrement = 0.3              # d'un entrait ou d'une panne dans un mur
+let encastrementArbaletrier = 0.27
+let tenon = 0.05                    # penetration de deux pieces assemblees
+let hLibreMin = 0.6                 # sous les arbaletriers, a l'axe : en deca, pas d'entrait retrousse
+let secante = sqrt(1 + pente * pente)
+let dChevron = hChevron
+let dPanne = dChevron + cotePanne
+let dArbaletrier = dPanne + hArbaletrier
+# Hauteur, comptee du sommet du dessous de la tuile, du plan de profondeur d, a la distance y.
+let sousPente(y, d) = -pente * y - d * secante
+# Point de profondeur d, a la distance t du sommet le long de la pente.
+let yPente(t, d) = (t - pente * d) / secante
+let hPente(t, d) = -(pente * t + d) / secante
+let zEntrait = zFaite + sousPente(yInt, dArbaletrier)        # dessus de l'entrait : l'arbaletrier l'atteint au nu du mur
+let zTete = zFaite - dChevron * secante - cotePanne          # tete du poincon, dessous du faitage
+let hLibre = yInt * pente                                    # de l'entrait aux arbaletriers, a l'axe
+let zRetrousse = zEntrait + hLibre / 2
+let yRetrousse(z) = (zFaite - (dArbaletrier - tenon) * secante - z) / pente
+let tPanne(k) = secante * yInt * k / 3 + pente * (dChevron + cotePanne / 2)   # milieu d'une panne, au tiers de la portee
+let nChevrons = max(1, round(longueur / pasChevrons))
+
+# Baies et bois encastres. Fenetre et portail de la facade, sous le faitage, et sous les
+# pannes ou entre elles. L'arc triomphal reste a plus de 0,18 m des bois par les contraintes
+# de l'abside ; les baies de cloches sont au-dessus du toit.
+# Fenetre dont le cintre a son centre a zc, contre les bois d'une ferme dont l'entrait a son
+# dessus a zh : ecart mesure dans le plan du mur, l'ebrasement et l'arbaletrier variant dans
+# son epaisseur (profondeur p depuis le nu interieur).
+let norme(a, b) = sqrt(a * a + b * b)
+let rayonFenetre(p) = demiEbrase - elargissement * p / ((1 - tableau) * epaisseur)
+let sousArbaletrier(zc, zh, p) = rayonFenetre(p) + jeu <= norme(travee / 2 - demiArbaletrier, max(0, zh - pente * p - zc)) + arrondi
+let horsFerme(zc, zh) = demiEbrase + jeu <= norme(travee / 2 - demiEntrait, max(0, zh - hEntrait - zc)) + arrondi and sousArbaletrier(zc, zh, 0) and sousArbaletrier(zc, zh, encastrementArbaletrier / 3) and sousArbaletrier(zc, zh, encastrementArbaletrier * 2 / 3) and sousArbaletrier(zc, zh, encastrementArbaletrier)
+# Baie de facade de demi-largeur r, cintre centre a zc sur l'axe : ecart entre son axe,
+# jusqu'a zc, et le carre de la panne k ; h, compte de zFaite, est le point de l'axe le plus proche.
+let hauteurProche(k, zc) = min(zc - zFaite, hPente(tPanne(k) - cotePanne / 2, dPanne))
+let ecartPanne(k, h) = norme(max(0, max(tPanne(k) - cotePanne / 2 + pente * h / secante, -pente * h / secante - tPanne(k) - cotePanne / 2)), -h / secante - dPanne)
+let horsPannes(r, zc) = zc + r + jeu <= zTete + arrondi and r + jeu <= min(ecartPanne(1, hauteurProche(1, zc)), ecartPanne(2, hauteurProche(2, zc))) + arrondi
+# Ressauts du portail, creuses depuis le dehors, qui atteignent la profondeur des bois ; la
+# facade derriere une tour n'en a pas.
+let ressautsAuxBois = if avecTour then 0 else max(0, ressauts - floor((epaisseur - encastrement) / ressaut + arrondi))
+
+require not avecCharpente or travees == 1 or horsFerme(appui + hFenetre - demiJour, zEntrait) : fenetre "fenetre de la nef prise dans l'appui d'une ferme"
+require not avecCharpente or avecTour or not avecFenetre or horsPannes(demiEbrase, zAppuiFacade + hFenetre - demiJour) : fenetreFacade "fenetre de facade prise dans le faitage ou les pannes"
+require not avecCharpente or horsPannes(demiPortail + ressautsAuxBois * ressaut, hPortail - demiPortail) : portail "portail pris dans le faitage ou les pannes"
+
 # Partage de deux parements, chacun vu en partie dehors et en partie dedans : les
 # lignes passent la ou une autre piece les cache (RM-20). Revers du clocher-mur : a
 # mi-epaisseur de la couverture de la nef. Pignon est : au-dela du cul-de-four, dont
@@ -156,6 +222,7 @@ Eglise --> {
     Contreforts
     ToitNef
     Clocher
+    Charpente
 }
 
 Sol --> roman.sol {
@@ -365,4 +432,87 @@ FlancTour(cote: str, y: num) --> roman.mur(cote, "moellon") {
     cloches = polygone u [each k in 0 .. baies - 1 : xTour + demiClocher + axeCloche(k)] h [each k in 0 .. baies - 1 : zCloches] m
     largeurCloche = baie m
     hauteurCloche = hCloche m
+}
+
+# Charpente de la nef : fermes d'ouest en est, faitage, pannes, chevrons.
+Charpente : avecCharpente --> {
+    for k in 1 .. travees - 1 : Ferme((k - travees / 2) * travee)
+    Faitage
+    for k in 1 .. 2 : PairePannes(k)
+    for i in 0 .. nChevrons - 1 : PaireChevrons(-xInt + (i + 0.5) * longueur / nChevrons)
+}
+
+# Entrait, encastre dans les deux murs, dessus a zh.
+Entrait(x: num, ya: num, yb: num, zh: num) --> roman.bois {
+    section = polygone u [ya, yb, yb, ya] h [zh - hEntrait, zh - hEntrait, zh, zh] m
+    debut = x - demiEntrait m
+    fin = x + demiEntrait m
+    fil = polygone u [1] h [0] ratio
+}
+
+Ferme(x: num) --> {
+    Entrait(x, -yInt - encastrement, yInt + encastrement, zEntrait)
+    Arbaletrier(x, -1)
+    Arbaletrier(x, 1)
+    Poincon(x)
+    Retrousse(x)
+    for k in 1 .. 2 : PaireChantignoles(x, k)
+}
+
+# Versant c : -1 au sud, 1 au nord. L'about du haut est dans le poincon.
+Arbaletrier(x: num, c: num) --> roman.bois {
+    section = polygone u [0, c * (yInt + encastrementArbaletrier), c * (yInt + encastrementArbaletrier), 0] h [zFaite + sousPente(0, dArbaletrier), zFaite + sousPente(yInt + encastrementArbaletrier, dArbaletrier), zFaite + sousPente(yInt + encastrementArbaletrier, dPanne), zFaite + sousPente(0, dPanne)] m
+    debut = x - demiArbaletrier m
+    fin = x + demiArbaletrier m
+    fil = polygone u [c] h [-pente] ratio
+}
+
+Poincon(x: num) --> roman.bois {
+    section = polygone u [-demiPoincon, demiPoincon, demiPoincon, -demiPoincon] h [zEntrait - tenon, zEntrait - tenon, zTete, zTete] m
+    debut = x - demiPoincon m
+    fin = x + demiPoincon m
+    fil = polygone u [0] h [1] ratio
+}
+
+Retrousse(x: num) : hLibre >= hLibreMin --> roman.bois {
+    section = polygone u [-yRetrousse(zRetrousse - hRetrousse / 2), yRetrousse(zRetrousse - hRetrousse / 2), yRetrousse(zRetrousse + hRetrousse / 2), -yRetrousse(zRetrousse + hRetrousse / 2)] h [zRetrousse - hRetrousse / 2, zRetrousse - hRetrousse / 2, zRetrousse + hRetrousse / 2, zRetrousse + hRetrousse / 2] m
+    debut = x - demiRetrousse m
+    fin = x + demiRetrousse m
+    fil = polygone u [1] h [0] ratio
+}
+
+PaireChantignoles(x: num, k: num) --> Chantignole(x, k, -1) Chantignole(x, k, 1)
+
+# Cale contre la face basse de la panne k, sur l'arbaletrier.
+Chantignole(x: num, k: num, c: num) --> roman.bois {
+    section = polygone u [c * yPente(tPanne(k) + cotePanne / 2, dPanne + tenon), c * yPente(tPanne(k) + cotePanne / 2 + 0.18, dPanne + tenon), c * yPente(tPanne(k) + cotePanne / 2 + 0.06, dPanne - 0.14), c * yPente(tPanne(k) + cotePanne / 2, dPanne - 0.14)] h [zFaite + hPente(tPanne(k) + cotePanne / 2, dPanne + tenon), zFaite + hPente(tPanne(k) + cotePanne / 2 + 0.18, dPanne + tenon), zFaite + hPente(tPanne(k) + cotePanne / 2 + 0.06, dPanne - 0.14), zFaite + hPente(tPanne(k) + cotePanne / 2, dPanne - 0.14)] m
+    debut = x - demiChantignole m
+    fin = x + demiChantignole m
+    fil = polygone u [c] h [-pente] ratio
+}
+
+# Faitage d'aplomb ; ses aretes hautes entrent dans les chevrons.
+Faitage --> roman.bois {
+    section = polygone u [-cotePanne / 2, cotePanne / 2, cotePanne / 2, -cotePanne / 2] h [zTete, zTete, zTete + cotePanne, zTete + cotePanne] m
+    debut = -xInt - encastrement m
+    fin = xInt + encastrement m
+}
+
+PairePannes(k: num) --> Panne(k, -1) Panne(k, 1)
+
+Panne(k: num, c: num) --> roman.bois {
+    section = polygone u [c * yPente(tPanne(k) - cotePanne / 2, dPanne), c * yPente(tPanne(k) + cotePanne / 2, dPanne), c * yPente(tPanne(k) + cotePanne / 2, dChevron), c * yPente(tPanne(k) - cotePanne / 2, dChevron)] h [zFaite + hPente(tPanne(k) - cotePanne / 2, dPanne), zFaite + hPente(tPanne(k) + cotePanne / 2, dPanne), zFaite + hPente(tPanne(k) + cotePanne / 2, dChevron), zFaite + hPente(tPanne(k) - cotePanne / 2, dChevron)] m
+    debut = -xInt - encastrement m
+    fin = xInt + encastrement m
+}
+
+PaireChevrons(x: num) --> Chevron(x, -1) Chevron(x, 1)
+
+# D'un seul tenant du faite a l'avant-toit, dessus dans la tuile.
+let yBoutChevron = yExt + avantToit - retraitChevron
+Chevron(x: num, c: num) --> roman.bois {
+    section = polygone u [0, c * yBoutChevron, c * yBoutChevron, 0] h [zFaite + sousPente(0, dChevron), zFaite + sousPente(yBoutChevron, dChevron), zFaite + sousPente(yBoutChevron, -dansTuile), zFaite + sousPente(0, -dansTuile)] m
+    debut = x - demiChevron m
+    fin = x + demiChevron m
+    fil = polygone u [c] h [-pente] ratio
 }

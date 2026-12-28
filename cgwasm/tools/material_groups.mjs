@@ -66,12 +66,12 @@ export const BASILICA = "Romanesque Basilica";
 // Ordre de première rencontre : le mur de nef de la basilique donne d'abord son
 // parement sous l'appentis.
 export const ROMAN_MATTERS = {
-  [CHURCH]: ["dallage", "pierre_taillee", "moellon", "enduit", "tuile"],
-  [BASILICA]: ["dallage", "pierre_taillee", "enduit", "moellon", "tuile"],
+  [CHURCH]: ["dallage", "pierre_taillee", "moellon", "enduit", "tuile", "bois"],
+  [BASILICA]: ["dallage", "pierre_taillee", "enduit", "moellon", "tuile", "bois"],
 };
 
 // Église et basilique : le groupe `dallage` contient exactement les triangles qui ne dépassent
-// pas le sol (z = 0) ; ceux de `tuile` sont au-dessus de 3 m.
+// pas le sol (z = 0) ; ceux de `tuile` et de `bois` sont au-dessus de 3 m.
 export function romanMatterFailures(label, creased) {
   const failures = [];
   creased.groups.forEach((g, i) => {
@@ -84,7 +84,7 @@ export function romanMatterFailures(label, creased) {
       const low = Math.min(...z), sunk = low < -1e-4 && low > -0.15;
       const paving = Math.max(...z) <= 1e-4 && !sunk && creased.normals[3 * creased.indices[c] + 2] > -0.5;
       if (name === "dallage" ? Math.max(...z) > 1e-4 : paving) wrong++;
-      else if (name === "tuile" && Math.min(...z) < 3) wrong++;
+      else if ((name === "tuile" || name === "bois") && Math.min(...z) < 3) wrong++;
     }
     if (wrong > 0) failures.push(`${label} : ${wrong} triangle(s) mal rangé(s) dans « ${name} »`);
   });
@@ -225,6 +225,8 @@ function selfTest() {
     ["basilique, pied de mur dans la dalle", romanMatterFailures("", stack([0, -0.1, 9], ["dallage", "enduit", "tuile"])), 0],
     ["église, dallage en l'air", romanMatterFailures("", stack([0, 4, 9], ["dallage", "dallage", "tuile"])), 1],
     ["église, tuile basse", romanMatterFailures("", stack([0, 2, 9], ["dallage", "tuile", "tuile"])), 1],
+    ["église, charpente en place", romanMatterFailures("", stack([0, 5, 9], ["dallage", "bois", "tuile"])), 0],
+    ["église, bois à hauteur d'homme", romanMatterFailures("", stack([0, 2, 9], ["dallage", "bois", "tuile"])), 1],
     ["église texturée", romanTextureFailures("", textured, true), 0],
     ["église texturée, sans UV", romanTextureFailures("", { ...textured, uvs: [] }, true), 1],
     ["église texturée, UV non finie", romanTextureFailures("", { ...textured, uvs: [NaN, 0] }, true), 1],

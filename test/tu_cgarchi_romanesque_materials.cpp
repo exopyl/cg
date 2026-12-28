@@ -1,5 +1,5 @@
 // Matieres de la petite eglise romane (romanesque_materials.h,
-// ApplyRomanMaterials ; registre RM-16 a RM-21 de
+// ApplyRomanMaterials ; registre RM-16 a RM-21 et RM-34 de
 // src/cgarchi/docs/romanesque_church_implementation.md).
 //
 //   une matiere par face, posee par le constructeur, gardee par la fusion, le
@@ -164,6 +164,7 @@ TEST (TEST_cgarchi_romanesque_materials, each_kind_of_face_has_the_matter_of_the
 	EXPECT_EQ (matterOf ("roman.sol", any), std::set<Matter> {Matter::Paving});
 	EXPECT_EQ (matterOf ("roman.boite", any), stone);
 	EXPECT_EQ (matterOf ("roman.prisme", any), tile);
+	EXPECT_EQ (matterOf ("roman.bois", any), std::set<Matter> {Matter::Timber});
 	EXPECT_EQ (matterOf ("roman.mur", [&] (const Facet &f) { return all (f, 1, -3.9) || all (f, 1, 3.9); }), rubble);
 	EXPECT_EQ (matterOf ("roman.mur", [&] (const Facet &f) { return all (f, 1, -3.0) || all (f, 1, 3.0); }), plaster);
 	EXPECT_EQ (matterOf ("roman.mur", [&] (const Facet &f) { return all (f, 0, -7.9); }), rubble);
@@ -422,18 +423,31 @@ TEST (TEST_cgarchi_romanesque_materials, the_setting_gives_back_the_plain_model)
 	EXPECT_EQ (plain.size (), 1u);
 	EXPECT_EQ (plain.count (""), 1u);
 	// Nombre de faces du modele uni, par clocher.
-	const std::array<unsigned, 3> faces = {7114, 8044, 6854};   // sans parement partage
+	const std::array<unsigned, 3> faces = {7114, 8044, 6854};   // sans parement partage ni charpente
 	for (int belfry = 0; belfry < 3; ++belfry)
-	{
-		s.belfry = belfry;
-		church.SetSettings (s);
-		church.Regenerate ();
-		EXPECT_EQ (church.GetMesh ()->GetNFaces (), faces[static_cast<std::size_t> (belfry)]);
-	}
+		for (const int framing : {0, 1})
+		{
+			s.belfry = belfry;
+			s.roofFraming = framing;
+			church.SetSettings (s);
+			church.Regenerate ();
+			EXPECT_EQ (church.GetMesh ()->GetNFaces (), faces[static_cast<std::size_t> (belfry)] + (framing == 0 ? 88u * 12 : 0u));
+			EXPECT_EQ (church.GetMesh ()->GetNMaterials (), 0u);
+		}
+	// Sans charpente, la table des materiaux ne porte pas le bois.
+	s = {};
+	s.roofFraming = 1;
+	church.SetSettings (s);
+	church.Regenerate ();
+	EXPECT_EQ (church.GetMesh ()->GetNFaces (), 7222u);
+	const std::map<std::string, double> bare = AreasByName (*church.GetMesh ());
+	EXPECT_EQ (bare.size (), cgarchi::romanesque::kMatters.size () - 1);
+	EXPECT_EQ (bare.count ("bois"), 0u);
+	EXPECT_EQ (church.GetMesh ()->GetNMaterials (), cgarchi::romanesque::kMatters.size () - 1);
 }
 
 // Un GLB porte un materiau et une primitive par matiere, sous son nom.
-TEST (TEST_cgarchi_romanesque_materials, a_glb_names_the_five_matters)
+TEST (TEST_cgarchi_romanesque_materials, a_glb_names_the_six_matters)
 {
 	const auto jsonOf = [] (const Mesh &mesh) {
 		const std::string bytes = MeshIO::export_glb_bytes (mesh);

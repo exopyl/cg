@@ -231,7 +231,7 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		{ "shape.romanesque.basilica", "Basilique romane",
 		  SHAPE_CAVEAT_COMMON " Derivee de la grammaire embarquee "
 		  "romanesque-basilica/v2, en metres : nef a grandes arcades, deux "
-		  "bas-cotes, une abside, sans transept, clocher ni charpente. Le produit "
+		  "bas-cotes, une abside, une charpente, sans transept ni clocher. Le produit "
 		  "des bornes admet des combinaisons que la grammaire refuse (arcades plus "
 		  "hautes que l'appentis, fenetres hautes prises dans le toit des "
 		  "bas-cotes, abside plus large que la nef) : la generation rend alors un "

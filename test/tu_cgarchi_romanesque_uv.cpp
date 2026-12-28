@@ -4,6 +4,7 @@
 //   une coordonnee finie par coin, aucune en Yes et No, meme geometrie qu'en Yes ;
 //   echelle et orientation, mesurees sur chaque triangle ;
 //   assises : V = -z et U continue d'une piece a l'autre ; cintres sans rupture ;
+//   bois : U suit la longueur de chaque piece, inclinee ou non ;
 //   tuiles : V descend la pente de chaque type de toit, raccord du demi-cone ;
 //   GLB : TEXCOORD_0 et une image par matiere ;
 //   images absentes, refusees ou ramenees a une couleur unie.
@@ -36,6 +37,7 @@
 #include "../src/cgmesh/mesh_crease_normals.h"
 #include "../src/cgmesh/mesh_io.h"
 #include "romanesque_matter_checks.h"
+#include "romanesque_timber_checks.h"
 
 namespace
 {
@@ -116,6 +118,9 @@ std::vector<std::pair<std::string, Church::Settings>> Churches ()
 	Church::Settings s;
 	s.segments = 32;
 	all.emplace_back ("eglise, 32 segments", s);
+	s = {};
+	s.roofSlope = 1.2f;
+	all.emplace_back ("eglise, pente 1,2", s);
 	return all;
 }
 
@@ -340,7 +345,81 @@ TEST (TEST_cgarchi_romanesque_uv, the_scale_is_real_and_never_mirrored)
 	}
 }
 
-// Toute face verticale hors cintre a V = -z, et U la distance horizontale dans le
+// Bois : sur chaque face qui longe la piece, U croit le long de sa plus grande arete, a
+// l'echelle, et V en travers. Les arbaletriers et les chevrons sont inclines, le poincon
+// vertical. Sur un bout, d'aplomb ou en biais, U est horizontal. Deux chevrons voisins, ou deux
+// pannes paralleles, ne montrent pas la meme image.
+TEST (TEST_cgarchi_romanesque_uv, the_grain_follows_every_timber)
+{
+	for (const Case &c : Cases ())
+	{
+		std::size_t first = 0, along = 0, ends = 0, inclined = 0, upright = 0, level = 0;
+		std::set<std::array<long, 2>> rafters;
+		std::size_t rafterCount = 0;
+		std::vector<std::vector<P2>> beams;   // faitage, pannes, murailleres : UV du premier coin de chaque face
+		for (const rc::Piece &piece : c.model.pieces)
+		{
+			if (piece.terminal == rc::kTimber)
+			{
+				// Une chantignole, plus courte que haute, a le fil de l'arbaletrier : selon la pente.
+				const double slope = c.model.values.at ("pente"), secant = std::sqrt (1.0 + slope * slope);
+				const bool cleat = std::fabs (piece.v.back ()[0] - piece.v.front ()[0] - 0.14) < 1e-4;
+				const V3 down {0.0, std::copysign (1.0 / secant, piece.v.front ()[1]), -slope / secant};
+				const V3 axis = cleat ? down : rc::LongestEdge (piece);
+				const bool slanted = std::fabs (axis[2]) > 0.1 && std::fabs (axis[1]) > 0.1;
+				inclined += slanted ? 1 : 0;
+				upright += std::fabs (axis[2]) > 0.999 ? 1 : 0;
+				level += std::fabs (axis[2]) < 1e-6 ? 1 : 0;
+				for (std::size_t f = first; f < first + piece.f.size (); ++f)
+				{
+					const rc::Facet &facet = c.model.facets[f];
+					const Jacobian j = GradientOf (facet, c.uv[f]);
+					ASSERT_NEAR (rc::Length (j.du), 1.0, 2e-2) << c.name;
+					ASSERT_NEAR (rc::Length (j.dv), 1.0, 2e-2) << c.name;
+					if (std::fabs (rc::Dot (facet.n, axis)) > 0.05)
+					{
+						++ends;
+						ASSERT_LT (std::fabs (j.du[2]), 1e-3) << c.name << ", bout, face " << f;
+						continue;
+					}
+					++along;
+					ASSERT_GT (std::fabs (rc::Dot (j.du, axis)), 0.98) << c.name << ", face " << f;
+					ASSERT_LT (std::fabs (rc::Dot (j.dv, axis)), 0.02) << c.name << ", face " << f;
+				}
+				if (std::fabs (axis[0]) > 0.999)
+				{
+					beams.emplace_back ();
+					for (std::size_t f = first; f < first + piece.f.size (); ++f)
+						beams.back ().push_back (c.uv[f][0]);
+				}
+				double width = piece.v.back ()[0] - piece.v.front ()[0];
+				if (slanted && std::fabs (width - 0.12) < 1e-4 && piece.v.front ()[1] >= 0.0 && piece.v[1][1] > 0.0)
+				{
+					++rafterCount;
+					const P2 &uv = c.uv[first][0];
+					const double tile = rq::MatterTileMeters (Matter::Timber);
+					rafters.insert ({std::lround ((uv[0] / tile - std::floor (uv[0] / tile)) * 1e3), std::lround ((uv[1] / tile - std::floor (uv[1] / tile)) * 1e3)});
+				}
+			}
+			first += piece.f.size ();
+		}
+		EXPECT_GT (along, 500u) << c.name;
+		EXPECT_GT (ends, 100u) << c.name;
+		EXPECT_GT (inclined, 60u) << c.name;
+		EXPECT_GT (upright, 1u) << c.name;
+		EXPECT_GT (level, 5u) << c.name;
+		EXPECT_GT (rafterCount, 20u) << c.name;
+		EXPECT_GT (rafters.size (), rafterCount * 9 / 10) << c.name;
+		ASSERT_GE (beams.size (), 5u) << c.name;
+		const auto apart = [] (double a, double b) { return std::fabs (std::remainder (a - b, rq::MatterTileMeters (Matter::Timber))) > 1e-3; };
+		for (std::size_t a = 0; a < beams.size (); ++a)
+			for (std::size_t b = a + 1; b < beams.size (); ++b)
+				for (std::size_t f = 0; f < beams[a].size (); ++f)
+					EXPECT_TRUE (apart (beams[a][f][0], beams[b][f][0]) || apart (beams[a][f][1], beams[b][f][1])) << c.name << ", pieces longues " << a << " et " << b << ", face " << f;
+	}
+}
+
+// Toute face verticale de maconnerie hors cintre a V = -z, et U la distance horizontale dans le
 // repere de l'edifice : meme assise, et image continue, d'une piece a l'autre.
 TEST (TEST_cgarchi_romanesque_uv, courses_are_level_and_shared_by_all_the_walls)
 {
@@ -351,7 +430,7 @@ TEST (TEST_cgarchi_romanesque_uv, courses_are_level_and_shared_by_all_the_walls)
 		for (std::size_t f = 0; f < c.uv.size (); ++f)
 		{
 			const rc::Facet &facet = c.model.facets[f];
-			if (std::fabs (facet.n[2]) > 1e-6)
+			if (std::fabs (facet.n[2]) > 1e-6 || facet.matter == Matter::Timber)
 				continue;
 			wall += facet.area;
 			if (KindOf (facet) != Kind::Flat && KindOf (facet) != Kind::Crown)
@@ -535,8 +614,8 @@ TEST (TEST_cgarchi_romanesque_uv, cone_channels_stay_near_their_pitch)
 		}
 }
 
-// Un GLB porte les UV de chaque primitive et les cinq PNG, tels quels.
-TEST (TEST_cgarchi_romanesque_uv, a_glb_embeds_the_five_images)
+// Un GLB porte les UV de chaque primitive et les six PNG, tels quels.
+TEST (TEST_cgarchi_romanesque_uv, a_glb_embeds_the_six_images)
 {
 	const ScopedImages images;
 	for (const Mesh &mesh : {MeshOf<Church> ({}, kTextured), MeshOf<Basilica> ({}, kTextured)})
@@ -545,9 +624,9 @@ TEST (TEST_cgarchi_romanesque_uv, a_glb_embeds_the_five_images)
 		for (const auto &[name, png] : cgarchi::RomanesqueTextures ())
 			EXPECT_NE (bytes.find (std::string (png)), std::string::npos) << name;
 		const std::string json = GlbJson (BuildCreaseSplitMesh (mesh, 22.f));
-		EXPECT_EQ (Count (json, "\"TEXCOORD_0\""), 5u);
-		EXPECT_EQ (Count (json, "\"image/png\""), 5u);
-		EXPECT_EQ (Count (json, "\"baseColorTexture\""), 5u);
+		EXPECT_EQ (Count (json, "\"TEXCOORD_0\""), 6u);
+		EXPECT_EQ (Count (json, "\"image/png\""), 6u);
+		EXPECT_EQ (Count (json, "\"baseColorTexture\""), 6u);
 	}
 	const std::string yes = GlbJson (MeshOf<Church> ({}, kYes));
 	EXPECT_EQ (Count (yes, "TEXCOORD_0") + Count (yes, "image/png"), 0u);
@@ -595,7 +674,7 @@ TEST (TEST_cgarchi_romanesque_uv, textured_matters_flatten_to_their_colour)
 	const Mesh plain = MeshOf<Basilica> ({}, kYes);
 	EXPECT_FALSE (rq::HasTexturedMatters (plain));
 	EXPECT_TRUE (rq::HasTexturedMatters (mesh));
-	EXPECT_EQ (rq::FlattenTexturedMatters (mesh), 5u);
+	EXPECT_EQ (rq::FlattenTexturedMatters (mesh), 6u);
 	EXPECT_FALSE (rq::HasTexturedMatters (mesh));
 	ASSERT_EQ (mesh.GetNMaterials (), plain.GetNMaterials ());
 	for (unsigned id = 0; id < mesh.GetNMaterials (); ++id)
@@ -617,6 +696,7 @@ TEST (TEST_cgarchi_romanesque_uv, tiles_have_the_side_of_their_image)
 	EXPECT_EQ (rq::MatterTileMeters (Matter::Plaster), 2.4);
 	EXPECT_EQ (rq::MatterTileMeters (Matter::Tile), 2.0);
 	EXPECT_EQ (rq::MatterTileMeters (Matter::Paving), 3.0);
+	EXPECT_EQ (rq::MatterTileMeters (Matter::Timber), 1.6);
 }
 
 // Autant d'UV que de sommets sans leur etre paralleles : un sommet inutilise, un

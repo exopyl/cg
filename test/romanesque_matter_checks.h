@@ -87,6 +87,19 @@ class UpRay
 public:
 	explicit UpRay (const std::vector<Facet> &facets) : m_facets (facets)
 	{
+		if (facets.empty ())
+			return;
+		std::array<long, 2> high = {Cell (facets[0].p[0][0]), Cell (facets[0].p[0][1])};
+		m_low = high;
+		for (const Facet &f : facets)
+			for (const V3 &p : f.p)
+				for (std::size_t k = 0; k < 2; ++k)
+				{
+					m_low[k] = std::min (m_low[k], Cell (p[k]));
+					high[k] = std::max (high[k], Cell (p[k]));
+				}
+		m_size = {high[0] - m_low[0] + 1, high[1] - m_low[1] + 1};
+		m_cells.resize (static_cast<std::size_t> (m_size[0]) * static_cast<std::size_t> (m_size[1]));
 		for (std::size_t i = 0; i < facets.size (); ++i)
 		{
 			if (std::fabs (facets[i].n[2]) < 1e-9)
@@ -94,7 +107,7 @@ public:
 			const auto &p = facets[i].p;
 			for (long cx = Cell (std::min ({p[0][0], p[1][0], p[2][0]})); cx <= Cell (std::max ({p[0][0], p[1][0], p[2][0]})); ++cx)
 				for (long cy = Cell (std::min ({p[0][1], p[1][1], p[2][1]})); cy <= Cell (std::max ({p[0][1], p[1][1], p[2][1]})); ++cy)
-					m_cells[{cx, cy}].push_back (i);
+					m_cells[Rank (cx, cy)].push_back (i);
 		}
 	}
 
@@ -107,10 +120,10 @@ public:
 	Result From (const V3 &q) const
 	{
 		Result r;
-		const auto cell = m_cells.find ({Cell (q[0]), Cell (q[1])});
-		if (cell == m_cells.end ())
+		const long cx = Cell (q[0]), cy = Cell (q[1]);
+		if (cx < m_low[0] || cy < m_low[1] || cx >= m_low[0] + m_size[0] || cy >= m_low[1] + m_size[1])
 			return r;
-		for (const std::size_t i : cell->second)
+		for (const std::size_t i : m_cells[Rank (cx, cy)])
 		{
 			const Facet &f = m_facets[i];
 			const double sign = f.n[2] > 0.0 ? 1.0 : -1.0;
@@ -130,9 +143,11 @@ public:
 
 private:
 	static long Cell (double x) { return static_cast<long> (std::floor (x / 0.25)); }
+	std::size_t Rank (long cx, long cy) const { return static_cast<std::size_t> ((cx - m_low[0]) * m_size[1] + cy - m_low[1]); }
 
-	const std::vector<Facet>                                 &m_facets;
-	std::map<std::pair<long, long>, std::vector<std::size_t>> m_cells;
+	const std::vector<Facet>             &m_facets;
+	std::array<long, 2>                   m_low {}, m_size {};
+	std::vector<std::vector<std::size_t>> m_cells;
 };
 
 // Points d'une face, espaces d'au plus 0,3 m, a 1 mm devant elle ; decales de

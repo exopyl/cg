@@ -29,6 +29,7 @@ struct Choice
 	const char *grammar;   // valeur de la grammaire
 };
 const std::vector<Choice> kFacadeWindows = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kRoofFramings = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kMaterials = {{"Yes", "oui"}, {"No", "non"}, {"Textured", "textures"}};
 const std::vector<Choice> kBelfries = {{"Bell gable", "mur"}, {"Tower", "tour"}, {"None", "aucun"}};
 
@@ -103,6 +104,7 @@ void ClampRomanesqueChurchSettings (Church::Settings &s)
 	s.facadeWindow = std::clamp (s.facadeWindow, 0, LastOf (kFacadeWindows));
 	s.belfry       = std::clamp (s.belfry, 0, LastOf (kBelfries));
 	s.materials    = std::clamp (s.materials, 0, LastOf (kMaterials));
+	s.roofFraming  = std::clamp (s.roofFraming, 0, LastOf (kRoofFramings));
 }
 
 shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church::Settings &s)
@@ -115,6 +117,7 @@ shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church
 	params["fenetreFacade"] = GrammarChoice (kFacadeWindows, s.facadeWindow);
 	params["clocher"]       = GrammarChoice (kBelfries, s.belfry);
 	params["materiaux"]     = GrammarChoice (kMaterials, s.materials);
+	params["charpente"]     = GrammarChoice (kRoofFramings, s.roofFraming);
 	return params;
 }
 
@@ -140,7 +143,7 @@ std::vector<Parameter> Church::GetParameters ()
 	};
 	return {
 		real ("Width"), real ("Length"), real ("Wall height"), integer ("Bays"), real ("Wall thickness"),
-		real ("Roof slope"),
+		real ("Roof slope"), Parameter::MakeEnum ("Roof framing", &s.roofFraming, Labels (kRoofFramings)),
 		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"),
 		real ("Window width"), real ("Window ratio"), real ("Window sill"), real ("Window splay"),
 		Parameter::MakeEnum ("Facade window", &s.facadeWindow, Labels (kFacadeWindows)),

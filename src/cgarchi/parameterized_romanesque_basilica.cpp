@@ -29,6 +29,11 @@ const std::vector<std::string> kMaterialChoices = {"Yes", "No", "Textured"};
 constexpr const char *kMaterialValues[] = {"oui", "non", "textures"};
 constexpr int kLastMaterial = 2;
 
+// De meme pour `Roof framing` et `charpente`.
+const std::vector<std::string> kFramingChoices = {"Yes", "No"};
+constexpr const char *kFramingValues[] = {"oui", "non"};
+constexpr int kLastFraming = 1;
+
 } // namespace
 
 const std::vector<Basilica::FloatRange> &Basilica::FloatRanges ()
@@ -85,6 +90,7 @@ void ClampRomanesqueBasilicaSettings (Basilica::Settings &s)
 	for (const Basilica::IntRange &r : Basilica::IntRanges ())
 		s.*r.field = std::clamp (s.*r.field, r.min, r.max);
 	s.materials = std::clamp (s.materials, 0, kLastMaterial);
+	s.roofFraming = std::clamp (s.roofFraming, 0, kLastFraming);
 }
 
 shape_grammar::GrammarParameters RomanesqueBasilicaGrammarParameters (const Basilica::Settings &s)
@@ -95,6 +101,7 @@ shape_grammar::GrammarParameters RomanesqueBasilicaGrammarParameters (const Basi
 	for (const Basilica::IntRange &r : Basilica::IntRanges ())
 		params[r.grammar] = std::to_string (s.*r.field);
 	params["materiaux"] = kMaterialValues[std::clamp (s.materials, 0, kLastMaterial)];
+	params["charpente"] = kFramingValues[std::clamp (s.roofFraming, 0, kLastFraming)];
 	return params;
 }
 
@@ -121,6 +128,7 @@ std::vector<Parameter> Basilica::GetParameters ()
 	return {
 		real ("Nave width"), real ("Aisle width"), real ("Bay length"), integer ("Bays"),
 		real ("Wall thickness"), real ("Nave wall height"), real ("Aisle wall height"), real ("Roof slope"),
+		Parameter::MakeEnum ("Roof framing", &s.roofFraming, kFramingChoices),
 		real ("Pier width"), real ("Arcade springing"), real ("Pilaster projection"), real ("Impost projection"),
 		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"),
 		real ("Window width"), real ("Window ratio"), real ("Clerestory sill"), real ("Aisle window sill"), real ("Window splay"),

@@ -29,6 +29,7 @@ namespace cgarchi
 //   Nave wall height     hauteur          6 .. 25 m     defaut 13
 //   Aisle wall height    hauteurBasCote   3 .. 14 m     defaut 6,4
 //   Roof slope           pente            0,2 .. 1,2    defaut 0,4
+//   Roof framing         charpente        Yes (oui), No (non)
 //   Arcade springing     naissance        1 .. 10 m     defaut 3,85
 //   Pilaster projection  dosseret         0 .. 0,5 m    defaut 0,15 ; 0 : aucun
 //   Impost projection    imposte          0 .. 0,3 m    defaut 0,08 ; 0 : aucun
@@ -49,7 +50,12 @@ namespace cgarchi
 // Une saillie (Pilaster, Impost, Buttress projection) entre 0 et 0,01 m est
 // portee a 0,01 m, minimum de la grammaire.
 //
-// Materials = Yes : chaque face porte l'un des cinq materiaux de
+// Roof framing = Yes : fermes, pannes et chevrons de bois sous les toits de la
+// nef et des bas-cotes. No : rien
+// sous la couverture ; les autres pieces sont les memes, hors des dosserets, qui
+// montent alors plus pres des toits.
+//
+// Materials = Yes : chaque face porte l'un des six materiaux de
 // romanesque_materials.h, en couleur unie. No : aucun materiau, modele uni.
 // Textured : ceux de Yes, sur la meme geometrie, avec des coordonnees de texture
 // (romanesque_uv.h) et les images enregistrees par RegisterMatterImages ; sans elles, les
@@ -94,6 +100,7 @@ public:
 		int   portalOrders       = 2;
 		float buttressProjection = 0.3f;
 		int   segments           = 96;
+		int   roofFraming        = 0;     // 0 : oui, 1 : non
 		int   materials          = 0;     // 0 : oui, 1 : non, 2 : textures
 	};
 

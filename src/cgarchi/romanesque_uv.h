@@ -11,7 +11,7 @@
 //
 // Image vue de dehors de la piece : U vers la droite, V vers le bas (V = 0 en haut
 // de l'image, convention de cgmesh et de glTF), jamais en miroir. Sur une face
-// verticale V = -z ; sur une pente, V la descend et U est horizontal.
+// verticale V = -z ; sur une pente, V la descend et U est horizontal. Bois : TimberUv.
 //
 // Etirement : aucun sur un plan ; ailleurs, voir chaque surface. Registre RM-22 a
 // RM-26 de src/cgarchi/docs/romanesque_church_implementation.md.
@@ -37,6 +37,17 @@ constexpr double kTileChannelMeters = 0.2;
 struct PlaneUv
 {
 	Point3 normal {0.0, 0.0, 1.0};   // unitaire, sortante
+};
+
+// Face d'une piece de bois. U suit le fil sur les faces qui le longent ; sur un
+// bout, face que le fil traverse, d'aplomb ou en biais, le developpement est celui de PlaneUv. `shift`, en metres,
+// s'ajoute a (U, V) : deux pieces paralleles ne montrent pas le meme dessin. V n'est donc
+// pas -z sur une face verticale.
+struct TimberUv
+{
+	Point3 normal {0.0, 0.0, 1.0};   // unitaire, sortante
+	Point3 grain {1.0, 0.0, 0.0};    // unitaire
+	Point2 shift {0.0, 0.0};
 };
 
 // Bande d'une baie, entre deux etages. Jambages : V = -z, U la profondeur, developpee
@@ -95,7 +106,7 @@ struct DomeUv
 	double radius = 1.0;
 };
 
-using UvSurface = std::variant<PlaneUv, BayUv, CylinderUv, ConeUv, DomeUv>;
+using UvSurface = std::variant<PlaneUv, TimberUv, BayUv, CylinderUv, ConeUv, DomeUv>;
 
 // Surface de chaque face d'une piece, dans l'ordre de ses faces.
 struct UvMap

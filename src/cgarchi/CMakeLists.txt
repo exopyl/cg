@@ -311,6 +311,7 @@ cgarchi_add_textures(cgarchi_romanesque_textures romanesque_textures textures_ro
     pierre_taillee RomanesqueCutStonePng
     enduit         RomanesquePlasterPng
     tuile          RomanesqueTilePng
-    dallage        RomanesquePavingPng)
+    dallage        RomanesquePavingPng
+    bois           RomanesqueTimberPng)
 
 install(TARGETS cgarchi DESTINATION .)

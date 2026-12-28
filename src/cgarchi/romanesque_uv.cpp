@@ -19,6 +19,7 @@ namespace
 {
 
 constexpr double kPi = 3.14159265358979323846;
+constexpr double kEndGrain = 0.02;   // sinus de l'angle du fil a la face, au-dela duquel la face est un bout
 constexpr double kLevel = 1e-5;   // m : sommet tenu pour pose a la naissance d'un cintre
 constexpr Point3 kUp = {0.0, 0.0, 1.0};
 
@@ -51,6 +52,27 @@ Uv Develop (const PlaneUv &s, const std::array<Point3, 3> &corners)
 	Uv uv;
 	for (std::size_t k = 0; k < 3; ++k)
 		uv[k] = {Dot (right, corners[k]), -Dot (up, corners[k])};
+	return uv;
+}
+
+Uv Develop (const TimberUv &s, const std::array<Point3, 3> &corners)
+{
+	const double along = Dot (s.grain, s.normal);
+	Point3 right = {s.grain[0] - along * s.normal[0], s.grain[1] - along * s.normal[1], s.grain[2] - along * s.normal[2]};
+	const double length = std::sqrt (Dot (right, right));
+	Uv uv;
+	if (length * length < 1.0 - kEndGrain * kEndGrain)   // bout : le fil sort de la face
+		uv = Develop (PlaneUv {s.normal}, corners);
+	else
+	{
+		for (double &c : right)
+			c /= length;
+		const Point3 up = Cross (s.normal, right);
+		for (std::size_t k = 0; k < 3; ++k)
+			uv[k] = {Dot (right, corners[k]), -Dot (up, corners[k])};
+	}
+	for (Point2 &p : uv)
+		p = {p[0] + s.shift[0], p[1] + s.shift[1]};
 	return uv;
 }
 

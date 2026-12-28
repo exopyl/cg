@@ -6,7 +6,7 @@
 //
 // Une matiere par face, donnee par le constructeur de la piece ; chacune devient
 // un materiau du maillage, une couleur unie ou une image. Teintes, attribution et
-// images : registre RM-16 a RM-26 de
+// images : registre RM-16 a RM-26 et RM-34 de
 // src/cgarchi/docs/romanesque_church_implementation.md.
 
 #include <array>
@@ -24,12 +24,13 @@ namespace cgarchi
 namespace romanesque
 {
 
-enum class Matter : unsigned char { CutStone, Rubble, Plaster, Tile, Paving };
+enum class Matter : unsigned char { CutStone, Rubble, Plaster, Tile, Paving, Timber };
 
-constexpr std::array<Matter, 5> kMatters = {Matter::CutStone, Matter::Rubble, Matter::Plaster, Matter::Tile, Matter::Paving};
+constexpr std::array<Matter, 6> kMatters = {Matter::CutStone, Matter::Rubble, Matter::Plaster,
+                                            Matter::Tile, Matter::Paving, Matter::Timber};
 
 // Nom du materiau, en ASCII sans espace (les noms d'un .mtl n'en admettent pas) :
-// "pierre_taillee", "moellon", "enduit", "tuile", "dallage".
+// "pierre_taillee", "moellon", "enduit", "tuile", "dallage", "bois".
 const char *MatterName (Matter matter);
 
 // Matiere de ce nom ; rien si aucune ne le porte.
@@ -42,7 +43,7 @@ classical::MaterialPalette MatterPalette ();
 // (tools/make_romanesque_textures.py, `meters`).
 double MatterTileMeters (Matter matter);
 
-// Images des cinq matieres, de leur nom aux octets d'un PNG ou JPEG.
+// Images des six matieres, de leur nom aux octets d'un PNG ou JPEG.
 using MatterImages = std::map<std::string, std::string_view>;
 
 // Images que TexturedMatterPalette donnera, copiees. cgarchi n'en contient aucune :

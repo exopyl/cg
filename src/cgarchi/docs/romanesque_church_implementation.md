@@ -5,14 +5,16 @@ Grammaire `romanesque-church/v2` (`data/grammar_romanesque_church.grammar`), bib
 (`parameterized_romanesque_church.h`, `shape.romanesque.church`), page `maker/web/church.html`.
 
 Source : `C:\home\doc\papers\Architecture\Roman\README.md`, noté **R** ; statuts de R : [T] dit par le texte, [F] lu sur
-une gravure (± 5 à 10 %), [D] déduit. Statuts des résultats de ce document : [M] mesuré, [H] hypothèse.
+une gravure (± 5 à 10 %), [D] déduit. Charpente : `C:\home\doc\papers\Architecture\General`, Viollet-le-Duc,
+*Dictionnaire*, III, CHARPENTE, noté **VLD III**, et Choisy, *Histoire de l'architecture*, II, noté **Choisy II**, avec les
+mêmes statuts [T] et [F]. Statuts des résultats de ce document : [M] mesuré, [H] hypothèse.
 
 ## 1. Contrat
 
 Une église rurale à nef unique, sous toit à deux versants, à abside semi-circulaire, dans l'esprit des XIe-XIIe s. ;
 elle ne reproduit aucun édifice. Elle comprend une dalle de sol, quatre murs de nef creux percés de fenêtres
 ébrasées, un portail ouest à ressauts, un arc triomphal, une abside voûtée en cul-de-four sous un demi-cône de toit,
-des contreforts plats et un clocher au choix : clocher-mur (défaut), tour carrée à l'ouest, ou aucun.
+une charpente apparente, des contreforts plats et un clocher au choix : clocher-mur (défaut), tour carrée à l'ouest, ou aucun.
 
 - Chaque pièce est un volume fermé, à normales sortantes. Les pièces se touchent par des faces opposées ou se
   pénètrent franchement ; elles ne sont pas fusionnées.
@@ -21,7 +23,7 @@ des contreforts plats et un clocher au choix : clocher-mur (défaut), tour carr�
   le domaine des réglages, le résultat est un maillage fermé ou un tel refus.
 - Chaque face porte une matière, une couleur unie (§ 5) ; `materiaux = textures` y ajoute coordonnées de texture et images
   (§ 5.3) ; `materiaux = non` rend le modèle uni.
-- Hors du lot : bas-côtés, transept, voûte de nef, coupole, tour de croisée, sculpture, fermes de charpente, cartes de relief.
+- Hors du lot : bas-côtés, transept, voûte de nef, coupole, tour de croisée, sculpture, charpente de l'abside et des clochers, cartes de relief.
 
 ## 2. Repère, pièces
 
@@ -29,15 +31,18 @@ des contreforts plats et un clocher au choix : clocher-mur (défaut), tour carr�
 
 Ordre des pièces : sol ; murs sud, nord, ouest, est ; mur de l'abside ; couronnement (cul-de-four et toit) ;
 contreforts, par paires sud-nord d'ouest en est ; toit de la nef ; clocher (couverture du clocher-mur, ou quatre murs et
-pyramide de la tour).
+pyramide de la tour) ; charpente : fermes d'ouest en est (entrait, arbalétriers sud et nord, poinçon, entrait retroussé, quatre
+chantignoles), faîtage, pannes, chevrons par paires d'ouest en est.
 
 | Clocher | Pièces | Faces | Sommets | Encombrement x × y × z (m) |
 |---|---|---|---|---|
-| `mur` | 19 | 7 222 | 3 621 | −8,40..11,55 × ±4,40 × −0,20..11,29 |
-| `tour` | 23 | 8 146 | | −12,65..11,55 × ±4,40 × −0,20..11,64 |
-| `aucun` | 18 | 6 956 | | −8,40..11,55 × ±4,40 × −0,20..7,76 |
+| `mur` | 107 | 8 278 | 4 325 | −8,40..11,55 × ±4,40 × −0,20..11,29 |
+| `tour` | 111 | 9 202 | 4 783 | −12,65..11,55 × ±4,40 × −0,20..11,64 |
+| `aucun` | 106 | 8 012 | 4 194 | −8,40..11,55 × ±4,40 × −0,20..7,76 |
 
-(aux défauts, [M] ; sans matériaux, 7 114, 8 044 et 6 854 faces : RM-20)
+(aux défauts, [M] ; sans matériaux, 8 170, 9 100 et 7 910 faces : RM-20). La charpente compte 88 pièces et 1 056 faces : trois
+fermes de 9 pièces, faîtage, 4 pannes, 56 chevrons. `charpente = non` : 19, 23 et 18 pièces, 7 222, 8 146 et 6 956 faces ;
+l'encombrement ne change pas.
 
 ## 3. Plan et coupe cotés, valeurs par défaut
 
@@ -74,6 +79,9 @@ Coupe longitudinale, cotes z :
 | Sommet du toit de l'abside | 6,32 | naissance + `r √(1 + pente²)` + 0,30 |
 | Dessus des murs, au nu extérieur / intérieur | 6,00 / 6,36 | `hauteur`, + `epaisseur × pente` |
 | Faîte, dessous / dessus de la couverture | 7,56 / 7,76 | `hauteur + (largeur / 2 + epaisseur) × pente`, + 0,20 |
+| Entrait, dessous / dessus | 5,55 / 5,80 | dessus : dessous de la tuile au nu intérieur − 0,52 × `√(1 + pente²)` |
+| Entrait retroussé, axe | 6,40 | entrait + `largeur / 2 × pente` / 2 |
+| Tête du poinçon, dessous du faîtage | 7,23 | faîte, dessous − 0,12 × `√(1 + pente²)` − 0,20 |
 | Appui des baies de cloches | 8,11 | faîte + 0,35 |
 | Sommet des baies de cloches | 10,27 | + `2,7 × baie` |
 | Épaules du clocher | 10,52 | + 0,25 |
@@ -94,6 +102,8 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-16 | Joues des baies en pierre taillée apparente, tableau et ébrasement : arc de l'ébrasement appareillé, jambages « de grandes pierres en délit » ; la pierre de taille n'est pas enduite | R § 2 [T] (VLD V, FENÊTRE, p. 367) ; R § 3 [T] (VLD V, ENDUIT, p. 209) |
 | RM-17 | Murs de moellon ; dedans, enduits lisses, à fond jaunâtre ; dehors, le moellon reste nu. « À partir du XIIe s. on n'enduit que le moellon » : la pierre taillée reste apparente dedans | R § 0.3 [T] pour le moellon (Arques) ; § 0.4, § 7.1 et § 3 [T] pour l'enduit (VLD V, ENDUIT ; Choisy II, p. 181). Le moellon nu dehors est un choix, non une lecture |
 | RM-4b | Clocher-mur : pignon percé de baies, deux par défaut | R § 7 [T] (Choisy II, école toulousaine, clocher H ; deux baies sur le dessin [F]) |
+| RM-27 | Charpente de la nef : fermes à tirant, un entrait, deux arbalétriers, un entrait retroussé vers mi-hauteur, un poinçon ; deux pannes par versant [F] sur les arbalétriers, retenues par des chantignoles ; faîtage sur la tête du poinçon ; chevrons sur les pannes | VLD III, p. 3-5 [T] et fig. 1 à 3 [F] ; entrait retroussé DE : p. 3 [T], sa hauteur fig. 1 et 2 [F] ; pannes I : fig. 2 [F] ; Choisy II, p. 179 du PDF, « la ferme romane est à tirant » [T] |
+| RM-28 | Équarrissages : arbalétriers et pannes 0,20 m, chevrons 0,12 m ; entrait haut de 0,25 m | VLD III, p. 3-4 [T], pour une portée de 7,60 m ; entrait : fig. 3 [F]. Ils ne varient pas avec la portée |
 
 ### 4.2 Conventions sans source
 
@@ -113,19 +123,25 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-18 | Intérieur de la tour en moellon nu : ses baies de cloches ne sont pas closes, et il n'y a pas de plancher entre le porche et les cloches. Face commune avec la nef : moellon des deux côtés, passage en pierre taillée |
 | RM-19 | Teintes, sRGB : pierre taillée 214, 197, 160 ; moellon 166, 148, 124 ; enduit 243, 234, 210 ; tuile 178, 94, 64 ; dallage 156, 156, 152. R ne donne aucune valeur chiffrée ; seul le fond jaunâtre de l'enduit en vient. Choisies pour se distinguer en éclairage simple |
 | RM-20 | Deux parements vus en partie dehors et en partie dedans sont partagés par une ligne cachée sous une autre pièce (§ 5.2) : revers du clocher-mur, à mi-épaisseur de la couverture de la nef ; pignon est, à 0,10 m au-delà du cul-de-four, d'un cintre aux mêmes segments : les deux lignes brisées sont homothétiques, et l'écart ne descend pas sous 0,10 × cos(180° / `segments`), soit 99,5 mm à 32 segments. Sans objet si `materiaux = non` |
-| RM-21 | Tranches des murs en moellon, rampants du clocher-mur compris (pas de chaperon) ; dessous des toits en tuile, faute de charpente ; dalle entière en dallage ; contreforts entiers en pierre taillée |
+| RM-21 | Tranches des murs en moellon, rampants du clocher-mur compris (pas de chaperon) ; dessous des toits en tuile, visible entre les chevrons ; dalle entière en dallage ; contreforts entiers en pierre taillée |
 | RM-22 | Images synthétiques, produites par `tools/make_romanesque_textures.py` : couleur de base seule, état d'origine, sans salissure ni mousse ; teinte moyenne de RM-19. Seules les tuiles portent une ombre cuite, sous chaque rang et dans les courants |
 | RM-23 | Appareil dessiné. Moellon : assises de 0,12 à 0,23 m, pierres de 0,17 à 0,42 m, joints de 18 mm. Pierre taillée : assises de 0,28 à 0,33 m, blocs de 0,42 à 0,85 m, joints de 5 mm. Tuiles canal : couvrants au pas de 0,20 m, rangs de 0,33 m. Dalles : rangs de 0,42 à 0,62 m, longueurs de 0,45 à 0,95 m. Tirées dans ces intervalles puis ajustées au carreau ; aucune mesure de R |
 | RM-24 | Carreaux : moellon et dallage 3 m, pierre taillée et enduit 2,4 m, tuile 2 m. UV en mètres, divisées par ce côté |
 | RM-25 | Développement ancré au repère de l'édifice : V = −z sur toute face verticale, U horizontal ; toits, V dans la pente ; face horizontale, U selon x. Cylindres au rayon de la face. Cintre : bande déroulée d'une naissance à l'autre, U gardant son sens, joints rayonnants, au rayon moyen des bandes qui se suivent ; la rupture d'image est à l'une des deux naissances, là où l'œil attend un joint |
 | RM-26 | Demi-cône : groupes de secteurs portant un nombre entier de canaux parallèles, raccordés en noue sur l'axe d'un canal ; le pas à l'égout s'écarte de 0,20 m. Cul-de-four : projection azimutale équivalente de Lambert, d'axe à 45° |
+| RM-29 | Entrait retroussé haut de 0,16 m ; aucun si la hauteur entre l'entrait et les arbalétriers est sous 0,60 m à l'axe. Largeurs le long de la nef : entrait 0,25, poinçon 0,22, arbalétrier 0,20, entrait retroussé 0,16, chantignole 0,14, chevron 0,12 ; toutes différentes, pour que deux joues ne soient pas dans un même plan |
+| RM-30 | Une ferme par séparation de travées, aucune contre les pignons, donc aucune pour une travée ; pannes exactement aux tiers de la demi-portée ; chevrons au pas de 0,50 m environ, ajusté à la longueur |
+| RM-31 | Appuis dans les murs : 0,30 m pour l'entrait, le faîtage et les pannes, 0,27 m pour les arbalétriers. Assemblages rendus par des pénétrations de 0,05 m, sans tenon ni cheville dessinés. Chantignole : trapèze de 0,18 m de pied et 0,06 m de tête |
+| RM-32 | Chevrons d'un seul tenant du faîte à l'avant-toit, pris de 0,03 m dans la tuile, arrêtés à 0,08 m de l'égout ; ni voliges ni liteaux |
+| RM-33 | Dessus de l'entrait là où le dessous de l'arbalétrier rencontre le nu intérieur du mur : le toit et les murs ne bougent pas. Une baie reste à 0,10 m des bois encastrés, mesurés dans le plan du mur contre son cintre réel, ou la combinaison est refusée. Contre un arbalétrier, l'écart est vérifié à quatre profondeurs réparties dans son encastrement ; entre elles, il peut manquer environ 2 mm (estimé, non mesuré). Du portail ne comptent que les ressauts assez profonds pour atteindre les bois. Les chevrons passent sur la crête des murs : le plein de 0,20 m gardé au-dessus d'une fenêtre les en sépare, de 1 cm au moins à la pente 1,2, sans ébrasement |
+| RM-34 | Bois : teinte 140, 104, 68 ; image au carreau de 1,6 m, fil dans la longueur de chaque pièce, décalée d'une pièce à l'autre |
 
 ## 5. Matières
 
 ### 5.1 Matière par type de face
 
 Le constructeur de la pièce donne la matière ; aucune n'est déduite d'une normale. Matériaux du maillage, du GLB et du
-MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage` (`MaterialColor` ; `MaterialPbr` avec les images).
+MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage`, `bois` (`MaterialColor` ; `MaterialPbr` avec les images).
 
 | Pièce | Face | Matière | Vue |
 |---|---|---|---|
@@ -153,6 +169,7 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage` (`MaterialColor`
 | Contreforts | toutes | pierre taillée | dehors |
 | Toits de la nef et du clocher | toutes, dessous compris | tuile | dehors ; nef et tour pour le dessous |
 | Murs de la tour | parements extérieur et intérieur, tranches | moellon | dehors ; porche et cloches |
+| Charpente | toutes | bois | nef ; dehors pour les bouts des chevrons |
 
 ### 5.2 Chaîne, et exception de géométrie
 
@@ -173,7 +190,8 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage` (`MaterialColor`
 - Chaque constructeur rend, avec la matière, la surface où chaque face se développe (`UvMap`) ; `ApplyRomanUv` en tire les UV
   du maillage assemblé, si `materiaux = textures`. Géométrie, matières et ordre des faces sont ceux de `oui`.
 - U va vers la droite et V vers le bas, vus de dehors de la pièce ; aucune face n'est en miroir.
-- Étirement mesuré, plus petit et plus grand facteur sur chaque triangle [M], défauts de l'église / de la basilique :
+- Étirement mesuré, plus petit et plus grand facteur sur chaque triangle [M], défauts de l'église / de la basilique, hors charpente
+  (bois : développements plans, à l'échelle à 2 % près) :
 
 | Surface | Part de l'aire | Étirement |
 |---|---|---|
@@ -182,7 +200,9 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage` (`MaterialColor`
 | Demi-cône : pan, dessous, égout | 1,6 % / 0,7 % | 0,89 à 1,00 / 0,97 à 1,01 |
 | Cul-de-four | 1,0 % / 0,6 % | 0,70 à 1,38 (0,693 à 32 segments) ; bornes 0,71 à 1,41 et aires exactes sur la sphère, non sur ses facettes |
 
-- Images : cinq PNG à palette, 1 473 213 octets, dans la cible `cgarchi_romanesque_textures`. `cgarchi` n'en contient aucune :
+- Bois : U suit le fil, que la grammaire donne à chaque pièce (`fil` de `roman.bois`, X par défaut) ; les bouts, faces
+  que le fil traverse d'aplomb ou en biais, prennent le développement des autres plans.
+- Images : six PNG à palette, 1 521 961 octets, dans la cible `cgarchi_romanesque_textures`. `cgarchi` n'en contient aucune :
   `maker`, `cgarchi-cli` et les tests les enregistrent (`UseRomanesqueTextures`). Un programme qui ne le fait pas, comme
   `sinaia`, obtient les UV et les couleurs unies.
 - GLB : PNG embarqués tels quels et `TEXCOORD_0`. OBJ : `cgmesh` n'y écrit pas d'image ; `maker` remplace alors les matières
@@ -213,6 +233,7 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage` (`MaterialColor`
 | Bell openings | `baies` | 1 à 3 | 2 |
 | Bell opening width | `baie` | 0,3 à 2 m | 0,8 |
 | Belfry width | `largeurClocher` | 0 à 12 m, 0 : déduite | 0 |
+| Roof framing | `charpente` | `oui`, `non` | `oui` |
 | Segments | `segments` | 32 à 512, au multiple de 8 supérieur | 96 |
 | Materials | `materiaux` | `oui`, `non`, `textures` | `oui` ; la page s'ouvre sur `textures` |
 
@@ -222,29 +243,35 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 
 ## 7. Contrôles
 
-`test/tu_cgarchi_romanesque_wall.cpp` (9 tests), `test/tu_cgarchi_romanesque_church.cpp` (17 tests),
-`test/tu_cgarchi_romanesque_materials.cpp` (11 tests), `test/tu_cgarchi_romanesque_uv.cpp` (15 tests, église et basilique),
-`cgarchi-cli/tests/check_romanesque_church_commands.py` (13 contrôles, hors CI) ; groupes de matériau de `maker` : `cgwasm/tools/material_groups.mjs`, appelé par `check_module.mjs`
+`test/tu_cgarchi_romanesque_wall.cpp` (9 tests), `test/tu_cgarchi_romanesque_church.cpp` (22 tests),
+`test/tu_cgarchi_romanesque_materials.cpp` (11 tests), `test/tu_cgarchi_romanesque_uv.cpp` (16 tests, église et basilique),
+`cgarchi-cli/tests/check_romanesque_church_commands.py` (18 contrôles, hors CI) ; groupes de matériau de `maker` : `cgwasm/tools/material_groups.mjs`, appelé par `check_module.mjs`
 (CI, job `maker-wasm`).
 
 - Fermeture : chaque arête orientée portée une fois et son opposée une fois ; volume positif ; aucun triangle de hauteur
   inférieure à 0,01 mm (0,001 mm dans le balayage, sur ses tirages seulement : voir § 8) ; le contrôle est vu en échec sur des pièces cassées.
 - Volume analytique des murs droits percés ; volume exact du mur d'abside sans fenêtre, encadré avec fenêtres.
-- Cotes par défaut et effet de chacun des 23 réglages, mesurés sur les sommets.
+- Cotes par défaut et effet de chacun des 24 réglages, mesurés sur les sommets.
 - Tour de la largeur exacte de la façade : tous les couples largeur et épaisseur au dixième de mètre ; limites exactes
   de l'abside et du clocher-mur, valeurs presque nulles, saillies de tous les pas du curseur.
 - Symétrie nord-sud, murs au contact du dessous du toit sans le traverser, faces coplanaires superposées.
-- Un refus par contrainte de la grammaire (21), sujet et motif compris.
-- Balayage : bornes de chaque réglage pour les trois clochers, puis 1 500 tirages à graine fixe ; 437 maillages, tous
-  fermés, 1 183 refus, tous des contraintes de la grammaire [M].
+- Un refus par contrainte de la grammaire (24), sujet et motif compris.
+- Balayage : bornes de chaque réglage pour les trois clochers, puis 1 500 tirages à graine fixe ; 436 maillages, dont 338
+  avec charpente, tous fermés, 1 184 refus, tous des contraintes de la grammaire [M].
+- Charpente : cotes, contacts et comptes par défaut ; maçonnerie et toit identiques avec et sans elle ; aucun bois à plus de 3 cm
+  dans la tuile, sous les entraits, hors des murs (bouts des chevrons exceptés) ni dans une baie, par des points sur chaque face, sur
+  26 jeux de réglages et tout le balayage. Chaque bois touche un mur ou un autre bois à ses deux bouts, et reste à 0,10 m des baies.
+  Refus dus à la charpente : le modèle, dérivé sans ces contraintes, a bien un bois à moins de 0,10 m d'une baie, sur 2 400 tirages, les trois quarts
+  serrés autour des limites. Ce contrôle est vu en échec sur des bois relevés, abaissés, allongés ou amenés
+  dans les fenêtres. `charpente = non` : GLB identiques à l'octet à ceux d'avant la charpente, 15 réglages [M].
 - Matières, trois clochers et six jeux de réglages : une matière par face, chacune sur plus de 1 m² ; par un rayon vertical
   depuis des points espacés de 0,3 m au plus, aucun enduit visible dehors ou sous le ciel, aucun moellon visible dans la nef
   ni l'abside ; limite entre enduit et moellon d'un même plan toujours cachée ; au
   pignon est, 99 mm au moins entre cette limite et le cul-de-four maillé, 0,10 m sous le dessus du toit de l'abside ; symétrie nord-sud ; pièces inchangées
   hors des deux parements partagés ; ids gardés par la fusion, la copie à arêtes vives et le GLB.
-- UV, quatre réglages de l'église et trois de la basilique : une par coin, finie ; étirement borné et sens direct sur chaque
+- UV, cinq réglages de l'église et trois de la basilique : une par coin, finie ; étirement borné et sens direct sur chaque
   triangle ; V = −z et U commun sur les faces verticales ; V dans la pente des quatre types de toit ; raccord du demi-cône ;
-  cintres sans rupture d'une naissance à l'autre ; aucune UV en `oui` et `non` ; GLB à cinq images. `oui` et `non` donnent les mêmes GLB qu'avant, à l'octet, sur 12 réglages.
+  cintres sans rupture d'une naissance à l'autre ; aucune UV en `oui` et `non` ; GLB à six images ; fil du bois dans la longueur de chaque pièce. `oui` et `non` donnent les mêmes GLB qu'avant, à l'octet, sur 12 réglages.
 - Images : `tools/make_romanesque_textures.py --check` (hors CI) contrôle format, raccord, uniformité, teinte, poids et
   déterminisme, et soumet à chacun une image fautive ; pour le raccord, douze rognages par matière et par sens, refusés sauf au
   plus un en hauteur, qui tombe dans l'axe d'un joint d'assise.
@@ -257,7 +284,12 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 - Hors des tirages du balayage, un triangle de 0,2 à 0,7 µm de haut peut subsister dans la face cachée du couronnement,
   contre le mur de l'abside ou le pignon est : 2 cas sur 44 110 maillages d'une relecture [relecteur, non reproduit
   ici]. Le volume reste fermé.
-- Pas de charpente, de plancher de cloches, de cloches, de vantaux ni de vitrages ; la pyramide de la tour est pleine.
+- Charpente : assemblages non dessinés, ni contreventement ni sablière ; équarrissages fixes, sans calcul de résistance. L'abside, le
+  clocher-mur et la tour n'en ont pas.
+- Épaisseur des murs : selon VLD III, p. 4 [T], ce système sous un comble peu incliné « exige des murs d'une grande épaisseur »,
+  1,10 m pour 7,60 m de portée, pour que la rencontre des arbalétriers et de l'entrait ne porte pas à faux. Le modèle admet des
+  murs dès 0,50 m (0,90 m pour 6 m aux défauts) et coupe l'arbalétrier dans le mur, à 0,27 m du nu.
+- Pas de plancher de cloches, de cloches, de vantaux ni de vitrages ; la pyramide de la tour est pleine.
 - Le plein minimal de 0,10 m est géométrique : un réglage admis n'est pas forcément constructible ni vraisemblable.
 - La pente vaut pour tous les toits ; au-dessus de 0,49 elle sort du domaine de la tuile creuse de R.
 - `baies`, `baie` et `largeurClocher` sont sans effet si `clocher = aucun`.
@@ -269,7 +301,7 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
   faîtière ; rives et égouts montrent la même image. Répétition visible de loin sur un grand mur.
 - Matières : pas de bandeau de pierre taillée autour des baies, ni de chaîne
   d'angle : les baies ne montrent leur pierre que par leurs joues, l'arc triomphal que par son intrados.
-- Le dessous des toits est en tuile : ni voliges ni charpente. La tranche du mur sous l'égout de l'abside et les rampants du
+- Le dessous des toits est en tuile, sans voliges. La tranche du mur sous l'égout de l'abside et les rampants du
   clocher-mur sont en moellon, sans corniche ni chaperon.
 - `meshData` (`cgwasm`) donne une couleur par sommet : elle bave là où deux matières partagent un sommet ; lire les matières
   par `meshDataCreased`.
@@ -279,11 +311,11 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 
 À numéroter à la suite des entrées du registre de dette :
 
-- conventions RM-5 à RM-15 et RM-18 à RM-26 sans source : à confronter à un relevé d'église rurale romane ;
+- conventions RM-5 à RM-15, RM-18 à RM-26 et RM-29 à RM-34 sans source : à confronter à un relevé d'église rurale romane ;
 - rapport des baies de cloches (RM-4a) repris de clochers rhénans, faute de mesure d'un clocher-mur ;
 - joint du mur d'abside et du couronnement à facettes différentes (§ 8) ;
 - `check_romanesque_church_commands.py` n'est lancé par aucun job de la CI, comme les autres `check_*.py` ;
-- intérieur sans charpente et tour sans plancher (§ 8) ;
+- charpente sans assemblages ni contreventement, équarrissages et épaisseur des murs indépendants de la portée ; tour sans plancher (§ 8) ;
 - matières : encadrements en relief, chaînes d'angle, chaperons à faire (§ 8) ; couleurs par sommet de `meshData`
   inexactes pour l'église ;
 - textures : relief (carte de normales), claveaux, faîtières et harpage à faire (§ 8) ; côté des carreaux écrit deux fois, dans le
@@ -333,3 +365,14 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
   rognages de la pierre taillée : médiane des écarts lissés. Export OBJ d'un graphe : matières blanches, sans perte déclarée ;
   même mise en couleur unie que l'export d'une forme, et copie du maillage seulement s'il y a une image.
   Dix-neuf mutations des textures vues rouges.
+- **2026-12-28** — Charpente, église et basilique : réglage `charpente`, terminal `roman.bois`, matière `bois`. Murs et toits
+  inchangés : la charpente se loge sous la tuile. Le fil est une donnée de la grammaire : la plus longue arête ne le donne pas pour
+  une chantignole, plus haute que large. Six
+  mutations volontaires, sources restaurées et comparées par sha256 : pannes qui dépassent des pignons, joues d'arbalétrier et
+  d'entrait dans un même plan, deux contraintes neutralisées, image non décalée, faîtage raccourci. La dernière survivait dans la
+  basilique : contrôle des deux bouts des pièces longues ajouté, puis rouge.
+- **2026-12-28** — Relecture de la charpente. Le portail et la fenêtre de façade étaient jugés sur leur rectangle, ressauts compris :
+  `portail = 3` sans fenêtre était refusé à 0,6 m des bois. Écart au cintre réel, pour toutes les contraintes de la charpente ;
+  dans la basilique, C22 refusait aussi sans tailloir, ou avec un tailloir au-dessus de l'entrait. Pannes parallèles : même image,
+  le décalage ignorait leur place dans la section. Bouts des chevrons au-delà d'une pente de 1 : pris pour des faces de long. Sept
+  mutations volontaires, toutes rouges ; un faîtage sans appui passait d'abord, les chevrons qu'il porte comptant comme appuis.

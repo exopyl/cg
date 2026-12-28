@@ -6,7 +6,7 @@
 `grammar romanesque-church/v2 --glb` rend `ok` pour les trois clochers, avec le
 nombre de pieces et de faces des defauts, et un GLB d'une primitive par matiere,
 materiaux nommes ; `materiaux=non` rend le modele uni, d'une seule primitive ; `materiaux=textures`, les memes faces
-avec des UV et un PNG par matiere ; un refus de la grammaire rend sa
+avec des UV et un PNG par matiere ; `charpente=non` retire les bois et leur matiere ; un refus de la grammaire rend sa
 categorie et son sujet (code 1), sans GLB. Les fichiers sont ecrits dans un
 repertoire temporaire supprime a la fin. Sortie : une ligne VERT/ROUGE par
 controle, puis le compte. Code de sortie : 0 si tout est vert, 1 sinon.
@@ -23,12 +23,16 @@ import tempfile
 
 GRAMMAR = "romanesque-church/v2"
 # clocher -> (pieces, faces) aux defauts (romanesque_church_implementation.md, par. 2).
-DEFAULTS = {"mur": (19, 7222), "tour": (23, 8146), "aucun": (18, 6956)}
+DEFAULTS = {"mur": (107, 8278), "tour": (111, 9202), "aucun": (106, 8012)}
+# clocher -> (pieces, faces) sans charpente.
+BARE = {"mur": (19, 7222), "tour": (23, 8146), "aucun": (18, 6956)}
 # faces sans materiaux.
-PLAIN = {"mur": 7114, "tour": 8044, "aucun": 6854}
-MATTERS = ["dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
+PLAIN = {"mur": 8170, "tour": 9100, "aucun": 7910}
+MATTERS = ["bois", "dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
 # parametres refuses -> sujet.
-REFUSALS = {("abside=6",): "abside", ("travees=10", "fenetre=1"): "fenetre", ("portail=4",): "portail"}
+REFUSALS = {("abside=6",): "abside", ("travees=10", "fenetre=1"): "fenetre", ("portail=4",): "portail",
+            ("largeur=3", "epaisseur=0.5", "hauteur=3", "pente=0.2", "ressauts=0", "fenetreFacade=non", "abside=2",
+             "hauteurAbside=1.5", "fenetresAbside=0", "appui=1", "portail=1.5"): "portail"}
 
 
 def run(exe: str, timeout: float, glb: str, params: tuple[str, ...]) -> tuple[int, dict]:
@@ -82,7 +86,8 @@ def main() -> int:
         print("%s %s : %s" % ("VERT " if ok else "ROUGE", name, detail))
 
     with tempfile.TemporaryDirectory(prefix="cgarchi_cli_eglise_") as out:
-        cases = [((), DEFAULTS["mur"])] + [(("clocher=" + b,), n) for b, n in DEFAULTS.items()]
+        # Portail haut, sans fenetre : a 0,6 m des bois.
+        cases = [((), DEFAULTS["mur"]), (("portail=3", "fenetreFacade=non"), (107, 8112))] + [(("clocher=" + b,), n) for b, n in DEFAULTS.items()]
         for i, (params, (pieces, faces)) in enumerate(cases):
             glb = os.path.join(out, "ok%d.glb" % i)
             code, j = run(exe, args.timeout, glb, params)
@@ -93,9 +98,16 @@ def main() -> int:
         for belfry, (_, faces) in DEFAULTS.items():
             glb = os.path.join(out, "textures_%s.glb" % belfry)
             code, j = run(exe, args.timeout, glb, ("clocher=" + belfry, "materiaux=textures"))
-            check("%s clocher=%s materiaux=textures : %d faces, 5 UV, 5 PNG" % (GRAMMAR, belfry, faces),
-                  code == 0 and j.get("faces") == faces and primitive_materials(glb) == MATTERS and textures(glb) == (5, 5),
+            check("%s clocher=%s materiaux=textures : %d faces, 6 UV, 6 PNG" % (GRAMMAR, belfry, faces),
+                  code == 0 and j.get("faces") == faces and primitive_materials(glb) == MATTERS and textures(glb) == (6, 6),
                   "code %s, %s, %s" % (code, j, textures(glb)))
+        for belfry, (pieces, faces) in BARE.items():
+            glb = os.path.join(out, "nue_%s.glb" % belfry)
+            code, j = run(exe, args.timeout, glb, ("clocher=" + belfry, "charpente=non"))
+            check("%s clocher=%s charpente=non : %d pieces, %d faces, sans bois" % (GRAMMAR, belfry, pieces, faces),
+                  code == 0 and j.get("pieces") == pieces and j.get("faces") == faces
+                  and primitive_materials(glb) == [m for m in MATTERS if m != "bois"],
+                  "code %s, %s, %s" % (code, j, primitive_materials(glb)))
         for belfry, faces in PLAIN.items():
             glb = os.path.join(out, "uni_%s.glb" % belfry)
             code, j = run(exe, args.timeout, glb, ("clocher=" + belfry, "materiaux=non"))

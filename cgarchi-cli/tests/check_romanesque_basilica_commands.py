@@ -23,19 +23,23 @@ import sys
 import tempfile
 
 GRAMMAR = "romanesque-basilica/v2"
-MATTERS = ["dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
+MATTERS = ["bois", "dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
 # parametres -> pieces : 14 hors files (sol, 6 murs, abside, couronnement, 5 toits
 # et solins), 2 dosserets et 1 tailloir par pile libre, 2 contreforts par ligne.
+# Charpente, avec C = arrondi(longueur / 0,5) chevrons par versant : nef, 9 par ferme, 5 et
+# 2 C ; par bas-cote, 4 par demi-ferme, 3 et C.
 PIECES = {
-    (): 50,
-    ("travees=2",): 26,
-    ("travees=12", "travee=3.2", "segments=32"): 106,
-    ("dosseret=0", "imposte=0", "saillie=0"): 14,
+    (): 50 + 287,
+    ("charpente=non",): 50,
+    ("travees=2",): 26 + 17 + 11 + 4 * 21,
+    ("travees=12", "travee=3.2", "segments=32"): 106 + 17 * 11 + 11 + 4 * 77,
+    ("dosseret=0", "imposte=0", "saillie=0"): 14 + 287,
 }
 # Encombrement aux defauts, en metres (romanesque_basilica_implementation.md, par. 2).
 BOUNDS = ([-14.4, -11.0, -0.2], [18.8, 11.0, 15.36])
 # parametres refuses -> sujet.
-REFUSALS = {("abside=9",): "abside", ("naissance=7",): "naissance", ("appuiHaut=8",): "appuiHaut", ("hauteur=11",): "hauteur"}
+REFUSALS = {("abside=9",): "abside", ("naissance=7",): "naissance", ("appuiHaut=8",): "appuiHaut", ("hauteur=11",): "hauteur",
+            ("naissance=6",): "naissance"}
 
 
 def run(exe: str, timeout: float, glb: str, params: tuple[str, ...], extra: tuple[str, ...] = ()) -> tuple[int, dict]:
@@ -95,9 +99,10 @@ def main() -> int:
             glb = os.path.join(out, "ok%d.glb" % i)
             code, j = run(exe, args.timeout, glb, params)
             doc = document(glb)
-            check("%s %s : %d pieces, cinq matieres" % (GRAMMAR, " ".join(params), pieces),
+            matters = [m for m in MATTERS if m != "bois" or "charpente=non" not in params]
+            check("%s %s : %d pieces, %d matieres" % (GRAMMAR, " ".join(params), pieces, len(matters)),
                   code == 0 and j.get("ok") is True and j.get("grammar") == GRAMMAR and j.get("pieces") == pieces
-                  and j.get("faces", 0) > 0 and primitive_materials(doc) == MATTERS,
+                  and j.get("faces", 0) > 0 and primitive_materials(doc) == matters,
                   "code %s, %s pieces, %s faces, %s" % (code, j.get("pieces"), j.get("faces"), primitive_materials(doc)))
             if not params:
                 faces = j.get("faces", 0)
@@ -109,7 +114,7 @@ def main() -> int:
         code, j = run(exe, args.timeout, glb, ("materiaux=non",))
         names = primitive_materials(document(glb))
         check("%s materiaux=non : une primitive, moins de faces" % GRAMMAR,
-              code == 0 and j.get("pieces") == 50 and 0 < j.get("faces", 0) < faces and len(names) == 1 and names[0] not in MATTERS,
+              code == 0 and j.get("pieces") == PIECES[()] and 0 < j.get("faces", 0) < faces and len(names) == 1 and names[0] not in MATTERS,
               "code %s, %s faces contre %s, %s" % (code, j.get("faces"), faces, names))
 
         glb = os.path.join(out, "textures.glb")
@@ -117,8 +122,8 @@ def main() -> int:
         d = document(glb)
         uvs = sum("TEXCOORD_0" in p["attributes"] for m in d.get("meshes", []) for p in m["primitives"])
         pngs = sum(i.get("mimeType") == "image/png" for i in d.get("images", []))
-        check("%s materiaux=textures : memes faces, 5 UV, 5 PNG" % GRAMMAR,
-              code == 0 and j.get("faces") == faces and primitive_materials(d) == MATTERS and (uvs, pngs) == (5, 5),
+        check("%s materiaux=textures : memes faces, 6 UV, 6 PNG" % GRAMMAR,
+              code == 0 and j.get("faces") == faces and primitive_materials(d) == MATTERS and (uvs, pngs) == (6, 6),
               "code %s, %s faces, %d UV, %d PNG" % (code, j.get("faces"), uvs, pngs))
 
         for i, (params, subject) in enumerate(REFUSALS.items()):

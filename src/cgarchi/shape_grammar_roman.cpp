@@ -386,6 +386,37 @@ void DoPrism (const TerminalCall &call, PieceOutput &out)
 	Uniform (out, *mesh, matter, romanesque::PlanarUv (*mesh, PrismNormals (section, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0})));
 }
 
+void DoTimber (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const double x0 = Value (call, "debut"), x1 = Value (call, "fin");
+	if (!(x0 < x1))
+		Refuse (call, "debut >= fin");
+	const std::vector<Point2> section = Points (call, "section");
+	Point3 grain = {1.0, 0.0, 0.0};
+	if (Given (call, "fil"))
+	{
+		const std::vector<Point2> direction = Points (call, "fil");
+		const double length = direction.size () == 1 ? std::hypot (direction[0][0], direction[0][1]) : 0.0;
+		if (!(length > 0.0) || !std::isfinite (length))
+			Refuse (call, "fil : une seule direction non nulle attendue");
+		grain = {0.0, direction[0][0] / length, direction[0][1] / length};
+	}
+	const std::unique_ptr<Mesh> mesh =
+	    Geometry (call, [&] { return classical::detail::PrismMesh (section, classical::detail::Extrusion::AlongX, x0, x1); });
+	romanesque::UvMap uv = romanesque::PlanarUv (*mesh, PrismNormals (section, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}));
+	// Multiples irrationnels du centre de l'about : deux pieces paralleles different, d'une
+	// ferme a l'autre comme d'un versant ou d'une panne a l'autre.
+	Point2 centre = {0.0, 0.0};
+	for (const Point2 &p : section)
+		centre = {centre[0] + p[0] / static_cast<double> (section.size ()), centre[1] + p[1] / static_cast<double> (section.size ())};
+	const Point2 shift = {x0 * 1.6180339887 + centre[0] * 2.2360679775 + centre[1] * 3.3166247904,
+	                      x0 * 0.4142135624 + centre[0] * 1.7320508076 + centre[1] * 2.6457513111};
+	for (romanesque::UvSurface &surface : uv.surfaces)
+		surface = romanesque::TimberUv {std::get<romanesque::PlaneUv> (surface).normal, grain, shift};
+	Uniform (out, *mesh, Matter::Timber, std::move (uv));
+}
+
 void DoBox (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -541,6 +572,10 @@ LibraryDeclaration RomanLibrary ()
 	    Terminal ("prisme", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("debut", "m"), Key ("fin", "m")}, DoPrism);
 	prism.positional = {PositionalParameter (Genre::Str)};
 	l.terminals.push_back (std::move (prism));
+	l.terminals.push_back (Terminal ("bois",
+	                                 {Key ("section", "m", true, ArgumentForm::Polygon), Key ("debut", "m"), Key ("fin", "m"),
+	                                  Key ("fil", "ratio", false, ArgumentForm::Polygon)},
+	                                 DoTimber));
 	TerminalDeclaration box = Terminal (
 	    "boite", {Key ("x0", "m"), Key ("x1", "m"), Key ("y0", "m"), Key ("y1", "m"), Key ("z0", "m"), Key ("z1", "m")}, DoBox);
 	box.positional = {PositionalParameter (Genre::Str)};

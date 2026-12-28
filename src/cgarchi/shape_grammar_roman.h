@@ -77,6 +77,12 @@
 //                         tuile, cul-de-four en enduit.
 //   roman.prisme (matiere) { section polygone m, debut m, fin m }
 //                         prisme d'axe X d'une section (y, z).
+//   roman.bois { section polygone m, debut m, fin m[, fil polygone ratio] }
+//                         piece de charpente, en bois : prisme d'axe X d'une
+//                         section (y, z), comme roman.prisme. `fil` : un point,
+//                         la direction (y, z) du fil, que suit l'image (TimberUv) :
+//                         celle de l'axe d'un arbaletrier, d'un poincon, d'un
+//                         chevron ; absent, le fil suit X (faitage, pannes).
 //   roman.boite (matiere) { x0 m, x1 m, y0 m, y1 m, z0 m, z1 m }
 //   roman.pyramide { centre m, demiCote m, pied m, bandeau m, pente ratio }
 //                         toit carre plein : bandeau vertical, puis quatre pans ;

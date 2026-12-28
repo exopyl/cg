@@ -11,7 +11,8 @@ romanesque::MatterImages RomanesqueTextures ()
 	        {MatterName (Matter::CutStone), RomanesqueCutStonePng ()},
 	        {MatterName (Matter::Plaster), RomanesquePlasterPng ()},
 	        {MatterName (Matter::Tile), RomanesqueTilePng ()},
-	        {MatterName (Matter::Paving), RomanesquePavingPng ()}};
+	        {MatterName (Matter::Paving), RomanesquePavingPng ()},
+	        {MatterName (Matter::Timber), RomanesqueTimberPng ()}};
 }
 
 void UseRomanesqueTextures ()
