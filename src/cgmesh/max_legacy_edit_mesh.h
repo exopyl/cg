@@ -31,7 +31,7 @@ MeshBlocks meshBlocks (const Chunk& object);
 // Majorant des elements d'un maillage, lu dans les tailles de ses blocs.
 MeshSize sizeOf (const MeshBlocks& blocks);
 
-enum class ModifierKind : uint8_t { editMesh, xform, uvwMap };
+enum class ModifierKind : uint8_t { editMesh, xform, uvwMap, normal, smooth };
 
 struct ModifierStack
 {
@@ -41,8 +41,8 @@ struct ModifierStack
 };
 
 // Parcourt la pile de l'objet derive `index`. false, avec le motif dans `err`, si
-// elle porte autre chose que des Edit Mesh, XForm et UVW Map sur un maillage ou une
-// primitive.
+// elle porte autre chose que des Edit Mesh, XForm, UVW Map, Normal et Smooth sur un
+// maillage ou une primitive.
 bool readModifierStack (const Scene& scene, int32_t index, ModifierStack& stack, std::string& err);
 
 // Part fixe d'un etage au-dela du premier, en triangles : lire un XForm coute meme quand le
@@ -74,20 +74,26 @@ private:
 		uint32_t smoothing;
 		uint32_t flags;             // ID de materiau dans les 16 bits hauts
 		std::array<uint32_t, 3> t;
-		bool ungrouped;             // groupes absents du dernier Edit Mesh
+		bool ungrouped = false;     // groupes absents du dernier Edit Mesh
+		bool unsmoothed = false;    // groupes qu'un Smooth, non refait, a remplaces
+		bool inverted = false;      // retournee par un miroir que rien n'a redresse depuis
+
+		void turn ();               // retourne l'enroulement
 	};
 	using Point = std::array<uint32_t, 3>;   // trois f32, bits du fichier
 
 	bool load (const MeshBlocks& base, std::string& err);
 	bool applyEditMesh (const ModifierStack::Entry& entry, std::string& err);
 	bool applyXForm (const Scene& scene, const ModifierStack::Entry& entry, std::string& err);
+	bool applyNormal (const Scene& scene, const ModifierStack::Entry& entry, std::string& err);
 	void store ();
 
 	std::vector<Point> m_vertices, m_uvs;
 	std::vector<Face> m_faces;
 	bool m_mapped = false;
 	bool m_regrouped = false;       // une face au moins a change de groupes
-	bool m_edited = false;          // un Edit Mesh a ete applique
+	bool m_selected = false;        // le dernier Edit Mesh passe une selection a la suite
+	bool m_turned = false;          // un Normal a change l'ordre des coins
 	OwnedMesh m_out;
 };
 

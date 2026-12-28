@@ -18,12 +18,15 @@
 //     0x0916 = u32 n, n x 3 f32 : UVW ;
 //     0x0918 = 3 u32 par face : indices d'UVW, sans compte.
 //   Objet a modificateurs (bloc 0x2032, hors de la table des classes) : un maillage ou une
-//     primitive sous des Edit Mesh, XForm et UVW Map se lit une fois la pile appliquee ;
+//     primitive sous des Edit Mesh, XForm, UVW Map, Normal et Smooth se lit une fois la
+//     pile appliquee ;
 //     toute autre pile fait ecarter le noeud (max_legacy_edit_mesh.cpp).
-//   Box et Tube : refaits d'apres leurs parametres (max_legacy_primitives.cpp). Sans
-//     materiau, ils passent pour des reperes de construction et sont ecartes [H] : les cinq
-//     exemples sont des Box au nom par defaut, Box01. La regle ne vaut pas pour les
-//     maillages, dont beaucoup n'ont pas de materiau.
+//   Box, Tube, Cylinder et Sphere : refaits d'apres leurs parametres
+//     (max_legacy_primitives.cpp). Une Box sans materiau et au nom par defaut, Box suivi de
+//     chiffres, passe pour un repere de construction et est ecartee [H] : les treize exemples
+//     sont des Box01, dont huit copies d'un meme repere. La regle ne vaut ni
+//     pour les autres primitives, faute d'exemple, ni pour les maillages, dont beaucoup n'ont pas
+//     de materiau.
 //
 // REPERE. Monde = parent . T . R . (A S At) . decalage d'objet, en vecteurs
 // colonnes. Le quaternion de Max est l'INVERSE de la convention usuelle : il se
@@ -49,6 +52,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <map>
 #include <set>
@@ -99,6 +103,25 @@ constexpr size_t kMaxNamedNodes = 5;
 constexpr size_t kMaxSkippedLines = 1000, kMaxNoteLines = 500;
 
 bool isMaterial (const ClassKey& k) { return k.super == 0x0C00; }
+bool isMultiMaterial (const ClassKey& k) { return k.is (0x200, 0, 0x0C00); }
+
+// Nom donne par 3ds Max a une primitive : sa classe, puis des chiffres.
+bool isDefaultName (const std::string& name, const std::string& kind)
+{
+	return name.size () > kind.size () && name.compare (0, kind.size (), kind) == 0
+	    && std::all_of (name.begin () + (std::ptrdiff_t)kind.size (), name.end (), [] (char c) { return c >= '0' && c <= '9'; });
+}
+
+// Vrai si un Edit Mesh de la pile fixe l'ID de chaque face qu'il garde. A appeler sur une pile
+// deja appliquee, dont les blocs sont donc connus.
+bool setsMaterialIds (const ModifierStack& stack)
+{
+	return std::any_of (stack.entries.begin (), stack.entries.end (), [] (const ModifierStack::Entry& e) {
+		const Chunk* data = e.kind == ModifierKind::editMesh ? e.context->find (0x2512) : nullptr;
+		const Chunk* topology = data ? data->find (0x2765) : nullptr;
+		return topology && topology->find (0x2830);
+	});
+}
 
 class Reader
 {
@@ -157,6 +180,9 @@ private:
 	Transform world (int64_t node);
 	const MeshBlocks& meshOf (int32_t object);
 	bool withinBudget ();
+	const ClassKey* materialClass (int32_t material) const;
+	bool usablePrimitive (int32_t object, const ModifierStack* stack, int32_t material, const std::string& name,
+	                      Primitive& out, std::string& err) const;
 	bool readObject (int32_t object, int32_t material, RawMesh& mesh, std::string& err);
 	bool readMesh (const MeshBlocks& blocks, RawMesh& mesh, std::string& err);
 	void assignMaterials (int32_t material, RawMesh& mesh);
@@ -303,10 +329,34 @@ const MeshBlocks& Reader::meshOf (int32_t object)
 	return m_meshes.emplace (object, meshBlocks (*m_scene.object (object))).first->second;
 }
 
+// nullptr si `material` ne designe pas un materiau.
+const ClassKey* Reader::materialClass (int32_t material) const
+{
+	const ClassKey* k = m_scene.object (material) ? m_scene.classOf ((size_t)material) : nullptr;
+	return k && isMaterial (*k) ? k : nullptr;
+}
+
+// Lit la primitive d'un noeud. false, avec le motif dans `err`, si le noeud est a ecarter.
+bool Reader::usablePrimitive (int32_t object, const ModifierStack* stack, int32_t material, const std::string& name,
+                              Primitive& out, std::string& err) const
+{
+	if (!readPrimitive (m_scene, object, out, err))
+		return false;
+	if (out.kind == PrimitiveKind::box && !materialClass (material) && isDefaultName (name, out.name ()))
+		return fail (err, std::string (out.name ()) + " without a material, taken for a scene helper");
+	// Un Edit Mesh designe les elements par leur rang ; les autres modificateurs, non.
+	if (!out.numbered && stack
+	    && std::any_of (stack->entries.begin (), stack->entries.end (),
+	                    [] (const ModifierStack::Entry& e) { return e.kind == ModifierKind::editMesh; }))
+		return fail (err, std::string (out.name ()) + ": unknown vertex order under an Edit Mesh");
+	return true;
+}
+
 // Compte les triangles annonces, avant toute allocation. Une liste de faces trop
 // courte pour son compte ne coute rien : readMesh la refuse. Un objet a modificateurs
 // compte pour le travail de sa pile, et repete le maillage qu'il a pour base. Les faces
-// d'une primitive ne sont portees par aucun octet : elles comptent toutes comme repetees.
+// d'une primitive ne sont portees par aucun octet : elles comptent toutes comme repetees,
+// sauf celles des noeuds que readObject ecarte sans les construire.
 bool Reader::withinBudget ()
 {
 	uint64_t total = 0, repeated = 0;
@@ -319,16 +369,21 @@ bool Reader::withinBudget ()
 		const auto refs = slotReferences (m_scene.objects[i]);
 		const auto link = refs.find (1);
 		const Chunk* object = link == refs.end () ? nullptr : m_scene.object (link->second);
+		const auto usable = [&] (int32_t base, const ModifierStack* stack, Primitive& primitive) {
+			const auto mtl = refs.find (3);
+			std::string err;
+			return usablePrimitive (base, stack, mtl == refs.end () ? -1 : mtl->second,
+			                        utf16ToUtf8 (m_scene.objects[i].find (0x0962)), primitive, err);
+		};
 		if (object && isDerivedObject (m_scene, *object))
 		{
 			const Stack& read = stackOf (link->second);
 			if (!read.ok)
 				continue;
 			const ModifierStack& stack = read.stack;
-			std::string err;
 			Primitive primitive;
 			const bool made = isPrimitive (*m_scene.classOf ((size_t)stack.base));
-			if (made && !readPrimitive (m_scene, stack.base, primitive, err))
+			if (made && !usable (stack.base, &stack, primitive))
 				continue;
 			const MeshSize size = made ? primitive.size () : sizeOf (meshOf (stack.base));
 			const StackCost cost = costOf (stack, size);
@@ -343,8 +398,7 @@ bool Reader::withinBudget ()
 		if (ok && isPrimitive (*ok))
 		{
 			Primitive primitive;
-			std::string err;
-			if (!readPrimitive (m_scene, link->second, primitive, err))
+			if (!usable (link->second, nullptr, primitive))
 				continue;
 			total += primitive.size ().largest ();
 			repeated += primitive.size ().largest ();
@@ -373,26 +427,33 @@ bool Reader::readObject (int32_t object, int32_t material, RawMesh& mesh, std::s
 
 	OwnedMesh made;
 	MeshBlocks base;
+	std::string assumed;   // ID de materiau non etablis, s'ils choisissent le materiau
 	if (isPrimitive (*m_scene.classOf ((size_t)baseIndex)))
 	{
 		Primitive primitive;
-		if (!readPrimitive (m_scene, baseIndex, primitive, err))
+		if (!usablePrimitive (baseIndex, read ? &read->stack : nullptr, material, mesh.name, primitive, err))
 			return false;
-		const ClassKey* mk = m_scene.classOf (material < 0 ? m_scene.objects.size () : (size_t)material);
-		if (!mk || !isMaterial (*mk))
-			return fail (err, std::string (primitive.kind ()) + " without a material, taken for a scene helper");
+		const ClassKey* mk = materialClass (material);
+		if (!primitive.identified && mk && isMultiMaterial (*mk))
+			assumed = std::string (primitive.name ()) + ": material IDs assumed, its materials may differ";
 		buildPrimitive (primitive, made);
 		base = made.blocks ();
 	}
 	else
 		base = meshOf (baseIndex);
 	if (!derived)
+	{
+		if (!assumed.empty ())
+			m_notes.add (mesh.name, ": " + assumed);
 		return readMesh (base, mesh, err);
+	}
 
 	EditedMesh edited;
 	std::string note;
 	if (!edited.build (m_scene, read->stack, base, note, err))
 		return false;
+	if (!assumed.empty () && !setsMaterialIds (read->stack))
+		note = assumed + (note.empty () ? "" : "; ") + note;
 	if (!note.empty ())
 		m_notes.add (mesh.name, ": " + note);
 	return readMesh (edited.blocks (), mesh, err);

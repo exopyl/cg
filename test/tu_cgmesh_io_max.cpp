@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1522,7 +1523,7 @@ TEST_P (EditMeshEffect, gives_the_expected_mesh)
 INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, EditMeshEffect,
 	::testing::Values ("Selection", "Moved", "Turned", "Painted", "OneGroup", "Deleted", "Trimmed", "Regrouped", "Attached", "AttachedBare",
 	                   "Split", "Stacked", "Nested", "Flags0", "Flags40", "Flags4000000", "Flags4000040", "Flags4000100", "Flags14000140",
-	                   "MarkedIds", "LevelThree", "Named", "Unused", "UnusedBelow"),
+	                   "MarkedIds", "LevelThree", "Named", "NamedSets", "Unused", "UnusedBelow"),
 	[] (const ::testing::TestParamInfo<const char*>& info) { return std::string (info.param); });
 
 // L'objet est ecarte, avec le noeud et le motif, et jamais rendu sous sa forme de base.
@@ -1589,6 +1590,8 @@ INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, EditMeshRefusal, ::testing::Values
 	Refusal { "OtherLevel", "Edit Mesh: missing or invalid block 0x2800 in the modifier" },
 	Refusal { "CrowdedModifier", "Edit Mesh: too many blocks in the modifier or its context" },
 	Refusal { "CrowdedContext", "Edit Mesh: too many blocks in the modifier or its context" },
+	Refusal { "NamedEdges", "Edit Mesh: unknown block 0x2807 in 0x0012" },
+	Refusal { "NamedEdgeBits", "Edit Mesh: unknown block 0x2847 in 0x2512" },
 	Refusal { "RepeatedBlock", "Edit Mesh: repeated block 0x2765" },
 	Refusal { "OddStack", "unknown block 0x2502 in the modifier stack" },
 	Refusal { "FullEnd", "unknown block 0x2501 in the modifier stack" },
@@ -1603,8 +1606,8 @@ INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, EditMeshRefusal, ::testing::Values
 // Tout noeud du fichier a un test : un cas ajoute au generateur ne passe pas inapercu.
 TEST_F (TEST_cgmesh_io_max_edit, every_node_is_either_converted_or_refused)
 {
-	EXPECT_EQ (m_vm.GetNMeshes (), 48u) << "24 effets et leur double attendu";
-	EXPECT_EQ (skipped (), 66u) << m_err;
+	EXPECT_EQ (m_vm.GetNMeshes (), 50u) << "25 effets et leur double attendu";
+	EXPECT_EQ (skipped (), 68u) << m_err;
 	const std::string note = ": Edit Mesh: smoothing groups of 1 face(s) not stored, those before the edit used";
 	EXPECT_NE (m_err.find ("node \"Deleted\"" + note + " although it changes others\n"), std::string::npos) << m_err;
 	EXPECT_NE (m_err.find ("node \"Trimmed\"" + note + "\n"), std::string::npos) << m_err;
@@ -1857,7 +1860,7 @@ TEST (TEST_cgmesh_io_max, damaged_edit_meshes_do_not_crash)
 }
 
 // ---------------------------------------------------------------------------
-//  XForm, UVW Map, Box et Tube (max_legacy_transform.cpp, max_legacy_primitives.cpp)
+//  XForm, UVW Map et primitives (max_legacy_transform.cpp, max_legacy_primitives.cpp)
 // ---------------------------------------------------------------------------
 
 // Coin par coin : position, normale (donc groupes de lissage), UV, et materiau de la face.
@@ -1889,7 +1892,15 @@ TEST_P (ModifierEffect, gives_the_expected_mesh)
 }
 
 INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, ModifierEffect,
-	::testing::Values ("Shifted", "Rotated", "Scaled", "Composed", "Linear", "NoisyScale", "Twice", "EditedAfter", "NearBox", "OtherRange", "NamedXForm", "Mapped", "MappedBetween", "Box", "BoxBare", "BoxLongVersion", "Tube", "TubeSwapped", "TubeTriangle", "BoxMoved", "BoxEdited", "BoxReplaced", "BoxReplacedBare"),
+	::testing::Values ("Shifted", "Rotated", "Scaled", "Composed", "Linear", "NoisyScale", "Twice", "EditedAfter", "NearBox", "OtherRange", "NamedXForm", "Uneven", "UnevenZ", "MirroredThrough",
+	                   "MirroredUneven", "MirroredTwice", "MirroredThenEdited", "MirroredThenTurned", "MirroredThenTrimmed", "XFormOverEdit", "SmoothTurn", "TcbMove", "Pressed", "Leaning",
+	                   "MirroredSliver", "SelectedThenWhole", "SelectedThenEmpty", "MirroredNode", "MirroredNormalNode",
+	                   "NormalFlip", "NormalTwice", "MirroredThenNormal", "NormalThenMoved", "NormalThenShifted",
+	                   "Smoothed", "SmoothedOver", "SmoothedPartly",
+	                   "Mapped", "MappedBetween", "MappedOwn", "Box", "BoxBare", "BoxLongVersion", "Tube", "TubeSwapped", "TubeTriangle", "TubeEdited", "TubeEditedFine", "BoxMoved", "BoxEdited", "BoxReplaced", "BoxReplacedBare",
+	                   "BoxDown", "BoxCut", "BoxCutDown", "BoxCutMoved", "BoxDownEdited",
+	                   "Cylinder", "CylinderDown", "CylinderTriangle", "CylinderCaps", "CylinderCut", "CylinderFirst", "CylinderEdited", "CylinderUnderMap", "CylinderRepainted",
+	                   "Sphere", "SphereUneven", "SphereSmallest", "SpherePlain", "SphereEdited"),
 	[] (const ::testing::TestParamInfo<const char*>& info) { return std::string (info.param); });
 
 TEST_P (ModifierRefusal, drops_the_node_and_says_why)
@@ -1902,11 +1913,15 @@ INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, ModifierRefusal, ::testing::Values
 	Refusal { "WithMatrix", "XForm: unknown block 0x2510 in 0x2500" },
 	Refusal { "Animated", "XForm: animated transform" },
 	Refusal { "AnimatedTurn", "XForm: animated transform" },
-	Refusal { "Uneven", "XForm: non-uniform scale" },
-	Refusal { "UnevenZ", "XForm: non-uniform scale" },
-	Refusal { "Mirrored", "XForm: negative or null scale" },
-	Refusal { "MirroredThrough", "XForm: negative or null scale" },
-	Refusal { "Flattened", "XForm: negative or null scale" },
+	Refusal { "Mirrored", "XForm: scale of mixed signs" },
+	Refusal { "MirroredTwoAxes", "XForm: scale of mixed signs" },
+	Refusal { "MirroredXY", "XForm: scale of mixed signs" },
+	Refusal { "LongAxis", "XForm: invalid scale axis" },
+	Refusal { "NullAxis", "XForm: invalid scale axis" },
+	Refusal { "Flattened", "XForm: null scale" },
+	Refusal { "FlattenedOneAxis", "XForm: null scale" },
+	Refusal { "ShrunkOneAxis", "XForm: scale out of range" },
+	Refusal { "SwollenMirror", "XForm: scale out of range" },
 	Refusal { "LowBox", "XForm: made for another mesh" },
 	Refusal { "HighBox", "XForm: made for another mesh" },
 	Refusal { "NanBox", "XForm: made for another mesh" },
@@ -1963,7 +1978,8 @@ INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, ModifierRefusal, ::testing::Values
 	Refusal { "ControllerBlock", "XForm: unknown block 0x2599 in 0x001c" },
 	Refusal { "ShortValue", "XForm: missing or invalid controller value 0x2505" },
 	Refusal { "NanVertex", "XForm: non-finite coordinates" },
-	Refusal { "XFormAfterEdit", "XForm: applied to the result of an Edit Mesh" },
+	Refusal { "XFormAfterEdit", "XForm: applied to a selection of an Edit Mesh" },
+	Refusal { "XFormOnStaleBox", "XForm: made for another mesh" },
 	Refusal { "XFormAfterEmptied", "mesh without faces once edited" },
 	Refusal { "MapFlags", "UVW Map: unknown flags in block 0x2513" },
 	Refusal { "MapMatrix", "UVW Map: missing or invalid block 0x2510 or 0x2511" },
@@ -1971,18 +1987,41 @@ INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, ModifierRefusal, ::testing::Values
 	Refusal { "MapContextBlock", "UVW Map: unknown block 0x2512 in 0x2500" },
 	Refusal { "MapHeader", "UVW Map: missing or invalid block 0x39bf" },
 	Refusal { "MapOwnBlock", "UVW Map: unknown block 0x2800 in 0x0015" },
+	Refusal { "MapText", "UVW Map: invalid block 0x0100" },
+	Refusal { "NormalFlags", "Normal: unknown flags in block 0x2513" },
+	Refusal { "NormalMatrix", "Normal: missing or invalid block 0x2510 or 0x2511" },
+	Refusal { "NormalText", "Normal: too many blocks in the modifier or its context" },
+	Refusal { "NormalThenCorners", "Edit Mesh: face corners edited over a Normal" },
+	Refusal { "NormalThenUvs", "Edit Mesh: face corners edited over a Normal" },
+	Refusal { "NormalUnify", "Normal: unknown settings" },
+	Refusal { "NormalNoFlip", "Normal: unknown settings" },
+	Refusal { "NormalOff", "Normal: unknown flags in block 0x2513" },
+	Refusal { "NormalVersion", "Normal: unknown version of the parameters" },
+	Refusal { "NormalNoBlock", "Normal: missing parameters" },
+	Refusal { "NormalOnSelection", "Normal: applied to a selection of an Edit Mesh" },
+	Refusal { "NormalTextOnly", "Normal: unknown block 0x0100 in 0x001d" },
+	Refusal { "NormalThenMirrored", "XForm: mirror over a Normal" },
+	Refusal { "MirroredThenDetached", "Edit Mesh: face corners replaced over a mirror" },
+	Refusal { "MirroredThenWelded", "Edit Mesh: face corners replaced over a mirror" },
+	Refusal { "SmoothFlags", "Smooth: unknown flags in block 0x2513" },
+	Refusal { "SmoothMatrix", "Smooth: missing or invalid block 0x2510 or 0x2511" },
 	Refusal { "UvOnKeptBox", "Edit Mesh: UVs of the created faces do not match the mesh" },
 	Refusal { "PartlyReplaced", "Edit Mesh: UVs of the created faces do not match the mesh" },
-	Refusal { "BoxNegative", "Box: dimension negative, null or out of range" },
+	Refusal { "BoxNegativeWidth", "Box: dimension negative, null or out of range" },
 	Refusal { "BoxNegativeLength", "Box: dimension negative, null or out of range" },
 	Refusal { "BoxFlat", "Box: dimension negative, null or out of range" },
 	Refusal { "BoxNan", "Box: dimension negative, null or out of range" },
-	Refusal { "BoxInfinite", "Box: dimension negative, null or out of range" },
+	Refusal { "BoxInfinite", "Box: height null or out of range" },
+	Refusal { "BoxNoHeight", "Box: height null or out of range" },
+	Refusal { "BoxNanHeight", "Box: height null or out of range" },
+	Refusal { "BoxDeep", "Box: height null or out of range" },
 	Refusal { "BoxHuge", "Box: dimension negative, null or out of range" },
 	Refusal { "BadBoxUnderMap", "Box: dimension negative, null or out of range" },
-	Refusal { "BoxSegments3", "Box: several segments" },
-	Refusal { "BoxSegments4", "Box: several segments" },
-	Refusal { "BoxSegments5", "Box: several segments" },
+	Refusal { "BoxSegments3", "Box: number of segments out of range" },
+	Refusal { "BoxSegments4", "Box: number of segments out of range" },
+	Refusal { "BoxSegments5", "Box: number of segments out of range" },
+	Refusal { "BoxCrowded", "Box: too many faces" },
+	Refusal { "BoxCutEdited", "Box: unknown vertex order under an Edit Mesh" },
 	Refusal { "BoxMapped", "Box: generated mapping coordinates" },
 	Refusal { "BoxAnimated", "Box: parameter 1 animated or of unknown type" },
 	Refusal { "BoxOddType", "Box: parameter 0 animated or of unknown type" },
@@ -2015,21 +2054,91 @@ INSTANTIATE_TEST_SUITE_P (TEST_cgmesh_io_max, ModifierRefusal, ::testing::Values
 	Refusal { "TubeTo", "Tube: slice" },
 	Refusal { "TubeMapped", "Tube: generated mapping coordinates" },
 	Refusal { "TubeSmoothType", "Tube: parameter 6 animated or of unknown type" },
-	Refusal { "BoxOnDummy", "Box without a material, taken for a scene helper" },
-	Refusal { "BoxOnNothing", "Box without a material, taken for a scene helper" },
-	Refusal { "Twin", "Box without a material, taken for a scene helper (2 nodes)" },
-	Refusal { "Helper", "Box without a material, taken for a scene helper" },
-	Refusal { "HelperUnderMap", "Box without a material, taken for a scene helper" },
-	Refusal { "TubeHelper", "Tube without a material, taken for a scene helper" },
-	Refusal { "BallEdited", "base object \"Sphere\" not converted" }),
+	Refusal { "CylinderNegative", "Cylinder: radius negative, null or out of range" },
+	Refusal { "CylinderThin", "Cylinder: radius negative, null or out of range" },
+	Refusal { "CylinderNan", "Cylinder: radius negative, null or out of range" },
+	Refusal { "CylinderFlat", "Cylinder: height null or out of range" },
+	Refusal { "CylinderInfinite", "Cylinder: height null or out of range" },
+	Refusal { "CylinderNanHeight", "Cylinder: height null or out of range" },
+	Refusal { "CylinderTwoSides", "Cylinder: number of sides out of range" },
+	Refusal { "CylinderHostile", "Cylinder: number of sides out of range" },
+	Refusal { "CylinderNoLevel", "Cylinder: number of segments out of range" },
+	Refusal { "CylinderNoCap", "Cylinder: number of segments out of range" },
+	Refusal { "CylinderManyCaps", "Cylinder: number of segments out of range" },
+	Refusal { "CylinderManyLevels", "Cylinder: number of segments out of range" },
+	Refusal { "CylinderCrowded", "Cylinder: too many faces" },
+	Refusal { "CylinderFacets", "Cylinder: smoothing removed" },
+	Refusal { "CylinderSliced", "Cylinder: slice" },
+	Refusal { "CylinderFrom", "Cylinder: slice" },
+	Refusal { "CylinderTo", "Cylinder: slice" },
+	Refusal { "CylinderMapped", "Cylinder: generated mapping coordinates" },
+	Refusal { "CylinderVersion", "Cylinder: unknown version of the parameters" },
+	Refusal { "CylinderOwnBlock", "Cylinder: unknown block 0x0100 in 0x0021" },
+	Refusal { "CylinderCapsEdited", "Cylinder: unknown vertex order under an Edit Mesh" },
+	Refusal { "CylinderLevelsEdited", "Cylinder: unknown vertex order under an Edit Mesh" },
+	Refusal { "SphereNegative", "Sphere: radius negative, null or out of range" },
+	Refusal { "SphereInfinite", "Sphere: radius negative, null or out of range" },
+	Refusal { "SphereThreeSides", "Sphere: number of segments out of range" },
+	Refusal { "SphereHostile", "Sphere: number of segments out of range" },
+	Refusal { "SphereCrowded", "Sphere: too many faces" },
+	Refusal { "SphereFacets", "Sphere: smoothing removed" },
+	Refusal { "SphereWhole", "Sphere: not a half sphere" },
+	Refusal { "SphereLess", "Sphere: not a half sphere" },
+	Refusal { "SphereNan", "Sphere: not a half sphere" },
+	Refusal { "SphereSquashed", "Sphere: squashed or based at the pivot" },
+	Refusal { "SphereBased", "Sphere: squashed or based at the pivot" },
+	Refusal { "SphereMapped", "Sphere: generated mapping coordinates" },
+	Refusal { "SphereVersion", "Sphere: unknown version of the parameters" },
+	Refusal { "SphereText", "Sphere: invalid block 0x0100" },
+	Refusal { "SphereTurned", "Sphere: unknown first angle" },
+	Refusal { "TubeSidesEdited", "Tube: unknown vertex order under an Edit Mesh" },
+	Refusal { "TubeSwappedEdited", "Tube: unknown vertex order under an Edit Mesh" },
+	Refusal { "SpherePlainEdited", "Sphere: unknown vertex order under an Edit Mesh" },
+	Refusal { "Box01", "Box without a material, taken for a scene helper" },
+	Refusal { "Box02", "Box without a material, taken for a scene helper" },
+	Refusal { "Box03", "Box without a material, taken for a scene helper" },
+	Refusal { "Box04", "Box without a material, taken for a scene helper (2 nodes)" },
+	Refusal { "Box05", "Box without a material, taken for a scene helper" },
+	Refusal { "UnionEdited", "base object \"Boolean\" not converted" }),
 	[] (const ::testing::TestParamInfo<Refusal>& info) { return std::string (info.param.node); });
 
 TEST_F (TEST_cgmesh_io_max_modifiers, every_node_is_either_converted_or_refused)
 {
-	EXPECT_EQ (m_vm.GetNMeshes (), 2u * 23u + 1u) << "les effets, leur double attendu et un maillage sans materiau";
-	EXPECT_NE (partNamed (m_vm, "Unpainted"), nullptr) << "la regle des reperes de construction ne vaut que pour les primitives";
-	EXPECT_EQ (skipped (), 124u) << m_err;
+	EXPECT_EQ (m_vm.GetNMeshes (), 2u * 71u + 10u) << "les effets, leur double attendu, huit noeuds sans materiau et deux a un seul materiau";
+	for (const char* kept : { "Unpainted", "Box1b", "BoxTop", "Tube06", "Tube01", "Cylinder01", "Sphere01" })
+		EXPECT_NE (partNamed (m_vm, kept), nullptr) << kept << " : seule une Box au nom par defaut passe pour un repere";
+	EXPECT_EQ (skipped (), 191u) << m_err;
 	EXPECT_EQ (m_err.find ("\"?\""), std::string::npos) << m_err;
+}
+
+// Deux noeuds "Box" : l'un avec un materiau, l'autre sans. Un nom sans chiffres est un nom choisi.
+TEST_F (TEST_cgmesh_io_max_modifiers, a_box_named_without_digits_is_kept_without_a_material)
+{
+	size_t kept = 0;
+	for (unsigned int i = 0; i < m_vm.GetNMeshes (); ++i)
+		kept += m_vm.GetMeshes ()[i]->GetName () == "Box";
+	EXPECT_EQ (kept, 2u);
+	EXPECT_EQ (m_err.find ("node \"Box\" skipped"), std::string::npos) << m_err;
+}
+
+// Des ID supposes ne comptent que s'ils choisissent le materiau, et si rien ne les fixe ensuite.
+TEST_F (TEST_cgmesh_io_max_modifiers, assumed_material_ids_are_reported)
+{
+	const std::string note = "material IDs assumed, its materials may differ";
+	const auto noted = [&] (const std::string& node, const std::string& text) {
+		return m_err.find ("node \"" + node + "\": " + text + "\n") != std::string::npos;
+	};
+	for (const char* node : { "Cylinder", "CylinderDown", "CylinderCut", "CylinderEdited" })
+		EXPECT_TRUE (noted (node, "Cylinder: " + note)) << node << m_err;
+	EXPECT_TRUE (noted ("SpherePlain", "Sphere: " + note)) << m_err;
+	EXPECT_TRUE (noted ("CylinderUnderMap", "Cylinder: " + note + "; UVW Map not converted, its textures may be missing or differ")) << m_err;
+	for (const char* node : { "CylinderRepainted", "CylinderFirst", "CylinderOneMaterial", "Cylinder01", "Sphere", "SphereEdited",
+	                          "SphereOneMaterial", "Tube", "Box" })
+		EXPECT_EQ (m_err.find ("node \"" + std::string (node) + "\""), std::string::npos) << node << m_err;
+	size_t count = 0;
+	for (size_t at = m_err.find (note); at != std::string::npos; at = m_err.find (note, at + 1))
+		++count;
+	EXPECT_EQ (count, 8u) << m_err;
 }
 
 // Une ligne par noeud, quel que soit le nombre d'UVW Map.
@@ -2042,39 +2151,139 @@ TEST_F (TEST_cgmesh_io_max_modifiers, an_ignored_mapping_is_reported_once_per_no
 	size_t count = 0;
 	for (size_t at = m_err.find ("UVW Map not converted"); at != std::string::npos; at = m_err.find ("UVW Map not converted", at + 1))
 		++count;
-	EXPECT_EQ (count, 2u) << m_err;
+	EXPECT_EQ (count, 4u) << m_err;
 }
 
-// Volume signe, sans recours aux tables de faces : positif si les faces regardent dehors.
-TEST_F (TEST_cgmesh_io_max_modifiers, primitives_face_outwards_and_enclose_their_volume)
+// Un effet non refait est dit ; un effet refait, ou recouvert par un Edit Mesh, ne l'est pas.
+TEST_F (TEST_cgmesh_io_max_modifiers, an_unconverted_smoothing_is_reported)
 {
-	const auto ring = [] (double outer, double inner, double height, double sides) {
-		return 0.5 * sides * std::sin (2.0 * 3.14159265358979323846 / sides) * (outer * outer - inner * inner) * height;
+	const auto noted = [this] (const std::string& node, const std::string& note) {
+		return m_err.find ("node \"" + node + "\": " + note + "\n") != std::string::npos;
 	};
-	const std::pair<const char*, double> volumes[] = { { "Box", 2.0 * 3.0 * 4.0 }, { "BoxBare", 5.0 * 1.0 * 0.5 }, { "BoxMoved", 24.0 },
-		{ "Tube", ring (3, 2, 4, 5) }, { "TubeSwapped", ring (6, 1, 2, 24) }, { "TubeTriangle", ring (3, 2, 4, 3) } };
-	for (const auto& expected : volumes)
-	{
-		Mesh* m = partNamed (m_vm, expected.first);
-		ASSERT_NE (m, nullptr) << expected.first;
+	const std::string shaded = "Smooth not converted, its shading may differ";
+	for (const char* node : { "NormalFlip", "NormalTwice", "MirroredThenNormal", "NormalThenMoved" })
+		EXPECT_EQ (m_err.find ("node \"" + std::string (node) + "\""), std::string::npos) << node << m_err;
+	EXPECT_TRUE (noted ("Smoothed", shaded)) << m_err;
+	EXPECT_TRUE (noted ("SmoothedPartly", "Edit Mesh: smoothing groups of 1 face(s) not stored, those before the edit used; " + shaded)) << m_err;
+	EXPECT_EQ (m_err.find ("node \"SmoothedOver\""), std::string::npos) << m_err;
+}
+
+// Sans recours aux doubles attendus : la normale des pans du toit suit leur sens reel.
+TEST_F (TEST_cgmesh_io_max_modifiers, a_mirror_keeps_the_roof_outside_and_a_normal_turns_it)
+{
+	const auto up = [this] (const char* name) {
+		Mesh* m = partNamed (m_vm, name);
+		if (!m)
+			return 0.0;
 		const std::vector<float> v = m->GetVertices ();
-		double volume = 0.0;
+		double z = 0.0;
 		for (unsigned int f = 0; f < m->GetNFaces (); ++f)
 		{
-			double p[3][3];
-			for (int c = 0; c < 3; ++c)
-				for (int k = 0; k < 3; ++k)
-					p[c][k] = v[3 * (size_t)m->GetFaceVertex (f, c) + (size_t)k];
-			volume += (p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1]) - p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0])
-			           + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0])) / 6.0;
+			const float* p[3];
+			for (int k = 0; k < 3; ++k)
+				p[k] = &v[3 * (size_t)m->GetFaceVertex (f, k)];
+			z += ((double)p[1][0] - p[0][0]) * ((double)p[2][1] - p[0][1]) - ((double)p[1][1] - p[0][1]) * ((double)p[2][0] - p[0][0]);
 		}
-		EXPECT_NEAR (volume, expected.second, 1e-4 * expected.second) << expected.first;
+		return z;   // deux fois l'aire projetee, signee
+	};
+	const double roof = up ("Unpainted");
+	ASSERT_NEAR (std::fabs (roof), 4.0, 1e-5);
+	// Un point retourne par l'origine : le dessus du toit devient son dessous.
+	EXPECT_NEAR (up ("MirroredThrough"), -roof, 1e-5);
+	EXPECT_NEAR (up ("MirroredThenNormal"), -roof, 1e-5);
+	EXPECT_NEAR (up ("MirroredTwice"), roof, 1e-5);
+	EXPECT_NEAR (up ("NormalFlip"), -roof, 1e-5);
+	// Le miroir du noeud, selon X, ne change pas le cote que montre le toit.
+	EXPECT_NEAR (up ("MirroredNode"), -roof, 1e-5);
+	EXPECT_NEAR (up ("MirroredNormalNode"), -roof, 1e-5);
+}
+
+// Chaque arete partagee par deux triangles, en sens opposes ; les sommets se confondent par leur
+// position, les groupes de lissage les dedoublant. Un triangle sans aire ne compte pas.
+bool isClosedByPosition (Mesh& m)
+{
+	const std::vector<float> v = m.GetVertices ();
+	std::vector<std::array<float, 3>> points;
+	const auto rankOf = [&] (int corner) {
+		const float* p = &v[3 * (size_t)corner];
+		for (size_t i = 0; i < points.size (); ++i)
+			if (std::fabs (points[i][0] - p[0]) < 1e-5f && std::fabs (points[i][1] - p[1]) < 1e-5f && std::fabs (points[i][2] - p[2]) < 1e-5f)
+				return i;
+		points.push_back ({{ p[0], p[1], p[2] }});
+		return points.size () - 1;
+	};
+	std::map<std::pair<size_t, size_t>, int> directed;
+	for (unsigned int f = 0; f < m.GetNFaces (); ++f)
+	{
+		const size_t c[3] = { rankOf (m.GetFaceVertex (f, 0)), rankOf (m.GetFaceVertex (f, 1)), rankOf (m.GetFaceVertex (f, 2)) };
+		if (c[0] == c[1] || c[1] == c[2] || c[2] == c[0])
+			continue;
+		for (size_t k = 0; k < 3; ++k)
+			++directed[{ c[k], c[(k + 1) % 3] }];
 	}
+	return !directed.empty () && std::all_of (directed.begin (), directed.end (), [&] (const auto& e) {
+		return e.second == 1 && directed.count ({ e.first.second, e.first.first }) == 1; });
+}
+
+// Sans recours aux tables de faces : fermee, et de volume positif si les faces regardent dehors.
+TEST_F (TEST_cgmesh_io_max_modifiers, primitives_face_outwards_and_enclose_their_volume)
+{
+	constexpr double pi = 3.14159265358979323846;
+	const auto polygon = [&] (double sides) { return 0.5 * sides * std::sin (2.0 * pi / sides); };   // aire, rayon 1
+	const auto ring = [&] (double outer, double inner, double height, double sides) {
+		return polygon (sides) * (outer * outer - inner * inner) * height;
+	};
+	// Troncs de pyramide du sommet a l'equateur, tous les tour / `sides`.
+	const auto dome = [&] (double radius, int sides) {
+		double volume = 0.0, r = 0.0, z = radius;
+		for (int k = 1; z > 0.0; ++k)
+		{
+			const double tilt = std::min (2.0 * pi * k / sides, pi / 2), r1 = radius * std::sin (tilt), z1 = 4 * k < sides ? radius * std::cos (tilt) : 0.0;
+			volume += (z - z1) * (r * r + r * r1 + r1 * r1) / 3.0;
+			r = r1;
+			z = z1;
+		}
+		return polygon (sides) * volume;
+	};
+	struct Expected { const char* node; unsigned int faces; double volume; };
+	const Expected all[] = { { "Box", 12, 24.0 }, { "BoxBare", 12, 5.0 * 1.0 * 0.5 }, { "BoxMoved", 12, 24.0 },
+		{ "BoxDown", 12, 24.0 }, { "BoxCut", 84, 24.0 }, { "BoxCutDown", 84, 24.0 }, { "BoxTop", 12, 24.0 },
+		{ "Tube", 40, ring (3, 2, 4, 5) }, { "TubeSwapped", 192, ring (6, 1, 2, 24) }, { "TubeTriangle", 24, ring (3, 2, 4, 3) },
+		{ "Cylinder", 24, ring (2, 0, 5, 6) }, { "CylinderDown", 28, ring (2, 0, 5, 7) }, { "CylinderTriangle", 12, ring (2, 0, 5, 3) },
+		{ "CylinderCaps", 48, ring (2, 0, 5, 6) }, { "CylinderCut", 108, ring (2, 0, 5, 6) }, { "CylinderFirst", 24, ring (2, 0, 5, 6) },
+		{ "Sphere", 160, dome (3, 16) }, { "SphereUneven", 112, dome (3, 14) }, { "SphereSmallest", 16, dome (3, 4) },
+		{ "SpherePlain", 160, dome (3, 16) } };
+	for (const Expected& expected : all)
+	{
+		SCOPED_TRACE (expected.node);
+		Mesh* m = partNamed (m_vm, expected.node);
+		ASSERT_NE (m, nullptr);
+		EXPECT_EQ (m->GetNFaces (), expected.faces);
+		EXPECT_TRUE (isClosedByPosition (*m));
+		EXPECT_NEAR (signedVolume (*m), expected.volume, 1e-4 * expected.volume);
+		EXPECT_TRUE (m->GetTextureCoordinates ().empty ());
+	}
+}
+
+// Etendue en Z : le signe de la hauteur, et la moitie haute de la sphere.
+TEST_F (TEST_cgmesh_io_max_modifiers, primitives_stand_on_their_pivot)
+{
+	expectBox (*partNamed (m_vm, "BoxDown"), { 1.5f, -1, -4 }, { 4.5f, 1, 0 });
+	expectBox (*partNamed (m_vm, "Cylinder"), { 1, -std::sqrt (3.f), 0 }, { 5, std::sqrt (3.f), 5 });
+	expectBox (*partNamed (m_vm, "Sphere"), { 0, -3, 0 }, { 6, 3, 3 });
+	float low[3], high[3];
+	bbox (*partNamed (m_vm, "CylinderDown"), low, high);
+	EXPECT_NEAR (low[2], -5.f, 1e-5f);
+	EXPECT_NEAR (high[2], 0.f, 1e-5f);
+	// Quatorze cotes : le premier sommet est sur +Y, d'ou un cote perpendiculaire a X.
+	bbox (*partNamed (m_vm, "SphereUneven"), low, high);
+	EXPECT_NEAR (high[1], 3.f, 1e-5f);
+	EXPECT_NEAR (high[0], 3.f + 3.f * std::cos (3.14159265f / 14.f), 1e-5f);
 }
 
 TEST_F (TEST_cgmesh_io_max_modifiers, objects_of_other_classes_are_counted_and_the_first_ones_named)
 {
-	EXPECT_NE (m_err.find ("7 node(s) with object class \"Sphere\" not converted: \"Ball0\", \"Ball1\", \"Ball2\", \"Ball3\", \"Ball4\"...\n"),
+	EXPECT_NE (m_err.find ("7 node(s) with object class \"Boolean\" not converted: \"Union0\", \"Union1\", \"Union2\", \"Union3\", \"Union4\"...\n"),
 	           std::string::npos) << m_err;
 }
 
@@ -2083,14 +2292,14 @@ namespace {
 // Scene en memoire : classes des primitives et des controleurs d'un XForm.
 struct SharedPrimitive : SharedObject
 {
-	enum : uint16_t { tube = 5, paramBlock, xform, prs, position, rotation, scale, uvwMap };
+	enum : uint16_t { tube = 5, paramBlock, xform, prs, position, rotation, scale, uvwMap, box };
 
 	SharedPrimitive ()
 	{
 		const std::vector<cgmax::ClassKey> more = {
 			{ 0x7B21, 0, 0x0010, "Tube" }, { 8, 0, 8, "ParamBlock" }, { 0x25215824, 0, 0x0810, "XForm" }, { 0x2005, 0, 0x9008, "PRS" },
 			{ 0x2008, 0, 0x900B, "Position" }, { 0x442313, 0, 0x900C, "Rotation" }, { 0x2010, 0, 0x900D, "Scale" },
-			{ 0xF72B1, 0, 0x0810, "UVW Map" } };
+			{ 0xF72B1, 0, 0x0810, "UVW Map" }, { 0x10, 0, 0x0010, "Box" } };
 		scene.classes.insert (scene.classes.end (), more.begin (), more.end ());
 	}
 	static int32_t bits (float f)
@@ -2111,6 +2320,18 @@ struct SharedPrimitive : SharedObject
 		}
 		const std::vector<int32_t> points { 3, 0, 0, 0, one, 0, 0, 0, one, 0 };
 		return add (group (mesh, { group (0x08FE, { block (0x0914, points), block (0x0912, faces), block (0x0916, points), block (0x0918, corners) }) }));
+	}
+	// Box de `segments` x `segments` x 1 carreaux.
+	int32_t addBox (int32_t segments)
+	{
+		cgmax::Chunk version = block (0x0005, { 1 });
+		version.size = 2;
+		std::vector<cgmax::Chunk> children { block (0x0001, { 7 }), version };
+		const int32_t values[7] = { bits (1.f), bits (2.f), bits (1.f), segments, segments, 1, 0 };
+		for (int32_t i = 0; i < 7; ++i)
+			children.push_back (group (0x0002, { block (0x0003, { i }), block (i < 3 ? 0x0100 : 0x0101, { values[i] }) }));
+		const int32_t parameters = add (group (paramBlock, std::move (children)));
+		return add (group (box, { block (0x2034, { parameters }) }));
 	}
 	// `more` : blocs de plus dans l'objet, dans ses parametres.
 	int32_t addTube (int32_t sides, const std::vector<cgmax::Chunk>& more = {}, const std::vector<cgmax::Chunk>& moreParameters = {})
@@ -2155,6 +2376,31 @@ TEST (TEST_cgmesh_io_max, fabricated_triangles_are_charged_as_repeated)
 			EXPECT_EQ (run.first.find (refused) != std::string::npos, count == 251) << run.first.substr (0, 400);
 			EXPECT_LT (run.second, kSeconds);
 		}
+}
+
+// Un noeud ecarte sans etre construit ne prend rien au plafond ; le meme, garde, le depasse.
+TEST (TEST_cgmesh_io_max, refused_primitives_are_not_charged)
+{
+	enum Way { helper, numbered, kept, keptStack };
+	for (const Way way : { helper, numbered, kept, keptStack })
+	{
+		SCOPED_TRACE (way);
+		SharedPrimitive s;
+		int32_t object = s.addBox (150);   // 91 200 triangles
+		if (way == numbered)
+			object = s.stack (s.add (SharedObject::group (SharedObject::editMesh, {})), SharedObject::group (0x2500, {}), object);
+		else if (way == keptStack)
+			object = s.stack (s.add (SharedObject::group (SharedPrimitive::uvwMap, {})), SharedObject::group (0x2500, {}), object);
+		// "Box001", ou "BoxTop", en UTF-16.
+		const cgmax::Chunk name = way == helper ? s.block (0x0962, { 0x006F0042, 0x00300078, 0x00310030 })
+		                                        : s.block (0x0962, { 0x006F0042, 0x00540078, 0x0070006F });
+		s.scene.objects.insert (s.scene.objects.end (), 30, SharedObject::group (SharedObject::node, { s.block (0x2034, { -1, object }), name }));
+		const auto run = s.read ();
+		EXPECT_EQ (run.first.find ("too many triangles") != std::string::npos, way >= kept) << run.first.substr (0, 400);
+		const char* reason = way == helper ? "taken for a scene helper (30 nodes)" : "unknown vertex order under an Edit Mesh (30 nodes)";
+		EXPECT_EQ (run.first.find (reason) != std::string::npos, way < kept) << run.first.substr (0, 400);
+		EXPECT_LT (run.second, kSeconds);
+	}
 }
 
 // Un etage de plus sur une primitive partagee recopie son maillage.

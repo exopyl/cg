@@ -1,5 +1,5 @@
 // ============================================================================
-//  3ds Max R1 et R2 : objets a modificateurs, Edit Mesh, UVW Map
+//  3ds Max R1 et R2 : objets a modificateurs, Edit Mesh, UVW Map, Normal, Smooth
 // ============================================================================
 //
 // Format OBSERVE sur 885 Edit Mesh de fichiers R2 (aucune specification publique,
@@ -13,15 +13,35 @@
 //   0x2500 = un contexte par modificateur, dans l'ordre des references ;
 //   0x2501 vide, present une fois.
 //
-// XFORM : max_legacy_transform.cpp. Au-dessus d'un Edit Mesh, il n'a ete vu que sur un
-// maillage vide : ailleurs il est refuse.
+// XFORM : max_legacy_transform.cpp. Sa boite 0x2511 doit etre celle du maillage qu'il recoit,
+// Edit Mesh d'en dessous compris. Au-dessus d'un Edit Mesh dont le niveau 0x2800 n'est pas nul,
+// il est refuse : ce niveau designe une partie du maillage [H], a laquelle il se limiterait.
 //
-// UVW MAP, 61 exemples : 0x39BF, references vers un gizmo et un ParamBlock ; contexte 0x2510,
-// 0x2511 et 0x2513 = 0x100, 0x10000000, 0x10000100 ou 0x14000000. Il ne change que le plaquage, qui n'est PAS recalcule : la geometrie
-// est rendue avec les UV recues, et le noeud signale.
+// UVW MAP, NORMAL, SMOOTH ne deplacent aucun sommet. Contexte commun : 0x2510 (52 octets),
+// 0x2511 (24), 0x2513 = drapeaux de sens inconnu, combinaison de 0x40 (sauf Normal), 0x100,
+// 0x04000000 et 0x10000000. La boite n'est pas toujours celle du maillage recu : elle ne prouve rien.
+//   UVW Map, sous 269 noeuds : references vers un gizmo et un ParamBlock ; 0x39BF, suivi ou non
+//     d'un 0x0100 vide. Le plaquage n'est PAS recalcule : UV recues, noeud signale.
+//   Normal, sous 58 noeuds : ParamBlock de version 0, deux entiers, 0 puis 1, qui RETOURNE toutes les faces.
+//     Appui : les 50 pieces de WASP et WASPM qui en portent un, toutes fermees, ont un volume
+//     negatif avant lui ; les 36 qui ont leur noeud dans WASPL, enregistre sans modificateur, y ont
+//     un volume positif. Refuses, faute d'exemple : d'autres valeurs, un drapeau 0x40, une
+//     selection, un Edit Mesh pose au-dessus qui reecrit des coins, un miroir pose au-dessus.
+//   Smooth, 10 exemples : groupes de lissage, NON recalcules : groupes recus, noeud signale, sauf
+//     si un Edit Mesh pose au-dessus les reecrit tous.
 //
-// EDIT MESH, deux blocs : 0x39BF, qui contient 0x0100, vide ou de 4 octets de sens inconnu
-// (max_legacy_blocks.h) ; 0x2800 = u16 de 0 a 3.
+// MIROIR. Un XForm negatif laisse l'enroulement tel quel, comme 3ds Max : la piece y est vue
+// a l'envers. Appuis : les pieces de trineo enregistrees sans modificateur gardent cet envers ;
+// au-dessus d'un tel XForm, un Normal, ou un Edit Mesh qui inverse les coins de TOUTES les
+// faces (4 pieces de YFZR750R, YFZRR-L et YFZRR-M), les redresse. Celles que rien n'a
+// redressees ensuite le sont a la fin de la pile. CHOIX, et non effet de 3ds Max : les 151 pieces
+// de ce genre (trineo, 2-6-4) fermees a 97 % des aretes au moins avaient leurs faces dehors avant
+// le miroir. Les faces creees apres le miroir gardent leur enroulement. Une face a redresser dont
+// un Edit Mesh change un sommet fait ecarter l'objet : rien ne dit si l'auteur l'a retournee.
+//
+// EDIT MESH : 0x39BF, qui contient 0x0100, vide ou de 4 octets de sens inconnu
+// (max_legacy_blocks.h) ; 0x2800 = u16 de 0 a 3 ; facultatifs, 0x2805 et 0x2806 = noms des
+// selections nommees de sommets et de faces, sans effet.
 //
 // CONTEXTE 0x2500, quatre blocs :
 //   0x2510 = matrice 4 x 3 (objet -> repere du modificateur, vecteurs lignes) + u32
@@ -35,6 +55,7 @@
 //   0x2740 = u32, 4 ou 5, de sens inconnu et sans effet constate ; 0 = Edit Mesh VIDE, qui
 //     n'a que 0x2820 et 0x2810, aux comptes quelconques, et rend le maillage recu ;
 //   0x2750, 0x2755, 0x2756 = selections (sommets, faces, aretes), sans effet ;
+//   0x2845, 0x2846 = selections nommees : un champ de bits par sommet ou par face, sans effet ;
 //   0x3000 = u32 nombre de sommets rendus, aucun deplace ; sinon
 //   0x2760 = 3 f32 par sommet RENDU : deplacement ;
 //   0x2765 = topologie :
@@ -118,8 +139,16 @@ constexpr std::initializer_list<uint32_t> kEditFlags = {
 	0x14000000u, 0x14000040u, 0x14000100u, 0x14000140u };
 // Classes nommees dans un motif de refus.
 constexpr size_t kMaxNamedClasses = 5;
+// 0x40 est de sens inconnu. Un Edit Mesh qui le porte est applique comme les autres [H] ; un
+// Normal ou un XForm, jamais vus avec lui, sont refuses.
+constexpr uint32_t kUnexplainedFlag = 0x40u;
+// Drapeaux 0x2513 des modificateurs qui ne deplacent rien.
+constexpr uint32_t kStillFlags = kUnexplainedFlag | 0x100u | 0x04000000u | 0x10000000u;
 // Enfants d'un modificateur et de son contexte : aucun exemple n'en a davantage.
-constexpr size_t kModifierBlocks = 2;
+constexpr size_t modifierBlocks (ModifierKind kind)
+{
+	return kind == ModifierKind::editMesh ? 4 : kind == ModifierKind::uvwMap ? 3 : 2;
+}
 constexpr size_t kContextBlocks = 4;
 constexpr uint32_t kUnchanged = 0xFFFFFFFFu;
 // Ecart tolere entre la boite d'un XForm et le maillage recu, en part de sa taille et de
@@ -130,6 +159,10 @@ bool isEditMesh (const ClassKey& k) { return k.is (0x50, 0, 0x0810); }
 
 bool isUvwMap (const ClassKey& k) { return k.is (0x000F72B1, 0, 0x0810); }
 
+bool isNormal (const ClassKey& k) { return k.is (0x000F8614, 0, 0x0810); }
+
+bool isSmooth (const ClassKey& k) { return k.is (0x000F8613, 0, 0x0810); }
+
 bool kindOf (const ClassKey& k, ModifierKind& kind)
 {
 	if (isEditMesh (k))
@@ -138,6 +171,10 @@ bool kindOf (const ClassKey& k, ModifierKind& kind)
 		kind = ModifierKind::xform;
 	else if (isUvwMap (k))
 		kind = ModifierKind::uvwMap;
+	else if (isNormal (k))
+		kind = ModifierKind::normal;
+	else if (isSmooth (k))
+		kind = ModifierKind::smooth;
 	else
 		return false;
 	return true;
@@ -145,7 +182,15 @@ bool kindOf (const ClassKey& k, ModifierKind& kind)
 
 const char* nameOf (ModifierKind kind)
 {
-	return kind == ModifierKind::editMesh ? "Edit Mesh" : kind == ModifierKind::xform ? "XForm" : "UVW Map";
+	switch (kind)
+	{
+	case ModifierKind::editMesh: return "Edit Mesh";
+	case ModifierKind::xform:    return "XForm";
+	case ModifierKind::uvwMap:   return "UVW Map";
+	case ModifierKind::normal:   return "Normal";
+	case ModifierKind::smooth:   break;
+	}
+	return "Smooth";
 }
 
 // Nom de classe pour un message. Le nom, de longueur quelconque, n'est pas copie.
@@ -246,6 +291,15 @@ private:
 	size_t m_top = 1;
 };
 
+// Memes sommets dans le meme sens.
+bool isRotated (const std::array<uint32_t, 3>& from, const std::array<uint32_t, 3>& to)
+{
+	for (size_t k = 0; k < 3; ++k)
+		if (to[0] == from[k] && to[1] == from[(k + 1) % 3] && to[2] == from[(k + 2) % 3])
+			return true;
+	return false;
+}
+
 uint32_t asBits (float f)
 {
 	uint32_t u;
@@ -267,17 +321,23 @@ bool materialId (uint32_t word, uint32_t& id)
 	return (word & 0x0FE0001Fu) == 0;
 }
 
-// UVW Map : ses donnees ne servent pas, mais doivent etre de la forme connue.
-bool isKnownUvwMap (const ModifierStack::Entry& entry, std::string& err)
+// Modificateur qui ne deplace aucun sommet : ses donnees doivent etre de la forme connue.
+bool isKnownStill (const ModifierStack::Entry& entry, std::string& err)
 {
 	const Chunk& context = *entry.context;
 	uint32_t flags = 0;
-	if (!onlyKnown (*entry.modifier, { 0x2034, 0x39BF }, err) || !hasModifierHeader (*entry.modifier, err)
+	const bool known = entry.kind == ModifierKind::uvwMap ? onlyKnown (*entry.modifier, { 0x2034, 0x39BF, 0x0100 }, err)
+	                                                      : onlyKnown (*entry.modifier, { 0x2034, 0x39BF }, err);
+	if (!known || !hasModifierHeader (*entry.modifier, err)
 	    || !onlyKnown (context, { 0x2510, 0x2511, 0x2513 }, err) || !readCount (context, 0x2513, flags, err))
 		return false;
+	const Chunk* own = entry.modifier->find (0x0100);
+	if (own && !isLeaf (own, 0))
+		return fail (err, "invalid block 0x0100");
 	if (!isLeaf (context.find (0x2510), 52) || !isLeaf (context.find (0x2511), 24))
 		return fail (err, "missing or invalid block 0x2510 or 0x2511");
-	return isOneOf (flags, { 0x100u, 0x10000000u, 0x10000100u, 0x14000000u }) || fail (err, "unknown flags in block 0x2513");
+	const uint32_t allowed = entry.kind == ModifierKind::normal ? kStillFlags & ~kUnexplainedFlag : kStillFlags;
+	return (flags & ~allowed) == 0 || fail (err, "unknown flags in block 0x2513");
 }
 
 // References d'un objet derive, une seule liste : dense, ou creuse si elle nomme chaque
@@ -389,7 +449,7 @@ bool readModifierStack (const Scene& scene, int32_t index, ModifierStack& stack,
 				if (std::find (foreign.begin (), foreign.end (), k) == foreign.end ())
 					foreign.push_back (k);
 			}
-			else if (object->children.size () > kModifierBlocks || contexts[slot]->children.size () > kContextBlocks)
+			else if (object->children.size () > modifierBlocks (kind) || contexts[slot]->children.size () > kContextBlocks)
 				oversized = nameOf (kind);
 			found.push_back ({ object, contexts[slot], kind });
 		}
@@ -465,6 +525,13 @@ StackCost costOf (const ModifierStack& stack, const MeshSize& base)
 
 // ---------- Maillage --------------------------------------------------------------------
 
+void EditedMesh::Face::turn ()
+{
+	std::swap (v[1], v[2]);
+	std::swap (t[1], t[2]);
+	inverted = false;
+}
+
 bool EditedMesh::load (const MeshBlocks& base, std::string& err)
 {
 	const Chunk* vc = base.vertices;
@@ -499,7 +566,6 @@ bool EditedMesh::load (const MeshBlocks& base, std::string& err)
 	{
 		Face& face = m_faces[f];
 		face.t = {{ 0, 0, 0 }};
-		face.ungrouped = false;
 		for (size_t c = 0; c < 3; ++c)
 		{
 			fc->u32 (4 + 20 * f + 4 * c, face.v[c]);
@@ -519,11 +585,12 @@ bool EditedMesh::load (const MeshBlocks& base, std::string& err)
 
 bool EditedMesh::applyEditMesh (const ModifierStack::Entry& entry, std::string& err)
 {
-	if (!onlyKnown (*entry.modifier, { 0x39BF, 0x2800 }, err) || !hasModifierHeader (*entry.modifier, err))
+	if (!onlyKnown (*entry.modifier, { 0x39BF, 0x2800, 0x2805, 0x2806 }, err) || !hasModifierHeader (*entry.modifier, err))
 		return false;
 	const Chunk* level = entry.modifier->find (0x2800);
 	if (!isLeaf (level, 2) || level->data[0] > 3 || level->data[1] != 0)
 		return fail (err, "missing or invalid block 0x2800 in the modifier");
+	m_selected = level->data[0] != 0;
 	const Chunk& context = *entry.context;
 	const Chunk* data = context.find (0x2512);
 	const Chunk* topology = data ? data->find (0x2765) : nullptr;
@@ -531,7 +598,7 @@ bool EditedMesh::applyEditMesh (const ModifierStack::Entry& entry, std::string& 
 		return fail (err, "missing block 0x2765");
 	uint32_t contextFlags = 0, kind = 0, inVertices = 0, inFaces = 0;
 	if (!onlyKnown (context, { 0x2510, 0x2511, 0x2512, 0x2513 }, err)
-	    || !onlyKnown (*data, { 0x2740, 0x2750, 0x2755, 0x2756, 0x2760, 0x2765, 0x3000 }, err)
+	    || !onlyKnown (*data, { 0x2740, 0x2750, 0x2755, 0x2756, 0x2760, 0x2765, 0x2845, 0x2846, 0x3000 }, err)
 	    || !onlyKnown (*topology, { 0x2770, 0x2771, 0x2772, 0x2775, 0x2776, 0x2780, 0x2781, 0x2790, 0x2800, 0x2810,
 	                                0x2820, 0x2830, 0x2840, 0x3010, 0x3020, 0x3030, 0x3040 }, err)
 	    || !readCount (context, 0x2513, contextFlags, err) || !readCount (*data, 0x2740, kind, err)
@@ -575,6 +642,7 @@ bool EditedMesh::applyEditMesh (const ModifierStack::Entry& entry, std::string& 
 		const Point copy = m_vertices[clones.at (i)];
 		m_vertices.push_back (copy);
 	}
+	std::vector<uint32_t> renumbered;   // rang rendu de chaque sommet, si certains sont supprimes
 	if (removedVertices.count != 0)
 	{
 		Survivors kept (m_vertices.size ());
@@ -582,9 +650,13 @@ bool EditedMesh::applyEditMesh (const ModifierStack::Entry& entry, std::string& 
 			if (!kept.remove (removedVertices.at (i)))
 				return fail (err, "index out of range in block 0x2790");
 		size_t n = 0;
+		renumbered.resize (m_vertices.size (), kUnchanged);
 		for (size_t i = 0; i < m_vertices.size (); ++i)
 			if (kept.alive (i))
+			{
+				renumbered[i] = (uint32_t)n;
 				m_vertices[n++] = m_vertices[i];
+			}
 		m_vertices.resize (n);
 	}
 	for (size_t i = 0; i < newVertices.count; ++i)
@@ -618,6 +690,8 @@ bool EditedMesh::applyEditMesh (const ModifierStack::Entry& entry, std::string& 
 		return fail (err, "UV edits on a mesh without UVs");
 	if (uvCorners.chunk && removedFaces.count != 0)
 		return fail (err, "block 0x2781 together with deleted faces");
+	if (m_turned && (corners.chunk || uvCorners.chunk))
+		return fail (err, "face corners edited over a Normal");   // l'ordre des coins qu'il rend n'est pas etabli
 	uint32_t sameSmoothing = 0;
 	if (const Chunk* same = topology->find (0x3040))
 		same->u32 (4, sameSmoothing);
@@ -628,6 +702,9 @@ bool EditedMesh::applyEditMesh (const ModifierStack::Entry& entry, std::string& 
 		if (!kept.alive (f))
 			continue;
 		Face face = m_faces[f];
+		std::array<uint32_t, 3> received = face.v;
+		for (uint32_t& v : received)
+			v = renumbered.empty () ? v : renumbered[v];
 		for (size_t c = 0; c < 3; ++c)
 		{
 			const uint32_t v = corners.chunk ? corners.at (3 * n + c) : kUnchanged;
@@ -640,6 +717,13 @@ bool EditedMesh::applyEditMesh (const ModifierStack::Entry& entry, std::string& 
 				face.t[c] = t;
 			if (face.v[c] >= nv || (m_mapped && face.t[c] >= m_uvs.size ()))
 				return fail (err, "index out of range in block 0x2780 or 0x2781");
+		}
+		// Une face degeneree est sa propre inverse : la rotation passe d'abord.
+		if (face.inverted && !isRotated (received, face.v))
+		{
+			if (!isRotated ({{ received[0], received[2], received[1] }}, face.v))
+				return fail (err, "face corners replaced over a mirror");
+			face.inverted = false;
 		}
 		if (ids.chunk)
 		{
@@ -655,6 +739,7 @@ bool EditedMesh::applyEditMesh (const ModifierStack::Entry& entry, std::string& 
 			const uint32_t groups = smoothing.chunk ? smoothing.at (f) : sameSmoothing;
 			m_regrouped = m_regrouped || face.smoothing != groups;
 			face.smoothing = groups;
+			face.unsmoothed = false;
 		}
 		m_faces[n++] = face;
 	}
@@ -667,7 +752,6 @@ bool EditedMesh::applyEditMesh (const ModifierStack::Entry& entry, std::string& 
 		face.smoothing = newFaces.at (5 * i + 3);
 		face.flags = newFaces.at (5 * i + 4);
 		face.t = m_mapped ? newUvFaces.triple (i) : Point {{ 0, 0, 0 }};
-		face.ungrouped = false;
 		for (size_t c = 0; c < 3; ++c)
 			if (face.v[c] >= nv || (m_mapped && face.t[c] >= m_uvs.size ()))
 				return fail (err, "index out of range in block 0x2775 or 0x2776");
@@ -683,8 +767,10 @@ bool EditedMesh::applyXForm (const Scene& scene, const ModifierStack::Entry& ent
 		return false;
 	if (m_vertices.empty ())
 		return true;
-	if (m_edited)
-		return fail (err, "applied to the result of an Edit Mesh");
+	if (m_selected)
+		return fail (err, "applied to a selection of an Edit Mesh");
+	if (x.mirrored && m_turned)
+		return fail (err, "mirror over a Normal");
 
 	std::array<double, 3> low, high;
 	for (size_t i = 0; i < m_vertices.size (); ++i)
@@ -713,6 +799,26 @@ bool EditedMesh::applyXForm (const Scene& scene, const ModifierStack::Entry& ent
 		for (size_t k = 0; k < 3; ++k)
 			p[k] = asBits ((float)moved[k]);
 	}
+	if (x.mirrored)
+		for (Face& f : m_faces)
+			f.inverted = !f.inverted;
+	return true;
+}
+
+// Retourne toutes les faces : seul effet etabli.
+bool EditedMesh::applyNormal (const Scene& scene, const ModifierStack::Entry& entry, std::string& err)
+{
+	constexpr uint16_t types[2] = { kInteger, kInteger };   // unifier, retourner
+	ParamValues values {};
+	if (!isKnownStill (entry, err) || !readParamBlock (scene, entry.modifier->find (0x2034), 0, types, 2, values, err))
+		return false;
+	if (values[0] != 0 || values[1] != 1)
+		return fail (err, "unknown settings");
+	if (m_selected)
+		return fail (err, "applied to a selection of an Edit Mesh");
+	for (Face& f : m_faces)
+		f.turn ();
+	m_turned = true;
 	return true;
 }
 
@@ -753,20 +859,29 @@ bool EditedMesh::build (const Scene& scene, const ModifierStack& stack, const Me
 	for (const ModifierStack::Entry& e : stack.entries)
 	{
 		const bool ok = e.kind == ModifierKind::editMesh ? applyEditMesh (e, err)
-			: e.kind == ModifierKind::xform ? applyXForm (scene, e, err) : isKnownUvwMap (e, err);
+			: e.kind == ModifierKind::xform ? applyXForm (scene, e, err)
+			: e.kind == ModifierKind::normal ? applyNormal (scene, e, err) : isKnownStill (e, err);
 		if (!ok)
 			return fail (err, std::string (nameOf (e.kind)) + ": " + err);
-		m_edited = m_edited || e.kind == ModifierKind::editMesh;
 		remapped = remapped || e.kind == ModifierKind::uvwMap;
+		if (e.kind == ModifierKind::smooth)
+			for (Face& f : m_faces)
+				f.unsmoothed = true;
 	}
 	if (m_faces.empty ())
 		return fail (err, "mesh without faces once edited");
+	for (Face& f : m_faces)
+		if (f.inverted)
+			f.turn ();
+	const auto add = [&note] (const std::string& text) { note += (note.empty () ? "" : "; ") + text; };
 	const auto ungrouped = std::count_if (m_faces.begin (), m_faces.end (), [] (const Face& f) { return f.ungrouped; });
 	if (ungrouped != 0)
-		note = "Edit Mesh: smoothing groups of " + std::to_string (ungrouped) + " face(s) not stored, those before the edit used"
-		     + (m_regrouped ? " although it changes others" : "");
+		add ("Edit Mesh: smoothing groups of " + std::to_string (ungrouped) + " face(s) not stored, those before the edit used"
+		     + (m_regrouped ? " although it changes others" : ""));
 	if (remapped)
-		note += std::string (note.empty () ? "" : "; ") + "UVW Map not converted, its textures may be missing or differ";
+		add ("UVW Map not converted, its textures may be missing or differ");
+	if (std::any_of (m_faces.begin (), m_faces.end (), [] (const Face& f) { return f.unsmoothed; }))
+		add ("Smooth not converted, its shading may differ");
 	store ();
 	return true;
 }

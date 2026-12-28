@@ -11,26 +11,27 @@
 //
 // Il n'existe ni specification publique ni bibliotheque libre de reference :
 // ce lecteur a ete ecrit a partir de l'OBSERVATION de fichiers .max (format de
-// donnees, aucun code ni SDK Autodesk). Il ne lit que ce qui est STOCKE tel
-// quel dans le fichier ; ce que 3ds Max recalcule a l'ouverture est hors de
-// portee. Le conteneur est commun (max_file.h) ; la suite depend de la version,
+// donnees, aucun code ni SDK Autodesk). Il lit ce qui est STOCKE dans le
+// fichier ; de ce que 3ds Max recalcule a l'ouverture, il ne refait que les
+// primitives et les modificateurs cites ci-dessous. Le conteneur est commun (max_file.h) ; la suite depend de la version,
 // donnee par le nom de la table des classes.
 //
 // 3ds Max R1 et R2, 1997-1999 (ClassDirectory, ClassDirectory2) -- max_legacy.cpp,
 // max_legacy_edit_mesh.cpp, max_legacy_transform.cpp, max_legacy_primitives.cpp et
 // max_legacy_materials.cpp :
 //   lu       : MeshObject et Editable Mesh (sommets, faces, UV, ID de materiau,
-//              groupes de lissage), Box et Tube a un segment, eventuellement sous des
-//              modificateurs Edit Mesh et XForm, qui sont APPLIQUES ; transformations du noeud et de ses parents
-//              APPLIQUEES, materiaux Standard et Multi/Sub-Object en MaterialPbr, cartes de
+//              groupes de lissage), Box, Tube, Cylinder et demi-Sphere, eventuellement sous des
+//              modificateurs Edit Mesh, XForm et Normal, qui sont APPLIQUES ; transformations
+//              du noeud et de ses parents APPLIQUEES, materiaux Standard et Multi/Sub-Object en MaterialPbr, cartes de
 //              diffuse et d'opacite (Bitmap, Mask, Composite) cherchees a cote du
 //              .max puis dans maps/ ; relief en carte de normales, avec les
 //              tangentes du maillage ;
-//   SIGNALE  : UVW Map, dont le plaquage n'est pas refait : l'objet est rendu, sa
-//              texture peut manquer ou differer. Autres classes d'objets (cameras,
+//   SIGNALE  : UVW Map, dont le plaquage n'est pas refait, et Smooth, dont les groupes de
+//              lissage ne le sont pas : l'objet est rendu, sa texture ou son ombrage peut
+//              differer. Autres classes d'objets (cameras,
 //              lumieres, assistants, autres primitives), tout autre MODIFICATEUR, tout
-//              Edit Mesh, XForm, Box ou Tube dont une donnee n'est pas comprise, Box
-//              et Tube sans materiau : l'objet est IGNORE, jamais rendu sous sa forme
+//              Edit Mesh, XForm, Normal ou primitive dont une donnee n'est pas comprise, Box
+//              sans materiau et au nom par defaut : l'objet est IGNORE, jamais rendu sous sa forme
 //              de base ; autres canaux de carte, autres classes de carte,
 //              animation, textures absentes.
 //

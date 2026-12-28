@@ -34,6 +34,7 @@ bool isPrs (const ClassKey& k);
 struct XForm
 {
 	Transform transform;
+	bool mirrored = false;   // determinant negatif
 	std::array<float, 6> box {{ 0, 0, 0, 0, 0, 0 }};
 };
 

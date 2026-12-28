@@ -208,9 +208,10 @@ def legacy_tools(r2):
                    leaf(0x5000, u32s(0x10 if name == 'Grille' else 0)))
 
     def legacy_node(name, parent, obj, mtl, pos, quat=(0, 0, 0, 1), scale=(1, 1, 1), offset=(0, 0, 0)):
+        """`scale` : trois facteurs, suivis ou non du quaternion de leur axe."""
         prs = add('PRS', leaf(0x2034, u32s(add('Position', leaf(0x2503, f32s(*pos))),
                                            add('Rotation', leaf(0x2504, f32s(*quat))),
-                                           add('Scale', leaf(0x2505, f32s(*scale, 0, 0, 0, 1))))))
+                                           add('Scale', leaf(0x2505, f32s(*(*scale, 0, 0, 0, 1)[:7]))))))
         me = len(objects)
         refs = leaf(0x2035, u32s(16, 0, prs, 1, obj, 3, mtl)) if r2 else leaf(0x2034, u32s(prs, obj, -1, mtl))
         return add('Node', refs, leaf(0x0960, u32s(me if parent is None else parent, 0)),
@@ -517,10 +518,10 @@ def stored(m):
 
 def edit(m, clones=(), del_v=(), new_v=(), moves=None, del_f=(), corners=None, uv_corners=None, ids=None,
          groups=None, new_f=(), new_t=(), new_tf=(), kind=5, flags=0x14000000, selected=None, topology=None, data=None,
-         matrix_flags=0, context=None):
+         matrix_flags=0, context=None, more=()):
     """Contexte d'un Edit Mesh pour le maillage `m`, comptes deduits. `groups` : liste, ou
     entier commun. `topology`, `data` et `context` remplacent ({id: octets}) ou retirent
-    (None) des blocs."""
+    (None) des blocs ; `more` en ajoute aux donnees."""
     nv = len(m['V']) + len(clones) - len(del_v) + len(new_v)
     nk = len(m['F']) - len(del_f)
     t = {0x2820: u32s(len(m['V'])), 0x2810: u32s(len(m['F']))}
@@ -548,7 +549,7 @@ def edit(m, clones=(), del_v=(), new_v=(), moves=None, del_f=(), corners=None, u
     around.update(context or {})
     return node(0x2500, *[leaf(k, around[k]) for k in (0x2510, 0x2511) if around[k] is not None],
                 node(0x2512, *[leaf(k, v) for k, v in d.items() if v is not None],
-                     *([node(0x2750, leaf(0x2700, selected))] if selected else []),
+                     *([node(0x2750, leaf(0x2700, selected))] if selected else []), *more,
                      *([] if data and 0x2765 in data else [node(0x2765, *[leaf(k, v) for k, v in t.items() if v is not None])])),
                 leaf(0x2513, around[0x2513]))
 
@@ -641,6 +642,17 @@ def edit_scene():
     for name, modifier in (('LevelThree', edit_modifier(level=b'\3\0')), ('Named', edit_modifier([(0x0100, utf16('jh'))]))):
         put(name, derived([add(None, modifier)], [edit(r)], plain))
         put(name + '=', plain)
+    # Selections nommees : leurs noms dans le modificateur, leurs bits dans les donnees.
+    def named(cid, *names):
+        return node(cid, *[x for i, n in enumerate(names) for x in (leaf(0x2809, utf16(n)), leaf(0x2810, u32s(i)))])
+
+    def members(cid, count, *bits):
+        return node(cid, *[x for i, b in enumerate(bits) for x in (node(0x2849, leaf(0x2700, u32s(count, b))),
+                                                                   leaf(0x2850, u32s(i)))])
+
+    put('NamedSets', derived([add(None, edit_modifier(((0x0100, b''),), b'\0\0', named(0x2805, 'ridge'), named(0x2806, 'left', 'right')))],
+                             [edit(r, moves=moves, more=[members(0x2845, 6, 0x12), members(0x2846, 4, 3, 12)])], plain))
+    put('NamedSets=', add(None, stored(ridge(V=[tuple(a + b for a, b in zip(v, d)) for v, d in zip(V, moves)]))))
     # Edit Mesh vide : ses comptes sont quelconques.
     unused = {'kind': 0, 'data': {0x3000: None}, 'topology': {**dict.fromkeys((0x3010, 0x3020, 0x3030, 0x2840)),
                                                              0x2820: u32s(0x08279BB0), 0x2810: u32s(77)}}
@@ -700,13 +712,15 @@ def edit_scene():
             ('NoMatrix', r, {'context': {0x2510: None}}),
             ('ShortBox', r, {'context': {0x2511: bytes(20)}})):
         case(name, base, [edit(base, **k)])
+    case('NamedEdgeBits', r, [edit(r, more=[members(0x2847, 9, 1)])])
     case('BadBaseUv', ridge(TF=[(0, 1, 6)] * 4), [edit(r)])
     for name, modifier in (('FullInner', edit_modifier([(0x0100, bytes(2))])),
                            ('NoInner', edit_modifier([])),
                            ('LeafInner', node(EDIT_MESH, leaf(0x39BF, bytes(6)), leaf(0x2800, bytes(2)))),
                            ('LongLevel', edit_modifier(level=bytes(4))),
                            ('OtherLevel', edit_modifier(level=b'\4\0')),
-                           ('CrowdedModifier', edit_modifier((), b'\0\0', leaf(0x2800, bytes(2))))):
+                           ('NamedEdges', edit_modifier(((0x0100, b''),), b'\0\0', named(0x2807, 'rim'))),
+                           ('CrowdedModifier', edit_modifier((), b'\0\0', *[leaf(0x2800, bytes(2))] * 3))):
         put(name, derived([add(None, modifier)], [edit(r)], plain))
     bare_context = edit(r)[6:]
     put('CrowdedContext', derived([editor], [node(0x2500, bare_context, leaf(0x2513, u32s(0)))], plain))
@@ -740,13 +754,16 @@ def repeated_edit_scene():
     return node(0x2003, *objects)
 
 
-# ---------- XForm, UVW Map, Box et Tube ----------
+# ---------- XForm, UVW Map et primitives ----------
 
 STACK_CLASSES = EDIT_CLASSES + [
     ('XForm', 0x25215824, 0, 0x0810), ('UVW Map', 0xF72B1, 0, 0x0810),
     ('Box', 0x10, 0, 0x0010), ('Tube', 0x7B21, 0, 0x0010), ('Sphere', 0x11, 0, 0x0010),
     ('Bezier Position', 0x2008, 0, 0x900B), ('TCB Rotation', 0x442313, 0, 0x900C),
-    ('Linear Rotation', 0x2003, 0, 0x900C), ('Bezier Scale', 0x2010, 0, 0x900D)]
+    ('Linear Rotation', 0x2003, 0, 0x900C), ('Bezier Scale', 0x2010, 0, 0x900D),
+    ('Normal', 0xF8614, 0, 0x0810), ('Smooth', 0xF8613, 0, 0x0810),
+    ('Smooth Rotation', 0x2009, 0, 0x900C), ('TCB Position', 0x442312, 0, 0x900B),
+    ('Cylinder', 0x12, 0, 0x0010), ('Boolean', 0x387BB2BB, 0, 0x0010)]
 S = {name: len(LEGACY) + i for i, (name, *_rest) in enumerate(STACK_CLASSES)}
 
 
@@ -774,14 +791,78 @@ def bounds(V):
     return [min(v[k] for v in V) for k in range(3)] + [max(v[k] for v in V) for k in range(3)]
 
 
-def box_mesh(length, width, height):
-    """Les six cotes, chacun par ses quatre coins : (coins, groupe, ID)."""
-    V = [(x * width / 2, y * length / 2, z * height) for z in (0, 1) for y in (-1, 1) for x in (-1, 1)]
+def box_mesh(length, width, height, ny=1, nx=1, nz=1):
+    """Les six cotes, chacun par ses carreaux : (coins, groupe, ID). `height` negative : boite
+    vers le bas, carreaux vus de l'autre cote, ID du dessus et du dessous echanges."""
+    V, rank = [], {}
+
+    def add(x, y, z):
+        rank[x, y, z] = len(V)
+        V.append((width * (x / nx - 0.5), length * (y / ny - 0.5), height * z / nz))
+
+    for z in (0, nz):
+        for y in range(ny + 1):
+            for x in range(nx + 1):
+                add(x, y, z)
+    outline = ([(x, 0) for x in range(nx)] + [(nx, y) for y in range(ny)]
+               + [(x, ny) for x in range(nx, 0, -1)] + [(0, y) for y in range(ny, 0, -1)])
+    for z in range(1, nz):
+        for x, y in outline:
+            add(x, y, z)
+    under, over = (0, 1) if height < 0 else (1, 0)
+    tiles = [([(x, y, 0), (x, y + 1, 0), (x + 1, y + 1, 0), (x + 1, y, 0)], 2, under) for y in range(ny) for x in range(nx)]
+    tiles += [([(x, y, nz), (x + 1, y, nz), (x + 1, y + 1, nz), (x, y + 1, nz)], 4, over) for y in range(ny) for x in range(nx)]
+    outline.append((0, 0))
+    first = 0
+    for count, group, mid in ((nx, 32, 4), (ny, 16, 3), (nx, 32, 5), (ny, 64, 2)):
+        for z in range(nz):
+            for p, q in list(zip(outline, outline[1:]))[first:first + count]:
+                tiles.append(([(*p, z), (*q, z), (*q, z + 1), (*p, z + 1)], group, mid))
+        first += count
     F = []
-    for (a, b, c, d), group, mid in (((0, 2, 3, 1), 2, 1), ((4, 5, 7, 6), 4, 0), ((0, 1, 5, 4), 32, 4),
-                                     ((1, 3, 7, 5), 16, 3), ((3, 2, 6, 7), 32, 5), ((2, 0, 4, 6), 64, 2)):
-        F += [(a, b, c, group, mid), (c, d, a, group, mid)]
+    for corners, group, mid in tiles:
+        a, b, c, d = (rank[p] for p in corners)
+        F += [(b, a, c, group, mid), (d, c, a, group, mid)] if height < 0 else [(a, b, c, group, mid), (c, d, a, group, mid)]
     return {'V': V, 'F': F, 'T': None}
+
+
+def around(sides, radius, z, first=0, way=1):
+    """Anneau de sommets ; `first` et le tour de `way` cote en degres."""
+    return [(radius * math.cos(math.radians(first + way * 360 * j / sides)),
+             radius * math.sin(math.radians(first + way * 360 * j / sides)), z) for j in range(sides)]
+
+
+def cylinder_mesh(radius, height, sides, caps=1, levels=1, ids=(1, 2, 0)):
+    """Du centre du dessous a celui du dessus. `ids` : dessous, cotes, dessus."""
+    steps = [(radius * (i + 1) / caps, 0, 1, ids[0]) for i in range(caps)]
+    steps += [(radius, height * (i + 1) / levels, 8, ids[1]) for i in range(levels)]
+    steps += [(radius * i / caps, height, 1, ids[2]) for i in range(caps - 1, 0, -1)]
+    V, F, n = [(0, 0, 0)], [], sides
+    for i, (r, z, group, mid) in enumerate(steps):
+        here = len(V)
+        V += around(n, r, z, way=-1 if height < 0 else 1)
+        for j in range(n):
+            k = (j + 1) % n
+            F += [(0, here + k, here + j, group, mid)] if i == 0 else [
+                (here - n + j, here + k, here + j, group, mid), (here - n + j, here - n + k, here + k, group, mid)]
+    last = len(V)
+    F += [(last, last - n + j, last - n + (j + 1) % n, 1, ids[2]) for j in range(n)]
+    return {'V': V + [(0, 0, height)], 'F': F, 'T': None}
+
+
+def dome_mesh(radius, sides, first=90, ids=(1, 0)):
+    """Du sommet a l'equateur, puis au centre de la base. `ids` : dome, base."""
+    V, F, n = [(0, 0, radius)], [], sides
+    for i, tilt in enumerate([360 * k / n for k in range(1, n // 4 + 1)] + [90]):
+        here = len(V)
+        V += around(n, radius * math.sin(math.radians(tilt)), radius * math.cos(math.radians(tilt)), first)
+        for j in range(n):
+            k = (j + 1) % n
+            F += [(0, here + j, here + k, 1, ids[0])] if i == 0 else [
+                (here - n + j, here + j, here + k, 1, ids[0]), (here - n + j, here + k, here - n + k, 1, ids[0])]
+    last = len(V)
+    F += [(last, last - n + (j + 1) % n, last - n + j, 2, ids[1]) for j in range(n)]
+    return {'V': V + [(0, 0, 0)], 'F': F, 'T': None}
 
 
 def tube_mesh(outer, inner, height, sides):
@@ -863,6 +944,15 @@ def modifiers_scene():
              real(0.0), real(0.0), integer(0)]
         return [changed.get('p%d' % i, x) for i, x in enumerate(v)]
 
+    def cylinder(radius=2.0, height=5.0, sides=6, caps=1, levels=1, version=b'\3\0', more=(), **changed):
+        v = [real(radius), real(height), integer(levels), integer(caps), integer(sides), boolean(1), integer(0),
+             real(0.0), real(0.0), integer(0)]
+        return shape('Cylinder', parameters([changed.get('p%d' % i, x) for i, x in enumerate(v)], version=version), *more)
+
+    def sphere(radius=3.0, sides=16, version=b'\2\0', more=(leaf(0x0100, b''),), **changed):
+        v = [real(radius), integer(sides), boolean(1), real(0.5), integer(0), integer(0), integer(0)]
+        return shape('Sphere', parameters([changed.get('p%d' % i, x) for i, x in enumerate(v)], version=version), *more)
+
     r = ridge()
     V = r['V']
     plain = add(None, stored(r))
@@ -902,7 +992,106 @@ def modifiers_scene():
     put('NamedXForm', derived([xform(V, move=(1, 0, 0), own=(node(0x39BF, leaf(0x0100, utf16('jh'))),))], plain),
         ridge(V=moved(V, move=(1, 0, 0))))
 
+    # Echelle inegale selon des axes inclines : A S At, chaque facteur le long de son axe.
+    def stretched(points, scale, axis=(0, 0, 1), degrees=0):
+        return [turn(axis, degrees, [s * x for s, x in zip(scale, turn(axis, -degrees, v))]) for v in points]
+
+    def turned(m):
+        """Les memes faces, vues de l'autre cote."""
+        return dict(m, F=[(a, c, b, g, i) for a, b, c, g, i in m['F']], TF=[(a, c, b) for a, b, c in m['TF']])
+
+    tilt, uneven = {'axis': diagonal, 'degrees': 40}, (1.5, 0.5, 2.0)
+    put('Uneven', derived([xform(V, move=(1, -2, 3), axis=(1, 0, 0), degrees=30, scale=uneven, scale_axis=max_quat(diagonal, 40))],
+                          plain),
+        ridge(V=moved(stretched(V, uneven, **tilt), move=(1, -2, 3), axis=(1, 0, 0), degrees=30)))
+    put('UnevenZ', derived([xform(V, scale=(1, 1, 0.999))], plain), ridge(V=stretched(V, (1, 1, 0.999))))
+    # Miroir : les sommets passent de l'autre cote, les faces regardent toujours dehors.
+    through = moved(V, scale=-1.0)
+    mirror = {'scale': (-1, -1, -1)}
+    put('MirroredThrough', derived([xform(V, **mirror)], plain), turned(ridge(V=through)))
+    put('MirroredUneven', derived([xform(V, scale=(-1.5, -0.5, -2.0), scale_axis=max_quat(diagonal, 40))], plain),
+        turned(ridge(V=stretched(through, uneven, **tilt))))
+    put('MirroredTwice', derived([xform(V, **mirror), xform(through, **mirror)], plain), r)
+    whole_editor = add(None, edit_modifier(level=b'\0\0'))
+    # Le sommet deplace sort de la boite recue : celle du XForm est celle du maillage edite.
+    raise_top = [(0, 0, 0)] * 5 + [(0, 0, 3)]
+    raised = V[:5] + [(V[5][0], V[5][1], V[5][2] + 3)]
+    put('XFormOverEdit', derived([(whole_editor, edit(r, moves=raise_top)), xform(raised, scale=(2, 2, 2))], plain),
+        ridge(V=moved(raised, scale=2.0)))
+    # Une face creee apres le miroir garde l'enroulement qu'elle y a recu.
+    fin = {'new_v': [(-1, 0, -3)], 'new_f': [(1, 4, 6, 4, 3)], 'new_t': [(0.25, 0.5, 0)], 'new_tf': [(1, 4, 6)]}
+    flipped = turned(ridge(V=through))
+    put('MirroredThenEdited', derived([xform(V, **mirror), (whole_editor, edit(r, **fin))], plain),
+        ridge(V=through + fin['new_v'], F=flipped['F'] + fin['new_f'], T=r['T'] + fin['new_t'], TF=flipped['TF'] + fin['new_tf']))
+    # Faces 0 et 1 remises a l'endroit par l'auteur, coins 2 et 3 simplement tournes : les
+    # premieres restent telles quelles, les autres sont redressees.
+    back = [(a, c, b) for a, b, c, _g, _i in r['F'][:2]] + [(b, c, a) for a, b, c, _g, _i in r['F'][2:]]
+    put('MirroredThenTurned', derived([xform(V, **mirror), (whole_editor, edit(ridge(T=None), corners=back))], add(None, stored(ridge(T=None)))),
+        ridge(V=through, T=None, F=[(a, c, b, g, i) for a, b, c, g, i in r['F'][:2]] + [(b, a, c, g, i) for a, b, c, g, i in r['F'][2:]]))
+    # De meme quand des sommets supprimes decalent les numeros : le 0, porte par la seule face 0
+    # et la face 1, disparait avec elles.
+    after = [(b - 1, a - 1, c - 1) for a, b, c, _g, _i in r['F'][2:]]
+    put('MirroredThenTrimmed', derived([xform(V, **mirror), (whole_editor, edit(ridge(T=None), del_f=[0, 0], del_v=[0], corners=after))],
+                                       add(None, stored(ridge(T=None)))),
+        ridge(V=through[1:], T=None, F=[(*c, 1, f[4]) for c, f in zip(after, r['F'][2:])]))
+    # Une face degeneree est a la fois tournee et inversee : elle compte pour tournee.
+    sliver = ridge(T=None, F=r['F'] + [(0, 0, 1, 4, 3)])
+    put('MirroredSliver', derived([xform(V, **mirror), (whole_editor, edit(sliver, corners=[f[:3] for f in r['F']] + [(0, 1, 0)]))],
+                                  add(None, stored(sliver))),
+        dict(sliver, V=through, F=[(a, c, b, g, i) for a, b, c, g, i in r['F']] + [(0, 0, 1, 4, 3)]))
+    # Un Edit Mesh laisse au niveau 0 leve la selection du precedent.
+    put('SelectedThenWhole', derived([(editor, edit(r)), (whole_editor, edit(r)), xform(V, move=(1, 0, 0))], plain),
+        ridge(V=moved(V, move=(1, 0, 0))))
+    # Un Edit Mesh vide aussi.
+    unused = {'kind': 0, 'data': {0x3000: None}, 'topology': dict.fromkeys((0x3010, 0x3020, 0x3030, 0x2840))}
+    put('SelectedThenEmpty', derived([(editor, edit(r)), (whole_editor, edit(r, **unused)), xform(V, move=(1, 0, 0))], plain),
+        ridge(V=moved(V, move=(1, 0, 0))))
+    put('SmoothTurn', derived([xform(V, axis=(0, 1, 0), degrees=20, rotation_class='Smooth Rotation')], plain),
+        ridge(V=moved(V, axis=(0, 1, 0), degrees=20)))
+    put('TcbMove', derived([xform(V, parts={0: controller('TCB Position', 0x2503, (1, 0, 0))})], plain),
+        ridge(V=moved(V, move=(1, 0, 0))))
+    # Parent ecrase en Z, enfant a l'echelle inverse : le residu d'axe du parent ne compte pas.
+    press = legacy_node('Press', 0, dummy, -1, (0, 0, 0), scale=(1, 1, 1e-22, 1e-15, 0, 0, 1))
+    legacy_node('Pressed', press, plain, multi, (0, 0, 0), scale=(1, 1, 1e22))
+    legacy_node('Pressed=', 0, plain, multi, (0, 0, 0))
+
+    # Un axe au-dessus du bruit compte, meme infime : l'echelle inverse de l'enfant le revele.
+    tiny = math.degrees(2e-9)
+    lean = legacy_node('Lean', 0, dummy, -1, (0, 0, 0), scale=(1, 1, 1e-7, *max_quat((1, 0, 0), tiny)))
+    legacy_node('Leaning', lean, plain, multi, (0, 0, 0), scale=(1, 1, 1e7))
+    legacy_node('Leaning=', 0, add(None, stored(ridge(V=stretched([(x, y, 1e7 * z) for x, y, z in V], (1, 1, 1e-7), (1, 0, 0), tiny)))),
+                multi, (0, 0, 0))
+
+    # ---- Normal et Smooth
+    def still(cls, values, flags=0x10000100, matrix=52, own=(header,), link=None, version=b'\1\0'):
+        """Modificateur sans effet sur les sommets ; sa boite n'est pas celle du maillage."""
+        block = parameters(values, version=version, spacer=()) if link is None else link
+        return (add(None, node(S[cls], leaf(0x2034, u32s(block)), *own)),
+                node(0x2500, leaf(0x2510, bytes(matrix)), leaf(0x2511, f32s(*[7] * 6)), leaf(0x2513, u32s(flags))))
+
+    def normal(unify=0, flip=1, version=b'\0\0', **k):
+        return still('Normal', [integer(unify), integer(flip)], version=version, **k)
+
+    def smooth(**k):
+        return still('Smooth', [integer(1), real(0.5236), integer(0), integer(0)], **k)
+
+    put('NormalFlip', derived([normal()], plain), turned(r))
+    put('NormalTwice', derived([normal(), normal(flags=0x14000000, version=bytes(4))], plain), r)
+    put('MirroredThenNormal', derived([xform(V, **mirror), normal()], plain), turned(ridge(V=through)))
+    put('NormalThenMoved', derived([normal(), (whole_editor, edit(r, moves=lift))], plain), turned(ridge(V=lifted(V))))
+    put('NormalThenShifted', derived([normal(), xform(V, move=(1, 0, 0))], plain), turned(ridge(V=moved(V, move=(1, 0, 0)))))
+    # Sous un noeud lui-meme en miroir.
+    for name, stages in (('MirroredNode', [xform(V, **mirror)]), ('MirroredNormalNode', [xform(V, **mirror), normal()])):
+        for suffix, obj in (('', derived(stages, plain)), ('=', add(None, stored(turned(ridge(V=through)))))):
+            legacy_node(name + suffix, 0, obj, multi, (3.0, 0, 0), scale=(-1, 1, 1))
+    put('Smoothed', derived([smooth()], plain), r)
+    put('SmoothedOver', derived([smooth(), (whole_editor, edit(r, groups=8))], plain),
+        ridge(F=[(a, b, c, 8, i) for a, b, c, _g, i in r['F']]))
+    # La derniere face recue n'a pas de groupes dans 0x2840 : ceux du Smooth manquent encore.
+    put('SmoothedPartly', derived([smooth(), (whole_editor, edit(r, del_f=[0]))], plain), ridge(F=r['F'][1:], TF=r['TF'][1:]))
+
     # ---- UVW Map
+    put('MappedOwn', derived([mapping(flags=0x140, own=(header, leaf(0x0100, b'')))], plain), r)
     put('Mapped', derived([mapping(), mapping(flags=0x14000000), mapping(flags=0x100)], plain), r)
     put('MappedBetween', derived([(editor, edit(r, moves=lift)), mapping(flags=0x10000100),
                                   (editor, edit(r, del_f=[0]))], plain),
@@ -918,6 +1107,12 @@ def modifiers_scene():
     put('Tube', tube, tube_mesh(3.0, 2.0, 4.0, 5))
     put('TubeSwapped', shape('Tube', parameters(tube_values(6.0, 1.0, 2.0, 24))), tube_mesh(6.0, 1.0, 2.0, 24))
     put('TubeTriangle', shape('Tube', parameters(tube_values(sides=3))), tube_mesh(3.0, 2.0, 4.0, 3))
+    # Sous un Edit Mesh : 16 ou 24 cotes, le plus grand rayon d'abord.
+    for name, sides in (('TubeEdited', 16), ('TubeEditedFine', 24)):
+        c = tube_mesh(3.0, 2.0, 4.0, sides)
+        put(name, derived([(editor, edit(c, moves=[(0, 0, 0)] * (4 * sides - 1) + [(0, 0, -1)]))],
+                          shape('Tube', parameters(tube_values(3.0, 2.0, sides=sides)))),
+            dict(c, V=c['V'][:-1] + [(*c['V'][-1][:2], -1.0)]))
     put('BoxMoved', derived([xform(b['V'], move=(0, 0, 7))], box), dict(b, V=moved(b['V'], move=(0, 0, 7))))
     keep = [(0, 0, 0)] * 7 + [(1, 1, 1)]
     put('BoxEdited', derived([(editor, edit(b, moves=keep, groups=0))], box),
@@ -926,6 +1121,44 @@ def modifiers_scene():
     whole = {'del_f': [0] * 12, 'del_v': [0] * 8, 'new_v': V, 'new_f': r['F']}
     put('BoxReplaced', derived([(editor, edit(b, new_t=r['T'], new_tf=r['TF'], **whole))], box), r)
     put('BoxReplacedBare', derived([(editor, edit(b, **whole))], box), ridge(T=None))
+
+    # Hauteur negative, plusieurs segments.
+    put('BoxDown', shape('Box', parameters(box_values(height=-4.0))), box_mesh(2.0, 3.0, -4.0))
+    cut = {'p3': integer(2), 'p4': integer(3), 'p5': integer(3)}
+    put('BoxCut', shape('Box', parameters(box_values(**cut))), box_mesh(2.0, 3.0, 4.0, 2, 3, 3))
+    put('BoxCutDown', shape('Box', parameters(box_values(height=-4.0, **cut))), box_mesh(2.0, 3.0, -4.0, 2, 3, 3))
+    c = box_mesh(2.0, 3.0, 4.0, 2, 3, 3)
+    put('BoxCutMoved', derived([xform(c['V'], move=(0, 0, 7))], shape('Box', parameters(box_values(**cut)))),
+        dict(c, V=moved(c['V'], move=(0, 0, 7))))
+    d = box_mesh(2.0, 3.0, -4.0)
+    put('BoxDownEdited', derived([(editor, edit(d, moves=keep))], shape('Box', parameters(box_values(height=-4.0)))),
+        dict(d, V=d['V'][:7] + [tuple(x + 1 for x in d['V'][7])]))
+
+    put('Cylinder', cylinder(), cylinder_mesh(2.0, 5.0, 6))
+    put('CylinderDown', cylinder(height=-5.0, sides=7), cylinder_mesh(2.0, -5.0, 7))
+    put('CylinderTriangle', cylinder(sides=3), cylinder_mesh(2.0, 5.0, 3))
+    put('CylinderCaps', cylinder(caps=2), cylinder_mesh(2.0, 5.0, 6, 2))
+    put('CylinderCut', cylinder(caps=3, levels=4), cylinder_mesh(2.0, 5.0, 6, 3, 4))
+    put('CylinderFirst', cylinder(version=u32s(3)), cylinder_mesh(2.0, 5.0, 6, ids=(0, 0, 0)))
+    c = cylinder_mesh(2.0, 5.0, 6, 2)
+    lifted_top = [(0, 0, 0)] * (len(c['V']) - 1) + [(0, 0, 1)]
+    put('CylinderEdited', derived([(editor, edit(c, moves=lifted_top))], cylinder(caps=2)),
+        dict(c, V=c['V'][:-1] + [(0, 0, 6.0)]))
+    # ID de materiau du Cylinder gardes, puis fixes par l'Edit Mesh.
+    c = cylinder_mesh(2.0, 5.0, 6)
+    put('CylinderUnderMap', derived([mapping()], cylinder()), c)
+    put('CylinderRepainted', derived([(editor, edit(c, ids=[3 << 5] * len(c['F'])))], cylinder()),
+        dict(c, F=[(*f[:4], 3) for f in c['F']]))
+    grey = standard('Grey', (0.5, 0.5, 0.5), [])
+    put('CylinderOneMaterial', cylinder(), mtl=grey)
+    put('SphereOneMaterial', sphere(more=()), mtl=grey)
+    put('Sphere', sphere(), dome_mesh(3.0, 16))
+    put('SphereUneven', sphere(sides=14), dome_mesh(3.0, 14))
+    put('SphereSmallest', sphere(sides=4), dome_mesh(3.0, 4))
+    put('SpherePlain', sphere(more=()), dome_mesh(3.0, 16, first=0, ids=(0, 0)))
+    c = dome_mesh(3.0, 16)
+    put('SphereEdited', derived([(editor, edit(c, moves=[(1, 0, 0), (0, 1, 0)] + [(0, 0, 0)] * (len(c['V']) - 2)))], sphere()),
+        dict(c, V=[(1, 0, 3.0), tuple(a + b for a, b in zip(c['V'][1], (0, 1, 0)))] + c['V'][2:]))
 
     # Refus. Le motif attendu est dans tu_cgmesh_io_max.cpp.
     nan, inf = float('nan'), float('inf')
@@ -939,11 +1172,15 @@ def modifiers_scene():
             ('WithMatrix', {'context': [leaf(0x2510, bytes(52))]}),
             ('Animated', {'parts': {0: controller('Bezier Position', 0x2503, (0, 0, 0), leaf(0x2522, bytes(8)))}}),
             ('AnimatedTurn', {'parts': {1: controller('TCB Rotation', 0x2504, (0, 0, 0, 1), leaf(0x2524, bytes(8)))}}),
-            ('Uneven', {'scale': (1, 1.001, 1)}),
-            ('UnevenZ', {'scale': (1, 1, 0.999)}),
             ('Mirrored', {'scale': (-1, 1, 1)}),
-            ('MirroredThrough', {'scale': (-1, -1, -1)}),
+            ('MirroredTwoAxes', {'scale': (-1, 1, -1)}),
+            ('MirroredXY', {'scale': (-1, -1, 1)}),
+            ('LongAxis', {'scale': (1, 2, 3), 'scale_axis': (3, 0, 0, 4)}),
+            ('NullAxis', {'scale': (1, 2, 3), 'scale_axis': (0, 0, 0, 0)}),
             ('Flattened', {'scale': (0, 0, 0)}),
+            ('FlattenedOneAxis', {'scale': (1, 0, 1)}),
+            ('ShrunkOneAxis', {'scale': (1, 1, 1e-7)}),
+            ('SwollenMirror', {'scale': (-1, -1e7, -1)}),
             ('LowBox', {'box': low}),
             ('HighBox', {'box': high}),
             ('NanBox', {'box': [nan] * 6}),
@@ -984,6 +1221,7 @@ def modifiers_scene():
     spoiled = V[:5] + [(nan, 0, 0)]
     put('NanVertex', derived([xform(V)], add(None, stored(ridge(V=spoiled)))))
     put('XFormAfterEdit', derived([(editor, edit(r)), xform(V)], plain))
+    put('XFormOnStaleBox', derived([(whole_editor, edit(r, moves=raise_top)), xform(V)], plain))
     far = moved(V, move=(3e38, 0, 0))
     put('OverflowingTwice', derived([xform(V, move=(3e38, 0, 0)), xform(far, move=(3e38, 0, 0))], plain))
     # Listes de references doubles, contradictoires, incoherentes ; fin de pile absente ou double.
@@ -1006,18 +1244,44 @@ def modifiers_scene():
     # Boite d'un maillage vide, telle que dans les fichiers.
     put('XFormAfterEmptied', derived([(editor, edit(r, del_f=[0] * 4, del_v=[0] * 6)),
                                       xform(V, box=[1e30] * 3 + [-1e30] * 3)], plain))
-    for name, k in (('MapFlags', {'flags': 0x40}), ('MapMatrix', {'matrix': 48}), ('MapBox', {'box': 20}),
+    for name, k in (('MapFlags', {'flags': 0x10000200}), ('MapText', {'own': [header, leaf(0x0100, b'jh')]}), ('MapMatrix', {'matrix': 48}), ('MapBox', {'box': 20}),
                     ('MapContextBlock', {'context': [leaf(0x2512, b'')]}), ('MapHeader', {'own': [node(0x39BF)]}),
                     ('MapOwnBlock', {'own': [leaf(0x2800, bytes(2))]})):
         put(name, derived([mapping(**k)], plain))
+    put('NormalFlags', derived([normal(flags=0x10000200)], plain))
+    put('NormalMatrix', derived([normal(matrix=48)], plain))
+    put('NormalText', derived([normal(own=(header, leaf(0x0100, b'')))], plain))
+    put('NormalUnify', derived([normal(unify=1)], plain))
+    put('NormalNoFlip', derived([normal(flip=0)], plain))
+    put('NormalOff', derived([normal(flags=0x10000140)], plain))
+    put('NormalVersion', derived([normal(version=b'\1\0')], plain))
+    put('NormalNoBlock', derived([normal(link=dummy)], plain))
+    put('NormalOnSelection', derived([(editor, edit(r)), normal()], plain))
+    put('NormalThenMirrored', derived([normal(), xform(V, **mirror)], plain))
+    put('NormalTextOnly', derived([(add(None, node(S['Normal'], header, leaf(0x0100, b''))), normal()[1])], plain))
+    put('NormalThenUvs', derived([normal(), (whole_editor, edit(r, uv_corners=r['TF']))], plain))
+    # Faces inversees par l'auteur apres un miroir, mais sur d'autres sommets : toutes detachees,
+    # ou un seul sommet remplace.
+    bare = ridge(T=None)
+    flip = [(a, c, b) for a, b, c, _g, _i in r['F']]
+    put('MirroredThenDetached', derived([xform(V, **mirror), (whole_editor, edit(bare, clones=range(6), corners=[tuple(x + 6 for x in t) for t in flip]))],
+                                        add(None, stored(bare))))
+    put('MirroredThenWelded', derived([xform(V, **mirror), (whole_editor, edit(bare, clones=[5], corners=[tuple(6 if x == 5 else x for x in t) for t in flip]))],
+                                      add(None, stored(bare))))
+    put('SmoothFlags', derived([smooth(flags=1)], plain))
+    put('SmoothMatrix', derived([smooth(matrix=48)], plain))
+    keep = (SAME,) * 3
+    put('NormalThenCorners', derived([normal(), (whole_editor, edit(r, corners=[keep, keep, keep, (2, SAME, SAME)]))], plain))
     put('UvOnKeptBox', derived([(editor, edit(b, new_v=V[:3], new_f=[(8, 9, 10, 0, 0)], new_t=r['T'],
                                               new_tf=[(0, 1, 2)]))], box))
     put('PartlyReplaced', derived([(editor, edit(b, del_f=[0] * 11, new_f=[(0, 1, 2, 0, 0)], new_t=r['T'],
                                                  new_tf=[(0, 1, 2)]))], box))
 
-    for name, k in (('BoxNegative', {'height': -4.0}), ('BoxNegativeLength', {'length': -2.0}), ('BoxFlat', {'width': 0.0}),
+    for name, k in (('BoxNegativeWidth', {'width': -4.0}), ('BoxNegativeLength', {'length': -2.0}), ('BoxFlat', {'width': 0.0}),
                     ('BoxNan', {'length': nan}), ('BoxInfinite', {'height': inf}), ('BoxHuge', {'width': 2e7}),
-                    ('BoxSegments3', {'p3': integer(2)}), ('BoxSegments4', {'p4': integer(2)}), ('BoxSegments5', {'p5': integer(0)}),
+                    ('BoxNoHeight', {'height': 0.0}), ('BoxNanHeight', {'height': nan}), ('BoxDeep', {'height': -2e7}),
+                    ('BoxSegments3', {'p3': integer(0)}), ('BoxSegments4', {'p4': integer(1001)}),
+                    ('BoxSegments5', {'p5': integer(0xFFFFFFFF)}), ('BoxCrowded', {'p3': integer(300), 'p4': integer(300)}),
                     ('BoxMapped', {'p6': integer(1)}), ('BoxAnimated', {'p1': None}), ('BoxOddType', {'p0': integer(2)}),
                     ('BoxLongValue', {'p2': leaf(0x0100, f32s(1, 1))})):
         put(name, shape('Box', parameters(box_values(**k))))
@@ -1040,21 +1304,51 @@ def modifiers_scene():
                     ('TubeSliced', {'p7': integer(1)}), ('TubeFrom', {'p8': real(1.0)}), ('TubeTo', {'p9': real(1.0)}),
                     ('TubeMapped', {'p10': integer(1)}), ('TubeSmoothType', {'p6': integer(1)})):
         put(name, shape('Tube', parameters(tube_values(**k))))
-    put('BadBoxUnderMap', derived([mapping()], shape('Box', parameters(box_values(height=-1.0)))))
+    put('BadBoxUnderMap', derived([mapping()], shape('Box', parameters(box_values(width=-1.0)))))
+    for name, k in (('CylinderNegative', {'radius': -2.0}), ('CylinderThin', {'radius': 0.0}), ('CylinderNan', {'radius': nan}),
+                    ('CylinderFlat', {'height': 0.0}), ('CylinderInfinite', {'height': -inf}), ('CylinderNanHeight', {'height': nan}),
+                    ('CylinderTwoSides', {'sides': 2}), ('CylinderHostile', {'sides': 0xFFFFFFFF}),
+                    ('CylinderNoLevel', {'levels': 0}), ('CylinderNoCap', {'caps': 0}), ('CylinderManyCaps', {'caps': 1001}),
+                    ('CylinderManyLevels', {'levels': 0xFFFFFFFF}), ('CylinderCrowded', {'sides': 1000, 'caps': 51}),
+                    ('CylinderFacets', {'p5': boolean(0)}), ('CylinderSliced', {'p6': integer(1)}),
+                    ('CylinderFrom', {'p7': real(1.0)}), ('CylinderTo', {'p8': real(1.0)}), ('CylinderMapped', {'p9': integer(1)}),
+                    ('CylinderVersion', {'version': b'\1\0'}), ('CylinderOwnBlock', {'more': (leaf(0x0100, b''),)})):
+        put(name, cylinder(**k))
+    for name, k in (('SphereNegative', {'radius': -3.0}), ('SphereInfinite', {'radius': inf}), ('SphereThreeSides', {'sides': 3}),
+                    ('SphereHostile', {'sides': 0xFFFFFFFF}), ('SphereCrowded', {'sides': 800}), ('SphereFacets', {'p2': boolean(0)}),
+                    ('SphereWhole', {'p3': real(0.0)}), ('SphereLess', {'p3': real(0.6)}), ('SphereNan', {'p3': real(nan)}),
+                    ('SphereSquashed', {'p4': integer(1)}), ('SphereBased', {'p5': integer(1)}), ('SphereMapped', {'p6': integer(1)}),
+                    ('SphereVersion', {'version': b'\3\0'}), ('SphereText', {'more': (leaf(0x0100, bytes(4)),)}),
+                    ('SphereTurned', {'more': (), 'sides': 14})):
+        put(name, sphere(**k))
+    # Rangs des sommets et des faces non etablis : rien ne peut les designer.
+    put('BoxCutEdited', derived([mapping(), (editor, edit(box_mesh(2.0, 3.0, 4.0, 2, 3, 3)))], shape('Box', parameters(box_values(**cut)))))
+    for name, k in (('CylinderCapsEdited', {'caps': 3}), ('CylinderLevelsEdited', {'levels': 2})):
+        put(name, derived([(editor, edit(cylinder_mesh(2.0, 5.0, 6, **k)))], cylinder(**k)))
+    for name, a, sides in (('TubeSidesEdited', 3.0, 20), ('TubeSwappedEdited', 2.0, 16)):
+        put(name, derived([(editor, edit(tube_mesh(3.0, 2.0, 4.0, sides)))],
+                          shape('Tube', parameters(tube_values(a, 5.0 - a, sides=sides)))))
+    put('SpherePlainEdited', derived([(editor, edit(dome_mesh(3.0, 16)))], sphere(more=())))
 
-    # Sans materiau : reperes de construction. Un maillage ordinaire, lui, reste.
-    put('Helper', box, mtl=-1)
-    put('TubeHelper', tube, mtl=-1)
-    put('BoxOnDummy', box, mtl=dummy)
-    put('BoxOnNothing', box, mtl=0x7FFFFFF)
-    put('Twin', box, mtl=-1)
-    put('Twin', box, mtl=-1)
-    put('HelperUnderMap', derived([mapping()], box), mtl=-1)
+    # Une Box sans materiau et au nom par defaut est un repere de construction.
+    put('Box01', box, mtl=-1)
+    put('Tube01', tube, mtl=-1)
+    put('Cylinder01', cylinder(), mtl=-1)
+    put('Sphere01', sphere(), mtl=-1)
+    put('Box02', box, mtl=dummy)
+    put('Box03', box, mtl=0x7FFFFFF)
+    put('Box04', box, mtl=-1)
+    put('Box04', box, mtl=-1)
+    put('Box05', derived([mapping()], box), mtl=-1)
+    # Une Box nommee, une autre primitive et un maillage ordinaire restent. "Box" sans chiffres
+    # est un nom choisi.
+    for name in ('Box1b', 'Box', 'BoxTop', 'Tube06'):
+        put(name, box, mtl=-1)
     put('Unpainted', plain, mtl=-1)
-    ball = add(None, node(S['Sphere'], leaf(0x2034, u32s(dummy))))
-    put('BallEdited', derived([(editor, edit(r))], ball))
+    union = add(None, node(S['Boolean'], leaf(0x2034, u32s(dummy))))
+    put('UnionEdited', derived([(editor, edit(r))], union))
     for i in range(7):
-        put('Ball%d' % i, ball)
+        put('Union%d' % i, union)
     return node(0x2003, *objects)
 
 
