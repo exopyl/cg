@@ -429,11 +429,13 @@ congés du fût et les cannelures et +25 747 pour la colonnade, données compris
 `meshDataCreased`, qui rend `groups` et `materials` comme `graphMeshData`, vides pour une forme sans matériau ; la page en
 tire sa légende (`js/legend.js`, commun aux pages `church`, `temple` et `tholos`), et son sélecteur de couleur ne sert qu'à
 `Materials` = `No`. `Greek Temple` et `Tholos` rendent leurs matières de même, au réglage `Materials` = `Yes`, qui n'est pas
-leur défaut : leurs pages l'appliquent à l'ouverture (`INITIAL`).
+leur défaut : leurs pages l'appliquent à l'ouverture (`INITIAL`). Depuis le 2026-12-28, la catégorie contient aussi
+`Romanesque Basilica` (`parameterized_romanesque_basilica.h`, grammaire `romanesque-basilica/v2` ;
+`src/cgarchi/docs/romanesque_basilica_implementation.md`), servie par `basilica.html`.
 
-Pages servies par `index.html` : **treize** générateurs — formes paramétriques, fenêtre gothique,
-rosace gothique (`rose.html`, partage de la catégorie `"gothic"` : `js/gothic_catalog.js`), cinq ordres, temple grec (`temple.html`), tholos (`tholos.html`), église romane (`church.html`), micro architecture, image to puzzle, blocs pixelisés, extrusion SVG, texte 3D, et le
-graphe nodal (seul à charger son module dans un Web Worker). Onze partagent `js/shell.js` ;
+Pages servies par `index.html` : **quatorze** générateurs — formes paramétriques, fenêtre gothique,
+rosace gothique (`rose.html`, partage de la catégorie `"gothic"` : `js/gothic_catalog.js`), cinq ordres, temple grec (`temple.html`), tholos (`tholos.html`), église romane (`church.html`), basilique romane (`basilica.html`), micro architecture, image to puzzle, blocs pixelisés, extrusion SVG, texte 3D, et le
+graphe nodal (seul à charger son module dans un Web Worker). Douze partagent `js/shell.js` ;
 l'extrusion SVG est un gabarit (`js/template.js`).
 
 ### 15.4 Deep-link
@@ -444,6 +446,7 @@ Les query strings de capture automatisée sont conservées : `?shape=Torus` sur 
 `?Type=1&Order=1&Columns=24` sur `tholos.html` (une seule forme, pas de `shape` ; la page ouvre sur `Type=1&Roof=1&Materials=0`),
 `?Monument=2&Interior=0` sur `temple.html` (de même ; la page ouvre sur `Interior=1&Materials=0`),
 `?Belfry=1&Bays=5&Materials=1` sur `church.html` (de même),
+`?Bays=7&Nave%20width=10&Materials=1` sur `basilica.html` (de même),
 `?shape=Classical%20Column&Order=3` sur `orders.html` (un paramètre ENUM se donne par son indice :
 `Order` 0 à 4 = toscan, dorique, ionique, corinthien, composite). Les paramètres sont
 maintenant appliqués **avant** le premier rendu (`setShape(..., {deepLink:true})`), au lieu de

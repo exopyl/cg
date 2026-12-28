@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Basilique romane — maker</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <aside class="panel" id="panel">
+    <div id="pageControls">
+      <section class="group">
+        <div class="btnrow" id="views">
+          <button data-view="west">Façade</button>
+          <button data-view="east">Chevet</button>
+          <button data-view="south">Côté sud</button>
+        </div>
+      </section>
+      <section class="group legend" id="legend" hidden></section>
+      <section class="group">
+        <p class="hint-sm">Basilique romane charpentée, en mètres : une nef à grandes arcades
+          et fenêtres hautes, deux bas-côtés sous appentis, une abside voûtée en
+          cul-de-four, sans copier un édifice précis. L'intérieur est construit, sans
+          les fermes de la charpente.</p>
+        <p class="hint-sm">La nef compte <code>Bays</code> travées de
+          <code>Bay length</code> ; <code>Pier width</code> est la largeur des piles.
+          <code>Pilaster projection</code>, <code>Impost projection</code> et
+          <code>Buttress projection</code> à 0 : ni dosserets, ni tailloirs, ni
+          contreforts.</p>
+        <p class="hint-sm"><code>Clerestory sill</code> est l'appui des fenêtres hautes,
+          au-dessus du toit des bas-côtés. <code>Roof slope</code> de 0,32 à 0,49
+          correspond aux toits de tuiles (18 à 26°) ; plus de pente relève ce toit, et
+          demande des fenêtres et des murs plus hauts.</p>
+        <p class="hint-sm"><code>Materials</code> : une couleur par matière ; sur
+          <code>No</code>, le modèle est uni et suit « Couleur du modèle ».</p>
+        <p class="hint-sm">Une combinaison impossible, comme des arcades plus hautes que
+          l'appentis ou une abside plus large que la nef, est refusée : le message en
+          donne la raison.</p>
+      </section>
+    </div>
+  </aside>
+
+  <main id="viewer" class="viewer">
+    <div id="viewerHint" class="hint">Chargement du module…</div>
+  </main>
+
+  <script type="module" src="./js/pages/basilica.js"></script>
+</body>
+</html>

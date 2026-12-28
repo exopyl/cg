@@ -1,13 +1,16 @@
 #pragma once
 
 // ============================================================================
-//  Bibliotheque de grammaire `roman` : petite eglise romane
+//  Bibliotheque de grammaire `roman` : eglise et basilique romanes
 // ============================================================================
 //
 // Declaree hors du noyau des grammaires (shape_grammar_core_library.h), qui
-// n'en connait que la declaration. Grammaire :
-// data/grammar_romanesque_church.grammar (romanesque-church/v2). Registre des
-// conventions : src/cgarchi/docs/romanesque_church_implementation.md, RM-n.
+// n'en connait que la declaration. Grammaires et registres des conventions
+// (src/cgarchi/docs) :
+//   data/grammar_romanesque_church.grammar (romanesque-church/v2),
+//       romanesque_church_implementation.md, RM-n ;
+//   data/grammar_romanesque_basilica.grammar (romanesque-basilica/v2),
+//       romanesque_basilica_implementation.md, RB-n.
 //
 // Repere de l'eglise : +X a l'est (chevet), +Y au nord, Z vertical, sol a
 // z = 0, longueurs en metres. La grammaire calcule les cotes ; les terminaux
@@ -27,9 +30,10 @@
 //                         hauteurFenetre m, ebrasement ratio, tableau ratio
 //                         [, nombreFenetres 1]]
 //                      [, cloches polygone m, largeurCloche m, hauteurCloche m]
+//                      [, arcades polygone m, largeurArcade m, hauteurArcade m]
 //                      [, largeurPortail m, hauteurPortail m, ressauts 1,
 //                         ressaut m]
-//                      [, abside m]
+//                      [, abside m] [, sousToit m]
 //                      [, horsToit polygone m, nombreHorsToit 1] }
 //                         mur droit perce (StraightWallMesh, romanesque_wall.h).
 //                         `face` : cote du parement exterieur, "nord", "sud",
@@ -37,8 +41,8 @@
 //                         nord et au sud, x a l'est et a l'ouest). Contours en
 //                         (u, z), u = x ou y, l'arete 0 -> 1 au pied ;
 //                         `contourInterieur` absent : celui de l'exterieur.
-//                         `fenetres`, `cloches` : un point (axe, appui) par
-//                         baie ; `nombreFenetres`, de 0 au nombre de points :
+//                         `fenetres`, `cloches`, `arcades` : un point (axe,
+//                         appui) par baie, droite pour les deux dernieres ; `nombreFenetres`, de 0 au nombre de points :
 //                         seuls les premiers sont perces (tous par defaut ; une
 //                         liste vide n'est pas du langage). Portail d'axe u = 0, au
 //                         pied du mur ; les cotes sont celles du passage.
@@ -48,7 +52,10 @@
 //                         `abside` > 0 : le parement exterieur est en enduit a
 //                         moins de `abside` du portail, le long d'un cintre aux
 //                         segments du couronnement (OffsetArch) ; 0 : nulle
-//                         part. `horsToit` : ligne au-dessus de laquelle le
+//                         part. `sousToit` > 0 : le parement exterieur est en
+//                         enduit sous cette hauteur, d'un about du pied a
+//                         l'autre, et en moellon au-dessus ; 0 : nulle part ;
+//                         refuse avec `abside` > 0. `horsToit` : ligne au-dessus de laquelle le
 //                         parement interieur est en moellon ; `nombreHorsToit` :
 //                         0, pas de ligne, ou le nombre de ses points (defaut) ;
 //                         toute autre valeur est refusee.
@@ -114,12 +121,18 @@ LibraryDeclaration RomanLibrary ();
 // Texte de data/grammar_romanesque_church.grammar, embarque a la construction.
 std::string_view RomanesqueChurchGrammarText ();
 
+// Texte de data/grammar_romanesque_basilica.grammar, embarque a la construction.
+std::string_view RomanesqueBasilicaGrammarText ();
+
 // Grammaire `text` chargee contre un registre qui ne contient que `roman` ;
 // `source` nomme le document dans les erreurs. Leve GrammarError.
 std::shared_ptr<const GrammarTree> LoadRomanGrammar (std::string_view text, const std::string &source);
 
 // Grammaire romanesque-church/v2 embarquee, chargee une fois.
 std::shared_ptr<const GrammarTree> RomanesqueChurchGrammar ();
+
+// Grammaire romanesque-basilica/v2 embarquee, chargee une fois.
+std::shared_ptr<const GrammarTree> RomanesqueBasilicaGrammar ();
 
 // Plages de faces et matiere des pieces de `roman` parmi `parts` ; vide si l'instance
 // a un parametre `materiaux` qui vaut "non". Leve std::invalid_argument

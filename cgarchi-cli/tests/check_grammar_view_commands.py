@@ -218,6 +218,7 @@ def check_refusals(c: Checks) -> None:
             ("tholos/v2", ("materiaux=oui",), "tholos/v2", "piece 0 de 'tholos.revolution'"),
             ("romanesque-church/v2", (), "romanesque-church/v2", "piece 0 de 'roman.sol'"),
             ("romanesque-church/v2", ("materiaux=non",), "romanesque-church/v2", "piece 0 de 'roman.sol'"),
+            ("romanesque-basilica/v2", (), "romanesque-basilica/v2", "piece 0 de 'roman.sol'"),
             (source, ("tambour=1",), "melange/v2", "piece 1 de 'tholos.revolution'")):
         with open(glb, "wb") as f:
             f.write(b"present")

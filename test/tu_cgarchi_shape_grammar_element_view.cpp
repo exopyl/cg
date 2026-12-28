@@ -250,9 +250,11 @@ TEST (TEST_cgarchi_shape_grammar_element_view, a_piece_that_cannot_be_classed_is
 	EXPECT_EQ (Refusal ({Part ("boites.boite", {}, 0)}), "piece 0 de 'boites.boite' : terminal sans classe d'element");
 }
 
-TEST (TEST_cgarchi_shape_grammar_element_view, the_tholos_and_the_church_are_refused)
+TEST (TEST_cgarchi_shape_grammar_element_view, the_tholos_and_the_romanesque_buildings_are_refused)
 {
 	EXPECT_NE (Refusal (Derived (TholosGrammar (), {}).Parts ()).find ("' : terminal sans classe d'element"), std::string::npos);
+	EXPECT_NE (Refusal (Derived (RomanesqueBasilicaGrammar (), {}).Parts ()).find ("' : terminal sans classe d'element"),
+	           std::string::npos);
 	EXPECT_NE (Refusal (Derived (RomanesqueChurchGrammar (), {}).Parts ()).find ("' : terminal sans classe d'element"),
 	           std::string::npos);
 }

@@ -60,6 +60,11 @@ catalogues et leur sérialisation.
   `shape_grammar_roman.h`), en mètres ; vingt-trois réglages, ceux de la grammaire ; refus rendus comme ceux de la
   tholos. Une matière par face (`romanesque_materials.h`), sauf au réglage `Materials` = `No`. Ses murs percés de baies en plein cintre, droits ou en demi-cylindre, sont des volumes fermés
   (`romanesque_wall.h`). Conventions, contrôles et limites : `docs/romanesque_church_implementation.md` ;
+- **basilique romane au catalogue** : « Romanesque Basilica » (`parameterized_romanesque_basilica.h`,
+  `shape.romanesque.basilica`), nef à grandes arcades et fenêtres hautes, deux bas-côtés sous appentis, une abside, dérivée
+  de la grammaire embarquée `romanesque-basilica/v2` (`data/grammar_romanesque_basilica.grammar`, même bibliothèque
+  `roman`), en mètres ; vingt-cinq réglages, ceux de la grammaire ; refus et matières comme ceux de l'église.
+  Conventions, contrôles et limites : `docs/romanesque_basilica_implementation.md` ;
 - **catalogues** : `GothicParametricShapes()`, `ClassicalParametricShapes()` et `RomanesqueParametricShapes()`. Une
   forme paramétrique gothique, classique ou romane s'ajoute à l'une de ces trois listes ; la réunion avec celle de `cgmesh` se lit chez le consommateur,
   `cggraph_nodes::CatalogShapes()` (`src/cggraph/nodes/shapes/shape_catalog.h`). Chaque entrée porte aussi son

@@ -1,0 +1,133 @@
+#pragma once
+
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <cgarchi/shape_grammar_core.h>   // GrammarParameters
+#include "parameterized_shapes.h"         // ParameterizedMesh, Mesh
+
+namespace cgarchi
+{
+
+// ---------------------------------------------------------------------------
+// Basilique romane charpentee (« Romanesque Basilica », shape.romanesque.basilica)
+// ---------------------------------------------------------------------------
+//
+// Enveloppe dediee de la grammaire embarquee romanesque-basilica/v2
+// (shape_grammar_roman.h ; conventions : src/cgarchi/docs/
+// romanesque_basilica_implementation.md). Chaque reglage plat est un parametre de
+// la grammaire, de meme domaine et de meme defaut :
+//
+//   Nave width           largeur          4 .. 14 m     defaut 9
+//   Aisle width          basCote          1,5 .. 8 m    defaut 4,2
+//   Bay length           travee           2 .. 8 m      defaut 5,2
+//   Bays                 travees          2 .. 12       defaut 5
+//   Pier width           pile             0,5 .. 3 m    defaut 1,1
+//   Wall thickness       epaisseur        0,5 .. 2 m    defaut 0,9
+//   Nave wall height     hauteur          6 .. 25 m     defaut 13
+//   Aisle wall height    hauteurBasCote   3 .. 14 m     defaut 6,4
+//   Roof slope           pente            0,2 .. 1,2    defaut 0,4
+//   Arcade springing     naissance        1 .. 10 m     defaut 3,85
+//   Pilaster projection  dosseret         0 .. 0,5 m    defaut 0,15 ; 0 : aucun
+//   Impost projection    imposte          0 .. 0,3 m    defaut 0,08 ; 0 : aucun
+//   Apse diameter        abside           2 .. 12 m     defaut 7
+//   Apse height          hauteurAbside    1,5 .. 14 m   defaut 6
+//   Apse windows         fenetresAbside   0 .. 3        defaut 3
+//   Window width         fenetre          0,15 .. 2 m   defaut 0,9
+//   Window ratio         elancement       1 .. 4        defaut 2,4
+//   Clerestory sill      appuiHaut        2 .. 20 m     defaut 9,1
+//   Aisle window sill    appuiBasCote     0,5 .. 12 m   defaut 3,4
+//   Window splay         ebrasement       1 .. 2,5      defaut 1,7
+//   Portal width         portail          0,8 .. 4 m    defaut 2
+//   Portal orders        ressauts         0 .. 3        defaut 2
+//   Buttress projection  saillie          0 .. 1 m      defaut 0,3 ; 0 : aucun
+//   Segments             segments         32 .. 512     defaut 96
+//   Materials            materiaux        Yes (oui), No (non)
+//
+// Une saillie (Pilaster, Impost, Buttress projection) entre 0 et 0,01 m est
+// portee a 0,01 m, minimum de la grammaire.
+//
+// Materials = Yes : chaque face porte l'un des cinq materiaux de
+// romanesque_materials.h. No : aucun materiau, modele uni. Le volume est le meme ;
+// trois parements sont decoupes autrement (les murs de nef et le mur est).
+//
+// Un reel est ecrit par ShortestFloatText (parameterized_tholos.h) : aux defauts,
+// la derivation est celle de `cgarchi-cli grammar romanesque-basilica/v2`, au bit
+// pres. Le maillage est en metres : +X a l'est, +Y au nord, Z vertical, sol a z = 0.
+//
+// Le produit des bornes admet des combinaisons que la grammaire refuse (arcades
+// plus hautes que l'appentis, abside plus large que la nef...) : Regenerate rend
+// alors un maillage VIDE et LastError () nomme le refus, « <categorie> (<sujet>)
+// : <message> ». Une autre exception de la derivation est rapportee de meme,
+// « exception : <message> ».
+class ParameterizedRomanesqueBasilica : public ParameterizedMesh
+{
+public:
+	struct Settings
+	{
+		float naveWidth          = 9.f;
+		float aisleWidth         = 4.2f;
+		float bayLength          = 5.2f;
+		int   bays               = 5;
+		float pierWidth          = 1.1f;
+		float wallThickness      = 0.9f;
+		float naveWallHeight     = 13.f;
+		float aisleWallHeight    = 6.4f;
+		float roofSlope          = 0.4f;
+		float arcadeSpringing    = 3.85f;
+		float pilasterProjection = 0.15f;
+		float impostProjection   = 0.08f;
+		float apseDiameter       = 7.f;
+		float apseHeight         = 6.f;
+		int   apseWindows        = 3;
+		float windowWidth        = 0.9f;
+		float windowRatio        = 2.4f;
+		float clerestorySill     = 9.1f;
+		float aisleWindowSill    = 3.4f;
+		float windowSplay        = 1.7f;
+		float portalWidth        = 2.f;
+		int   portalOrders       = 2;
+		float buttressProjection = 0.3f;
+		int   segments           = 96;
+		int   materials          = 0;     // 0 : oui, 1 : non
+	};
+
+	// Reglage numerique : nom du parametre de la forme, nom dans la grammaire,
+	// membre et bornes.
+	struct FloatRange { const char *name; const char *grammar; float Settings::*field; float min, max; };
+	struct IntRange { const char *name; const char *grammar; int Settings::*field; int min, max; };
+	static const std::vector<FloatRange> &FloatRanges ();
+	static const std::vector<IntRange> &IntRanges ();
+
+	ParameterizedRomanesqueBasilica ();
+	std::vector<Parameter> GetParameters () override;
+	void Regenerate () override;
+	std::string GetName () const override { return "Romanesque Basilica"; }
+
+	// Reglages courants. SetSettings les remplace sans regenerer ; Regenerate
+	// les borne en place avant de deriver.
+	const Settings &GetSettings () const { return m_settings; }
+	void SetSettings (const Settings &settings) { m_settings = settings; }
+
+	// Erreur de la derniere generation ; vide si elle a produit un maillage.
+	const std::string &LastError () const { return m_lastError; }
+
+	// Pieces emises par la derniere generation ; 0 si elle a echoue.
+	std::size_t PieceCount () const { return m_pieces; }
+
+private:
+	Settings m_settings;
+	std::string m_lastError;
+	std::size_t m_pieces = 0;
+};
+
+// Reglages bornes a leurs intervalles ; un reel non fini est remis a son defaut.
+void ClampRomanesqueBasilicaSettings (ParameterizedRomanesqueBasilica::Settings &settings);
+
+// Parametres de romanesque-basilica/v2 pour `settings`, tous ecrits. Reels finis
+// (ClampRomanesqueBasilicaSettings).
+shape_grammar::GrammarParameters RomanesqueBasilicaGrammarParameters (const ParameterizedRomanesqueBasilica::Settings &settings);
+
+} // namespace cgarchi

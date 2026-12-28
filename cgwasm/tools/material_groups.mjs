@@ -61,19 +61,28 @@ export function materialGroupFailures(label, plain, creased, names) {
 }
 
 export const CHURCH = "Romanesque Church";
-export const CHURCH_MATTERS = ["dallage", "pierre_taillee", "moellon", "enduit", "tuile"];
+export const BASILICA = "Romanesque Basilica";
 
-// Église : le groupe `dallage` contient exactement les triangles qui ne dépassent
+// Ordre de première rencontre : le mur de nef de la basilique donne d'abord son
+// parement sous l'appentis.
+export const ROMAN_MATTERS = {
+  [CHURCH]: ["dallage", "pierre_taillee", "moellon", "enduit", "tuile"],
+  [BASILICA]: ["dallage", "pierre_taillee", "enduit", "moellon", "tuile"],
+};
+
+// Église et basilique : le groupe `dallage` contient exactement les triangles qui ne dépassent
 // pas le sol (z = 0) ; ceux de `tuile` sont au-dessus de 3 m.
-export function churchMatterFailures(label, creased) {
+export function romanMatterFailures(label, creased) {
   const failures = [];
   creased.groups.forEach((g, i) => {
     const name = creased.materials[i]?.name;
     let wrong = 0;
     for (let c = g.start; c + 2 < g.start + g.count; c += 3) {
       const z = [0, 1, 2].map((k) => creased.positions[3 * creased.indices[c + k] + 2]);
-      // Le pied d'un mur est dans le plan du sol : il n'est pas du dallage.
-      const paving = Math.max(...z) <= 1e-4 && creased.normals[3 * creased.indices[c] + 2] > -0.5;
+      // Ni le pied d'un mur, dans le plan du sol, ni celui des murs à arcades, pris
+      // jusqu'à 0,1 m dans la dalle épaisse de 0,2 m, ne sont du dallage.
+      const low = Math.min(...z), sunk = low < -1e-4 && low > -0.15;
+      const paving = Math.max(...z) <= 1e-4 && !sunk && creased.normals[3 * creased.indices[c] + 2] > -0.5;
       if (name === "dallage" ? Math.max(...z) > 1e-4 : paving) wrong++;
       else if (name === "tuile" && Math.min(...z) < 3) wrong++;
     }
@@ -181,6 +190,11 @@ function selfTest() {
     ["tholos en ordre", tholosMatterFailures("", stack([-1, 0, 2], ["pierre_taillee", "dallage", "tuile"])), 0],
     ["tholos, sol en marbre", tholosMatterFailures("", stack([-1, 0, 2], ["pierre_taillee", "marbre", "tuile"])), 1],
     ["tholos, marche en tuile", tholosMatterFailures("", stack([-1, 0, 2], ["tuile", "dallage", "tuile"])), 1],
+    ["église en ordre", romanMatterFailures("", stack([0, 4, 9], ["dallage", "enduit", "tuile"])), 0],
+    ["église, sol en moellon", romanMatterFailures("", stack([0, 4, 9], ["moellon", "enduit", "tuile"])), 1],
+    ["basilique, pied de mur dans la dalle", romanMatterFailures("", stack([0, -0.1, 9], ["dallage", "enduit", "tuile"])), 0],
+    ["église, dallage en l'air", romanMatterFailures("", stack([0, 4, 9], ["dallage", "dallage", "tuile"])), 1],
+    ["église, tuile basse", romanMatterFailures("", stack([0, 2, 9], ["dallage", "tuile", "tuile"])), 1],
     ["temple en ordre", templeMatterFailures("", "Parthenon", stack([0, 50, 90], ["pierre_piree", "marbre_pentelique", "marbre_paros"])), 0],
     ["temple, fondation en haut", templeMatterFailures("", "Hephaistos", stack([0, 50], ["marbre_pentelique", "poros"])), 1],
     ["temple, tuiles en bas", templeMatterFailures("", "Parthenon", stack([0, 50, 20], ["pierre_piree", "marbre_pentelique", "marbre_paros"])), 1],

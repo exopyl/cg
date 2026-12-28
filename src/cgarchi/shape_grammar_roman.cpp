@@ -142,17 +142,20 @@ void Uniform (PieceOutput &out, const Mesh &mesh, Matter matter)
 	out.Piece (mesh, FaceMatters (mesh.GetNFaces (), matter));
 }
 
-FaceMatters WallMatters (const std::vector<romanesque::WallFace> &faces, Matter inner)
+// `outer` et `inset` : les deux parties du parement exterieur, celle du sommet 0
+// du contour et l'autre.
+FaceMatters WallMatters (const std::vector<romanesque::WallFace> &faces, Matter inner, Matter outer = Matter::Rubble,
+                         Matter inset = Matter::Plaster)
 {
 	FaceMatters matters;
 	matters.reserve (faces.size ());
 	for (const romanesque::WallFace face : faces)
 		switch (face)
 		{
-		case romanesque::WallFace::Outer:
+		case romanesque::WallFace::Outer: matters.push_back (outer); break;
 		case romanesque::WallFace::InnerBeyond:
 		case romanesque::WallFace::Edge: matters.push_back (Matter::Rubble); break;
-		case romanesque::WallFace::OuterInset: matters.push_back (Matter::Plaster); break;
+		case romanesque::WallFace::OuterInset: matters.push_back (inset); break;
 		case romanesque::WallFace::Inner: matters.push_back (inner); break;
 		case romanesque::WallFace::Bay: matters.push_back (Matter::CutStone); break;
 		}
@@ -191,10 +194,14 @@ void DoWall (const TerminalCall &call, PieceOutput &out)
 			                                                Positive (call, "hauteurFenetre"), Positive (call, "ebrasement"),
 			                                                Positive (call, "tableau"), wall.thickness, arch));
 	}
-	if (Group (call, {"cloches", "largeurCloche", "hauteurCloche"}))
-		for (const Point2 &p : Points (call, "cloches"))
-			wall.bays.push_back (romanesque::StraightBay (p[0], p[1], Positive (call, "largeurCloche") / 2.0,
-			                                              Positive (call, "hauteurCloche"), wall.thickness, arch));
+	const auto straightBays = [&] (const char *points, const char *width, const char *height) {
+		if (Group (call, {points, width, height}))
+			for (const Point2 &p : Points (call, points))
+				wall.bays.push_back (romanesque::StraightBay (p[0], p[1], Positive (call, width) / 2.0, Positive (call, height),
+				                                              wall.thickness, arch));
+	};
+	straightBays ("cloches", "largeurCloche", "hauteurCloche");
+	straightBays ("arcades", "largeurArcade", "hauteurArcade");
 	if (Group (call, {"largeurPortail", "hauteurPortail", "ressauts", "ressaut"}))
 	{
 		if (wall.outer.empty ())
@@ -225,9 +232,25 @@ void DoWall (const TerminalCall &call, PieceOutput &out)
 		}
 	}
 	const Matter inner = MatterArgument (call, 1);
+	Matter outer = Matter::Rubble, inset = Matter::Plaster;
+	if (Given (call, "sousToit"))
+	{
+		const double height = Value (call, "sousToit");
+		if (height < 0.0 || (height > 0.0 && !wall.outerInset.empty ()))
+			Refuse (call, "sousToit < 0, ou donne avec abside");
+		if (height > 0.0)
+		{
+			if (wall.outer.size () < 3)
+				Refuse (call, "contour de moins de 3 sommets");
+			// La partie basse porte le sommet 0 du contour : elle est `outer`.
+			wall.outerInset = {{wall.outer[0][0], height}, {wall.outer[1][0], height}};
+			outer = Matter::Plaster;
+			inset = Matter::Rubble;
+		}
+	}
 	std::vector<romanesque::WallFace> faces;
 	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return romanesque::StraightWallMesh (wall, place, &faces); });
-	out.Piece (*mesh, WallMatters (faces, inner));
+	out.Piece (*mesh, WallMatters (faces, inner, outer, inset));
 }
 
 void DoApse (const TerminalCall &call, PieceOutput &out)
@@ -431,8 +454,10 @@ LibraryDeclaration RomanLibrary ()
 	     Key ("fenetres", "m", false, ArgumentForm::Polygon), Key ("nombreFenetres", "1", false), Key ("largeurFenetre", "m", false),
 	     Key ("hauteurFenetre", "m", false), Key ("ebrasement", "ratio", false), Key ("tableau", "ratio", false),
 	     Key ("cloches", "m", false, ArgumentForm::Polygon), Key ("largeurCloche", "m", false),
-	     Key ("hauteurCloche", "m", false), Key ("largeurPortail", "m", false), Key ("hauteurPortail", "m", false),
+	     Key ("hauteurCloche", "m", false), Key ("arcades", "m", false, ArgumentForm::Polygon), Key ("largeurArcade", "m", false),
+	     Key ("hauteurArcade", "m", false), Key ("largeurPortail", "m", false), Key ("hauteurPortail", "m", false),
 	     Key ("ressauts", "1", false), Key ("ressaut", "m", false), Key ("abside", "m", false),
+	     Key ("sousToit", "m", false),
 	     Key ("horsToit", "m", false, ArgumentForm::Polygon), Key ("nombreHorsToit", "1", false)},
 	    DoWall);
 	wall.positional = {PositionalParameter (Genre::Str), PositionalParameter (Genre::Str)};
@@ -478,6 +503,13 @@ std::shared_ptr<const GrammarTree> RomanesqueChurchGrammar ()
 {
 	static const std::shared_ptr<const GrammarTree> grammar =
 	    LoadRomanGrammar (RomanesqueChurchGrammarText (), "embedded:grammar_romanesque_church.grammar");
+	return grammar;
+}
+
+std::shared_ptr<const GrammarTree> RomanesqueBasilicaGrammar ()
+{
+	static const std::shared_ptr<const GrammarTree> grammar =
+	    LoadRomanGrammar (RomanesqueBasilicaGrammarText (), "embedded:grammar_romanesque_basilica.grammar");
 	return grammar;
 }
 

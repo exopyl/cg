@@ -12,6 +12,7 @@
 //   - meshDataCreased rend les triangles de meshData, et des groupes de matériau
 //     contigus et complets s'il y en a (material_groups.mjs) ; pour l'église, cinq
 //     matières nommées, aucune à `Materials` = `No`, avec chacun des clochers ;
+//     de même pour la basilique, avec le refus d'une abside plus large que la nef ;
 //     pour la tholos (types, toitures, piédestaux) et le temple grec (trois
 //     monuments sans intérieur), aucune par défaut, celles attendues à `Yes`,
 //     sur les triangles du modèle uni ;
@@ -29,7 +30,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import {
-  CHURCH, CHURCH_MATTERS, churchMatterFailures, materialGroupFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
+  BASILICA, CHURCH, ROMAN_MATTERS, romanMatterFailures, materialGroupFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
   THOLOS, tholosMatterFailures, tholosMatters,
 } from "./material_groups.mjs";
 import { paramIdFailures } from "./param_ids.mjs";
@@ -136,7 +137,7 @@ for (const name of all) {
   counts[name] = [mesh.nv, mesh.nf];
   if (!(mesh.nv > 0 && mesh.nf > 0)) failures.push(`${name} : maillage vide (nv=${mesh.nv}, nf=${mesh.nf})`);
   const creased = creasedOf(id);
-  failures.push(...materialGroupFailures(name, mesh, creased, { [CHURCH]: CHURCH_MATTERS, [THOLOS]: [], [TEMPLE]: [] }[name]));
+  failures.push(...materialGroupFailures(name, mesh, creased, { ...ROMAN_MATTERS, [THOLOS]: [], [TEMPLE]: [] }[name]));
   if (creased.groups?.length > 0) groupedShapes += 1;
   const params = JSON.parse(Module.getParams(id));
   failures.push(...paramIdFailures(name, params));
@@ -152,13 +153,32 @@ if (all.includes(CHURCH)) {
       Module.setParam(id, "Belfry", belfry);
       Module.setParam(id, "Materials", materials);
       const mesh = copy(Module.meshData(id)), creased = creasedOf(id);
-      failures.push(...materialGroupFailures(label, mesh, creased, materials === 0 ? CHURCH_MATTERS : []));
-      if (materials === 0) failures.push(...churchMatterFailures(label, creased));
+      failures.push(...materialGroupFailures(label, mesh, creased, materials === 0 ? ROMAN_MATTERS[CHURCH] : []));
+      if (materials === 0) failures.push(...romanMatterFailures(label, creased));
     }
   }
   Module.destroyShape(id);
 } else {
   failures.push(`forme absente du catalogue : ${CHURCH}`);
+}
+
+if (all.includes(BASILICA)) {
+  const id = Module.createShape(BASILICA);
+  for (const materials of [1, 0]) {
+    const label = `${BASILICA}, Materials=${materials}`;
+    Module.setParam(id, "Materials", materials);
+    const mesh = copy(Module.meshData(id)), creased = creasedOf(id);
+    failures.push(...materialGroupFailures(label, mesh, creased, materials === 0 ? ROMAN_MATTERS[BASILICA] : []));
+    if (materials === 0) failures.push(...romanMatterFailures(label, creased));
+  }
+  // Abside plus large que la nef : maillage vide, motif rendu par shapeError.
+  Module.setParam(id, "Apse diameter", 12);
+  const refused = Module.meshData(id).nf, error = Module.shapeError(id);
+  if (refused !== 0 || !error.startsWith("contrainte (abside)"))
+    failures.push(`${BASILICA} : refus attendu, ${refused} faces, « ${error} »`);
+  Module.destroyShape(id);
+} else {
+  failures.push(`forme absente du catalogue : ${BASILICA}`);
 }
 
 if (all.includes(THOLOS)) {

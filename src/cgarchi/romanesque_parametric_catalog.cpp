@@ -2,6 +2,7 @@
 
 #include <memory>
 
+#include <cgarchi/parameterized_romanesque_basilica.h>
 #include <cgarchi/parameterized_romanesque_church.h>
 
 namespace cgarchi
@@ -11,7 +12,9 @@ const std::vector<ParametricShapeEntry> &RomanesqueParametricShapes ()
 {
 	static const std::vector<ParametricShapeEntry> entries = {
 		{ "shape.romanesque.church", "Romanesque Church", "romanesque",
-		  [] () -> std::unique_ptr<IParameterized> { return std::make_unique<ParameterizedRomanesqueChurch> (); } }
+		  [] () -> std::unique_ptr<IParameterized> { return std::make_unique<ParameterizedRomanesqueChurch> (); } },
+		{ "shape.romanesque.basilica", "Romanesque Basilica", "romanesque",
+		  [] () -> std::unique_ptr<IParameterized> { return std::make_unique<ParameterizedRomanesqueBasilica> (); } }
 	};
 	return entries;
 }

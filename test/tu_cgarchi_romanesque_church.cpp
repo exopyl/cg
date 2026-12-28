@@ -613,7 +613,7 @@ TEST (TEST_cgarchi_romanesque_church, a_terminal_names_its_refusals)
 TEST (TEST_cgarchi_romanesque_church, the_catalogue_entry_mirrors_the_grammar)
 {
 	const std::vector<ParametricShapeEntry> &shapes = cgarchi::RomanesqueParametricShapes ();
-	ASSERT_EQ (shapes.size (), 1u);
+	ASSERT_EQ (shapes.size (), 2u);
 	EXPECT_STREQ (shapes[0].id, "shape.romanesque.church");
 	EXPECT_STREQ (shapes[0].name, "Romanesque Church");
 	EXPECT_STREQ (shapes[0].category, "romanesque");

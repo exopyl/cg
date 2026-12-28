@@ -227,7 +227,16 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "cloches trop larges) : la generation rend alors un maillage VIDE "
 		  "(LastError), pas une exception. Pieces fermees qui se touchent ou se "
 		  "penetrent, sans union ; Bell openings, Bell opening width et Belfry "
-		  "width sans effet si Belfry = None" }
+		  "width sans effet si Belfry = None" },
+		{ "shape.romanesque.basilica", "Basilique romane",
+		  SHAPE_CAVEAT_COMMON " Derivee de la grammaire embarquee "
+		  "romanesque-basilica/v2, en metres : nef a grandes arcades, deux "
+		  "bas-cotes, une abside, sans transept, clocher ni charpente. Le produit "
+		  "des bornes admet des combinaisons que la grammaire refuse (arcades plus "
+		  "hautes que l'appentis, fenetres hautes prises dans le toit des "
+		  "bas-cotes, abside plus large que la nef) : la generation rend alors un "
+		  "maillage VIDE (LastError), pas une exception. Pieces fermees qui se "
+		  "touchent ou se penetrent, sans union" }
 	};
 	return notes;
 }

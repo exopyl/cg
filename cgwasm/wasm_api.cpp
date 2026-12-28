@@ -70,6 +70,7 @@
 #include "parameterized_shapes.h"   // IParameterized + formes a ressource
 #include <cgarchi/parameterized_classical.h>   // ParameterizedClassicalColumn, ParameterizedClassicalColonnade (shapeWarnings, shapeError)
 #include <cgarchi/parameterized_greek_temple.h> // ParameterizedGreekTemple (shapeWarnings, shapeError, regenerate)
+#include <cgarchi/parameterized_romanesque_basilica.h> // ParameterizedRomanesqueBasilica (shapeError)
 #include <cgarchi/parameterized_romanesque_church.h>   // ParameterizedRomanesqueChurch (shapeError)
 #include <cgarchi/parameterized_tholos.h>       // ParameterizedTholos (shapeError, regenerate)
 #include <cgarchi/parameterized_gothic_rose_base.h>  // ParameterizedGothicRoseBase (shapeWarnings, shapeError, gothicExportGuard)
@@ -320,10 +321,10 @@ std::string shapeWarnings(int id)
 
 // Message d'echec de la derniere generation de la forme `id` ("" si elle a reussi,
 // ou si la forme ne rend pas d'erreur) : Classical Column, Classical Colonnade,
-// Greek Temple, Tholos, Romanesque Church, Gothic Rose Window et Gothic Rose Zones capturent l'echec de
+// Greek Temple, Tholos, Romanesque Church, Romanesque Basilica, Gothic Rose Window et Gothic Rose Zones capturent l'echec de
 // construction et rendent un maillage vide ; ce message en nomme la cause (combinaison
 // absente des donnees de la source, bloc en lacune, refus de la grammaire de la
-// tholos ou de l'eglise, combinaison hors du domaine faisable de la rose).
+// tholos, de l'eglise ou de la basilique, combinaison hors du domaine faisable de la rose).
 std::string shapeError(int id)
 {
     IParameterized* obj = find(id);
@@ -337,6 +338,8 @@ std::string shapeError(int id)
         return tholos->LastError();
     if (const auto* church = dynamic_cast<const cgarchi::ParameterizedRomanesqueChurch*>(obj))
         return church->LastError();
+    if (const auto* basilica = dynamic_cast<const cgarchi::ParameterizedRomanesqueBasilica*>(obj))
+        return basilica->LastError();
     if (const auto* rose = dynamic_cast<const cgarchi::ParameterizedGothicRoseBase*>(obj))
         return rose->LastError();
     return std::string();
@@ -1153,7 +1156,7 @@ static std::vector<float>        g_col;
 //
 // Aucun sommet n'est partage entre deux materiaux differents dans les maillages
 // produits par ExtrudedMeshBuilder (blocs de sommets disjoints par Append), donc
-// une couleur par sommet est exacte, sans duplication. Romanesque Church et Tholos
+// une couleur par sommet est exacte, sans duplication. Romanesque Church, Romanesque Basilica et Tholos
 // en partagent : leurs matieres se lisent par meshDataCreased, dont les groupes sont
 // exacts.
 bool fillVertexColors(Mesh* m, std::vector<float>& out)

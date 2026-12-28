@@ -17,7 +17,7 @@
 // (shape_grammar_roman.h) : `<id>` egal a
 // l'identifiant d'une grammaire embarquee (doric-temple/v2,
 // colonne-cinq-ordres/v2, rose-roue/v2, rose-zones/v2, tholos/v2,
-// romanesque-church/v2) la choisit, sinon l'argument est le chemin d'un fichier. Les parametres absents
+// romanesque-church/v2, romanesque-basilica/v2) la choisit, sinon l'argument est le chemin d'un fichier. Les parametres absents
 // prennent leur valeur par defaut ; les grammaires de colonne et de rose
 // n'emettent de pieces qu'avec `--param sortie=maillage`. Une grammaire qui
 // declare `uses rose` est derivee avec un RoseDerivationContext, close par
@@ -654,7 +654,8 @@ int CmdGrammar (const std::vector<std::string> &args)
 		      sg::LoadGrammar (sg::RoseWheelGrammarText (), "embedded:grammar_rose_wheel.grammar", registry),
 		      sg::LoadGrammar (sg::RoseZonesGrammarText (), "embedded:grammar_rose_zones.grammar", registry),
 		      sg::LoadGrammar (sg::TholosGrammarText (), "embedded:grammar_tholos.grammar", registry),
-		      sg::LoadGrammar (sg::RomanesqueChurchGrammarText (), "embedded:grammar_romanesque_church.grammar", registry)})
+		      sg::LoadGrammar (sg::RomanesqueChurchGrammarText (), "embedded:grammar_romanesque_church.grammar", registry),
+		      sg::LoadGrammar (sg::RomanesqueBasilicaGrammarText (), "embedded:grammar_romanesque_basilica.grammar", registry)})
 			if (which == embedded->id)
 				tree = embedded;
 		if (!tree)
