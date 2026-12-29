@@ -1,14 +1,17 @@
 #pragma once
 
 // Controles du decor de pierre communs a l'eglise et a la basilique romanes : corniches,
-// bandeaux et chaperon plaques a un parement plein, hors des tuiles, des bois, de la
-// maconnerie et les uns des autres. Tout est lu sur le maillage, jamais dans la grammaire.
+// bandeaux, chaperon, encadrements des baies et chaines d'angle plaques a un parement plein, hors
+// des tuiles, des bois, de la maconnerie, du jour des baies et les uns des autres. Tout est lu sur le
+// maillage, jamais dans la grammaire.
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <iterator>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -21,9 +24,19 @@ inline constexpr const char *kMoulding = "roman.moulure";
 inline constexpr const char *kCorbel = "roman.corbeau";
 inline constexpr const char *kRing = "roman.anneau";
 
+inline constexpr const char *kVoussoir = "roman.claveau";
+inline constexpr const char *kJambStone = "roman.piedroit";
+inline constexpr const char *kQuoin = "roman.harpe";
+
+// Pierre d'un encadrement ou d'une chaine d'angle.
+inline bool IsDressing (const std::string &terminal)
+{
+	return terminal == kVoussoir || terminal == kJambStone || terminal == kQuoin;
+}
+
 inline bool IsDecor (const std::string &terminal)
 {
-	return terminal == kMoulding || terminal == kCorbel || terminal == kRing;
+	return terminal == kMoulding || terminal == kCorbel || terminal == kRing || IsDressing (terminal);
 }
 
 struct DecorFaults
@@ -120,9 +133,13 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 	{
 		++faults.pieces;
 		const std::string &terminal = part.piece->terminal;
-		const bool cap = terminal == "roman.prisme", curved = terminal == kRing || terminal == kCorbel;
+		// Une pierre plaquee au mur de l'abside entre dans ce mur ; ailleurs, elle le touche.
+		const bool inApse = IsDressing (terminal) && std::any_of (part.piece->v.begin (), part.piece->v.end (), [&] (const V3 &p) { return p[0] > roof.centre + 0.1; });
+		const bool cap = terminal == "roman.prisme", curved = terminal == kRing || terminal == kCorbel || inApse;
 		// Contacts par normale : -x, +x, -y, +y ; ou vers l'axe de l'abside.
 		std::array<std::size_t, 4> contacts {};
+		// Points d'une pierre d'encadrement ou d'angle, au contact ou non, par plan : normale et position, en mm.
+		std::map<std::array<long, 2>, std::array<std::size_t, 2>> planes;
 		std::size_t touching = 0;
 		V3 low = part.piece->v.front (), high = low, middle {};
 		for (const V3 &p : part.piece->v)
@@ -142,7 +159,10 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 			for (const V3 &q : points)
 			{
 				++faults.tested;
-				if (solid (q))
+				const bool touches = solid (q);
+				if (IsDressing (terminal) && !curved && side (facet.n) >= 0)
+					++planes[{side (facet.n), std::lround (1e3 * Dot (facet.n, facet.p[0]))}][touches ? 0 : 1];
+				if (touches)
 				{
 					++touching;
 					if (side (facet.n) >= 0)
@@ -166,6 +186,19 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 				faults.buried += !curved && inStraight.From (in).winding > 0 ? 1 : 0;
 				faults.crossed += inDecor.From (in).winding > 1 ? 1 : 0;
 			}
+		}
+		if (IsDressing (terminal) && !curved)
+		{
+			// Le dos, ou les deux dos d'une equerre, est en entier contre le mur.
+			std::size_t backs = 0;
+			for (const auto &[plane, count] : planes)
+				if (count[0] > 0)
+				{
+					++backs;
+					faults.bared += count[1];
+				}
+			faults.loose += backs == (terminal == kQuoin ? 2u : 1u) ? 0 : 1;
+			continue;
 		}
 		faults.loose += touching == 0 ? 1 : 0;
 		if (cap || touching == 0)
@@ -204,6 +237,218 @@ Model WithDecor (Model m, Move move)
 		first += piece.f.size ();
 	}
 	return m;
+}
+
+// Baie ouverte sur le dehors, hors portail et arcades : milieu de l'appui au nu exterieur.
+struct Opening
+{
+	V3     foot {}, across {}, out {};
+	double width = 0.0, height = 0.0;
+};
+
+// Baies lues sur les murs : un appui est une face de pierre taillee tournee vers le haut, bordee par le
+// nu exterieur ; la clef est le premier sommet de l'intrados au-dessus de son milieu.
+inline std::vector<Opening> OpeningsOf (const Model &m)
+{
+	std::vector<Opening> openings;
+	const ApseRoof roof (m);
+	// Le dehors est du cote oppose a l'axe de l'edifice ; pour les murs de la tour, a celui de son toit.
+	double tower = 0.0;
+	for (const Piece &piece : m.pieces)
+		if (piece.terminal == "roman.pyramide")
+			for (const V3 &p : piece.v)
+				tower += p[0] / static_cast<double> (piece.v.size ());
+	std::size_t first = 0;
+	for (const Piece &piece : m.pieces)
+	{
+		const std::size_t from = first, to = first += piece.f.size ();
+		const bool apse = piece.terminal == "roman.abside";
+		if (piece.terminal != "roman.mur" && !apse)
+			continue;
+		if (apse)
+		{
+			const double r = m.values.at ("abside") / 2.0 + m.values.at ("epaisseur"), w = m.values.at ("fenetre");
+			double sill = 1e9;
+			for (std::size_t f = from; f < to; ++f)
+				for (const V3 &p : m.facets[f].p)
+					if (m.facets[f].matter == Matter::CutStone && m.facets[f].n[2] > 1e-3 && std::fabs (std::hypot (p[0] - roof.centre, p[1]) - r) < 1e-3)
+						sill = std::min (sill, p[2]);
+			const int n = static_cast<int> (m.values.at ("fenetresAbside"));
+			for (int k = 0; k < n; ++k)
+			{
+				const double a = (k - (n - 1) / 2.0) * 3.14159265358979323846 / (n + 1);
+				openings.push_back ({{roof.centre + r * std::cos (a), r * std::sin (a), sill}, {-std::sin (a), std::cos (a), 0.0}, {std::cos (a), std::sin (a), 0.0}, w, w * m.values.at ("elancement")});
+			}
+			continue;
+		}
+		V3 low = piece.v.front (), high = low;
+		for (const V3 &p : piece.v)
+			for (int k = 0; k < 3; ++k)
+			{
+				low[k] = std::min (low[k], p[k]);
+				high[k] = std::max (high[k], p[k]);
+			}
+		const std::size_t normal = high[0] - low[0] < high[1] - low[1] ? 0 : 1, along = 1 - normal;
+		const double middle = normal == 0 && high[0] < 1e-3 - roof.centre ? tower : 0.0;
+		const double side = high[normal] + low[normal] > 2.0 * middle ? 1.0 : -1.0, plane = side > 0 ? high[normal] : low[normal];
+		for (std::size_t f = from; f < to; ++f)
+		{
+			const Facet &facet = m.facets[f];
+			if (facet.matter != Matter::CutStone || facet.n[2] < 1e-3)
+				continue;
+			for (int k = 0; k < 3; ++k)
+			{
+				const V3 &a = facet.p[k], &b = facet.p[(k + 1) % 3];
+				if (std::fabs (a[normal] - plane) > 1e-4 || std::fabs (b[normal] - plane) > 1e-4 || a[2] < 0.1)
+					continue;
+				Opening o;
+				o.width = std::fabs (a[along] - b[along]);
+				o.foot = {(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, a[2]};
+				o.across[along] = 1.0;
+				o.out[normal] = side;
+				double crown = 1e9;
+				for (const V3 &p : piece.v)
+					if (std::fabs (p[normal] - plane) < 1e-4 && std::fabs (p[along] - o.foot[along]) < 1e-3 && p[2] > a[2] + o.width / 2.0)
+						crown = std::min (crown, p[2]);
+				o.height = crown - a[2];
+				openings.push_back (o);
+			}
+		}
+	}
+	return openings;
+}
+
+// Portail, lu sur le mur le plus a l'ouest : `mouth`, l'ouverture au nu exterieur, ressauts compris ;
+// `passage`, le jour libre d'un parement a l'autre.
+struct Portal
+{
+	Opening mouth, passage;
+};
+
+inline Portal PortalOf (const Model &m)
+{
+	const Piece *wall = nullptr;
+	double plane = 1e9;
+	for (const Piece &p : m.pieces)
+		if (p.terminal == "roman.mur")
+		{
+			double low = 1e9, high = -1e9;
+			for (const V3 &v : p.v)
+			{
+				low = std::min (low, v[0]);
+				high = std::max (high, v[0]);
+			}
+			// Une facade est mince le long de X et porte un sommet dans l'axe : la clef de son portail.
+			const bool facade = high - low < m.values.at ("epaisseur") + 1e-3 && std::any_of (p.v.begin (), p.v.end (), [] (const V3 &v) { return std::fabs (v[1]) < 1e-3; });
+			if (facade && low < plane - 1e-3)
+			{
+				wall = &p;
+				plane = low;
+			}
+		}
+	Portal portal;
+	if (wall == nullptr)
+		return portal;
+	const auto read = [&] (bool outerFace) {
+		double half = 1e9, crown = 1e9;
+		for (const V3 &v : wall->v)
+		{
+			if (outerFace && std::fabs (v[0] - plane) > 1e-4)
+				continue;
+			if (std::fabs (v[2]) < 1e-3)
+				half = std::min (half, std::fabs (v[1]));
+			else if (std::fabs (v[1]) < 1e-3)
+				crown = std::min (crown, v[2]);
+		}
+		return Opening {{plane, 0.0, 0.0}, {0.0, 1.0, 0.0}, {-1.0, 0.0, 0.0}, 2.0 * half, crown};
+	};
+	portal.mouth = read (true);
+	portal.passage = read (false);
+	return portal;
+}
+
+struct ClearBays
+{
+	std::size_t bays = 0, rays = 0, stopped = 0, unframed = 0;   // bays : fenetres et baies de cloches ; unframed : celles sans claveau a leur clef
+	std::size_t portalRays = 0, portalStopped = 0;               // a travers le passage, et devant les ressauts
+	double      portalWidth = 0.0, portalHeight = 0.0;           // au nu exterieur
+};
+
+// Rayons normaux au mur, a travers le jour de chaque baie jusqu'a 4 mm de ses bords et des facettes de
+// son cintre, de 0,4 m dehors a 0,1 m au-dela du mur ; aucune piece ne les arrete. Ceux de l'ouverture
+// du portail au nu exterieur s'arretent a ce nu : derriere lui sont ses ressauts.
+inline ClearBays LookThroughBays (const Model &m)
+{
+	ClearBays clear;
+	const double depth = 0.5 + m.values.at ("epaisseur"), facets = std::ceil (m.values.at ("segments") / 8.0) * 2.0;   // d'un cintre
+	std::vector<const Facet *> near;
+	const auto stopped = [&] (const V3 &q, const V3 &way, double reach) {
+		return std::any_of (near.begin (), near.end (), [&] (const Facet *f) {
+			const double speed = Dot (f->n, way);
+			if (std::fabs (speed) < 1e-6)
+				return false;
+			const double t = Dot (f->n, Sub (f->p[0], q)) / speed;
+			if (t < 0.0 || t > reach)
+				return false;
+			const V3 at = {q[0] + t * way[0], q[1] + t * way[1], q[2] + t * way[2]};
+			for (int k = 0; k < 3; ++k)
+				if (Dot (f->n, Cross (Sub (f->p[(k + 1) % 3], f->p[k]), Sub (at, f->p[k]))) < 0.0)
+					return false;
+			return true;
+		});
+	};
+	const auto look = [&] (const Opening &o, double reach, int across, std::size_t &rays, std::size_t &hits) {
+		const double r = o.width / 2.0, springing = o.height - r;
+		near.clear ();
+		for (const Facet &f : m.facets)
+		{
+			double low = 1e9, high = -1e9, bottom = 1e9, top = -1e9, front = -1e9, back = 1e9;
+			for (const V3 &p : f.p)
+			{
+				const V3 d = Sub (p, o.foot);
+				low = std::min (low, Dot (d, o.across));
+				high = std::max (high, Dot (d, o.across));
+				bottom = std::min (bottom, d[2]);
+				top = std::max (top, d[2]);
+				front = std::max (front, Dot (d, o.out));
+				back = std::min (back, Dot (d, o.out));
+			}
+			if (low < r && high > -r && bottom < o.height + 0.2 && top > 0.0 && front > -depth && back < 0.4)
+				near.push_back (&f);
+		}
+		const V3 in = {-o.out[0], -o.out[1], 0.0};
+		const auto at = [&] (double u, double z, double d) {
+			return V3 {o.foot[0] + u * o.across[0] + d * o.out[0], o.foot[1] + u * o.across[1] + d * o.out[1], o.foot[2] + z};
+		};
+		constexpr int kUp = 24;
+		const double edge = 4e-3, arc = r * std::cos (3.14159265358979323846 / 2.0 / facets) - edge;
+		for (int i = 0; i <= across; ++i)
+		{
+			const double u = (r - edge) * (2.0 * i / across - 1.0) + 1.3e-6, top = springing + std::sqrt (std::max (0.0, arc * arc - u * u));
+			for (int j = 0; j <= kUp; ++j)
+			{
+				++rays;
+				hits += stopped (at (u, edge + (top - 2.0 * edge) * j / kUp, 0.4), in, reach) ? 1 : 0;
+			}
+		}
+	};
+	for (const Opening &o : OpeningsOf (m))
+	{
+		++clear.bays;
+		look (o, depth, 12, clear.rays, clear.stopped);
+		// Au-dessus de la clef : un claveau a moins de 5 cm devant le nu.
+		std::vector<const Facet *> stones;
+		std::copy_if (near.begin (), near.end (), std::back_inserter (stones), [] (const Facet *f) { return f->terminal == kVoussoir; });
+		near.swap (stones);
+		const V3 above = {o.foot[0] + 1.3e-3 * o.across[0] + 0.05 * o.out[0], o.foot[1] + 1.3e-3 * o.across[1] + 0.05 * o.out[1], o.foot[2] + o.height + 0.03};
+		clear.unframed += stopped (above, {-o.out[0], -o.out[1], 0.0}, 0.05) ? 0 : 1;
+	}
+	const Portal portal = PortalOf (m);
+	clear.portalWidth = portal.mouth.width;
+	clear.portalHeight = portal.mouth.height;
+	look (portal.mouth, 0.4 - 1e-3, 60, clear.portalRays, clear.portalStopped);
+	look (portal.passage, depth, 12, clear.portalRays, clear.portalStopped);
+	return clear;
 }
 
 inline std::size_t DecorCount (const std::vector<Piece> &pieces, const std::string &terminal)

@@ -29,6 +29,8 @@ namespace cgarchi
 //   Roof framing         charpente        Yes (oui), No (non)
 //   Cornices             corniche         Yes (oui), No (non)
 //   String courses       bandeaux         Yes (oui), No (non)
+//   Opening surrounds    encadrements     Yes (oui), No (non)
+//   Quoins               chaines          Yes (oui), No (non)
 //   Apse diameter        abside           2 .. 10 m     defaut 4,5
 //   Apse height          hauteurAbside    1,5 .. 10 m   defaut 3,6
 //   Apse windows         fenetresAbside   0 .. 3        defaut 3
@@ -54,7 +56,9 @@ namespace cgarchi
 //
 // Cornices = Yes : tablette de pierre sur modillons sous l'egout de la nef et de
 // l'abside, et chaperon sur les rampants du clocher-mur. String courses = Yes :
-// bandeaux de pierre a l'appui des fenetres et des baies de cloches. Une piece qui
+// bandeaux de pierre a l'appui des fenetres et des baies de cloches. Opening surrounds = Yes :
+// jambages et arc a claveaux autour des memes baies, dehors, mais non du portail. Quoins = Yes :
+// chaines de pierre aux angles libres : ceux du clocher et, sans contrefort, ceux de la nef. Une piece qui
 // rencontrerait une baie, un toit ou une autre piece est omise ; aucun reglage n'est refuse
 // a cause d'elles.
 //
@@ -106,6 +110,8 @@ public:
 		int   roofFraming        = 0;     // 0 : oui, 1 : non
 		int   cornices           = 0;     // 0 : oui, 1 : non
 		int   stringCourses      = 0;     // 0 : oui, 1 : non
+		int   openingSurrounds   = 0;     // 0 : oui, 1 : non
+		int   quoins             = 0;     // 0 : oui, 1 : non
 		int   materials          = 0;     // 0 : oui, 1 : non, 2 : textures
 	};
 

@@ -543,6 +543,190 @@ void DoRing (const TerminalCall &call, PieceOutput &out)
 	Uniform (out, *mesh, matter, std::move (uv));
 }
 
+// Pierre plaquee a un parement, plan ou cylindrique (abside). (u, z) : point de sa face, u le
+// long du mur, compte de l'axe de la baie dans l'abside ; d : saillie sur le parement.
+struct StoneSeat
+{
+	std::function<Point3 (double, double, double)> place;
+	double back = 0.0;      // d du dos
+	double release = 0.0;   // recul du dos, hors du jour de la baie
+	std::optional<std::array<double, 2>> cylinder;   // axe et rayon du parement
+};
+
+// Dans l'abside, le dos entre dans le mur, dont les facettes passent sous le cylindre ; il recule du
+// jour, pour que le flanc de la pierre ne soit pas dans le plan du tableau.
+constexpr double kStoneRelease = 0.005;   // m
+
+StoneSeat SeatOf (const TerminalCall &call, const std::string &face)
+{
+	StoneSeat seat;
+	const double at = Value (call, "position");
+	if (face == "abside")
+	{
+		if (!Group (call, {"centre", "azimut", "prise"}))
+			Refuse (call, "abside sans centre, azimut et prise");
+		const double centre = Value (call, "centre"), azimuth = Value (call, "azimut") * (kPi / 180.0);
+		seat.back = -Positive (call, "prise");
+		if (!(at + seat.back > 0.0))
+			Refuse (call, "prise plus grande que le rayon");
+		seat.release = kStoneRelease;
+		seat.cylinder = {centre, at};
+		seat.place = [=] (double u, double z, double d) {
+			const double r = at + d, angle = azimuth + std::asin (std::clamp (u / r, -1.0, 1.0));
+			return Point3 {centre + r * std::cos (angle), r * std::sin (angle), z};
+		};
+	}
+	else if (Given (call, "centre") || Given (call, "azimut") || Given (call, "prise"))
+		Refuse (call, "centre, azimut et prise ne valent que pour l'abside");
+	else if (face == "nord" || face == "sud")
+		seat.place = [at, side = face == "nord" ? 1.0 : -1.0] (double u, double z, double d) { return Point3 {u, at + side * d, z}; };
+	else if (face == "est" || face == "ouest")
+		seat.place = [at, side = face == "est" ? 1.0 : -1.0] (double u, double z, double d) { return Point3 {at + side * d, u, z}; };
+	else
+		Refuse (call, "face \"" + face + "\" inconnue (nord, sud, est, ouest, abside)");
+	return seat;
+}
+
+// Pierre dont la face est comprise entre une ligne `jour`, d'au moins deux points, au bord de la baie, et
+// le segment `tail`, de meme sens. `away` : direction du recul du dos en un point du jour.
+void EmitStone (PieceOutput &out, const StoneSeat &seat, const std::vector<Point2> &jour, const std::array<Point2, 2> &tail,
+                const std::function<Point2 (const Point2 &)> &away, double relief, Matter matter)
+{
+	std::vector<Point2> front = jour, back = jour;
+	for (Point2 &p : back)
+	{
+		const Point2 w = away (p);
+		p = {p[0] + seat.release * w[0], p[1] + seat.release * w[1]};
+	}
+	for (std::vector<Point2> *ring : {&front, &back})
+		ring->insert (ring->end (), {tail[1], tail[0]});
+	std::vector<Point3> positions;
+	for (const Point2 &p : front)
+		positions.push_back (seat.place (p[0], p[1], relief));
+	for (const Point2 &p : back)
+		positions.push_back (seat.place (p[0], p[1], seat.back));
+
+	const unsigned n = static_cast<unsigned> (front.size ()), last = n - 3, middle = (last + 1) / 2;
+	std::vector<std::array<unsigned, 3>> triangles;
+	romanesque::UvMap uv;
+	const auto surface = [&uv] (romanesque::UvSurface s) {
+		uv.surfaces.push_back (std::move (s));
+		return static_cast<unsigned> (uv.surfaces.size () - 1);
+	};
+	const auto normal = [&positions] (unsigned a, unsigned b, unsigned c, unsigned d) {   // d'un quadrilatere, par ses diagonales
+		const Point3 &p = positions[a], &q = positions[b], &r = positions[c], &s = positions[d];
+		const Point3 e = {r[0] - p[0], r[1] - p[1], r[2] - p[2]}, f = {s[0] - q[0], s[1] - q[1], s[2] - q[2]};
+		Point3 m = {e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]};
+		const double length = std::sqrt (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
+		for (double &c1 : m)
+			c1 /= length;
+		return m;
+	};
+	// La face, vue de dehors, puis le dos : eventail de chaque bout de `tail`, puis leur triangle commun.
+	const auto cover = [&] (unsigned first, bool turned, unsigned on) {
+		const auto add = [&] (unsigned a, unsigned b, unsigned c) {
+			triangles.push_back (turned ? std::array<unsigned, 3> {first + a, first + c, first + b} : std::array<unsigned, 3> {first + a, first + b, first + c});
+			uv.ofFace.push_back (on);
+		};
+		for (unsigned i = 0; i < last; ++i)
+			add (i, i + 1, i < middle ? n - 1 : n - 2);
+		add (middle, n - 2, n - 1);
+	};
+	// Sens de la face : direct quand sa normale sort du parement.
+	const Point3 inside = seat.place (tail[0][0], tail[0][1], seat.back), outside = seat.place (tail[0][0], tail[0][1], relief);
+	const Point3 facing = normal (0, last, n - 2, n - 1);
+	const bool turned = facing[0] * (outside[0] - inside[0]) + facing[1] * (outside[1] - inside[1]) + facing[2] * (outside[2] - inside[2]) < 0.0;
+	const double sign = turned ? -1.0 : 1.0;
+	const auto flat = [] (Point3 m, double s) { return romanesque::PlaneUv {{s * m[0], s * m[1], s * m[2]}}; };
+	const auto skin = [&] (double d, int side) {
+		return seat.cylinder ? romanesque::UvSurface {romanesque::CylinderUv {(*seat.cylinder)[0], (*seat.cylinder)[1] + d, side}} : romanesque::UvSurface {flat (facing, sign * side)};
+	};
+	cover (0, turned, surface (skin (relief, 1)));
+	cover (n, !turned, surface (skin (seat.back, -1)));
+	for (unsigned i = 0; i < n; ++i)
+	{
+		const unsigned j = (i + 1) % n;
+		const unsigned on = surface (flat (normal (i, n + i, n + j, j), sign));
+		for (std::array<unsigned, 3> t : {std::array<unsigned, 3> {i, n + i, n + j}, std::array<unsigned, 3> {i, n + j, j}})
+		{
+			if (turned)
+				std::swap (t[1], t[2]);
+			triangles.push_back (t);
+			uv.ofFace.push_back (on);
+		}
+	}
+	Uniform (out, *classical::MakeTriangleMesh (positions, triangles), matter, std::move (uv));
+}
+
+void DoVoussoir (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const StoneSeat seat = SeatOf (call, call.positional.at (0).string);
+	const double axis = Value (call, "axe"), springing = Value (call, "naissance"), inner = Positive (call, "rayon"),
+	             outer = inner + Positive (call, "hauteur"), joint = Positive (call, "joint"), relief = Positive (call, "saillie");
+	const int count = Count (call, "nombre", 1, kMaxCount), rank = Count (call, "rang", 0, count - 1), arch = Segments (call) / 4;
+	const double from = kPi * rank / count, to = kPi * (rank + 1) / count, near = joint / 2.0 / inner, far = joint / 2.0 / outer;
+	if (!(from + near < to - near))
+		Refuse (call, "claveau moins large que son joint");
+	// L'extrados est droit : le milieu de sa corde reste hors du cercle de l'intrados.
+	if (!(outer * std::cos (kPi / (2.0 * count) - far) > inner))
+		Refuse (call, "claveau dont l'extrados coupe le jour");
+	if (seat.cylinder && !(std::fabs (axis) + outer < (*seat.cylinder)[1] + seat.back))
+		Refuse (call, "claveau plus large que l'abside");
+	const auto at = [&] (double r, double angle) { return Point2 {axis + r * std::cos (angle), springing + r * std::sin (angle)}; };
+	// L'intrados suit les facettes du cintre de la baie ; un sommet a moins de 2 mm d'un joint le recoit.
+	const double step = kPi / arch, snap = 2e-3 / inner;
+	std::vector<Point2> jour;
+	const auto chord = [&] (double angle) {
+		const double nearest = std::round (angle / step) * step;
+		if (std::fabs (angle - nearest) < snap)
+			return at (inner, nearest);
+		const double middle = (std::floor (angle / step) + 0.5) * step;
+		return at (inner * std::cos (step / 2.0) / std::cos (angle - middle), angle);
+	};
+	jour.push_back (chord (from + near));
+	for (int k = 0; k <= arch; ++k)
+		if (k * step > from + near + snap && k * step < to - near - snap)
+			jour.push_back (at (inner, k * step));
+	jour.push_back (chord (to - near));
+	const Matter matter = MatterArgument (call, 1);
+	EmitStone (out, seat, jour, {at (outer, from + far), at (outer, to - far)},
+	           [&] (const Point2 &p) { return Point2 {(p[0] - axis) / inner, (p[1] - springing) / inner}; }, relief, matter);
+}
+
+void DoJambStone (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const StoneSeat seat = SeatOf (call, call.positional.at (0).string);
+	const double edge = Value (call, "bord"), length = Value (call, "longueur"), foot = Value (call, "pied"), head = Value (call, "tete"),
+	             relief = Positive (call, "saillie");
+	if (length == 0.0 || !(foot < head))
+		Refuse (call, "pierre sans face");
+	if (seat.cylinder && !(std::max (std::fabs (edge), std::fabs (edge + length)) < (*seat.cylinder)[1] + seat.back))
+		Refuse (call, "pierre plus large que l'abside");
+	const double away = length > 0.0 ? 1.0 : -1.0;
+	const Matter matter = MatterArgument (call, 1);
+	EmitStone (out, seat, {{edge, foot}, {edge, head}}, {Point2 {edge + length, foot}, Point2 {edge + length, head}},
+	           [away] (const Point2 &) { return Point2 {away, 0.0}; }, relief, matter);
+}
+
+// Equerre autour d'un angle saillant du mur.
+void DoQuoin (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const double x = Value (call, "x"), y = Value (call, "y"), z0 = Value (call, "pied"), z1 = Value (call, "tete"), relief = Positive (call, "saillie");
+	const double sx = Value (call, "sensX"), sy = Value (call, "sensY"), ax = Positive (call, "longueurX"), ay = Positive (call, "longueurY");
+	if (std::fabs (sx) != 1.0 || std::fabs (sy) != 1.0)
+		Refuse (call, "sensX et sensY valent 1 ou -1");
+	if (!(z0 < z1))
+		Refuse (call, "pied >= tete");
+	const std::vector<Point2> plan = {{x, y}, {x - sx * ax, y}, {x - sx * ax, y + sy * relief}, {x + sx * relief, y + sy * relief}, {x + sx * relief, y - sy * ay}, {x, y - sy * ay}};
+	const Matter matter = MatterArgument (call, 0);
+	const std::unique_ptr<Mesh> mesh =
+	    Geometry (call, [&] { return classical::detail::PrismMesh (plan, classical::detail::Extrusion::AlongZ, z0, z1); });
+	Uniform (out, *mesh, matter, romanesque::PlanarUv (*mesh, PrismNormals (plan, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0})));
+}
+
 void DoPyramid (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -704,6 +888,25 @@ LibraryDeclaration RomanLibrary ()
 	    Terminal ("anneau", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("centre", "m"), Key ("segments", "1")}, DoRing);
 	ring.positional = {PositionalParameter (Genre::Str)};
 	l.terminals.push_back (std::move (ring));
+	TerminalDeclaration voussoir = Terminal ("claveau",
+	                                         {Key ("position", "m"), Key ("axe", "m"), Key ("naissance", "m"), Key ("rayon", "m"), Key ("hauteur", "m"),
+	                                          Key ("rang", "1"), Key ("nombre", "1"), Key ("joint", "m"), Key ("saillie", "m"), Key ("segments", "1"),
+	                                          Key ("centre", "m", false), Key ("azimut", "deg", false), Key ("prise", "m", false)},
+	                                         DoVoussoir);
+	voussoir.positional = {PositionalParameter (Genre::Str), PositionalParameter (Genre::Str)};
+	l.terminals.push_back (std::move (voussoir));
+	TerminalDeclaration jambStone = Terminal ("piedroit",
+	                                          {Key ("position", "m"), Key ("bord", "m"), Key ("longueur", "m"), Key ("pied", "m"), Key ("tete", "m"),
+	                                           Key ("saillie", "m"), Key ("centre", "m", false), Key ("azimut", "deg", false), Key ("prise", "m", false)},
+	                                          DoJambStone);
+	jambStone.positional = {PositionalParameter (Genre::Str), PositionalParameter (Genre::Str)};
+	l.terminals.push_back (std::move (jambStone));
+	TerminalDeclaration quoin = Terminal ("harpe",
+	                                      {Key ("x", "m"), Key ("y", "m"), Key ("sensX", "1"), Key ("sensY", "1"), Key ("longueurX", "m"),
+	                                       Key ("longueurY", "m"), Key ("pied", "m"), Key ("tete", "m"), Key ("saillie", "m")},
+	                                      DoQuoin);
+	quoin.positional = {PositionalParameter (Genre::Str)};
+	l.terminals.push_back (std::move (quoin));
 	TerminalDeclaration box = Terminal (
 	    "boite", {Key ("x0", "m"), Key ("x1", "m"), Key ("y0", "m"), Key ("y1", "m"), Key ("z0", "m"), Key ("z1", "m")}, DoBox);
 	box.positional = {PositionalParameter (Genre::Str)};

@@ -6,8 +6,8 @@
 `grammar romanesque-church/v2 --glb` rend `ok` pour les trois clochers, avec le
 nombre de pieces et de faces des defauts, et un GLB d'une primitive par matiere,
 materiaux nommes ; `materiaux=non` rend le modele uni, d'une seule primitive ; `materiaux=textures`, les memes faces
-avec des UV et un PNG par matiere ; `corniche=non` et `bandeaux=non` retirent le decor, chacun le sien, et
-`charpente=non` en plus les bois et leur matiere ; un refus de la grammaire rend sa
+avec des UV et un PNG par matiere ; `corniche=non`, `bandeaux=non`, `encadrements=non` et `chaines=non`
+retirent le decor, chacun le sien, et `charpente=non` en plus les bois et leur matiere ; un refus de la grammaire rend sa
 categorie et son sujet (code 1), sans GLB. Les fichiers sont ecrits dans un
 repertoire temporaire supprime a la fin. Sortie : une ligne VERT/ROUGE par
 controle, puis le compte. Code de sortie : 0 si tout est vert, 1 sinon.
@@ -24,16 +24,20 @@ import tempfile
 
 GRAMMAR = "romanesque-church/v2"
 # clocher -> (pieces, faces) aux defauts (romanesque_church_implementation.md, par. 2).
-DEFAULTS = {"mur": (212, 10726), "tour": (216, 11650), "aucun": (205, 10388)}
-# clocher -> (pieces, faces) sans corniches, sans bandeaux, sans les deux.
-NO_CORNICES = {"mur": (147, 9232), "tour": (153, 10180), "aucun": (142, 8918)}
-NO_COURSES = {"mur": (172, 9772), "tour": (174, 10672), "aucun": (169, 9482)}
+DEFAULTS = {"mur": (558, 16446), "tour": (676, 19330), "aucun": (433, 14132)}
+# clocher -> (pieces, faces) sans l'un des quatre decors, sans les deux derniers, sans aucun. Sans clocher,
+# un contrefort est a chaque angle : aucune chaine.
+NO_CORNICES = {"mur": (497, 15032), "tour": (613, 17860), "aucun": (370, 12662)}
+NO_COURSES = {"mur": (522, 15572), "tour": (634, 18352), "aucun": (397, 13226)}
+NO_SURROUNDS = {"mur": (240, 11286), "tour": (284, 13010), "aucun": (205, 10388)}
+NO_QUOINS = {"mur": (530, 15886), "tour": (608, 17970), "aucun": (433, 14132)}
+NO_DRESSINGS = {"mur": (212, 10726), "tour": (216, 11650), "aucun": (205, 10388)}
 UNDECORATED = {"mur": (107, 8278), "tour": (111, 9202), "aucun": (106, 8012)}
-NO_DECOR = ("corniche=non", "bandeaux=non")
+NO_DECOR = ("corniche=non", "bandeaux=non", "encadrements=non", "chaines=non")
 # clocher -> (pieces, faces) sans decor ni charpente.
 BARE = {"mur": (19, 7222), "tour": (23, 8146), "aucun": (18, 6956)}
 # faces sans materiaux.
-PLAIN = {"mur": 10618, "tour": 11548, "aucun": 10286}
+PLAIN = {"mur": 16338, "tour": 19228, "aucun": 14030}
 MATTERS = ["bois", "dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
 # parametres refuses -> sujet.
 REFUSALS = {("abside=6",): "abside", ("travees=10", "fenetre=1"): "fenetre", ("portail=4",): "portail",
@@ -94,7 +98,9 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="cgarchi_cli_eglise_") as out:
         # Portail haut, sans fenetre : a 0,6 m des bois.
         cases = [((), DEFAULTS["mur"]), (("portail=3", "fenetreFacade=non", *NO_DECOR), (107, 8112))]
-        for extra, counts in [((), DEFAULTS), (("corniche=non",), NO_CORNICES), (("bandeaux=non",), NO_COURSES), (NO_DECOR, UNDECORATED)]:
+        for extra, counts in [((), DEFAULTS), (("corniche=non",), NO_CORNICES), (("bandeaux=non",), NO_COURSES),
+                              (("encadrements=non",), NO_SURROUNDS), (("chaines=non",), NO_QUOINS),
+                              (("encadrements=non", "chaines=non"), NO_DRESSINGS), (NO_DECOR, UNDECORATED)]:
             cases += [(("clocher=" + b, *extra), n) for b, n in counts.items()]
         for i, (params, (pieces, faces)) in enumerate(cases):
             glb = os.path.join(out, "ok%d.glb" % i)

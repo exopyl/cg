@@ -12,7 +12,8 @@
 # Ordre des pieces : sol, murs de nef (sud, nord), murs de bas-cote (sud, nord),
 # facade, mur est, abside (mur, couronnement), dosserets et tailloirs, contreforts,
 # toit de la nef, appentis et solins (sud, nord), charpente (nef, bas-cote sud,
-# bas-cote nord), decor de pierre (corniches, bandeaux).
+# bas-cote nord), decor de pierre (corniches, bandeaux, encadrements des fenetres,
+# chaines d'angle).
 
 grammar romanesque-basilica/v2
 uses roman
@@ -43,6 +44,8 @@ param saillie real 0..1 m = 0.3 "saillie des contreforts, au moins 0,01 m ; 0 : 
 param charpente enum { oui, non } = oui "charpente de la nef et des bas-cotes : fermes, pannes et chevrons ; non : rien sous la tuile"
 param corniche enum { oui, non } = non "corniches a modillons sous l'egout de la nef, des bas-cotes et de l'abside"
 param bandeaux enum { oui, non } = non "bandeaux de pierre a l'appui des fenetres"
+param encadrements enum { oui, non } = non "encadrements de pierre taillee, jambages et arc a claveaux, autour des fenetres"
+param chaines enum { oui, non } = non "chaines de pierre aux angles des murs que n'occupe pas un contrefort"
 param materiaux enum { oui, non, textures } = oui "une matiere par face ; non : modele uni ; textures : avec leurs images"
 param segments int 32..512 = 96 "segments d'un tour complet, portes au multiple de 8 superieur"
 
@@ -305,6 +308,72 @@ let bandeauNef = avecBandeaux and zAppui + hautSolin + jeuDecor <= appuiHaut - h
 let bandeauFacade = bandeauNef and zPortailExt + jeuDecor <= appuiHaut - hBandeau
 let ongletFacade = if bandeauFacade then 1 else 0
 
+# Pierre taillee des baies et des angles (RM-41 a RM-46, RB-30, RB-31) : pierres separees, a peine en saillie. Un
+# encadrement ou une chaine n'est jamais dans une baie, un toit ni une autre piece ; faute de place, ses
+# pierres raccourcissent, puis il est omis.
+let avecEncadrements = encadrements == "oui"
+let avecChaines = chaines == "oui"
+let saillieTaille = 0.02            # sur le nu du mur
+let joint = 0.015                   # vide entre deux pierres
+let priseTaille = 0.05              # dans le mur de l'abside, plus que la fleche de ses facettes
+let arcMin = 0.08                   # en deca, pas d'encadrement
+let hHarpe = 0.4                    # source [F], comme longueHarpe
+let longueHarpe = 0.6
+let harpeCourte = 0.58              # d'une longue
+let harpeMin = 0.12                 # en deca, pas de chaine
+# Baie de largeur w : hauteur des claveaux, qui est aussi la queue des pierres courtes d'un
+# jambage, et queue des longues ; `lateral` et `dessus` : place libre a cote et au-dessus du jour.
+let arcVoulu(w) = max(0.15, min(0.35, 0.3 * w))
+let hArc(w, lateral, dessus) = min(arcVoulu(w), min(lateral, dessus))
+let queueLongue(w, lateral) = min(1.5 * arcVoulu(w), lateral)
+let encadre(h) = avecEncadrements and h >= arcMin
+# Jambage de hauteur hj : pierres basses, a longue queue, et pierres hautes, a queue courte, en alternance ;
+# les basses au pied et sous l'arc.
+let hBasse(w) = max(0.12, 0.24 * w)
+let hHaute(w) = max(0.25, 0.67 * w)
+let nHautes(w, hj) = max(0, round((hj - hBasse(w)) / (hBasse(w) + hHaute(w))))
+let echelle(w, hj) = hj / (nHautes(w, hj) * (hBasse(w) + hHaute(w)) + hBasse(w))
+let piedPierre(i, w, hj) = echelle(w, hj) * (floor((i + 1) / 2) * hBasse(w) + floor(i / 2) * hHaute(w))
+let paire(i) = i - 2 * floor(i / 2) == 0
+# Nombre impair de claveaux, au pas de l'extrados le plus proche de 0,17 largeur.
+let pasClaveaux(w) = max(0.13, min(0.25, 0.17 * w))
+let nClaveaux(w, h) = max(5, 2 * round((3.14159265 * (w / 2 + h) / pasClaveaux(w) - 1) / 2) + 1)
+# Moitie d'un plein de largeur l, que se partagent deux pierres.
+let moitie(l) = (l - joint) / 2
+
+# Une taille d'encadrement par etage sur les murs lateraux, sous la corniche, et une par etage sur les murs de
+# bout, ou les contraintes C7 et C8 laissent toujours sa place sous les rampants. Fenetres hautes : entre deux
+# fenetres, et a mi-chemin de l'angle.
+let sousCornicheNef = (if cornicheNef then zTabletteNef - hModillon else hauteur - sousTuile - saillieTaille * pente) - jeuDecor
+let sousCornicheBas = (if cornicheBasCote then zTabletteBas - hModillon else hauteurBasCote - sousTuile - saillieTaille * pente) - jeuDecor
+let versAngle = moitie(epaisseur + travee / 2 - demiJour)
+let lateralNef = min(moitie(travee - fenetre), versAngle)
+let hArcNef = hArc(fenetre, lateralNef, sousCornicheNef - appuiHaut - hFenetre)
+let lateralFacade = moitie(yExt - demiJour)
+let hArcFacade = hArc(fenetre, lateralFacade, arcVoulu(fenetre))
+# Fenetres des bas-cotes : entre deux contreforts, ou deux fenetres ; aux bouts, a mi-chemin de l'angle, et hors du
+# portail et du toit de l'abside.
+let versAngleBas = moitie(epaisseur + basCote / 2 - demiJour)
+let lateralBas = min(if saillie > 0 then (travee - largeurContrefort) / 2 - demiJour - jeuDecor else moitie(travee - fenetre), versAngle)
+let hArcBas = hArc(fenetre, lateralBas, sousCornicheBas - appuiBasCote - hFenetre)
+let lateralBout = min(versAngleBas, yAxeBasCote - demiJour - max(demiPortailExt, rAbsideExt + debordAbside) - jeuDecor)
+let hArcBout = hArc(fenetre, lateralBout, arcVoulu(fenetre))
+# Fenetres de l'abside. Une pierre, plate, dont la queue ferait une fleche de plus de 0,01 m sur le cylindre est raccourcie.
+let lateralAbside = min(rAbsideExt * sinDemiPas - demiJour - jeuDecor, sqrt(0.08 * rAbsideExt))
+let sousCornicheAbside = (if cornicheAbside then zTabletteAbside - hModillon else zEgoutAbside - saillieTaille * pente) - jeuDecor
+let hArcAbside = hArc(fenetre, lateralAbside, sousCornicheAbside - zAppuiAbside - hFenetre)
+let queueAbside = queueLongue(fenetre, lateralAbside)
+
+# Chaines d'angle : murs de la nef, au-dessus du solin, a jeuDecor d'un portail qui monte plus haut que lui, dont
+# C18 les ecarte de 3 jeu ; murs des bas-cotes, sans contrefort.
+let harpeNef = min(longueHarpe, versAngle)
+let harpeOuest = min(min(longueHarpe, lateralFacade), if zPortailExt > zAppui + hautSolin then yExt - demiPortailExt - jeuDecor else longueHarpe)
+let harpeEst = min(longueHarpe, yExt - rAbsideExt - debordAbside - jeuDecor)
+let harpeBas = min(longueHarpe, versAngleBas)
+let bandeNef = if bandeauNef then appuiHaut else 0          # dessus d'un bandeau qui passe a l'angle ; 0 : aucun
+let bandeBas = if bandeauBasCote then appuiBasCote else 0
+let sousBande(z) = max(0, z - hBandeau)
+
 let marge = max(saillie + 0.2, 0.5)               # dalle au-dela des murs
 
 axiom Basilique
@@ -325,6 +394,8 @@ Basilique --> {
     Charpente
     Corniche
     Bandeaux
+    Encadrements
+    Chaines
 }
 
 Sol --> roman.sol {
@@ -750,3 +821,141 @@ BandeauAbside : bandeauAbside --> roman.anneau("pierre_taillee") {
     centre = xExt - aboutAnneau m
     segments = segments 1
 }
+
+# Pierre taillee au ras des murs : encadrements des fenetres, puis chaines d'angle.
+Encadrements : avecEncadrements --> {
+    EncadrementsHauts
+    EncadrementFacade
+    EncadrementsBas
+    EncadrementsBouts
+    EncadrementsAbside
+}
+
+EncadrementsHauts : encadre(hArcNef) --> {
+    for k in 0 .. travees - 1 : FenetreHaute("sud", -yExt, axe(k))
+    for k in 0 .. travees - 1 : FenetreHaute("nord", yExt, axe(k))
+}
+
+FenetreHaute(face: str, position: num, u: num) --> Encadrement(face, position, u, appuiHaut, fenetre, hFenetre, hArcNef, queueLongue(fenetre, lateralNef))
+
+EncadrementFacade : encadre(hArcFacade) --> Encadrement("ouest", -xExt, 0, appuiHaut, fenetre, hFenetre, hArcFacade, queueLongue(fenetre, lateralFacade))
+
+EncadrementsBas : encadre(hArcBas) --> {
+    for k in 0 .. travees - 1 : FenetreBasse("sud", -yBExt, axe(k))
+    for k in 0 .. travees - 1 : FenetreBasse("nord", yBExt, axe(k))
+}
+
+FenetreBasse(face: str, position: num, u: num) --> Encadrement(face, position, u, appuiBasCote, fenetre, hFenetre, hArcBas, queueLongue(fenetre, lateralBas))
+
+EncadrementsBouts : encadre(hArcBout) --> {
+    FenetreDeBout("ouest", -xExt, -yAxeBasCote)
+    FenetreDeBout("ouest", -xExt, yAxeBasCote)
+    FenetreDeBout("est", xExt, -yAxeBasCote)
+    FenetreDeBout("est", xExt, yAxeBasCote)
+}
+
+FenetreDeBout(face: str, position: num, u: num) --> Encadrement(face, position, u, appuiBasCote, fenetre, hFenetre, hArcBout, queueLongue(fenetre, lateralBout))
+
+EncadrementsAbside : fenetresAbside > 0 and encadre(hArcAbside) --> for k in 0 .. fenetresAbside - 1 : EncadrementAbside((k - (fenetresAbside - 1) / 2) * 180 / (fenetresAbside + 1))
+
+# Encadrement d'une baie droite de largeur w et de hauteur hb, d'axe u, appui a za ; h : claveaux ; q : longues queues.
+Encadrement(face: str, position: num, u: num, za: num, w: num, hb: num, h: num, q: num) --> {
+    Jambage(face, position, u - w / 2, -1, za, w, hb - w / 2, h, q)
+    Jambage(face, position, u + w / 2, 1, za, w, hb - w / 2, h, q)
+    Arc(face, position, u, za + hb - w / 2, w, h)
+}
+
+# Du bord u de la baie vers le cote c. Une queue courte egale a la longue donne des assises de meme longueur.
+Jambage(face: str, position: num, u: num, c: num, za: num, w: num, hj: num, h: num, q: num) --> for i in 0 .. 2 * nHautes(w, hj) : Piedroit(face, position, u, c * (if paire(i) then q else h), za + piedPierre(i, w, hj), za + piedPierre(i + 1, w, hj))
+
+Piedroit(face: str, position: num, u: num, l: num, z0: num, z1: num) --> roman.piedroit(face, "pierre_taillee") {
+    position = position m
+    bord = u m
+    longueur = l m
+    pied = z0 + joint / 2 m
+    tete = z1 - joint / 2 m
+    saillie = saillieTaille m
+}
+
+Arc(face: str, position: num, u: num, zc: num, w: num, h: num) --> for i in 0 .. nClaveaux(w, h) - 1 : roman.claveau(face, "pierre_taillee") {
+    position = position m
+    axe = u m
+    naissance = zc m
+    rayon = w / 2 m
+    hauteur = h m
+    rang = i 1
+    nombre = nClaveaux(w, h) 1
+    joint = joint m
+    saillie = saillieTaille m
+    segments = segments 1
+}
+
+# Fenetre de l'abside d'azimut a.
+EncadrementAbside(a: num) --> {
+    for i in 0 .. 2 * nHautes(fenetre, hFenetre - demiJour) : PairePiedroitsAbside(a, if paire(i) then queueAbside else hArcAbside, zAppuiAbside + piedPierre(i, fenetre, hFenetre - demiJour), zAppuiAbside + piedPierre(i + 1, fenetre, hFenetre - demiJour))
+    for i in 0 .. nClaveaux(fenetre, hArcAbside) - 1 : roman.claveau("abside", "pierre_taillee") {
+        position = rAbsideExt m
+        axe = 0 m
+        naissance = zAppuiAbside + hFenetre - demiJour m
+        rayon = demiJour m
+        hauteur = hArcAbside m
+        rang = i 1
+        nombre = nClaveaux(fenetre, hArcAbside) 1
+        joint = joint m
+        saillie = saillieTaille m
+        segments = segments 1
+        centre = xExt m
+        azimut = a deg
+        prise = priseTaille m
+    }
+}
+
+PairePiedroitsAbside(a: num, l: num, z0: num, z1: num) --> PiedroitAbside(a, -demiJour, -l, z0, z1) PiedroitAbside(a, demiJour, l, z0, z1)
+
+PiedroitAbside(a: num, u: num, l: num, z0: num, z1: num) --> roman.piedroit("abside", "pierre_taillee") {
+    position = rAbsideExt m
+    bord = u m
+    longueur = l m
+    pied = z0 + joint / 2 m
+    tete = z1 - joint / 2 m
+    saillie = saillieTaille m
+    centre = xExt m
+    azimut = a deg
+    prise = priseTaille m
+}
+
+Chaines : avecChaines --> {
+    PaireChaines(-xExt, yExt, -1, harpeNef, harpeOuest, zAppui + hautSolin + jeuDecor, sousCornicheNef, sousBande(bandeNef), bandeNef, 0, 0)
+    PaireChaines(xExt, yExt, 1, harpeNef, harpeEst, zAppui + hautSolin + jeuDecor, sousCornicheNef, sousBande(bandeNef), bandeNef, 0, 0)
+    ChainesBasCotes
+}
+
+ChainesBasCotes : saillie == 0 --> {
+    PaireChaines(-xExt, yBExt, -1, harpeNef, harpeBas, 0, sousCornicheBas, sousBande(bandeBas), bandeBas, 0, 0)
+    PaireChaines(xExt, yBExt, 1, harpeNef, harpeBas, 0, sousCornicheBas, sousBande(bandeBas), bandeBas, 0, 0)
+}
+
+# Angle (x, y) du mur, tourne vers (sx, sy) ; lx, ly : longues harpes le long de x et de y ; de z0 a
+# z1, hors de deux bandeaux, de b1 a h1 et de b2 a h2 ; un bandeau absent est a z0.
+Chaine(x: num, y: num, sx: num, sy: num, lx: num, ly: num, z0: num, z1: num, b1: num, h1: num, b2: num, h2: num) : min(lx, ly) >= harpeMin --> {
+    Harpes(x, y, sx, sy, lx, ly, z0, min(z1, min(b1, b2)))
+    Harpes(x, y, sx, sy, lx, ly, max(z0, min(h1, h2)), min(z1, max(b1, b2)))
+    Harpes(x, y, sx, sy, lx, ly, max(z0, max(h1, h2)), z1)
+}
+
+let nHarpes(h) = max(1, round(h / hHarpe))
+Harpes(x: num, y: num, sx: num, sy: num, lx: num, ly: num, z0: num, z1: num) : z1 - z0 >= harpeMin --> for i in 0 .. nHarpes(z1 - z0) - 1 : Harpe(x, y, sx, sy, if paire(i) then lx else harpeCourte * lx, if paire(i) then harpeCourte * ly else ly, z0 + i * (z1 - z0) / nHarpes(z1 - z0), z0 + (i + 1) * (z1 - z0) / nHarpes(z1 - z0))
+
+Harpe(x: num, y: num, sx: num, sy: num, lx: num, ly: num, z0: num, z1: num) --> roman.harpe("pierre_taillee") {
+    x = x m
+    y = y m
+    sensX = sx 1
+    sensY = sy 1
+    longueurX = lx m
+    longueurY = ly m
+    pied = z0 + joint / 2 m
+    tete = z1 - joint / 2 m
+    saillie = saillieTaille m
+}
+
+PaireChaines(x: num, d: num, sx: num, lx: num, ly: num, z0: num, z1: num, b1: num, h1: num, b2: num, h2: num) --> Chaine(x, -d, sx, -1, lx, ly, z0, z1, b1, h1, b2, h2) Chaine(x, d, sx, 1, lx, ly, z0, z1, b1, h1, b2, h2)

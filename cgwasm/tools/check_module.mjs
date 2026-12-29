@@ -148,21 +148,25 @@ for (const name of all) {
   Module.destroyShape(id);
 }
 
-// Décor de pierre : chacun des deux réglages retire des faces, et aucun ne change les matières.
-const decorFailures = (name, id) => {
+// Décor de pierre : chacun des quatre réglages ajoute des faces, seul comme avec les trois autres, et aucun
+// ne change les matières. `room` : réglages qui laissent de la place aux quatre, une pièce sans place étant omise.
+const DECOR = ["Cornices", "String courses", "Opening surrounds", "Quoins"];
+const decorFailures = (name, id, room) => {
   const found = [], before = Module.getParams(id);
-  const facesWith = (cornices, courses) => {
-    for (const [key, value] of [["Cornices", cornices], ["String courses", courses]])
-      if (!Module.setParam(id, key, value)) found.push(`${name} : réglage absent, ${key}`);
-    const mesh = copy(Module.meshData(id)), label = `${name}, Cornices=${cornices}, String courses=${courses}`;
+  const facesWith = (shown) => {
+    for (const key of DECOR) if (!Module.setParam(id, key, shown.includes(key) ? 0 : 1)) found.push(`${name} : réglage absent, ${key}`);
+    const mesh = copy(Module.meshData(id)), label = `${name}, décor : ${shown.join(", ") || "aucun"}`;
     found.push(...materialGroupFailures(label, mesh, creasedOf(id), ROMAN_MATTERS[name]));
     return mesh.nf;
   };
   Module.setParam(id, "Materials", 0);
-  const [both, cornices, courses, none] = [facesWith(0, 0), facesWith(0, 1), facesWith(1, 0), facesWith(1, 1)];
-  if (!(none < cornices && none < courses && both - none === cornices - none + courses - none && both > cornices))
-    found.push(`${name} : faces avec les deux décors ${both}, corniches ${cornices}, bandeaux ${courses}, aucun ${none}`);
-  for (const p of JSON.parse(before)) if (["Cornices", "String courses", "Materials"].includes(p.id)) Module.setParam(id, p.id, p.value);
+  for (const [key, value] of Object.entries(room)) if (!Module.setParam(id, key, value)) found.push(`${name} : réglage absent, ${key}`);
+  const none = facesWith([]);
+  const alone = DECOR.map((key) => facesWith([key]) - none), without = DECOR.map((key) => facesWith(DECOR.filter((k) => k !== key)));
+  const every = facesWith(DECOR);
+  if (!alone.every((n) => n > 0) || !without.every((n) => every > n))
+    found.push(`${name} : faces sans décor ${none}, ajoutées par ${DECOR.join(", ")} ${alone.join(", ")}, avec tout ${every}, avec tout sauf un ${without.join(", ")}`);
+  for (const p of JSON.parse(before)) if ([...DECOR, ...Object.keys(room), "Materials"].includes(p.id)) Module.setParam(id, p.id, p.value);
   return found;
 };
 
@@ -179,7 +183,8 @@ if (all.includes(CHURCH)) {
       failures.push(...romanTextureFailures(label, creased, materials === 2));
     }
   }
-  failures.push(...decorFailures(CHURCH, id));
+  // Un clocher : sans lui, les contreforts tiennent tous les angles et il n'y a pas de chaîne.
+  failures.push(...decorFailures(CHURCH, id, { Belfry: 0 }));
   // Sans charpente : ni bois, ni sa matière.
   Module.setParam(id, "Materials", 0);
   Module.setParam(id, "Roof framing", 1);
@@ -200,7 +205,8 @@ if (all.includes(BASILICA)) {
     if (materials !== 1) failures.push(...romanMatterFailures(label, creased));
     failures.push(...romanTextureFailures(label, creased, materials === 2));
   }
-  failures.push(...decorFailures(BASILICA, id));
+  // Fenêtres des bas-côtés assez basses pour que leur encadrement tienne sous la corniche.
+  failures.push(...decorFailures(BASILICA, id, { "Aisle window sill": 3.2 }));
   // Sans charpente : ni bois, ni sa matière.
   Module.setParam(id, "Materials", 0);
   Module.setParam(id, "Roof framing", 1);

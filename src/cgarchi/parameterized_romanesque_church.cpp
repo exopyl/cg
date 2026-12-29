@@ -32,6 +32,8 @@ const std::vector<Choice> kFacadeWindows = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kRoofFramings = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kCornices = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kStringCourses = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kOpeningSurrounds = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kQuoins = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kMaterials = {{"Yes", "oui"}, {"No", "non"}, {"Textured", "textures"}};
 const std::vector<Choice> kBelfries = {{"Bell gable", "mur"}, {"Tower", "tour"}, {"None", "aucun"}};
 
@@ -109,6 +111,8 @@ void ClampRomanesqueChurchSettings (Church::Settings &s)
 	s.roofFraming  = std::clamp (s.roofFraming, 0, LastOf (kRoofFramings));
 	s.cornices     = std::clamp (s.cornices, 0, LastOf (kCornices));
 	s.stringCourses = std::clamp (s.stringCourses, 0, LastOf (kStringCourses));
+	s.openingSurrounds = std::clamp (s.openingSurrounds, 0, LastOf (kOpeningSurrounds));
+	s.quoins       = std::clamp (s.quoins, 0, LastOf (kQuoins));
 }
 
 shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church::Settings &s)
@@ -124,6 +128,8 @@ shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church
 	params["charpente"]     = GrammarChoice (kRoofFramings, s.roofFraming);
 	params["corniche"]      = GrammarChoice (kCornices, s.cornices);
 	params["bandeaux"]      = GrammarChoice (kStringCourses, s.stringCourses);
+	params["encadrements"]  = GrammarChoice (kOpeningSurrounds, s.openingSurrounds);
+	params["chaines"]       = GrammarChoice (kQuoins, s.quoins);
 	return params;
 }
 
@@ -152,6 +158,8 @@ std::vector<Parameter> Church::GetParameters ()
 		real ("Roof slope"), Parameter::MakeEnum ("Roof framing", &s.roofFraming, Labels (kRoofFramings)),
 		Parameter::MakeEnum ("Cornices", &s.cornices, Labels (kCornices)),
 		Parameter::MakeEnum ("String courses", &s.stringCourses, Labels (kStringCourses)),
+		Parameter::MakeEnum ("Opening surrounds", &s.openingSurrounds, Labels (kOpeningSurrounds)),
+		Parameter::MakeEnum ("Quoins", &s.quoins, Labels (kQuoins)),
 		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"),
 		real ("Window width"), real ("Window ratio"), real ("Window sill"), real ("Window splay"),
 		Parameter::MakeEnum ("Facade window", &s.facadeWindow, Labels (kFacadeWindows)),

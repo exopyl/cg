@@ -34,7 +34,8 @@ const std::vector<std::string> kFramingChoices = {"Yes", "No"};
 constexpr const char *kFramingValues[] = {"oui", "non"};
 constexpr int kLastFraming = 1;
 
-// De meme pour `Cornices` et `corniche`, `String courses` et `bandeaux`.
+// De meme pour `Cornices` et `corniche`, `String courses` et `bandeaux`, `Opening surrounds` et
+// `encadrements`, `Quoins` et `chaines`.
 const std::vector<std::string> kDecorChoices = {"Yes", "No"};
 constexpr const char *kDecorValues[] = {"oui", "non"};
 constexpr int kLastDecor = 1;
@@ -98,6 +99,8 @@ void ClampRomanesqueBasilicaSettings (Basilica::Settings &s)
 	s.roofFraming = std::clamp (s.roofFraming, 0, kLastFraming);
 	s.cornices = std::clamp (s.cornices, 0, kLastDecor);
 	s.stringCourses = std::clamp (s.stringCourses, 0, kLastDecor);
+	s.openingSurrounds = std::clamp (s.openingSurrounds, 0, kLastDecor);
+	s.quoins = std::clamp (s.quoins, 0, kLastDecor);
 }
 
 shape_grammar::GrammarParameters RomanesqueBasilicaGrammarParameters (const Basilica::Settings &s)
@@ -111,6 +114,8 @@ shape_grammar::GrammarParameters RomanesqueBasilicaGrammarParameters (const Basi
 	params["charpente"] = kFramingValues[std::clamp (s.roofFraming, 0, kLastFraming)];
 	params["corniche"] = kDecorValues[std::clamp (s.cornices, 0, kLastDecor)];
 	params["bandeaux"] = kDecorValues[std::clamp (s.stringCourses, 0, kLastDecor)];
+	params["encadrements"] = kDecorValues[std::clamp (s.openingSurrounds, 0, kLastDecor)];
+	params["chaines"] = kDecorValues[std::clamp (s.quoins, 0, kLastDecor)];
 	return params;
 }
 
@@ -140,6 +145,8 @@ std::vector<Parameter> Basilica::GetParameters ()
 		Parameter::MakeEnum ("Roof framing", &s.roofFraming, kFramingChoices),
 		Parameter::MakeEnum ("Cornices", &s.cornices, kDecorChoices),
 		Parameter::MakeEnum ("String courses", &s.stringCourses, kDecorChoices),
+		Parameter::MakeEnum ("Opening surrounds", &s.openingSurrounds, kDecorChoices),
+		Parameter::MakeEnum ("Quoins", &s.quoins, kDecorChoices),
 		real ("Pier width"), real ("Arcade springing"), real ("Pilaster projection"), real ("Impost projection"),
 		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"),
 		real ("Window width"), real ("Window ratio"), real ("Clerestory sill"), real ("Aisle window sill"), real ("Window splay"),

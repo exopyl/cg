@@ -142,7 +142,7 @@ std::vector<std::pair<std::string, Basilica::Settings>> Basilicas ()
 	s.portalOrders = 0;
 	all.emplace_back ("basilique sans saillie", s);
 	s = {};
-	s.cornices = s.stringCourses = 0;
+	s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = 0;
 	all.emplace_back ("basilique, decor de pierre", s);
 	return all;
 }

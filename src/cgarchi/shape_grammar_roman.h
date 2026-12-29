@@ -99,6 +99,25 @@
 //                         moulure du chevet : section (r, z) tournee sur le demi-tour
 //                         est autour de l'axe (centre, 0) (RevolveSection), aux memes
 //                         facettes que roman.couronnement.
+//   roman.claveau (face, matiere) { position m, axe m, naissance m, rayon m, hauteur m,
+//                      rang 1, nombre 1, joint m, saillie m, segments 1
+//                      [, centre m, azimut deg, prise m] }
+//                         pierre `rang`, de 0 a nombre - 1, d'un arc en plein cintre de `nombre`
+//                         pierres egales : intrados sur les facettes de la baie de demi-largeur
+//                         `rayon`, sans rien prendre au jour ; extrados droit, hors du jour (refus
+//                         sinon) ; dos contre le parement.
+//                         `face` et `position` comme roman.mur, ou "abside" : `position` est
+//                         le rayon du parement, `azimut` l'axe de la baie autour de (centre, 0),
+//                         `prise` l'entree du dos dans le mur ; les trois ensemble, et la seulement.
+//   roman.piedroit (face, matiere) { position m, bord m, longueur m, pied m, tete m,
+//                      saillie m [, centre m, azimut deg, prise m] }
+//                         pierre de jambage : du jour de la baie, `bord`, compte le long du mur, ou de
+//                         l'axe de la baie dans l'abside, sur `longueur`, de signe quelconque.
+//   roman.harpe (matiere) { x m, y m, sensX 1, sensY 1, longueurX m, longueurY m,
+//                      pied m, tete m, saillie m }
+//                         pierre d'angle, en equerre sur l'arete verticale (x, y) d'un mur qui est du cote
+//                         oppose a (sensX, sensY), chacun 1 ou -1 : longueurX sur la face nord ou sud,
+//                         longueurY sur la face est ou ouest.
 //   roman.boite (matiere) { x0 m, x1 m, y0 m, y1 m, z0 m, z1 m }
 //   roman.pyramide { centre m, demiCote m, pied m, bandeau m, pente ratio }
 //                         toit carre plein : bandeau vertical, puis quatre pans ;

@@ -141,6 +141,7 @@ const std::vector<sg::GrammarParameters> kSettings = {
 	{{"corniche", "oui"}, {"bandeaux", "oui"}},
 	{{"corniche", "oui"}, {"bandeaux", "oui"}, {"saillie", "0"}, {"travees", "3"}, {"segments", "32"}, {"portail", "1.2"}, {"appuiBasCote", "3.6"}},
 	{{"corniche", "oui"}, {"bandeaux", "oui"}, {"saillie", "1"}, {"pente", "0.8"}, {"appuiHaut", "11.1"}, {"hauteur", "15"}, {"segments", "32"}},
+	{{"encadrements", "oui"}, {"chaines", "oui"}, {"saillie", "0"}},
 };
 
 // Cotes de l'edifice, calculees des parametres.
@@ -742,6 +743,154 @@ TEST (TEST_cgarchi_romanesque_basilica, the_decor_stands_on_the_walls_and_clear_
 	EXPECT_EQ (tiled.Bad (), tiled.inTile) << tiled.Text ();
 }
 
+// Encadrements et chaines, a la demande : pierres posees sur les murs, hors du jour des baies.
+TEST (TEST_cgarchi_romanesque_basilica, the_dressings_are_measured_and_leave_every_bay_open)
+{
+	EXPECT_EQ (Basilica::Settings ().openingSurrounds, 1);
+	EXPECT_EQ (Basilica::Settings ().quoins, 1);
+	for (const char *terminal : {rc::kVoussoir, rc::kJambStone, rc::kQuoin})
+		EXPECT_EQ (rc::DecorCount (Derive ({}), terminal), 0u) << terminal;
+	const sg::GrammarParameters dressed = {{"encadrements", "oui"}, {"chaines", "oui"}};
+	const std::vector<rc::Piece> p = Derive (dressed);
+	// 10 fenetres hautes, 10 basses, 3 en facade, 2 a l'est, 3 dans l'abside.
+	EXPECT_EQ (rc::DecorCount (p, rc::kJambStone), 28u * 2 * 5);
+	EXPECT_EQ (rc::DecorCount (p, rc::kVoussoir) % 2, 0u);
+	// Fenetre haute de la premiere travee sud : claveaux de 0,27 m, longues queues de 0,405 m.
+	std::size_t stones = 0;
+	double longest = 0.0, top = 0.0;
+	for (const rc::Piece &q : p)
+	{
+		const Box b = BoxOf (q);
+		if (!Near (b.lo[1], -5.42) || std::fabs ((b.lo[0] + b.hi[0]) / 2.0 + 10.4) > 1.5)
+			continue;
+		stones += q.terminal == rc::kVoussoir ? 1 : 0;
+		top = q.terminal == rc::kVoussoir ? std::max (top, b.hi[2]) : top;
+		longest = q.terminal == rc::kJambStone ? std::max (longest, b.hi[0] - b.lo[0]) : longest;
+	}
+	EXPECT_EQ (stones, 15u);
+	EXPECT_NEAR (longest, 0.405, 1e-5);
+	EXPECT_NEAR (top, 9.1 + 2.16 + 0.27, 0.01);
+	// Chaines de la nef au-dessus du solin ; celles des bas-cotes, sans contrefort.
+	const auto quoins = [] (const std::vector<rc::Piece> &pieces, bool aisle) {
+		return std::count_if (pieces.begin (), pieces.end (), [aisle] (const rc::Piece &q) { return q.terminal == rc::kQuoin && (BoxOf (q).hi[1] > 7.0 || BoxOf (q).lo[1] < -7.0) == aisle; });
+	};
+	EXPECT_GE (quoins (p, false), 4 * 8);
+	EXPECT_EQ (quoins (p, true), 0);
+	sg::GrammarParameters flat = dressed;
+	flat["saillie"] = "0";
+	EXPECT_GE (quoins (Derive (flat), true), 4 * 13);
+
+	for (sg::GrammarParameters params : kSettings)
+		for (const char *other : {"oui", "non"})
+		{
+			params["encadrements"] = params["chaines"] = "oui";
+			params["corniche"] = params["bandeaux"] = other;
+			if (std::string (other) == "non")
+				params["saillie"] = "0";   // chaines aux angles des bas-cotes
+			const Model m = ModelOf (params);
+			const rc::ClearBays clear = rc::LookThroughBays (m);
+			EXPECT_GE (clear.bays, 4u * static_cast<std::size_t> (m.values.at ("travees")) + 5) << Text (params);
+			EXPECT_EQ (clear.stopped, 0u) << Text (params);
+			EXPECT_EQ (clear.portalStopped, 0u) << Text (params);
+			EXPECT_LT (clear.unframed, clear.bays) << Text (params);
+			const rc::DecorFaults faults = rc::DecorFaultsOf (m, false);
+			EXPECT_EQ (faults.Bad (), 0u) << faults.Text () << "\n" << Text (params);
+			EXPECT_LT (rc::CoplanarOverlap (m.pieces), 1e-3) << Text (params);
+			for (const rc::Piece &q : m.pieces)
+				EXPECT_EQ (rc::Defect (q), "") << q.terminal << " " << Text (params);
+		}
+	const Model m = ModelOf (dressed);
+	EXPECT_GT (rc::LookThroughBays (rc::WithDecor (m, [] (rc::V3 q) { q[2] -= 0.02; return q; })).stopped, 50u);
+	EXPECT_GT (rc::DecorFaultsOf (rc::WithDecor (m, [] (rc::V3 q) { q[1] += q[1] < 0 ? -0.02 : 0.02; return q; }), false).loose, 50u);
+}
+
+// Portail large et haut entre des bas-cotes bas : les chaines de la facade, au-dessus des solins, restent a
+// 0,05 m de ses ressauts, dont C18 les ecarte de 0,30 m au moins. Un portail plus bas que les solins ne les raccourcit pas.
+TEST (TEST_cgarchi_romanesque_basilica, the_dressings_spare_the_portal)
+{
+	const sg::GrammarParameters low = {{"encadrements", "oui"}, {"chaines", "oui"}, {"largeur", "4"}, {"abside", "3"}, {"ressauts", "3"}, {"hauteurBasCote", "4"},
+	                                   {"basCote", "1.5"}, {"naissance", "1.5"}, {"appuiBasCote", "1"}, {"fenetre", "0.5"}};
+	const auto with = [&low] (sg::GrammarParameters more) {
+		more.insert (low.begin (), low.end ());
+		return more;
+	};
+	// Longueur, le long de la facade, de la plus longue harpe de l'ouest de la nef ; 0 : aucune chaine.
+	const auto longest = [] (const Model &m) {
+		double length = 0.0;
+		for (const rc::Piece &q : m.pieces)
+			if (const Box b = BoxOf (q); q.terminal == rc::kQuoin && b.lo[0] < 0.0 && b.lo[1] > 0.0)
+				length = std::max (length, b.hi[1] - b.lo[1] - 0.02);
+		return length;
+	};
+	const auto judged = [] (const sg::GrammarParameters &params) {
+		const Model m = ModelOf (params);
+		const rc::ClearBays clear = rc::LookThroughBays (m);
+		EXPECT_NEAR (clear.portalWidth, 2.0 * (m.values.at ("portail") / 2.0 + m.values.at ("ressauts") * 0.22), 1e-5) << Text (params);
+		EXPECT_NEAR (clear.portalHeight, 2.0 * m.values.at ("portail") + m.values.at ("ressauts") * 0.22, 1e-5) << Text (params);
+		EXPECT_EQ (clear.portalStopped, 0u) << Text (params);
+		EXPECT_EQ (clear.stopped, 0u) << Text (params);
+		const rc::DecorFaults faults = rc::DecorFaultsOf (m, false);
+		EXPECT_EQ (faults.Bad (), 0u) << faults.Text () << Text (params);
+		return m;
+	};
+	for (const char *other : {"oui", "non"})
+		EXPECT_NEAR (longest (judged (with ({{"portail", "3.8"}, {"corniche", other}, {"bandeaux", other}}))), 2.9 - 2.56 - 0.05, 1e-5);
+	EXPECT_NEAR (longest (judged (with ({{"portail", "4"}, {"ressauts", "2"}, {"epaisseur", "0.7"}, {"largeur", "4.4"}}))), 2.9 - 2.44 - 0.05, 1e-5);
+	EXPECT_NEAR (longest (judged (with ({{"portail", "4"}, {"ressauts", "2"}, {"epaisseur", "0.6"}, {"largeur", "4.28"}, {"charpente", "non"}}))), 0.25, 1e-5);
+	// Le meme portail, haut de 7,26 m, au-dessus puis au-dessous du dessus des solins, a 6,78 et 7,48 m.
+	EXPECT_NEAR (longest (judged (with ({{"portail", "3.3"}, {"hauteurBasCote", "5.5"}}))), 2.9 - 2.31 - 0.05, 1e-5);
+	EXPECT_NEAR (longest (judged (with ({{"portail", "3.3"}, {"hauteurBasCote", "6.2"}}))), 0.6, 1e-5);
+	// Le controle voit une chaine poussee devant les ressauts.
+	const Model m = ModelOf (with ({{"portail", "3.8"}}));
+	EXPECT_GT (rc::LookThroughBays (rc::WithDecor (m, [] (rc::V3 q) { q[1] -= std::copysign (std::fabs (q[1]) < 2.93 ? 0.3 : 0.0, q[1]); return q; })).portalStopped, 5u);
+
+	// Tirages autour de cette zone : nef etroite, grand portail, bas-cotes bas.
+	std::mt19937 random (20261229u);
+	const auto between = [&random] (double a, double b) { return std::to_string (a + (b - a) * static_cast<double> (random () % 1001u) / 1000.0); };
+	std::size_t meshes = 0, refusals = 0, shortened = 0;
+	for (int i = 0; i < 80; ++i)
+	{
+		const sg::GrammarParameters params = with ({{"largeur", between (4.0, 4.8)}, {"portail", between (3.2, 4.0)}, {"epaisseur", between (0.6, 1.0)}, {"hauteurBasCote", between (3.2, 5.0)},
+		                                            {"ressauts", std::to_string (1 + random () % 3u)}, {"corniche", i % 2 == 0 ? "oui" : "non"}, {"bandeaux", i % 3 == 0 ? "oui" : "non"},
+		                                            {"saillie", i % 4 == 0 ? "0" : "0.3"}, {"charpente", "non"}, {"segments", "32"}});
+		if (const Refusal r = RefusalOf (params); !r.message.empty ())
+		{
+			EXPECT_EQ (r.category, "contrainte") << r.message;
+			++refusals;
+			continue;
+		}
+		++meshes;
+		const double length = longest (judged (params));
+		EXPECT_GE (length, 0.2499) << Text (params);
+		shortened += length < 0.59 ? 1 : 0;
+	}
+	std::printf ("tirages : %zu maillages, %zu refus, %zu chaines raccourcies\n", meshes, refusals, shortened);
+	EXPECT_GT (meshes, 20u);
+	EXPECT_GT (shortened, 5u);
+}
+
+// Sous la corniche, les fenetres des bas-cotes n'ont la place d'un encadrement que plus bas ;
+// celles des murs de bout, sous le rampant de l'appentis, le gardent.
+TEST (TEST_cgarchi_romanesque_basilica, a_dressing_without_room_is_left_out)
+{
+	const auto unframed = [] (sg::GrammarParameters params) {
+		params["encadrements"] = "oui";
+		return rc::LookThroughBays (ModelOf (params)).unframed;
+	};
+	EXPECT_EQ (unframed ({}), 0u);
+	EXPECT_EQ (unframed ({{"corniche", "oui"}}), 10u);
+	EXPECT_EQ (unframed ({{"corniche", "oui"}, {"appuiBasCote", "3.2"}, {"ebrasement", "1.5"}}), 0u);
+	// Bas-cotes etroits contre une abside large : au mur est, les longues queues s'arretent a 0,05 m du
+	// debord de son toit, a 3,9 m de l'axe.
+	const sg::GrammarParameters narrow = {{"encadrements", "oui"}, {"largeur", "6"}, {"basCote", "1.5"}, {"abside", "5.4"}, {"ebrasement", "1"}};
+	double nearest = 1e9;
+	for (const rc::Piece &p : Of (Derive (narrow), rc::kJambStone))
+		if (const Box b = BoxOf (p); Near (b.lo[0], 13.9) && b.lo[1] > 0.0)
+			nearest = std::min (nearest, b.lo[1]);
+	EXPECT_NEAR (nearest, 3.95, 1e-5);
+	EXPECT_EQ (unframed (narrow), 0u);
+}
+
 // Une piece sans place manque ; les autres restent.
 TEST (TEST_cgarchi_romanesque_basilica, a_decor_piece_without_room_is_left_out)
 {
@@ -872,6 +1021,8 @@ TEST (TEST_cgarchi_romanesque_basilica, each_parameter_has_a_measured_effect)
 		{"charpente", "non", [&] (const Pieces &p) { return static_cast<double> (rc::Timbers (p).size ()); }, 287, 0},
 		{"corniche", "oui", [&] (const Pieces &p) { return static_cast<double> (rc::DecorCount (p, rc::kCorbel)); }, 0, 23},
 		{"bandeaux", "oui", [&] (const Pieces &p) { return static_cast<double> (rc::DecorCount (p, rc::kMoulding)); }, 0, 3 + 2 * 21 + 4},
+		{"encadrements", "oui", [&] (const Pieces &p) { return static_cast<double> (rc::DecorCount (p, rc::kJambStone)); }, 0, 280},
+		{"chaines", "oui", [&] (const Pieces &p) { return static_cast<double> (rc::DecorCount (p, rc::kQuoin)); }, 0, 40},
 		{"materiaux", "non", [&] (const Pieces &p) { const auto &v = p[kSouthNave].v; return static_cast<double> (std::count_if (v.begin (), v.end (), [] (const rc::V3 &q) { return Near (q[2], 8.54); })); }, 2, 0},
 		{"segments", "160", [&] (const Pieces &p) { return p[kCrown].f.size () > 5000 ? 1.0 : 0.0; }, 0, 1},
 	};
@@ -1141,7 +1292,7 @@ std::vector<DomainCase> DomainCases ()
 		for (const float value : {r.min, r.max})
 		{
 			Basilica::Settings s;
-			s.cornices = s.stringCourses = 0;
+			s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = 0;
 			s.*r.field = value;
 			cases.push_back ({s, r.name});
 		}
@@ -1173,6 +1324,8 @@ std::vector<DomainCase> DomainCases ()
 		s.roofFraming = i % 4 == 3 ? 1 : 0;
 		s.cornices = i % 5 < 3 ? 0 : 1;
 		s.stringCourses = i % 7 < 4 ? 0 : 1;
+		s.openingSurrounds = i % 6 < 5 ? 0 : 1;
+		s.quoins = i % 11 < 10 ? 0 : 1;
 		cgarchi::ClampRomanesqueBasilicaSettings (s);
 		cases.push_back ({s, "tirage " + std::to_string (i)});
 	}
@@ -1190,7 +1343,7 @@ class RomanesqueBasilicaDomain : public testing::TestWithParam<std::size_t>
 
 TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_constraint)
 {
-	std::size_t meshes = 0, refusals = 0, framed = 0, decorated = 0, timberRefusals = 0;
+	std::size_t meshes = 0, refusals = 0, framed = 0, decorated = 0, framings = 0, timberRefusals = 0;
 	std::map<std::string, std::size_t> motifs;
 	const auto judge = [&] (const Basilica::Settings &s, const std::string &what) {
 		const sg::GrammarParameters params = cgarchi::RomanesqueBasilicaGrammarParameters (s);
@@ -1203,7 +1356,7 @@ TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_c
 			++motifs[r.subject];
 			// Le decor n'est jamais la cause d'un refus.
 			sg::GrammarParameters bare = params;
-			bare["corniche"] = bare["bandeaux"] = "non";
+			bare["corniche"] = bare["bandeaux"] = bare["encadrements"] = bare["chaines"] = "non";
 			EXPECT_EQ (RefusalOf (bare).message, r.message) << Text (params);
 			if (r.message.find ("d'une ferme") != std::string::npos || r.message.find ("demi-ferme") != std::string::npos ||
 			    r.message.find ("des entraits") != std::string::npos || r.message.find ("muraillere") != std::string::npos)
@@ -1231,7 +1384,11 @@ TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_c
 			EXPECT_FALSE (TimberNearImpost (m)) << what << " " << Text (params);
 			EXPECT_EQ (rc::Unsupported (m), std::vector<std::size_t> ()) << what << " " << Text (params);
 		}
-		if (s.cornices == 0 || s.stringCourses == 0)
+		const rc::ClearBays clear = rc::LookThroughBays (m);
+		EXPECT_EQ (clear.stopped, 0u) << what << " " << Text (params);
+		EXPECT_EQ (clear.portalStopped, 0u) << what << " " << Text (params);
+		framings += s.openingSurrounds == 0 && clear.unframed < clear.bays ? 1 : 0;
+		if (s.cornices == 0 || s.stringCourses == 0 || s.openingSurrounds == 0 || s.quoins == 0)
 		{
 			const rc::DecorFaults decor = rc::DecorFaultsOf (m, false);
 			decorated += decor.pieces > 0 ? 1 : 0;
@@ -1245,12 +1402,13 @@ TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_c
 			judge (cases[i].settings, cases[i].what);
 	RecordProperty ("meshes", static_cast<int> (meshes));
 	RecordProperty ("refusals", static_cast<int> (refusals));
-	std::printf ("balayage : %zu maillages, dont %zu avec charpente et %zu avec decor, %zu refus, dont %zu de la charpente\n", meshes, framed, decorated, refusals, timberRefusals);
+	std::printf ("balayage : %zu maillages, dont %zu avec charpente, %zu avec decor et %zu avec des encadrements, %zu refus, dont %zu de la charpente\n", meshes, framed, decorated, framings, refusals, timberRefusals);
 	for (const auto &[subject, count] : motifs)
 		std::printf ("  %s : %zu\n", subject.c_str (), count);
 	EXPECT_GT (meshes, 14u);
 	EXPECT_GT (framed, 9u);
 	EXPECT_GT (decorated, 9u);
+	EXPECT_GT (framings, 9u);
 	EXPECT_GT (refusals, 18u);
 }
 

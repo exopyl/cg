@@ -227,9 +227,10 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "cloches trop larges) : la generation rend alors un maillage VIDE "
 		  "(LastError), pas une exception. Pieces fermees qui se touchent ou se "
 		  "penetrent, sans union ; Bell openings, Bell opening width et Belfry "
-		  "width sans effet si Belfry = None. Cornices et String courses : "
-		  "corniches a modillons, chaperon du clocher-mur et bandeaux de pierre, "
-		  "omis la ou ils rencontreraient une baie ou un toit" },
+		  "width sans effet si Belfry = None. Cornices, String courses, Opening "
+		  "surrounds et Quoins : corniches a modillons, chaperon du clocher-mur, "
+		  "bandeaux, encadrements des baies et chaines d'angle de pierre, omis la "
+		  "ou ils rencontreraient une baie, un toit ou un contrefort" },
 		{ "shape.romanesque.basilica", "Basilique romane",
 		  SHAPE_CAVEAT_COMMON " Derivee de la grammaire embarquee "
 		  "romanesque-basilica/v2, en metres : nef a grandes arcades, deux "
@@ -238,8 +239,9 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "hautes que l'appentis, fenetres hautes prises dans le toit des "
 		  "bas-cotes, abside plus large que la nef) : la generation rend alors un "
 		  "maillage VIDE (LastError), pas une exception. Pieces fermees qui se "
-		  "touchent ou se penetrent, sans union ; Cornices et String courses, a No "
-		  "par defaut : corniches a modillons et bandeaux de pierre" }
+		  "touchent ou se penetrent, sans union ; Cornices, String courses, "
+		  "Opening surrounds et Quoins, a No par defaut : corniches a modillons, "
+		  "bandeaux, encadrements des fenetres et chaines d'angle de pierre" }
 	};
 	return notes;
 }

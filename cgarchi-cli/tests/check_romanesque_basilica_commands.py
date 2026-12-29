@@ -27,7 +27,8 @@ MATTERS = ["bois", "dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
 # parametres -> pieces : 14 hors files (sol, 6 murs, abside, couronnement, 5 toits
 # et solins), 2 dosserets et 1 tailloir par pile libre, 2 contreforts par ligne.
 # Charpente, avec C = arrondi(longueur / 0,5) chevrons par versant : nef, 9 par ferme, 5 et
-# 2 C ; par bas-cote, 4 par demi-ferme, 3 et C. Decor : 206 pieces de corniche, 50 de bandeau.
+# 2 C ; par bas-cote, 4 par demi-ferme, 3 et C. Decor : 206 pieces de corniche, 50 de bandeau,
+# 25 par fenetre encadree, 40 pierres d'angle ; sous la corniche, les 10 fenetres des bas-cotes sont nues.
 PIECES = {
     (): 50 + 287,
     ("charpente=non",): 50,
@@ -37,6 +38,9 @@ PIECES = {
     ("corniche=oui",): 50 + 287 + 206,
     ("bandeaux=oui",): 50 + 287 + 50,
     ("corniche=oui", "bandeaux=oui"): 50 + 287 + 206 + 50,
+    ("encadrements=oui",): 50 + 287 + 28 * 25,
+    ("chaines=oui",): 50 + 287 + 40,
+    ("corniche=oui", "encadrements=oui"): 50 + 287 + 206 + 18 * 25,
 }
 # Encombrement aux defauts, en metres (romanesque_basilica_implementation.md, par. 2).
 BOUNDS = ([-14.4, -11.0, -0.2], [18.8, 11.0, 15.36])

@@ -6,7 +6,7 @@
 //   cotes mesurees sur le maillage, effet mesure de chaque reglage ;
 //   refus nommes ; balayage : maillage ferme, ou contrainte de la grammaire ;
 //   charpente : cotes, place des bois, pieces inchangees sans elle ;
-//   decor de pierre : cotes, appui sur les murs, baies degagees, pieces omises ;
+//   decor de pierre : cotes, appui sur les murs, jour des baies libre, pieces omises ;
 //   catalogue et enveloppe.
 
 #include <gtest/gtest.h>
@@ -55,7 +55,7 @@ std::vector<rc::Piece> Derive (const sg::GrammarParameters &params)
 	return Pieces (sink);
 }
 
-const sg::GrammarParameters kBare = {{"corniche", "non"}, {"bandeaux", "non"}};
+const sg::GrammarParameters kBare = {{"corniche", "non"}, {"bandeaux", "non"}, {"encadrements", "non"}, {"chaines", "non"}};
 
 // `params` sans decor de pierre.
 sg::GrammarParameters Bare (sg::GrammarParameters params)
@@ -165,7 +165,9 @@ TEST (TEST_cgarchi_romanesque_church, every_piece_is_closed_for_the_three_belfri
 			const std::size_t timbers = std::string (framing) == "oui" ? 3u * 9 + 5 + 56 : 0u;
 			// Corniches : trois tablettes, 2 x 22 modillons sur la nef et 16 sur l'abside ; chaperon.
 			// Bandeaux : 2 x 17 pieces sur la nef, l'abside, puis facade et clocher.
-			const std::size_t decor = 3u + 44 + 16 + 34 + 1 + (belfry == "mur" ? 2u + 1 + 4 : belfry == "tour" ? 3u + 4 : 1u);
+			// Encadrements : 19 pierres par fenetre, 45 par rang de cloches, 41 dans la tour ; chaines du clocher.
+			const std::size_t decor = 3u + 44 + 16 + 34 + 1 + (belfry == "mur" ? 2u + 1 + 4 : belfry == "tour" ? 3u + 4 : 1u) +
+			                          12 * 19 + (belfry == "mur" ? 2u * 45 + 28 : belfry == "tour" ? 4u * 41 + 68 : 0u);
 			for (const bool bare : {true, false})
 			{
 				const sg::GrammarParameters params = {{"clocher", belfry}, {"charpente", framing}};
@@ -744,11 +746,17 @@ TEST (TEST_cgarchi_romanesque_church, the_decor_leaves_the_other_pieces_alone)
 	for (const std::string &belfry : kBelfries)
 	{
 		const std::vector<rc::Piece> bare = Derive (Bare ({{"clocher", belfry}}));
-		for (const char *kept : {"corniche", "bandeaux"})
+		for (const char *kept : {"corniche", "bandeaux", "encadrements", "chaines"})
 		{
 			const bool cornice = std::string (kept) == "corniche";
-			const std::vector<rc::Piece> pieces = Derive ({{"clocher", belfry}, {cornice ? "bandeaux" : "corniche", "non"}});
-			ASSERT_GT (pieces.size (), bare.size () + 30);
+			sg::GrammarParameters params = kBare;
+			params["clocher"] = belfry;
+			params[kept] = "oui";
+			const std::vector<rc::Piece> pieces = Derive (params);
+			if (std::string (kept) == "chaines" && belfry == "aucun")
+				ASSERT_EQ (pieces.size (), bare.size ());   // un contrefort a chaque angle
+			else
+				ASSERT_GT (pieces.size (), bare.size () + 25);
 			for (std::size_t i = 0; i < bare.size (); ++i)
 			{
 				EXPECT_EQ (pieces[i].f, bare[i].f) << belfry << " " << kept << " " << i;
@@ -758,12 +766,268 @@ TEST (TEST_cgarchi_romanesque_church, the_decor_leaves_the_other_pieces_alone)
 	}
 }
 
+// --- encadrements des baies et chaines d'angle ---
+
+namespace
+{
+
+std::vector<rc::Piece> Of (const std::vector<rc::Piece> &pieces, const std::string &terminal)
+{
+	std::vector<rc::Piece> kept;
+	std::copy_if (pieces.begin (), pieces.end (), std::back_inserter (kept), [&] (const rc::Piece &p) { return p.terminal == terminal; });
+	return kept;
+}
+
+std::string TextOf (const sg::GrammarParameters &params)
+{
+	std::string text;
+	for (const auto &[name, value] : params)
+		text += name + "=" + value + " ";
+	return text;
+}
+
+} // namespace
+
+// Fenetre de 0,5 m : jambages de cinq pierres, longues et courtes en alternance, arc de neuf
+// claveaux de 0,15 m ; pierres separees par 1,5 cm, a 2 cm du mur.
+TEST (TEST_cgarchi_romanesque_church, the_default_surrounds_are_measured_on_the_mesh)
+{
+	const std::vector<rc::Piece> p = Derive ({});
+	const auto near = [] (const Box &b) { return b.hi[1] < -3.5 && std::fabs ((b.lo[0] + b.hi[0]) / 2.0 + 5.25) < 1.0; };   // premiere fenetre sud
+	std::vector<Box> left;
+	for (const rc::Piece &q : Of (p, rc::kJambStone))
+		if (const Box b = BoxOf (q.v); near (b) && b.hi[0] < -5.25)
+			left.push_back (b);
+	ASSERT_EQ (left.size (), 5u);
+	std::sort (left.begin (), left.end (), [] (const Box &a, const Box &b) { return a.lo[2] < b.lo[2]; });
+	EXPECT_NEAR (left.front ().lo[2], 3.0 + 0.0075, 1e-5);
+	EXPECT_NEAR (left.back ().hi[2], 3.95 - 0.0075, 1e-5);
+	for (std::size_t i = 0; i < left.size (); ++i)
+	{
+		EXPECT_NEAR (left[i].hi[0], -5.5, 1e-5);   // au bord du jour
+		EXPECT_NEAR (left[i].hi[0] - left[i].lo[0], i % 2 == 0 ? 0.225 : 0.15, 1e-5) << i;
+		EXPECT_NEAR (left[i].hi[1], -3.9, 1e-5);
+		EXPECT_NEAR (left[i].lo[1], -3.92, 1e-5);
+		EXPECT_EQ (i % 2 == 0, left[i].hi[2] - left[i].lo[2] < 0.2) << i;
+		if (i > 0)
+			EXPECT_NEAR (left[i].lo[2] - left[i - 1].hi[2], 0.015, 1e-5) << i;
+	}
+	std::size_t stones = 0;
+	for (const rc::Piece &q : Of (p, rc::kVoussoir))
+	{
+		if (!near (BoxOf (q.v)))
+			continue;
+		++stones;
+		double inner = 1e9, outer = 0.0;
+		for (const rc::V3 &v : q.v)
+		{
+			const double r = std::hypot (v[0] + 5.25, v[2] - 3.95);
+			inner = std::min (inner, r);
+			outer = std::max (outer, r);
+		}
+		EXPECT_GT (inner, 0.25 * std::cos (3.14159265 / 48.0) - 1e-5);   // sur les facettes du cintre
+		EXPECT_LT (inner, 0.25 + 1e-5);
+		EXPECT_NEAR (outer, 0.40, 1e-5);
+	}
+	EXPECT_EQ (stones, 9u);
+
+	// Cloches : jambages et trumeau de cinq assises, celles du trumeau d'une seule pierre ; quinze claveaux ;
+	// treize dans la tour, ou le dessous de la pyramide les raccourcit.
+	std::size_t shared = 0;
+	for (const rc::Piece &q : Of (p, rc::kJambStone))
+		if (const Box b = BoxOf (q.v); Near (b.lo[0], -7.92) && std::fabs (b.lo[1] + b.hi[1]) < 1e-5)
+		{
+			++shared;
+			EXPECT_NEAR (b.hi[1] - b.lo[1], 0.45, 1e-5);
+		}
+	EXPECT_EQ (shared, 5u);
+
+	const std::map<std::string, std::array<std::size_t, 3>> count = {{"mur", {99 + 9 + 2 * 30, 120 + 2 * 15, 28}}, {"tour", {99 + 9 + 4 * 26, 120 + 4 * 15, 68}}, {"aucun", {108, 120, 0}}};
+	for (const auto &[belfry, n] : count)
+	{
+		const std::vector<rc::Piece> q = Derive ({{"clocher", belfry}});
+		EXPECT_EQ (CountOf (q, rc::kVoussoir), n[0]) << belfry;
+		EXPECT_EQ (CountOf (q, rc::kJambStone), n[1]) << belfry;
+		EXPECT_EQ (CountOf (q, rc::kQuoin), n[2]) << belfry;
+	}
+}
+
+// Chaines : a chaque assise, la longue queue change de face ; aucune la ou est un contrefort.
+TEST (TEST_cgarchi_romanesque_church, quoins_bond_the_two_faces_of_every_free_angle)
+{
+	const sg::GrammarParameters plain = {{"saillie", "0"}, {"clocher", "aucun"}, {"encadrements", "non"}};
+	EXPECT_EQ (CountOf (Derive ({{"clocher", "aucun"}}), rc::kQuoin), 0u);
+	std::map<std::array<int, 2>, std::vector<Box>> angles;
+	for (const rc::Piece &q : Of (Derive (plain), rc::kQuoin))
+	{
+		const Box b = BoxOf (q.v);
+		angles[{b.lo[0] < 0 ? -1 : 1, b.lo[1] < 0 ? -1 : 1}].push_back (b);
+	}
+	ASSERT_EQ (angles.size (), 4u);
+	for (auto &[at, stones] : angles)
+	{
+		std::sort (stones.begin (), stones.end (), [] (const Box &a, const Box &b) { return a.lo[2] < b.lo[2]; });
+		EXPECT_GE (stones.size (), 11u);
+		EXPECT_NEAR (stones[0].lo[2], 0.0075, 1e-5);
+		std::size_t turned = 0;
+		for (std::size_t i = 0; i < stones.size (); ++i)
+		{
+			const Box &b = stones[i];
+			EXPECT_NEAR (at[0] < 0 ? -b.lo[0] : b.hi[0], 7.92, 1e-5);
+			EXPECT_NEAR (at[1] < 0 ? -b.lo[1] : b.hi[1], 3.92, 1e-5);
+			EXPECT_GT (b.hi[2] - b.lo[2], 0.25);
+			EXPECT_LT (b.hi[2] - b.lo[2], 0.55);
+			const bool alongX = b.hi[0] - b.lo[0] > 0.5;
+			EXPECT_NEAR (b.hi[0] - b.lo[0], (alongX ? 0.6 : 0.348) + 0.02, 1e-5);
+			EXPECT_NEAR (b.hi[1] - b.lo[1], (alongX ? 0.58 : 1.0) * (at[0] < 0 ? 0.6 : 0.4) + 0.02, 1e-5);   // a l'est, le toit de l'abside
+			if (i > 0 && std::fabs (b.lo[2] - stones[i - 1].hi[2] - 0.015) < 1e-5)
+			{
+				++turned;
+				EXPECT_NE (alongX, stones[i - 1].hi[0] - stones[i - 1].lo[0] > 0.5) << i;
+			}
+		}
+		EXPECT_GE (turned, 9u);
+	}
+}
+
+// Un rayon normal au mur traverse chaque baie, encadree ou non : fenetres de la nef, de la facade et de
+// l'abside, baies de cloches.
+TEST (TEST_cgarchi_romanesque_church, the_dressings_leave_every_bay_open)
+{
+	const std::map<std::string, std::size_t> bays = {{"mur", 8 + 1 + 3 + 2}, {"tour", 8 + 1 + 3 + 8}, {"aucun", 8 + 1 + 3}};
+	for (const std::string &belfry : kBelfries)
+	{
+		const rc::ClearBays clear = rc::LookThroughBays (ModelOf ({{"clocher", belfry}}));
+		EXPECT_EQ (clear.bays, bays.at (belfry));
+		EXPECT_EQ (clear.stopped, 0u) << belfry;
+		EXPECT_EQ (clear.portalStopped, 0u) << belfry;
+		EXPECT_EQ (clear.portalRays, (61u + 13) * 25) << belfry;
+		EXPECT_EQ (clear.unframed, 0u) << belfry;
+		EXPECT_EQ (rc::LookThroughBays (ModelOf ({{"clocher", belfry}, {"encadrements", "non"}})).unframed, bays.at (belfry));
+		for (sg::GrammarParameters params : std::vector<sg::GrammarParameters> {
+		         {{"segments", "32"}}, {{"segments", "160"}, {"fenetre", "0.8"}}, {{"baies", "3"}, {"baie", "0.6"}}, {{"baies", "1"}, {"baie", "1.6"}}, {{"saillie", "0"}, {"corniche", "non"}},
+		         {{"abside", "2.6"}, {"fenetresAbside", "2"}, {"fenetre", "0.3"}, {"segments", "32"}},
+		         {{"largeur", "12"}, {"hauteur", "9"}, {"abside", "10"}, {"hauteurAbside", "5"}, {"fenetre", "1.2"}, {"travees", "3"}, {"appui", "4"}}})
+		{
+			params["clocher"] = belfry;
+			const rc::Model m = ModelOf (params);
+			const rc::ClearBays look = rc::LookThroughBays (m);
+			EXPECT_GE (look.bays, 8u) << TextOf (params);
+			EXPECT_EQ (look.stopped, 0u) << TextOf (params);
+			EXPECT_EQ (look.portalStopped, 0u) << TextOf (params);
+			const rc::DecorFaults faults = rc::DecorFaultsOf (m, true);
+			EXPECT_EQ (faults.Bad (), 0u) << faults.Text () << TextOf (params);
+			EXPECT_LT (rc::CoplanarOverlap (m.pieces), 1e-3) << TextOf (params);
+			for (const rc::Piece &p : m.pieces)
+				EXPECT_EQ (rc::Defect (p), "") << p.terminal << " " << TextOf (params);
+		}
+	}
+	// Les controles voient des pierres glissees de 1,5 cm vers le bas, puis le long du mur, et une chaine tiree de 3 cm.
+	const rc::Model m = ModelOf ({});
+	EXPECT_GT (rc::LookThroughBays (rc::WithDecor (m, [] (rc::V3 p) { p[2] -= 0.015; return p; })).stopped, 20u);
+	const auto slid = [&] (double by) {
+		return rc::WithDecor (m, [by] (rc::V3 p) { p[0] += std::fabs (p[1]) > 3.85 && p[2] > 3.001 && p[2] < 4.5 ? by : 0.0; return p; });
+	};
+	EXPECT_GT (rc::LookThroughBays (slid (0.015)).stopped, 100u);
+	EXPECT_GT (rc::DecorFaultsOf (slid (0.06), true).bared, 20u);
+	EXPECT_GT (rc::DecorFaultsOf (rc::WithDecor (m, [] (rc::V3 p) { p[0] += p[2] > 7.8 && p[2] < 8.0 ? -0.03 : 0.0; return p; }), true).loose, 2u);
+}
+
+// Nef ou tour etroite, grand portail : ni chaine, ni encadrement, ni bandeau devant ses ressauts.
+TEST (TEST_cgarchi_romanesque_church, the_dressings_spare_the_portal)
+{
+	std::mt19937 random (20261229u);
+	const auto between = [&random] (double a, double b) { return std::to_string (a + (b - a) * static_cast<double> (random () % 1001u) / 1000.0); };
+	std::map<std::string, std::size_t> meshes;
+	std::size_t refusals = 0, tight = 0;
+	for (int i = 0; i < 120; ++i)
+	{
+		const std::string belfry = kBelfries[static_cast<std::size_t> (i) % kBelfries.size ()];
+		const sg::GrammarParameters params = {{"clocher", belfry}, {"largeur", between (3.0, 4.4)}, {"abside", "2.2"}, {"hauteur", between (7.0, 10.0)}, {"portail", between (1.8, 3.0)}, {"epaisseur", between (0.68, 0.9)},
+		                                      {"largeurClocher", between (3.6, 5.0)}, {"ressauts", std::to_string (random () % 4u)}, {"saillie", i % 4 == 0 ? "0.3" : "0"}, {"fenetre", "0.3"},
+		                                      {"fenetresAbside", "1"}, {"fenetreFacade", i % 5 < 3 ? "non" : "oui"}, {"charpente", "non"}, {"segments", "32"}};
+		rc::Model m;
+		try
+		{
+			m = ModelOf (params);
+		}
+		catch (const sg::GrammarError &e)
+		{
+			EXPECT_EQ (std::string (sg::CategoryId (e.Category ())), "contrainte") << e.what ();
+			++refusals;
+			continue;
+		}
+		++meshes[belfry];
+		const rc::ClearBays clear = rc::LookThroughBays (m);
+		EXPECT_EQ (clear.portalStopped, 0u) << TextOf (params);
+		EXPECT_EQ (clear.stopped, 0u) << TextOf (params);
+		const rc::DecorFaults faults = rc::DecorFaultsOf (m, true);
+		EXPECT_EQ (faults.Bad (), 0u) << faults.Text () << TextOf (params);
+		tight += m.values.at ("largeur") / 2.0 + m.values.at ("epaisseur") - clear.portalWidth / 2.0 < 0.65 ? 1 : 0;
+	}
+	std::printf ("tirages : %zu, %zu et %zu maillages, %zu refus, %zu portails a moins de 0,65 m de l'angle\n", meshes["mur"], meshes["tour"], meshes["aucun"], refusals, tight);
+	for (const std::string &belfry : kBelfries)
+		EXPECT_GT (meshes[belfry], 4u) << belfry;
+	EXPECT_GT (tight, 4u);
+	const rc::Model m = ModelOf ({{"saillie", "0"}});
+	EXPECT_GT (rc::LookThroughBays (rc::WithDecor (m, [] (rc::V3 p) { p[1] *= p[0] < -7.89 && p[2] < 2.0 ? 0.1 : 1.0; return p; })).portalStopped, 20u);
+}
+
+// Faute de place, une pierre raccourcit, puis l'encadrement ou la chaine manque, des deux cotes.
+TEST (TEST_cgarchi_romanesque_church, a_dressing_without_room_is_left_out)
+{
+	const auto unframed = [] (const sg::GrammarParameters &params) { return rc::LookThroughBays (ModelOf (params)).unframed; };
+	// Clef des fenetres de la nef, puis dessous des modillons a 5,23 m.
+	EXPECT_EQ (unframed ({{"appui", "3.8"}}), 0u);
+	EXPECT_EQ (unframed ({{"appui", "3.9"}}), 8u);
+	EXPECT_EQ (unframed ({{"appui", "3.9"}, {"corniche", "non"}}), 0u);
+	// Fenetre large entre deux contreforts proches ; seules celles de la nef sont a l'etroit.
+	EXPECT_EQ (unframed ({{"travees", "7"}, {"fenetre", "1.1"}, {"ebrasement", "1.2"}, {"appui", "2.2"}, {"fenetresAbside", "0"}, {"elancement", "2"}}), 0u);
+	EXPECT_EQ (unframed ({{"travees", "7"}, {"fenetre", "1.2"}, {"ebrasement", "1"}, {"appui", "2.2"}, {"fenetresAbside", "0"}, {"elancement", "2"}, {"fenetreFacade", "non"}}), 14u);
+	// Longues queues ramenees a la place libre entre la baie et le contrefort.
+	double longest = 0.0;
+	for (const rc::Piece &q : Of (Derive ({{"travees", "7"}, {"fenetre", "1"}, {"ebrasement", "1.2"}, {"appui", "2.2"}, {"fenetresAbside", "0"}, {"elancement", "2"}, {"fenetreFacade", "non"}, {"clocher", "aucun"}}), rc::kJambStone))
+		longest = std::max (longest, BoxOf (q.v).hi[0] - BoxOf (q.v).lo[0]);
+	EXPECT_NEAR (longest, (2.0 - 0.6) / 2.0 - 0.5 - 0.05, 1e-5);
+	// Fenetre de facade pres des rampants : ses claveaux restent a 0,05 m du toit, et raccourcissent.
+	const auto facade = [] (const char *portal) {
+		double height = 0.0, gap = 1e9;
+		for (const rc::Piece &q : Of (Derive ({{"clocher", "aucun"}, {"fenetre", "1.1"}, {"ebrasement", "1"}, {"elancement", "2"}, {"pente", "0.2"}, {"charpente", "non"}, {"fenetresAbside", "0"}, {"appui", "2"}, {"travees", "3"}, {"portail", portal}}), rc::kVoussoir))
+			if (const Box b = BoxOf (q.v); b.lo[0] < -7.91 && std::fabs (b.lo[1] + b.hi[1]) < 1e-5)
+			{
+				height = b.hi[2] - b.lo[2];
+				for (const rc::V3 &v : q.v)
+					gap = std::min (gap, (6.0 + (3.9 - std::fabs (v[1])) * 0.2 - v[2]) / std::sqrt (1.04));
+			}
+		return std::array<double, 2> {height, gap};
+	};
+	EXPECT_NEAR (facade ("1.5")[0], 0.33, 0.01);
+	EXPECT_LT (facade ("1.7")[0], 0.28);
+	EXPECT_GT (facade ("1.7")[0], 0.08);
+	EXPECT_GT (facade ("1.7")[1], 0.049);
+	// Fenetres larges d'une petite abside : les longues queues de deux voisines ne se touchent pas.
+	const rc::Model apse = ModelOf ({{"clocher", "aucun"}, {"abside", "3.6"}, {"epaisseur", "0.5"}, {"ressauts", "1"}, {"fenetre", "1.1"}, {"ebrasement", "1"}, {"elancement", "1.2"}, {"appui", "2"}, {"travees", "3"}});
+	EXPECT_EQ (rc::LookThroughBays (apse).unframed, 0u);
+	const rc::DecorFaults faults = rc::DecorFaultsOf (apse, true);
+	EXPECT_EQ (faults.Bad (), 0u) << faults.Text ();
+	// Tour presque aussi large que la nef : pas de chaine a la facade de celle-ci.
+	const auto quoins = [] (sg::GrammarParameters params, double x) {
+		params["saillie"] = "0";
+		params["clocher"] = "tour";
+		const std::vector<rc::Piece> all = Of (Derive (params), rc::kQuoin);
+		return std::count_if (all.begin (), all.end (), [x] (const rc::Piece &q) { return Near (std::fabs (BoxOf (q.v).lo[0]), x) && BoxOf (q.v).hi[2] < 5.5; });
+	};
+	EXPECT_GE (quoins ({}, 7.92), 22);
+	EXPECT_EQ (quoins ({{"largeurClocher", "7.5"}}, 7.92), 0);
+	EXPECT_EQ (quoins ({{"largeurClocher", "7.8"}}, 7.92), 0);
+}
+
 TEST (TEST_cgarchi_romanesque_church, the_belfry_openings_clear_the_nave_roof)
 {
 	// Tour : quatre faces percees, au-dessus du faite ; le toit de la nef s'arrete
 	// dans l'epaisseur de son mur est.
 	const std::vector<rc::Piece> p = Derive ({{"clocher", "tour"}});
-	ASSERT_EQ (p.size (), 23u + 88 + 105);
+	ASSERT_EQ (p.size (), 23u + 88 + 105 + 460);
 	EXPECT_NEAR (BoxOf (NaveRoof (p).v).lo[0], -8.15, 1e-5);
 	Box tower;
 	for (std::size_t i = 18; i < 22; ++i)
@@ -829,6 +1093,8 @@ TEST (TEST_cgarchi_romanesque_church, each_parameter_has_a_measured_effect)
 		{{}, "charpente", "non", [&] (const Pieces &p) { return static_cast<double> (CountOf (p, rc::kTimber)); }, 88, 0},
 		{{}, "corniche", "non", [&] (const Pieces &p) { return static_cast<double> (CountOf (p, rc::kCorbel)); }, 16, 0},
 		{{}, "bandeaux", "non", [&] (const Pieces &p) { return static_cast<double> (CountOf (p, rc::kMoulding)); }, 46 + 39, 46},
+		{{}, "encadrements", "non", [&] (const Pieces &p) { return static_cast<double> (CountOf (p, rc::kVoussoir) + CountOf (p, rc::kJambStone)); }, 318, 0},
+		{{}, "chaines", "non", [&] (const Pieces &p) { return static_cast<double> (CountOf (p, rc::kQuoin)); }, 28, 0},
 		{{}, "materiaux", "non", [&] (const Pieces &p) { return static_cast<double> (p[kEast].f.size ()); }, 226, 124},
 		{{}, "segments", "160", [&] (const Pieces &p) { return static_cast<double> (p[kCrown].f.size () > 5000 ? 1 : 0); }, 0, 1},
 	};
@@ -1036,6 +1302,8 @@ std::vector<DomainCase> DomainCases ()
 		s.roofFraming = i % 4 == 3 ? 1 : 0;
 		s.cornices = i % 5 == 4 ? 1 : 0;
 		s.stringCourses = i % 7 == 6 ? 1 : 0;
+		s.openingSurrounds = i % 6 == 5 ? 1 : 0;
+		s.quoins = i % 11 == 10 ? 1 : 0;
 		cases.push_back ({s, "tirage " + std::to_string (i)});
 	}
 	return cases;
@@ -1052,7 +1320,20 @@ class RomanesqueChurchDomain : public testing::TestWithParam<std::size_t>
 
 TEST_P (RomanesqueChurchDomain, every_setting_gives_a_closed_mesh_or_a_named_constraint)
 {
-	std::size_t meshes = 0, refusals = 0, framed = 0, decorated = 0;
+	std::size_t meshes = 0, refusals = 0, framed = 0, decorated = 0, framings = 0, bonded = 0;
+	// Sans contrefort, les angles de la nef portent des chaines.
+	const auto judgeQuoins = [&] (Church::Settings s, const std::string &what) {
+		s.buttressProjection = 0.f;
+		s.quoins = 0;
+		const rc::Model m = ModelOf (cgarchi::RomanesqueChurchGrammarParameters (s));
+		bonded += CountOf (m.pieces, rc::kQuoin) > 0 ? 1 : 0;
+		const rc::DecorFaults decor = rc::DecorFaultsOf (m, true);
+		EXPECT_EQ (decor.Bad (), 0u) << decor.Text () << "\n" << what;
+		EXPECT_EQ (rc::LookThroughBays (m).stopped, 0u) << what;
+		EXPECT_LT (rc::CoplanarOverlap (m.pieces), 1e-2) << what;
+		for (const rc::Piece &p : m.pieces)
+			EXPECT_EQ (rc::Defect (p, 1e-6), "") << p.terminal << "\n" << what;
+	};
 	const auto judge = [&] (const Church::Settings &s, const std::string &what) {
 		const sg::GrammarParameters params = cgarchi::RomanesqueChurchGrammarParameters (s);
 		std::string text = what;
@@ -1069,7 +1350,8 @@ TEST_P (RomanesqueChurchDomain, every_setting_gives_a_closed_mesh_or_a_named_con
 			++refusals;
 			// Le decor n'est jamais la cause d'un refus.
 			sg::GrammarParameters bare = params;
-			bare["corniche"] = bare["bandeaux"] = "non";
+			for (const auto &[name, value] : kBare)
+				bare[name] = value;
 			EXPECT_EQ (RefusalOf (bare).message, e.what ()) << text;
 			return;
 		}
@@ -1086,12 +1368,18 @@ TEST_P (RomanesqueChurchDomain, every_setting_gives_a_closed_mesh_or_a_named_con
 			EXPECT_EQ (rc::NearBays (m, ShellOf (m), kKeptReach, 0.1), 0u) << text;
 			EXPECT_EQ (rc::Unsupported (m), std::vector<std::size_t> ()) << text;
 		}
-		if (s.cornices == 0 || s.stringCourses == 0)
+		const rc::ClearBays clear = rc::LookThroughBays (m);
+		EXPECT_EQ (clear.stopped, 0u) << text;
+		EXPECT_EQ (clear.portalStopped, 0u) << text;
+		framings += s.openingSurrounds == 0 && clear.unframed < clear.bays ? 1 : 0;
+		if (s.cornices == 0 || s.stringCourses == 0 || s.openingSurrounds == 0 || s.quoins == 0)
 		{
 			const rc::DecorFaults decor = rc::DecorFaultsOf (m, true);
 			decorated += decor.pieces > 0 ? 1 : 0;
 			EXPECT_EQ (decor.Bad (), 0u) << decor.Text () << "\n" << text;
 		}
+		if (meshes % 3 == 1)
+			judgeQuoins (s, "sans contrefort, " + text);
 	};
 
 	const std::vector<DomainCase> cases = DomainCases ();
@@ -1100,9 +1388,11 @@ TEST_P (RomanesqueChurchDomain, every_setting_gives_a_closed_mesh_or_a_named_con
 			judge (cases[i].settings, cases[i].what);
 	RecordProperty ("meshes", static_cast<int> (meshes));
 	RecordProperty ("refusals", static_cast<int> (refusals));
-	std::printf ("balayage : %zu maillages, dont %zu avec charpente et %zu avec decor, %zu refus\n", meshes, framed, decorated, refusals);
+	std::printf ("balayage : %zu maillages, dont %zu avec charpente, %zu avec decor et %zu avec des encadrements, %zu refus\n", meshes, framed, decorated, framings, refusals);
 	EXPECT_GT (meshes, 37u);
 	EXPECT_GT (decorated, 37u);
+	EXPECT_GT (framings, 37u);
+	EXPECT_GT (bonded, 25u);
 	EXPECT_GT (framed, 37u);
 	EXPECT_GT (refusals, 37u);
 }
@@ -1153,6 +1443,52 @@ TEST (TEST_cgarchi_romanesque_church, a_terminal_names_its_refusals)
 	EXPECT_EQ (refusal (ring ("1, 1.2, 1", "0, 1, 1")), "");
 	EXPECT_EQ (refusal (ring ("1, 1.2, 1", "1, 1, 0")), "");   // section dans l'autre sens
 	EXPECT_NE (refusal (ring ("0, 1.2, 1", "0, 1, 1")).find ("section qui touche l'axe"), std::string::npos);
+	// Claveau, pierre de jambage, pierre d'angle.
+	const auto stone = [] (const std::string &terminal, const std::string &face, const std::string &values) {
+		return "roman." + terminal + "(" + (face.empty () ? "" : "\"" + face + "\", ") + "\"pierre_taillee\") {\n" + values + "}";
+	};
+	const std::string inApse = " centre = 1 m\n azimut = 30 deg\n prise = 0.05 m\n";
+	const auto voussoir = [] (const std::string &rank, const std::string &joint) {
+		return " position = 3 m\n axe = 0 m\n naissance = 1 m\n rayon = 0.5 m\n hauteur = 0.2 m\n rang = " + rank + " 1\n nombre = 9 1\n joint = " + joint +
+		       " m\n saillie = 0.02 m\n segments = 32 1\n";
+	};
+	const auto jamb = [] (const std::string &length, const std::string &head) {
+		return " position = 3 m\n bord = 0.5 m\n longueur = " + length + " m\n pied = 0 m\n tete = " + head + " m\n saillie = 0.02 m\n";
+	};
+	for (const char *face : {"nord", "sud", "est", "ouest"})
+	{
+		EXPECT_EQ (refusal (stone ("claveau", face, voussoir ("8", "0.015"))), "") << face;
+		EXPECT_EQ (refusal (stone ("piedroit", face, jamb ("-0.2", "1"))), "") << face;
+	}
+	EXPECT_EQ (refusal (stone ("claveau", "abside", voussoir ("0", "0.015") + inApse)), "");
+	EXPECT_EQ (refusal (stone ("piedroit", "abside", jamb ("0.2", "1") + inApse)), "");
+	EXPECT_NE (refusal (stone ("claveau", "sud", voussoir ("9", "0.015"))).find ("rang = 9"), std::string::npos);
+	EXPECT_NE (refusal (stone ("claveau", "sud", voussoir ("0", "0.4"))).find ("moins large que son joint"), std::string::npos);
+	// Corde de l'extrados sous la clef de l'intrados ; claveau qui deborde du cylindre de l'abside.
+	const auto shaped = [] (const std::string &count, const std::string &radius, const std::string &height) {
+		return " position = 3 m\n axe = 0 m\n naissance = 1 m\n rayon = " + radius + " m\n hauteur = " + height + " m\n rang = 0 1\n nombre = " + count +
+		       " 1\n joint = 0.015 m\n saillie = 0.02 m\n segments = 32 1\n";
+	};
+	EXPECT_EQ (refusal (stone ("claveau", "sud", shaped ("3", "0.5", "0.1"))), "");
+	EXPECT_EQ (refusal (stone ("claveau", "sud", shaped ("5", "0.5", "0.05"))), "");
+	for (const auto &[count, height] : {std::pair {"1", "0.2"}, {"3", "0.05"}, {"2", "0.15"}})
+		EXPECT_NE (refusal (stone ("claveau", "sud", shaped (count, "0.5", height))).find ("claveau dont l'extrados coupe le jour"), std::string::npos) << count;
+	EXPECT_EQ (refusal (stone ("claveau", "abside", shaped ("9", "2.6", "0.3") + inApse)), "");
+	for (const char *radius : {"2.7", "3.5"})
+		EXPECT_NE (refusal (stone ("claveau", "abside", shaped ("9", radius, "0.3") + inApse)).find ("plus large que l'abside"), std::string::npos) << radius;
+	EXPECT_NE (refusal (stone ("claveau", "haut", voussoir ("0", "0.015"))).find ("face \"haut\" inconnue"), std::string::npos);
+	EXPECT_NE (refusal (stone ("claveau", "sud", voussoir ("0", "0.015") + inApse)).find ("ne valent que pour l'abside"), std::string::npos);
+	EXPECT_NE (refusal (stone ("claveau", "abside", voussoir ("0", "0.015"))).find ("sans centre, azimut et prise"), std::string::npos);
+	EXPECT_NE (refusal (stone ("piedroit", "abside", jamb ("3", "1") + inApse)).find ("plus large que l'abside"), std::string::npos);
+	EXPECT_NE (refusal (stone ("piedroit", "abside", jamb ("0.2", "1") + " centre = 1 m\n azimut = 0 deg\n prise = 4 m\n")).find ("prise plus grande que le rayon"), std::string::npos);
+	EXPECT_NE (refusal (stone ("piedroit", "sud", jamb ("0", "1"))).find ("pierre sans face"), std::string::npos);
+	EXPECT_NE (refusal (stone ("piedroit", "sud", jamb ("0.2", "0"))).find ("pierre sans face"), std::string::npos);
+	const auto quoin = [] (const std::string &way, const std::string &head) {
+		return " x = 1 m\n y = 1 m\n sensX = " + way + " 1\n sensY = 1 1\n longueurX = 0.6 m\n longueurY = 0.3 m\n pied = 0 m\n tete = " + head + " m\n saillie = 0.02 m\n";
+	};
+	EXPECT_EQ (refusal (stone ("harpe", "", quoin ("-1", "0.4"))), "");
+	EXPECT_NE (refusal (stone ("harpe", "", quoin ("0", "0.4"))).find ("sensX et sensY valent 1 ou -1"), std::string::npos);
+	EXPECT_NE (refusal (stone ("harpe", "", quoin ("1", "0"))).find ("pied >= tete"), std::string::npos);
 	EXPECT_NE (refusal ("roman.boite(\"marbre\") " + box.substr (box.find ('{'))).find ("matiere \"marbre\" inconnue"), std::string::npos);
 	EXPECT_EQ (refusal ("roman.mur(\"sud\", \"enduit\") " + wall + "}"), "");
 	EXPECT_NE (refusal ("roman.mur(\"sud\", \"platre\") " + wall + "}").find ("matiere \"platre\" inconnue"), std::string::npos);
@@ -1184,10 +1520,15 @@ TEST (TEST_cgarchi_romanesque_church, the_catalogue_entry_mirrors_the_grammar)
 	ASSERT_NE (church, nullptr);
 	EXPECT_EQ (church->GetName (), "Romanesque Church");
 	EXPECT_EQ (church->LastError (), "");
-	EXPECT_EQ (church->PieceCount (), 107u + 105);
+	EXPECT_EQ (church->PieceCount (), 107u + 105 + 318 + 28);
 	// Decor : 94 modillons a cinq cotes, 43 prismes a quatre cotes, et deux anneaux de
-	// cinq cotes sur les 48 facettes de l'abside.
-	EXPECT_EQ (church->GetMesh ()->GetNFaces (), 7222u + 88 * 12 + 60 * 16 + 43 * 12 + 2 * (5 * 96 + 6));
+	// cinq cotes sur les 48 facettes de l'abside. Encadrements et chaines : 28 equerres, 150 pierres de
+	// jambage, et 168 claveaux dont l'intrados suit les facettes des cintres.
+	std::size_t arches = 0;
+	for (const rc::Piece &p : Derive ({}))
+		arches += p.terminal == rc::kVoussoir ? p.f.size () : 0;
+	EXPECT_EQ (arches, 3360u);
+	EXPECT_EQ (church->GetMesh ()->GetNFaces (), 7222u + 88 * 12 + 60 * 16 + 43 * 12 + 2 * (5 * 96 + 6) + 28 * 20 + 150 * 12 + arches);
 
 	// Defauts de la forme : ceux de la grammaire, tous ecrits.
 	const sg::Instance byDefault = sg::Instantiate (sg::RomanesqueChurchGrammar (), {});
@@ -1261,9 +1602,9 @@ TEST (TEST_cgarchi_romanesque_church, the_shape_applies_its_parameters_and_repor
 		church.SetSettings (s);
 		church.Regenerate ();
 		EXPECT_EQ (church.LastError (), "") << step;
-		// 97 pieces, 10 contreforts et 105 pieces de decor ; sans contrefort, plus de modillons
-		// et moins de bandeaux.
-		EXPECT_EQ (church.PieceCount (), step == 0 ? 178u : 212u) << step;
+		// 97 pieces, 10 contreforts et 451 pieces de decor ; sans contrefort, plus de modillons,
+		// moins de bandeaux, et des chaines aux angles de la nef.
+		EXPECT_EQ (church.PieceCount (), step == 0 ? 572u : 558u) << step;
 	}
 
 	s.apseDiameter = std::numeric_limits<float>::quiet_NaN ();
