@@ -163,7 +163,11 @@ TEST (TEST_cgarchi_romanesque_materials, each_kind_of_face_has_the_matter_of_the
 	const std::set<Matter> stone {Matter::CutStone}, rubble {Matter::Rubble}, plaster {Matter::Plaster}, tile {Matter::Tile};
 	EXPECT_EQ (matterOf ("roman.sol", any), std::set<Matter> {Matter::Paving});
 	EXPECT_EQ (matterOf ("roman.boite", any), stone);
-	EXPECT_EQ (matterOf ("roman.prisme", any), tile);
+	EXPECT_EQ (matterOf ("roman.prisme", any), (std::set<Matter> {Matter::CutStone, Matter::Tile}));
+	EXPECT_EQ (matterOf ("roman.prisme", [&] (const Facet &f) { return all (f, 0, 8.15); }), tile);
+	EXPECT_EQ (matterOf ("roman.prisme", [&] (const Facet &f) { return all (f, 0, -8.0); }), stone);   // chaperon
+	for (const char *terminal : {"roman.moulure", "roman.corbeau", "roman.anneau"})
+		EXPECT_EQ (matterOf (terminal, any), stone) << terminal;
 	EXPECT_EQ (matterOf ("roman.bois", any), std::set<Matter> {Matter::Timber});
 	EXPECT_EQ (matterOf ("roman.mur", [&] (const Facet &f) { return all (f, 1, -3.9) || all (f, 1, 3.9); }), rubble);
 	EXPECT_EQ (matterOf ("roman.mur", [&] (const Facet &f) { return all (f, 1, -3.0) || all (f, 1, 3.0); }), plaster);
@@ -423,7 +427,8 @@ TEST (TEST_cgarchi_romanesque_materials, the_setting_gives_back_the_plain_model)
 	EXPECT_EQ (plain.size (), 1u);
 	EXPECT_EQ (plain.count (""), 1u);
 	// Nombre de faces du modele uni, par clocher.
-	const std::array<unsigned, 3> faces = {7114, 8044, 6854};   // sans parement partage ni charpente
+	const std::array<unsigned, 3> faces = {7114, 8044, 6854};   // sans parement partage, charpente ni decor
+	s.cornices = s.stringCourses = 1;
 	for (int belfry = 0; belfry < 3; ++belfry)
 		for (const int framing : {0, 1})
 		{
@@ -436,7 +441,7 @@ TEST (TEST_cgarchi_romanesque_materials, the_setting_gives_back_the_plain_model)
 		}
 	// Sans charpente, la table des materiaux ne porte pas le bois.
 	s = {};
-	s.roofFraming = 1;
+	s.roofFraming = s.cornices = s.stringCourses = 1;
 	church.SetSettings (s);
 	church.Regenerate ();
 	EXPECT_EQ (church.GetMesh ()->GetNFaces (), 7222u);

@@ -27,6 +27,8 @@ namespace cgarchi
 //   Wall thickness       epaisseur        0,5 .. 2 m    defaut 0,9
 //   Roof slope           pente            0,2 .. 1,2    defaut 0,4
 //   Roof framing         charpente        Yes (oui), No (non)
+//   Cornices             corniche         Yes (oui), No (non)
+//   String courses       bandeaux         Yes (oui), No (non)
 //   Apse diameter        abside           2 .. 10 m     defaut 4,5
 //   Apse height          hauteurAbside    1,5 .. 10 m   defaut 3,6
 //   Apse windows         fenetresAbside   0 .. 3        defaut 3
@@ -47,7 +49,14 @@ namespace cgarchi
 //   Materials            materiaux        Yes (oui), No (non), Textured (textures)
 //
 // Roof framing = Yes : fermes, pannes et chevrons de bois sous les toits de la nef. No : rien
-// sous la couverture ; les autres pieces sont les memes.
+// sous la couverture ; les autres pieces sont les memes, hors des corniches et des
+// contreforts qui les portent : la tablette touche les chevrons, ou la tuile sans eux.
+//
+// Cornices = Yes : tablette de pierre sur modillons sous l'egout de la nef et de
+// l'abside, et chaperon sur les rampants du clocher-mur. String courses = Yes :
+// bandeaux de pierre a l'appui des fenetres et des baies de cloches. Une piece qui
+// rencontrerait une baie, un toit ou une autre piece est omise ; aucun reglage n'est refuse
+// a cause d'elles.
 //
 // Materials = Yes : chaque face porte l'un des six materiaux de
 // romanesque_materials.h, en couleur unie. No : aucun materiau, modele uni.
@@ -95,6 +104,8 @@ public:
 		float belfryWidth        = 0.f;   // 0 : deduite des baies
 		int   segments           = 96;
 		int   roofFraming        = 0;     // 0 : oui, 1 : non
+		int   cornices           = 0;     // 0 : oui, 1 : non
+		int   stringCourses      = 0;     // 0 : oui, 1 : non
 		int   materials          = 0;     // 0 : oui, 1 : non, 2 : textures
 	};
 

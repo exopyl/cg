@@ -141,6 +141,9 @@ std::vector<std::pair<std::string, Basilica::Settings>> Basilicas ()
 	s.windowSplay = 1.f;
 	s.portalOrders = 0;
 	all.emplace_back ("basilique sans saillie", s);
+	s = {};
+	s.cornices = s.stringCourses = 0;
+	all.emplace_back ("basilique, decor de pierre", s);
 	return all;
 }
 
@@ -193,17 +196,19 @@ std::array<double, 2> Stretch (const Jacobian &j)
 	return {std::sqrt (std::max (0.0, mean - r)), std::sqrt (mean + r)};
 }
 
-enum class Kind { Flat, Bay, Crown, Dome };
+enum class Kind { Flat, Bay, Crown, Dome, Ring };
 
 // Regle de la face, d'apres sa piece, sa matiere et sa forme, jamais d'apres ses UV :
-// seuls les appuis et cintres des baies, le demi-cone et le cul-de-four ne sont pas
-// exacts. La pierre taillee d'un mur est une baie : verticales, ses faces sont des
+// seuls les appuis et cintres des baies, le demi-cone, les faces en pente des moulures de
+// l'abside et le cul-de-four ne sont pas exacts. La pierre taillee d'un mur est une baie : verticales, ses faces sont des
 // jambages, ou l'anneau d'un ressaut. Celui-ci est parallele au mur ; au-dessus de la
 // naissance, aucun de ses triangles n'a a la fois un bord vertical et un horizontal.
 Kind KindOf (const rc::Facet &f)
 {
 	if (f.terminal == "roman.couronnement")
 		return f.matter == Matter::Plaster ? Kind::Dome : f.matter == Matter::Tile ? Kind::Crown : Kind::Flat;
+	if (f.terminal == "roman.anneau")
+		return std::fabs (f.n[2]) > 1e-6 && std::fabs (f.n[2]) < 1.0 - 1e-6 ? Kind::Ring : Kind::Flat;
 	if ((f.terminal != "roman.mur" && f.terminal != "roman.abside") || f.matter != Matter::CutStone)
 		return Kind::Flat;
 	if (std::fabs (f.n[2]) > 1e-6)
@@ -334,9 +339,11 @@ TEST (TEST_cgarchi_romanesque_uv, the_scale_is_real_and_never_mirrored)
 		// baies de l'abside, coupees par un cylindre a facettes. Cintres : ceux d'un
 		// ebrasement, au plus ouvert.
 		const std::map<Kind, std::array<double, 2>> limits = {
-			{Kind::Flat, {0.999, 1.09}}, {Kind::Bay, {0.69, 1.65}}, {Kind::Crown, {0.87, 1.02}}, {Kind::Dome, {0.69, 1.40}}};
+			{Kind::Flat, {0.999, 1.09}}, {Kind::Bay, {0.69, 1.65}}, {Kind::Crown, {0.87, 1.02}}, {Kind::Dome, {0.69, 1.40}}, {Kind::Ring, {0.95, 1.11}}};
 		for (const auto &[kind, limit] : limits)
 		{
+			if (kind == Kind::Ring && std::none_of (c.model.pieces.begin (), c.model.pieces.end (), [] (const rc::Piece &p) { return p.terminal == "roman.anneau"; }))
+				continue;
 			ASSERT_EQ (range.count (kind), 1u) << c.name << ", surface " << static_cast<int> (kind);
 			EXPECT_GT (range[kind][0], limit[0]) << c.name << ", surface " << static_cast<int> (kind);
 			EXPECT_LT (range[kind][1], limit[1]) << c.name << ", surface " << static_cast<int> (kind);

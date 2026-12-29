@@ -12,7 +12,7 @@
 # Ordre des pieces : sol, murs de nef (sud, nord), murs de bas-cote (sud, nord),
 # facade, mur est, abside (mur, couronnement), dosserets et tailloirs, contreforts,
 # toit de la nef, appentis et solins (sud, nord), charpente (nef, bas-cote sud,
-# bas-cote nord).
+# bas-cote nord), decor de pierre (corniches, bandeaux).
 
 grammar romanesque-basilica/v2
 uses roman
@@ -41,6 +41,8 @@ param portail real 0.8..4 m = 2 "largeur du passage du portail ; hauteur double"
 param ressauts int 0..3 = 2 "ressauts du portail"
 param saillie real 0..1 m = 0.3 "saillie des contreforts, au moins 0,01 m ; 0 : aucun"
 param charpente enum { oui, non } = oui "charpente de la nef et des bas-cotes : fermes, pannes et chevrons ; non : rien sous la tuile"
+param corniche enum { oui, non } = non "corniches a modillons sous l'egout de la nef, des bas-cotes et de l'abside"
+param bandeaux enum { oui, non } = non "bandeaux de pierre a l'appui des fenetres"
 param materiaux enum { oui, non, textures } = oui "une matiere par face ; non : modele uni ; textures : avec leurs images"
 param segments int 32..512 = 96 "segments d'un tour complet, portes au multiple de 8 superieur"
 
@@ -53,7 +55,7 @@ let rive = 0.25                     # debord des toits sur la facade et le mur e
 let debordAbside = 0.3
 let tableau = 0.3                   # part droite de l'epaisseur d'une fenetre
 let largeurContrefort = 0.6
-let sousEgout = 0.2                 # du dessus d'un contrefort ou d'un dosseret au toit
+let sousEgout = 0.2                 # du dessus d'un contrefort ou d'un dosseret au toit, sans corniche
 let ressaut = 0.22                  # largeur et profondeur d'un ressaut
 let retraitDosseret = 0.2           # du bord de la pile au bord du dosseret
 let hTailloir = 0.25
@@ -228,6 +230,81 @@ let zDosseretBas = if avecCharpente then zEntraitBas - hEntrait else zAppui - do
 let zPartage = if avecMateriaux then zAppui + tuile / 2 else 0
 let anneauAbside = if avecMateriaux then piedDroit + 0.1 else 0
 
+# Decor de pierre (RM-35 a RM-40, RB-27 a RB-29). Une piece qui rencontrerait une baie, un toit
+# ou une autre piece est omise.
+let avecCorniche = corniche == "oui"
+let avecBandeaux = bandeaux == "oui"
+let sousTuile = if avecCharpente then dChevron * secante else 0   # la tablette touche les chevrons, sinon la tuile
+let saillieTablette = 0.31          # en deca du bout des chevrons
+let epTablette = max(0.2, (avantToit - saillieTablette) * pente + 0.1 - sousTuile)
+let hModillon = 0.32
+let demiModillon = 0.075
+let saillieModillon = 0.27
+let pasModillons = 0.6
+let jeuDecor = 0.05                 # entre deux pieces du decor, ou d'une piece a une baie
+let hBandeau = 0.15
+let saillieBandeau = 0.09
+let listel = 0.04                   # face verticale du bandeau, au-dessus de son biseau
+let saillieTabletteAbside = 0.22
+let epTabletteAbside = 0.2
+let saillieModillonAbside = 0.19
+let priseAbside = 0.05              # dans le mur de l'abside, plus que la fleche de ses facettes
+let aboutAnneau = 0.005             # des bouts d'une moulure de l'abside dans le pignon
+let valeurAbsolue(v) = max(v, -v)
+# Modillon sous une tablette de dessous zt, a la distance d de l'axe d'une fenetre d'appui za :
+# ecart au jour, cintre compris.
+let horsBaie(d, zt, za) = demiJour + jeuDecor <= norme(max(0, d - demiModillon), max(0, zt - hModillon - (za + hFenetre - demiJour)))
+
+# Gouttereaux : dessous de la tablette ; les contreforts montent jusqu'a elle.
+let dessousTablette(zMur) = zMur - sousTuile - saillieTablette * pente - epTablette
+let zTabletteNef = dessousTablette(hauteur)
+let zTabletteBas = dessousTablette(hauteurBasCote)
+let cornicheNef = avecCorniche and appuiHaut + hFenetre + jeuDecor <= zTabletteNef
+let cornicheBasCote = avecCorniche and appuiBasCote + hFenetre + jeuDecor <= zTabletteBas
+let zContrefort = if cornicheBasCote then zTabletteBas else hauteurBasCote - saillie * pente - sousEgout
+# Parement libre de la travee k, entre deux appuis de largeur l ou jusqu'aux angles.
+let largeurAppui = if saillie > 0 then largeurContrefort else 0
+let debutTravee(k, l) = if k == 0 then -xExt + l else axePile(k) + l / 2
+let finTravee(k, l) = if k == travees - 1 then xExt - l else axePile(k + 1) - l / 2
+let nModillons(k, l) = max(1, round((finTravee(k, l) - debutTravee(k, l)) / pasModillons))
+let xModillon(k, i, l) = debutTravee(k, l) + (i + 0.5) * (finTravee(k, l) - debutTravee(k, l)) / nModillons(k, l)
+
+# Abside.
+let zEgoutAbside = zAbside - rAbsideExt * pente - tuile        # dessous de sa tuile au nu du mur
+let zTabletteAbside = zEgoutAbside - saillieTabletteAbside * pente - epTabletteAbside
+let cornicheAbside = avecCorniche and (fenetresAbside == 0 or zAppuiAbside + hFenetre + jeuDecor <= zTabletteAbside)
+let bandeauAbside = avecBandeaux and fenetresAbside > 0 and (not cornicheAbside or zAppuiAbside + jeuDecor <= zTabletteAbside - hModillon)
+let zBandeauAbside = zAppuiAbside - 0.01   # le bord arrondi d'un appui deborde des facettes du mur
+let nModillonsAbside = max(1, round(3.14159265 * rAbsideExt / pasModillons))
+let azimutModillon(i) = (i + 0.5) * 180 / nModillonsAbside - 90
+# Distance d'un modillon a la fenetre la plus proche, le long du parement.
+let rangFenetre(a) = max(1, min(fenetresAbside, round((a + 90) * (fenetresAbside + 1) / 180)))
+let ecartFenetre(a) = rAbsideExt * 3.14159265 / 180 * valeurAbsolue(a + 90 - rangFenetre(a) * 180 / (fenetresAbside + 1))
+
+# Bandeau des bas-cotes, retourne sur la facade jusqu'au portail, ou au-dessus de lui, et sur le
+# mur est jusqu'a l'abside. Il contourne les contreforts assez hauts, passe au-dessus des tetes
+# assez basses, et sinon s'arrete contre les joues.
+let basBandeau = appuiBasCote - hBandeau
+let bandeauBasCote = avecBandeaux and appuiBasCote + jeuDecor <= (if cornicheBasCote then zTabletteBas - hModillon else hauteurBasCote - sousTuile - saillieBandeau * pente)
+let contourne = saillie > 0 and appuiBasCote + jeuDecor <= zContrefort
+let passeAuDessus = saillie == 0 or zContrefort + jeuDecor <= basBandeau
+let yAngle = if contourne then yBExt + saillie else yBExt
+let ongletAngle = if contourne or passeAuDessus then 1 else 0
+let surPortail = zPortailExt + jeuDecor <= basBandeau
+# Contre le mur de l'abside ; a jeuDecor de ce qui en saille a la meme hauteur, moulure ou tuile ;
+# au-dessus de son toit, jusqu'a la pente, ou d'un seul tenant plus haut que son sommet.
+let croise(z0, z1) = not (appuiBasCote + jeuDecor <= z0 or z1 + jeuDecor <= basBandeau)
+let devantBandeau = if bandeauAbside and croise(zBandeauAbside - hBandeau, zBandeauAbside) then saillieBandeau else 0
+let devantCorniche = if cornicheAbside and croise(zTabletteAbside - hModillon, zEgoutAbside) then saillieTabletteAbside else 0
+let devantTuile = if croise(zEgoutAbside - debordAbside * pente, zEgoutAbside + tuile) then debordAbside else 0
+let obstacleAbside = max(devantTuile, max(devantCorniche, devantBandeau))
+let surToitAbside = max(0, min(rAbsideExt, (zAbside + jeuDecor - basBandeau) / pente))
+let yArretEst = if obstacleAbside > 0 then rAbsideExt + obstacleAbside + jeuDecor else if zEgoutAbside + tuile <= basBandeau then surToitAbside else rAbsideExt
+# Bandeau de la nef, au-dessus du solin, retourne sur la facade au-dessus du portail.
+let bandeauNef = avecBandeaux and zAppui + hautSolin + jeuDecor <= appuiHaut - hBandeau and (not cornicheNef or appuiHaut + jeuDecor <= zTabletteNef - hModillon)
+let bandeauFacade = bandeauNef and zPortailExt + jeuDecor <= appuiHaut - hBandeau
+let ongletFacade = if bandeauFacade then 1 else 0
+
 let marge = max(saillie + 0.2, 0.5)               # dalle au-dela des murs
 
 axiom Basilique
@@ -246,6 +323,8 @@ Basilique --> {
     ToitSud
     ToitNord
     Charpente
+    Corniche
+    Bandeaux
 }
 
 Sol --> roman.sol {
@@ -396,8 +475,8 @@ Contreforts : saillie > 0 --> {
 }
 
 PaireContreforts(x: num) --> {
-    Bloc(x, largeurContrefort / 2, -yBExt - saillie, -yBExt, 0, hauteurBasCote - saillie * pente - sousEgout)
-    Bloc(x, largeurContrefort / 2, yBExt, yBExt + saillie, 0, hauteurBasCote - saillie * pente - sousEgout)
+    Bloc(x, largeurContrefort / 2, -yBExt - saillie, -yBExt, 0, zContrefort)
+    Bloc(x, largeurContrefort / 2, yBExt, yBExt + saillie, 0, zContrefort)
 }
 
 ToitNef --> roman.prisme("tuile") {
@@ -536,4 +615,138 @@ Chevron(x: num, c: num, y0: num, z0: num, ya: num, yb: num) --> roman.bois {
     debut = x - demiChevron m
     fin = x + demiChevron m
     fil = polygone u [c] h [-pente] ratio
+}
+
+# Corniches : tablette en surplomb sur un rang de modillons, sous l'egout.
+Corniche : avecCorniche --> {
+    CornicheNef("sud", -yExt)
+    CornicheNef("nord", yExt)
+    CornicheBasCote("sud", -yBExt)
+    CornicheBasCote("nord", yBExt)
+    CornicheAbside
+}
+
+CornicheNef(cote: str, y: num) : cornicheNef --> {
+    Tablette(cote, y, zTabletteNef)
+    for k in 0 .. travees - 1 : ModillonsTravee(cote, y, k, 0, zTabletteNef, appuiHaut)
+}
+
+CornicheBasCote(cote: str, y: num) : cornicheBasCote --> {
+    Tablette(cote, y, zTabletteBas)
+    for k in 0 .. travees - 1 : ModillonsTravee(cote, y, k, largeurAppui, zTabletteBas, appuiBasCote)
+}
+
+Tablette(cote: str, y: num, zt: num) --> roman.moulure(cote, "pierre_taillee") {
+    position = y m
+    section = polygone u [0, saillieTablette, saillieTablette, 0] h [zt, zt, zt + epTablette, zt + epTablette + saillieTablette * pente] m
+    debut = -xExt m
+    fin = xExt m
+}
+
+ModillonsTravee(cote: str, y: num, k: num, l: num, zt: num, za: num) --> {
+    for i in 0 .. nModillons(k, l) - 1 : Modillon(cote, y, xModillon(k, i, l), axe(k), zt, za)
+}
+
+Modillon(cote: str, y: num, x: num, axeBaie: num, zt: num, za: num) : horsBaie(valeurAbsolue(x - axeBaie), zt, za) --> roman.moulure(cote, "pierre_taillee") {
+    position = y m
+    section = polygone u [0, saillieModillon, saillieModillon, 0.3 * saillieModillon, 0] h [zt, zt, zt - 0.35 * hModillon, zt - hModillon, zt - hModillon] m
+    debut = x - demiModillon m
+    fin = x + demiModillon m
+}
+
+CornicheAbside : cornicheAbside --> {
+    roman.anneau("pierre_taillee") {
+        section = polygone u [rAbsideExt - priseAbside, rAbsideExt + saillieTabletteAbside, rAbsideExt + saillieTabletteAbside, rAbsideExt, rAbsideExt - priseAbside] h [zTabletteAbside, zTabletteAbside, zTabletteAbside + epTabletteAbside, zEgoutAbside, zEgoutAbside] m
+        centre = xExt - aboutAnneau m
+        segments = segments 1
+    }
+    for i in 0 .. nModillonsAbside - 1 : ModillonAbside(azimutModillon(i))
+}
+
+ModillonAbside(a: num) : fenetresAbside == 0 or horsBaie(ecartFenetre(a), zTabletteAbside, zAppuiAbside) --> roman.corbeau("pierre_taillee") {
+    section = polygone u [rAbsideExt - priseAbside, rAbsideExt + saillieModillonAbside, rAbsideExt + saillieModillonAbside, rAbsideExt + 0.3 * saillieModillonAbside, rAbsideExt - priseAbside] h [zTabletteAbside, zTabletteAbside, zTabletteAbside - 0.35 * hModillon, zTabletteAbside - hModillon, zTabletteAbside - hModillon] m
+    centre = xExt m
+    azimut = a deg
+    largeur = 2 * demiModillon m
+}
+
+# Bandeaux, dessus a l'appui des fenetres.
+Bandeaux : avecBandeaux --> {
+    BandeauNef
+    BandeauBasCote("sud", -yBExt)
+    BandeauBasCote("nord", yBExt)
+    RetoursBasCote
+    BandeauAbside
+}
+
+BandeauNef : bandeauNef --> {
+    Bande("sud", -yExt, -xExt, xExt, appuiHaut, ongletFacade, 0)
+    Bande("nord", yExt, -xExt, xExt, appuiHaut, ongletFacade, 0)
+    BandeauFacade
+}
+
+BandeauFacade : bandeauFacade --> Bande("ouest", -xExt, -yExt, yExt, appuiHaut, 1, 1)
+
+BandeauBasCote(cote: str, y: num) : bandeauBasCote and passeAuDessus --> Bande(cote, y, -xExt, xExt, appuiBasCote, 1, 1)
+
+BandeauBasCote(cote: str, y: num) : bandeauBasCote and not contourne --> for k in 0 .. travees - 1 : Bande(cote, y, debutTravee(k, largeurAppui), finTravee(k, largeurAppui), appuiBasCote, 0, 0)
+
+BandeauBasCote(cote: str, y: num) : bandeauBasCote --> {
+    BandeauContrefort(cote, -xExt + largeurContrefort / 2, 0, 1)
+    for k in 1 .. travees - 1 : BandeauContrefort(cote, axePile(k), 1, 1)
+    BandeauContrefort(cote, xExt - largeurContrefort / 2, 1, 0)
+    for k in 0 .. travees - 1 : Bande(cote, y, debutTravee(k, largeurAppui), finTravee(k, largeurAppui), appuiBasCote, -1, -1)
+}
+
+# Autour du contrefort d'axe x. ouest, est : 1 pour une joue bordee ; 0 pour celle d'un angle,
+# dans le plan d'un pignon, que couvre RetoursBasCote.
+BandeauContrefort(cote: str, x: num, ouest: num, est: num) : cote == "sud" --> {
+    Bande("sud", -yBExt - saillie, x - largeurContrefort / 2, x + largeurContrefort / 2, appuiBasCote, 1, 1)
+    RetourSud("ouest", x - largeurContrefort / 2, ouest)
+    RetourSud("est", x + largeurContrefort / 2, est)
+}
+
+BandeauContrefort(cote: str, x: num, ouest: num, est: num) --> {
+    Bande("nord", yBExt + saillie, x - largeurContrefort / 2, x + largeurContrefort / 2, appuiBasCote, 1, 1)
+    RetourNord("ouest", x - largeurContrefort / 2, ouest)
+    RetourNord("est", x + largeurContrefort / 2, est)
+}
+
+RetourSud(face: str, x: num, borde: num) : borde == 1 --> Bande(face, x, -yBExt - saillie, -yBExt, appuiBasCote, 1, -1)
+
+RetourNord(face: str, x: num, borde: num) : borde == 1 --> Bande(face, x, yBExt, yBExt + saillie, appuiBasCote, -1, 1)
+
+RetoursBasCote : bandeauBasCote --> {
+    RetourFacade
+    RetourEst
+}
+
+RetourEst : yArretEst == 0 --> Bande("est", xExt, -yAngle, yAngle, appuiBasCote, ongletAngle, ongletAngle)
+
+RetourEst --> {
+    Bande("est", xExt, -yAngle, -yArretEst, appuiBasCote, ongletAngle, 0)
+    Bande("est", xExt, yArretEst, yAngle, appuiBasCote, 0, ongletAngle)
+}
+
+RetourFacade : surPortail --> Bande("ouest", -xExt, -yAngle, yAngle, appuiBasCote, ongletAngle, ongletAngle)
+
+RetourFacade --> {
+    Bande("ouest", -xExt, -yAngle, -demiPortailExt - jeuDecor, appuiBasCote, ongletAngle, 0)
+    Bande("ouest", -xExt, demiPortailExt + jeuDecor, yAngle, appuiBasCote, 0, ongletAngle)
+}
+
+# Bandeau de dessus z, de t0 a t1 le long d'un parement ; onglets de roman.moulure.
+Bande(face: str, position: num, t0: num, t1: num, z: num, m0: num, m1: num) --> roman.moulure(face, "pierre_taillee") {
+    position = position m
+    section = polygone u [0, saillieBandeau, saillieBandeau, 0] h [z - hBandeau, z - listel, z, z] m
+    debut = t0 m
+    fin = t1 m
+    ongletDebut = m0 1
+    ongletFin = m1 1
+}
+
+BandeauAbside : bandeauAbside --> roman.anneau("pierre_taillee") {
+    section = polygone u [rAbsideExt - priseAbside, rAbsideExt, rAbsideExt + saillieBandeau, rAbsideExt + saillieBandeau, rAbsideExt - priseAbside] h [zBandeauAbside - hBandeau, zBandeauAbside - hBandeau, zBandeauAbside - listel, zBandeauAbside, zBandeauAbside] m
+    centre = xExt - aboutAnneau m
+    segments = segments 1
 }

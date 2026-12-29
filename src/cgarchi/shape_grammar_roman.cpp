@@ -429,6 +429,120 @@ void DoBox (const TerminalCall &call, PieceOutput &out)
 	Uniform (out, *mesh, matter, romanesque::PlanarUv (*mesh, PrismNormals ({{0.0, 0.0}, {1.0, 0.0}, {1.0, 1.0}, {0.0, 1.0}}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0})));
 }
 
+// Prisme d'une section (d, z), le long de t ; un sommet de saillie d est a t0 - mitre0 d d'un
+// bout et a t1 + mitre1 d de l'autre. `along`, `outward` : directions horizontales de t et de d.
+struct MouldingRun
+{
+	double t0, t1;
+	int    mitre0, mitre1;
+	Point3 origin, along, outward;
+};
+
+void EmitMoulding (const TerminalCall &call, PieceOutput &out, const std::vector<Point2> &section, const MouldingRun &run, Matter matter)
+{
+	for (const Point2 &p : section)
+		if (!(run.t0 - run.mitre0 * p[0] < run.t1 + run.mitre1 * p[0]))
+			Refuse (call, "moulure de longueur nulle ou negative");
+	// Repere (along, outward, z) direct ou non : l'extremite 0 du prisme d'axe X est a t0, ou a t1.
+	const bool direct = run.along[0] * run.outward[1] - run.along[1] * run.outward[0] > 0.0;
+	const std::unique_ptr<Mesh> mesh =
+	    Geometry (call, [&] { return classical::detail::PrismMesh (section, classical::detail::Extrusion::AlongX, 0.0, 1.0); });
+	for (unsigned v = 0; v < mesh->GetNVertices (); ++v)
+	{
+		float p[3];
+		mesh->GetVertex (v, p);
+		const double d = p[1], t = (p[0] == 0.f) == direct ? run.t0 - run.mitre0 * d : run.t1 + run.mitre1 * d;
+		mesh->SetVertex (v, static_cast<float> (run.origin[0] + d * run.outward[0] + t * run.along[0]),
+		                 static_cast<float> (run.origin[1] + d * run.outward[1] + t * run.along[1]), p[2]);
+	}
+	std::vector<Point3> normals = PrismNormals (section, run.outward, {0.0, 0.0, 1.0}, run.along);
+	for (const auto &[mitre, side] : {std::pair<int, double> {run.mitre0, -1.0}, std::pair<int, double> {run.mitre1, 1.0}})
+		if (mitre != 0)
+		{
+			const double h = std::sqrt (0.5);
+			normals.push_back ({h * (side * run.along[0] - mitre * run.outward[0]), h * (side * run.along[1] - mitre * run.outward[1]), 0.0});
+		}
+	Uniform (out, *mesh, matter, romanesque::PlanarUv (*mesh, normals));
+}
+
+void DoMoulding (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const std::string &face = call.positional.at (0).string;
+	const double at = Value (call, "position");
+	MouldingRun run {Value (call, "debut"), Value (call, "fin"), 0, 0, {}, {}, {}};
+	if (Given (call, "ongletDebut"))
+		run.mitre0 = Count (call, "ongletDebut", -1, 1);
+	if (Given (call, "ongletFin"))
+		run.mitre1 = Count (call, "ongletFin", -1, 1);
+	const double side = face == "nord" || face == "est" ? 1.0 : -1.0;
+	if (face == "nord" || face == "sud")
+	{
+		run.origin = {0.0, at, 0.0};
+		run.along = {1.0, 0.0, 0.0};
+		run.outward = {0.0, side, 0.0};
+	}
+	else if (face == "est" || face == "ouest")
+	{
+		run.origin = {at, 0.0, 0.0};
+		run.along = {0.0, 1.0, 0.0};
+		run.outward = {side, 0.0, 0.0};
+	}
+	else
+		Refuse (call, "face \"" + face + "\" inconnue (nord, sud, est, ouest)");
+	EmitMoulding (call, out, Points (call, "section"), run, MatterArgument (call, 1));
+}
+
+void DoCorbel (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const double azimuth = Value (call, "azimut") * (kPi / 180.0), half = Positive (call, "largeur") / 2.0;
+	const MouldingRun run {-half, half, 0, 0, {Value (call, "centre"), 0.0, 0.0},
+	                       {std::sin (azimuth), -std::cos (azimuth), 0.0}, {std::cos (azimuth), std::sin (azimuth), 0.0}};
+	EmitMoulding (call, out, Points (call, "section"), run, MatterArgument (call, 0));
+}
+
+void DoRing (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	std::vector<Point2> section = Points (call, "section");
+	const double centre = Value (call, "centre");
+	const Matter matter = MatterArgument (call, 0);
+	double area = 0.0;
+	for (std::size_t i = 0; i < section.size (); ++i)
+	{
+		const Point2 &p = section[i], &q = section[(i + 1) % section.size ()];
+		area += p[0] * q[1] - q[0] * p[1];
+		if (!(p[0] > 0.0))
+			Refuse (call, "section qui touche l'axe");
+	}
+	if (area < 0.0)
+		std::reverse (section.begin (), section.end ());
+	classical::RevolveOptions options;
+	options.segments = Segments (call);
+	options.sector = classical::RevolveSector {-kPi / 2.0, kPi / 2.0};
+	romanesque::UvMap uv;
+	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return classical::RevolveSection (section, options, &uv.ofFace); });
+	for (unsigned v = 0; v < mesh->GetNVertices (); ++v)
+	{
+		float p[3];
+		mesh->GetVertex (v, p);
+		mesh->SetVertex (v, static_cast<float> (p[0] + centre), p[1], p[2]);
+	}
+	// Section directe : le dehors est a droite de chaque arete.
+	for (std::size_t i = 0; i < section.size (); ++i)
+	{
+		const Point2 &p = section[i], &q = section[(i + 1) % section.size ()];
+		const double dr = q[0] - p[0], dz = q[1] - p[1];
+		if (std::fabs (dz) < 1e-9)
+			uv.surfaces.emplace_back (romanesque::PlaneUv {{0.0, 0.0, dr < 0.0 ? 1.0 : -1.0}});
+		else
+			uv.surfaces.emplace_back (romanesque::CylinderUv {centre, std::max (p[0], q[0]), dz > 0.0 ? 1 : -1, std::max (p[1], q[1]), std::hypot (dr, dz) / std::fabs (dz)});
+	}
+	uv.surfaces.emplace_back (romanesque::PlaneUv {{-1.0, 0.0, 0.0}});
+	Uniform (out, *mesh, matter, std::move (uv));
+}
+
 void DoPyramid (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -576,6 +690,20 @@ LibraryDeclaration RomanLibrary ()
 	                                 {Key ("section", "m", true, ArgumentForm::Polygon), Key ("debut", "m"), Key ("fin", "m"),
 	                                  Key ("fil", "ratio", false, ArgumentForm::Polygon)},
 	                                 DoTimber));
+	TerminalDeclaration moulding = Terminal ("moulure",
+	                                         {Key ("position", "m"), Key ("section", "m", true, ArgumentForm::Polygon), Key ("debut", "m"),
+	                                          Key ("fin", "m"), Key ("ongletDebut", "1", false), Key ("ongletFin", "1", false)},
+	                                         DoMoulding);
+	moulding.positional = {PositionalParameter (Genre::Str), PositionalParameter (Genre::Str)};
+	l.terminals.push_back (std::move (moulding));
+	TerminalDeclaration corbel = Terminal (
+	    "corbeau", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("centre", "m"), Key ("azimut", "deg"), Key ("largeur", "m")}, DoCorbel);
+	corbel.positional = {PositionalParameter (Genre::Str)};
+	l.terminals.push_back (std::move (corbel));
+	TerminalDeclaration ring =
+	    Terminal ("anneau", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("centre", "m"), Key ("segments", "1")}, DoRing);
+	ring.positional = {PositionalParameter (Genre::Str)};
+	l.terminals.push_back (std::move (ring));
 	TerminalDeclaration box = Terminal (
 	    "boite", {Key ("x0", "m"), Key ("x1", "m"), Key ("y0", "m"), Key ("y1", "m"), Key ("z0", "m"), Key ("z1", "m")}, DoBox);
 	box.positional = {PositionalParameter (Genre::Str)};

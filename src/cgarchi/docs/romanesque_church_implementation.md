@@ -7,14 +7,14 @@ Grammaire `romanesque-church/v2` (`data/grammar_romanesque_church.grammar`), bib
 Source : `C:\home\doc\papers\Architecture\Roman\README.md`, noté **R** ; statuts de R : [T] dit par le texte, [F] lu sur
 une gravure (± 5 à 10 %), [D] déduit. Charpente : `C:\home\doc\papers\Architecture\General`, Viollet-le-Duc,
 *Dictionnaire*, III, CHARPENTE, noté **VLD III**, et Choisy, *Histoire de l'architecture*, II, noté **Choisy II**, avec les
-mêmes statuts [T] et [F]. Statuts des résultats de ce document : [M] mesuré, [H] hypothèse.
+mêmes statuts [T] et [F] ; décor : même *Dictionnaire*, tome et article nommés. Statuts des résultats de ce document : [M] mesuré, [H] hypothèse.
 
 ## 1. Contrat
 
 Une église rurale à nef unique, sous toit à deux versants, à abside semi-circulaire, dans l'esprit des XIe-XIIe s. ;
 elle ne reproduit aucun édifice. Elle comprend une dalle de sol, quatre murs de nef creux percés de fenêtres
 ébrasées, un portail ouest à ressauts, un arc triomphal, une abside voûtée en cul-de-four sous un demi-cône de toit,
-une charpente apparente, des contreforts plats et un clocher au choix : clocher-mur (défaut), tour carrée à l'ouest, ou aucun.
+une charpente apparente, des contreforts plats, un décor extérieur de pierre (corniches à modillons, bandeaux, chaperon) et un clocher au choix : clocher-mur (défaut), tour carrée à l'ouest, ou aucun.
 
 - Chaque pièce est un volume fermé, à normales sortantes. Les pièces se touchent par des faces opposées ou se
   pénètrent franchement ; elles ne sont pas fusionnées.
@@ -32,17 +32,20 @@ une charpente apparente, des contreforts plats et un clocher au choix : clocher-
 Ordre des pièces : sol ; murs sud, nord, ouest, est ; mur de l'abside ; couronnement (cul-de-four et toit) ;
 contreforts, par paires sud-nord d'ouest en est ; toit de la nef ; clocher (couverture du clocher-mur, ou quatre murs et
 pyramide de la tour) ; charpente : fermes d'ouest en est (entrait, arbalétriers sud et nord, poinçon, entrait retroussé, quatre
-chantignoles), faîtage, pannes, chevrons par paires d'ouest en est.
+chantignoles), faîtage, pannes, chevrons par paires d'ouest en est ; décor : corniche sud, puis nord (tablette, modillons d'ouest en
+est), corniche de l'abside, chaperon, bandeaux sud, nord, de la façade, du clocher et de l'abside.
 
 | Clocher | Pièces | Faces | Sommets | Encombrement x × y × z (m) |
 |---|---|---|---|---|
-| `mur` | 107 | 8 278 | 4 325 | −8,40..11,55 × ±4,40 × −0,20..11,29 |
-| `tour` | 111 | 9 202 | 4 783 | −12,65..11,55 × ±4,40 × −0,20..11,64 |
-| `aucun` | 106 | 8 012 | 4 194 | −8,40..11,55 × ±4,40 × −0,20..7,76 |
+| `mur` | 212 | 10 726 | 5 759 | −8,40..11,55 × ±4,40 × −0,20..11,29 |
+| `tour` | 216 | 11 650 | 6 217 | −12,65..11,55 × ±4,40 × −0,20..11,64 |
+| `aucun` | 205 | 10 388 | 5 580 | −8,40..11,55 × ±4,40 × −0,20..7,76 |
 
-(aux défauts, [M] ; sans matériaux, 8 170, 9 100 et 7 910 faces : RM-20). La charpente compte 88 pièces et 1 056 faces : trois
-fermes de 9 pièces, faîtage, 4 pannes, 56 chevrons. `charpente = non` : 19, 23 et 18 pièces, 7 222, 8 146 et 6 956 faces ;
-l'encombrement ne change pas.
+(aux défauts, [M] ; sans matériaux, 10 618, 11 548 et 10 286 faces : RM-20). Le décor compte 105 pièces et 2 448 faces avec le
+clocher-mur : corniches et chaperon, 65 et 1 494 ; bandeaux, 40 et 954. `corniche = non` et `bandeaux = non` : 107, 111 et 106 pièces,
+8 278, 9 202 et 8 012 faces. La charpente compte 88 pièces et 1 056 faces : trois
+fermes de 9 pièces, faîtage, 4 pannes, 56 chevrons. Sans décor ni charpente : 19, 23 et 18 pièces, 7 222, 8 146 et 6 956 faces.
+L'encombrement ne change pas.
 
 ## 3. Plan et coupe cotés, valeurs par défaut
 
@@ -79,6 +82,9 @@ Coupe longitudinale, cotes z :
 | Sommet du toit de l'abside | 6,32 | naissance + `r √(1 + pente²)` + 0,30 |
 | Dessus des murs, au nu extérieur / intérieur | 6,00 / 6,36 | `hauteur`, + `epaisseur × pente` |
 | Faîte, dessous / dessus de la couverture | 7,56 / 7,76 | `hauteur + (largeur / 2 + epaisseur) × pente`, + 0,20 |
+| Tablette de la nef, dessous ; pied des modillons | 5,55 ; 5,23 | contre les chevrons, saillie 0,31, épaisseur 0,20 |
+| Tablette de l'abside, dessous ; pied des modillons | 4,58 ; 4,26 | contre la tuile, saillie 0,22, épaisseur 0,20 |
+| Bandeaux, dessus | 3,00 ; 4,015 ; 1,915 ; 8,11 | nef ; façade ; abside, 0,01 sous l'appui ; cloches |
 | Entrait, dessous / dessus | 5,55 / 5,80 | dessus : dessous de la tuile au nu intérieur − 0,52 × `√(1 + pente²)` |
 | Entrait retroussé, axe | 6,40 | entrait + `largeur / 2 × pente` / 2 |
 | Tête du poinçon, dessous du faîtage | 7,23 | faîte, dessous − 0,12 × `√(1 + pente²)` − 0,20 |
@@ -104,6 +110,9 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-4b | Clocher-mur : pignon percé de baies, deux par défaut | R § 7 [T] (Choisy II, école toulousaine, clocher H ; deux baies sur le dessin [F]) |
 | RM-27 | Charpente de la nef : fermes à tirant, un entrait, deux arbalétriers, un entrait retroussé vers mi-hauteur, un poinçon ; deux pannes par versant [F] sur les arbalétriers, retenues par des chantignoles ; faîtage sur la tête du poinçon ; chevrons sur les pannes | VLD III, p. 3-5 [T] et fig. 1 à 3 [F] ; entrait retroussé DE : p. 3 [T], sa hauteur fig. 1 et 2 [F] ; pannes I : fig. 2 [F] ; Choisy II, p. 179 du PDF, « la ferme romane est à tirant » [T] |
 | RM-28 | Équarrissages : arbalétriers et pannes 0,20 m, chevrons 0,12 m ; entrait haut de 0,25 m | VLD III, p. 3-4 [T], pour une portée de 7,60 m ; entrait : fig. 3 [F]. Ils ne varient pas avec la portée |
+| RM-35 | Corniche à modillons sous l'égout de la nef et de l'abside : une tablette saillante sur un rang de corbeaux, qui passe sur la tête des contreforts, et courbe à l'abside. Cotes : RM-36 | VLD IV, CORNICHE, p. 320-321 et fig. 1 (Léognan, XIe s.) [T] et [F] ; p. 326, corniche à corbeaux partout avant le XIIIe s. [T] ; p. 327, fig. 6, abside [F] ; Choisy II, p. 190-191 du PDF, fig. 10 B [T] et [F]. Les 0,10 à 0,15 m d'épaisseur de VLD IV, p. 330, décrivent la « simple tablette » normande, sans corbeaux : ils ne valent pas ici. VLD IV, p. 323 : ni corniche ni bandeau saillant sur les bords de l'Oise ; ce décor n'est donc pas général |
+| RM-37 | Bandeaux à l'appui des baies, contournant les contreforts ; chute en biseau sous une face verticale | VLD II, BANDEAU, p. 110, appuis devenant bandeaux autour des contreforts [T] ; p. 104, fig. 1 A, profil [F]. VLD II, p. 103, et IV, CORDON, p. 319 : un bandeau marque un plancher ; ceux-ci, sans plancher derrière eux, sont en rigueur des cordons. VLD III, CLOCHER, fig. 80 [F] : sur une façade du début du XIe s., un cordon s'arrête contre les contreforts et contourne la fenêtre par le haut, à la naissance de son cintre ; aucun à son appui |
+| RM-38 | Tablettes de pierre sur les rampants d'un pignon | VLD VII, PIGNON, p. 134-136 [T] et [F]. Clocher-mur : VLD III, CLOCHER, p. 401, à Rue-Saint-Pierre, « la tête de ce mur est couverte par des assises de pierre en talus » [T], en débord sur la fig. 80 [F]. La couverture de pierre y est donc attestée à la tête du mur ; elle est transposée ici aux rampants, la tête gardant sa tuile (RM-13). Proposition de l'assistant, acceptée par l'utilisateur. Le même passage dit ces clochers « sans nulle décoration » : le bandeau sous les cloches est un choix ; à cette hauteur, la figure ne montre qu'un ressaut en tête des contreforts |
 
 ### 4.2 Conventions sans source
 
@@ -116,14 +125,14 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-9 | Fenêtres : jour de 0,5 m, 2,4 fois plus haut que large : un choix, un peu au-dessus des rapports lus sur des fenêtres d'église, 2,1 à Vézelay et 2,3 au Puy [F] (VLD V, FENÊTRE, fig. 6 et 8) ; appui à 3 m ; partie droite sur 0,30 de l'épaisseur (R lit 0,43 sur une figure sans échelle) ; appui intérieur abaissé de l'élargissement latéral. À l'abside : trois fenêtres du même modèle, au pas de 180° / (n + 1), sommet de l'ébrasement à 0,30 m sous la naissance |
 | RM-10 | Portail : passage de 1,5 m, deux fois plus haut que large ; deux ressauts de 0,22 m en largeur et en profondeur ; pas de vantail, de colonnette ni de tympan |
 | RM-11 | Fenêtre de façade du modèle de la nef, 0,40 m au-dessus de l'arc extérieur du portail |
-| RM-12 | Contreforts saillants de 0,30 m, aux séparations de travées et aux quatre angles des murs latéraux, dessus plat à 0,20 m sous le toit ; aucun à l'abside, à la façade ni à la tour |
+| RM-12 | Contreforts saillants de 0,30 m, aux séparations de travées et aux quatre angles des murs latéraux, dessus plat sous la tablette de la corniche, sinon à 0,20 m sous le toit ; aucun à l'abside, à la façade ni à la tour |
 | RM-13 | Clocher : baies de 0,80 m, trumeau de 0,45 m, appui à 0,35 m au-dessus du faîte, 0,25 m de mur au-dessus des baies. Largeurs déduites : clocher-mur, emprise des baies + 1,20 m ; tour, le plus grand de deux besoins, baies (ou portail et fenêtre) entre les murs latéraux + 0,40 m, arc extérieur du portail + 0,80 m. Façade du clocher-mur relevée à 0,15 m au-dessus du toit, sa couverture épaisse de 0,12 m et débordant de 0,15 m ; pyramide de la tour à la pente du toit, débord de 0,30 m, bandeau de 0,15 m |
 | RM-14 | Dalle de 0,20 m, au-delà des murs du plus grand de 0,50 m et de la saillie + 0,20 m ; plein minimal de 0,10 m entre une baie et un bord, valeur de construction et non de stabilité |
 | RM-15 | Tolérances : une contrainte est satisfaite à 1 µm près ; une tour dont la demi-largeur est à 1 mm au plus de celle de la façade prend celle-ci ; un contrefort saille d'au moins 0,01 m, ou il n'y en a pas |
 | RM-18 | Intérieur de la tour en moellon nu : ses baies de cloches ne sont pas closes, et il n'y a pas de plancher entre le porche et les cloches. Face commune avec la nef : moellon des deux côtés, passage en pierre taillée |
 | RM-19 | Teintes, sRGB : pierre taillée 214, 197, 160 ; moellon 166, 148, 124 ; enduit 243, 234, 210 ; tuile 178, 94, 64 ; dallage 156, 156, 152. R ne donne aucune valeur chiffrée ; seul le fond jaunâtre de l'enduit en vient. Choisies pour se distinguer en éclairage simple |
 | RM-20 | Deux parements vus en partie dehors et en partie dedans sont partagés par une ligne cachée sous une autre pièce (§ 5.2) : revers du clocher-mur, à mi-épaisseur de la couverture de la nef ; pignon est, à 0,10 m au-delà du cul-de-four, d'un cintre aux mêmes segments : les deux lignes brisées sont homothétiques, et l'écart ne descend pas sous 0,10 × cos(180° / `segments`), soit 99,5 mm à 32 segments. Sans objet si `materiaux = non` |
-| RM-21 | Tranches des murs en moellon, rampants du clocher-mur compris (pas de chaperon) ; dessous des toits en tuile, visible entre les chevrons ; dalle entière en dallage ; contreforts entiers en pierre taillée |
+| RM-21 | Tranches des murs en moellon, rampants du clocher-mur compris, sous leur chaperon ; dessous des toits en tuile, visible entre les chevrons ; dalle entière en dallage ; contreforts entiers en pierre taillée |
 | RM-22 | Images synthétiques, produites par `tools/make_romanesque_textures.py` : couleur de base seule, état d'origine, sans salissure ni mousse ; teinte moyenne de RM-19. Seules les tuiles portent une ombre cuite, sous chaque rang et dans les courants |
 | RM-23 | Appareil dessiné. Moellon : assises de 0,12 à 0,23 m, pierres de 0,17 à 0,42 m, joints de 18 mm. Pierre taillée : assises de 0,28 à 0,33 m, blocs de 0,42 à 0,85 m, joints de 5 mm. Tuiles canal : couvrants au pas de 0,20 m, rangs de 0,33 m. Dalles : rangs de 0,42 à 0,62 m, longueurs de 0,45 à 0,95 m. Tirées dans ces intervalles puis ajustées au carreau ; aucune mesure de R |
 | RM-24 | Carreaux : moellon et dallage 3 m, pierre taillée et enduit 2,4 m, tuile 2 m. UV en mètres, divisées par ce côté |
@@ -135,6 +144,9 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-32 | Chevrons d'un seul tenant du faîte à l'avant-toit, pris de 0,03 m dans la tuile, arrêtés à 0,08 m de l'égout ; ni voliges ni liteaux |
 | RM-33 | Dessus de l'entrait là où le dessous de l'arbalétrier rencontre le nu intérieur du mur : le toit et les murs ne bougent pas. Une baie reste à 0,10 m des bois encastrés, mesurés dans le plan du mur contre son cintre réel, ou la combinaison est refusée. Contre un arbalétrier, l'écart est vérifié à quatre profondeurs réparties dans son encastrement ; entre elles, il peut manquer environ 2 mm (estimé, non mesuré). Du portail ne comptent que les ressauts assez profonds pour atteindre les bois. Les chevrons passent sur la crête des murs : le plein de 0,20 m gardé au-dessus d'une fenêtre les en sépare, de 1 cm au moins à la pente 1,2, sans ébrasement |
 | RM-34 | Bois : teinte 140, 104, 68 ; image au carreau de 1,6 m, fil dans la longueur de chaque pièce, décalée d'une pièce à l'autre |
+| RM-36 | Cotes des corniches, d'après Choisy II, fig. 10 B (Vézelay), mesurée contre sa barre d'échelle marquée « 1 », prise pour un mètre [H] ; lecture à ± 0,02 m, hors déformation de la gravure [F]. Tablette : épaisseur 0,21 m, ici 0,20 ; saillie 0,57 m en haut et 0,49 en bas, ici 0,31 à la nef et 0,22 à l'abside, les toits ne débordant que de 0,40 et 0,30 m. Corbeau : hauteur 0,32 m, reprise ; saillie 0,49 m, soit 0,86 de celle de la tablette, ici 0,27 et 0,19, même rapport. Pas : 0,63 m si la fuyante n'est pas réduite, davantage sinon ; ici 0,60, ajusté entre deux contreforts. Sans source : modillons larges de 0,15 m, taillés en biseau, sans sculpture ; dessus de la tablette contre les chevrons, ou contre la tuile s'il n'y en a pas, et tablette plus épaisse quand la pente l'exige sans charpente. Vézelay est un grand édifice bourguignon ; aucune corniche d'église rurale cotée n'a été trouvée |
+| RM-39 | Cotes et place des bandeaux et du chaperon. Bandeau : 0,15 m de haut, 0,09 m de saillie, face verticale de 0,04 m ; dessus à l'appui des baies de la nef, de la façade, des cloches et de l'abside, ici 0,01 m plus bas, le bord arrondi des appuis débordant des facettes du mur. La joue d'un contrefort d'angle dans le plan d'un pignon reste nue. Chaperon : 0,12 m d'épaisseur, 0,10 m de débord sur les deux parements et au pied. Moulures droites posées contre le mur, onglets à 45° ; anneaux de l'abside pris de 0,05 m dans son mur et de 0,005 m dans le pignon |
+| RM-40 | Le décor ne refuse aucun réglage : une pièce est omise si elle passe à moins de 0,05 m d'une baie, d'un toit ou d'une autre pièce du décor. Une corniche est omise en entier si sa tablette toucherait les baies ; un modillon l'est seul, d'après le cintre réel de la fenêtre. Un modillon unique, dans l'axe d'une travée étroite, fait place à deux s'il toucherait ce cintre ; si les deux le touchent aussi, la tablette n'est portée dans cette travée que par les contreforts (`travees = 10`, `appui` de 4,1 à 4,25 m : huit travées sur dix). Pas de bandeau sans fenêtre à souligner. Contrefort trop bas pour être contourné : le bandeau passe d'un seul tenant au-dessus de sa tête, à 0,05 m, ou s'arrête contre ses joues. La corniche, qui relève les contreforts, change donc le tracé du bandeau ; elle ne le supprime que s'il toucherait ses modillons |
 
 ## 5. Matières
 
@@ -155,7 +167,7 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage`, `bois` (`Materi
 | | revers, sans clocher ou avec tour | enduit | nef |
 | | revers du clocher-mur, sous la couverture de la nef | enduit | nef |
 | | revers du clocher-mur, au-dessus | moellon | dehors |
-| | rampants, épaules et côtés du clocher-mur | moellon | dehors |
+| | épaules et côtés du clocher-mur ; rampants | moellon | dehors ; rampants cachés sous le chaperon |
 | Pignon est | parement côté nef, haut du pignon compris | enduit | nef |
 | | parement est, anneau de 0,35 m autour de l'arc triomphal | enduit | abside, sur 0,25 m |
 | | parement est, au-delà | moellon | dehors ; caché contre l'abside |
@@ -166,7 +178,7 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage`, `bois` (`Materi
 | | dessous du débord, égout, pan du cône | tuile | dehors |
 | | cul-de-four | enduit | abside |
 | | lit de pose, abouts contre le pignon | moellon | cachés |
-| Contreforts | toutes | pierre taillée | dehors |
+| Contreforts, corniches, bandeaux, chaperon | toutes | pierre taillée | dehors |
 | Toits de la nef et du clocher | toutes, dessous compris | tuile | dehors ; nef et tour pour le dessous |
 | Murs de la tour | parements extérieur et intérieur, tranches | moellon | dehors ; porche et cloches |
 | Charpente | toutes | bois | nef ; dehors pour les bouts des chevrons |
@@ -234,8 +246,13 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage`, `bois` (`Materi
 | Bell opening width | `baie` | 0,3 à 2 m | 0,8 |
 | Belfry width | `largeurClocher` | 0 à 12 m, 0 : déduite | 0 |
 | Roof framing | `charpente` | `oui`, `non` | `oui` |
+| Cornices | `corniche` | `oui`, `non` ; chaperon compris | `oui` |
+| String courses | `bandeaux` | `oui`, `non` | `oui` |
 | Segments | `segments` | 32 à 512, au multiple de 8 supérieur | 96 |
 | Materials | `materiaux` | `oui`, `non`, `textures` | `oui` ; la page s'ouvre sur `textures` |
+
+Deux réglages pour le décor, non un : les sources séparent les corniches, générales avant le XIIIe s., des bandeaux ; le chaperon, qui
+couvre un mur comme elles, suit les corniches.
 
 Un réel non fini reprend son défaut, une valeur hors bornes est ramenée à la borne ; une saillie
 entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avance de 5 mm) et refusée par la grammaire. Un refus vide le maillage ;
@@ -243,27 +260,32 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 
 ## 7. Contrôles
 
-`test/tu_cgarchi_romanesque_wall.cpp` (9 tests), `test/tu_cgarchi_romanesque_church.cpp` (22 tests),
+`test/tu_cgarchi_romanesque_wall.cpp` (9 tests), `test/tu_cgarchi_romanesque_church.cpp` (27 tests, dont le balayage en 4 parties),
 `test/tu_cgarchi_romanesque_materials.cpp` (11 tests), `test/tu_cgarchi_romanesque_uv.cpp` (16 tests, église et basilique),
-`cgarchi-cli/tests/check_romanesque_church_commands.py` (18 contrôles, hors CI) ; groupes de matériau de `maker` : `cgwasm/tools/material_groups.mjs`, appelé par `check_module.mjs`
+`cgarchi-cli/tests/check_romanesque_church_commands.py` (27 contrôles, hors CI) ; groupes de matériau de `maker` : `cgwasm/tools/material_groups.mjs`, appelé par `check_module.mjs`
 (CI, job `maker-wasm`).
 
 - Fermeture : chaque arête orientée portée une fois et son opposée une fois ; volume positif ; aucun triangle de hauteur
   inférieure à 0,01 mm (0,001 mm dans le balayage, sur ses tirages seulement : voir § 8) ; le contrôle est vu en échec sur des pièces cassées.
 - Volume analytique des murs droits percés ; volume exact du mur d'abside sans fenêtre, encadré avec fenêtres.
-- Cotes par défaut et effet de chacun des 24 réglages, mesurés sur les sommets.
+- Cotes par défaut et effet de chacun des 26 réglages, mesurés sur les sommets.
 - Tour de la largeur exacte de la façade : tous les couples largeur et épaisseur au dixième de mètre ; limites exactes
   de l'abside et du clocher-mur, valeurs presque nulles, saillies de tous les pas du curseur.
 - Symétrie nord-sud, murs au contact du dessous du toit sans le traverser, faces coplanaires superposées.
 - Un refus par contrainte de la grammaire (24), sujet et motif compris.
-- Balayage : bornes de chaque réglage pour les trois clochers, puis 1 500 tirages à graine fixe ; 436 maillages, dont 338
-  avec charpente, tous fermés, 1 184 refus, tous des contraintes de la grammaire [M].
+- Balayage, en 4 parties indépendantes : bornes de chaque réglage pour les trois clochers, puis 1 500 tirages à graine fixe ; 436 maillages, dont 338
+  avec charpente et 423 avec décor, tous fermés, 1 184 refus, tous des contraintes de la grammaire [M].
 - Charpente : cotes, contacts et comptes par défaut ; maçonnerie et toit identiques avec et sans elle ; aucun bois à plus de 3 cm
   dans la tuile, sous les entraits, hors des murs (bouts des chevrons exceptés) ni dans une baie, par des points sur chaque face, sur
   26 jeux de réglages et tout le balayage. Chaque bois touche un mur ou un autre bois à ses deux bouts, et reste à 0,10 m des baies.
   Refus dus à la charpente : le modèle, dérivé sans ces contraintes, a bien un bois à moins de 0,10 m d'une baie, sur 2 400 tirages, les trois quarts
   serrés autour des limites. Ce contrôle est vu en échec sur des bois relevés, abaissés, allongés ou amenés
   dans les fenêtres. `charpente = non` : GLB identiques à l'octet à ceux d'avant la charpente, 15 réglages [M].
+- Décor (`test/romanesque_decor_checks.h`), 24 jeux de réglages et tout le balayage, par des points sur chaque face : dos de chaque
+  pièce à 1 mm au plus de la maçonnerie ; rien dans la tuile, toit de l'abside compris, le bois, le mur, le solin ni une autre pièce du décor ; aucune baie masquée. Vu en
+  échec sur un décor relevé, abaissé, écarté, enfoncé ou doublé. Cotes et comptes par défaut ; pièces omises faute de place ; les autres
+  pièces ne changent pas, contreforts exceptés. Un refus du balayage a lieu aussi sans décor. `corniche = non` et `bandeaux = non` : GLB
+  identiques à l'octet à ceux d'avant le décor, 15 réglages [M].
 - Matières, trois clochers et six jeux de réglages : une matière par face, chacune sur plus de 1 m² ; par un rayon vertical
   depuis des points espacés de 0,3 m au plus, aucun enduit visible dehors ou sous le ciel, aucun moellon visible dans la nef
   ni l'abside ; limite entre enduit et moellon d'un même plan toujours cachée ; au
@@ -299,10 +321,12 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 - Textures : couleur de base seule, sans relief. Les assises ne s'arrêtent pas aux angles ni aux baies : une pierre peut être
   coupée par une arête, sans harpage ni claveaux taillés à la largeur de l'arc. Rangs de tuiles coupés à l'égout et au faîte, sans
   faîtière ; rives et égouts montrent la même image. Répétition visible de loin sur un grand mur.
+- Décor : modillons tous semblables, sans sculpture ; bandeaux droits, sans larmier ni archivolte ; ni corniche ni bandeau sur le pignon est,
+  ni corniche à la tour. La tablette s'arrête au nu des pignons. Cotes fixes, quelle que soit la taille de l'édifice.
 - Matières : pas de bandeau de pierre taillée autour des baies, ni de chaîne
   d'angle : les baies ne montrent leur pierre que par leurs joues, l'arc triomphal que par son intrados.
-- Le dessous des toits est en tuile, sans voliges. La tranche du mur sous l'égout de l'abside et les rampants du
-  clocher-mur sont en moellon, sans corniche ni chaperon.
+- Le dessous des toits est en tuile, sans voliges. Sans décor, la tranche du mur sous l'égout de l'abside et les
+  rampants du clocher-mur restent en moellon nu.
 - `meshData` (`cgwasm`) donne une couleur par sommet : elle bave là où deux matières partagent un sommet ; lire les matières
   par `meshDataCreased`.
 - Exactitude sous GCC (contraction FMA) : les tests comparent à tolérance ; non lancés sous GCC [H].
@@ -311,12 +335,12 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 
 À numéroter à la suite des entrées du registre de dette :
 
-- conventions RM-5 à RM-15, RM-18 à RM-26 et RM-29 à RM-34 sans source : à confronter à un relevé d'église rurale romane ;
+- conventions RM-5 à RM-15, RM-18 à RM-26, RM-29 à RM-34, RM-39 et RM-40 sans source, RM-36 en partie : à confronter à un relevé d'église rurale romane ;
 - rapport des baies de cloches (RM-4a) repris de clochers rhénans, faute de mesure d'un clocher-mur ;
 - joint du mur d'abside et du couronnement à facettes différentes (§ 8) ;
 - `check_romanesque_church_commands.py` n'est lancé par aucun job de la CI, comme les autres `check_*.py` ;
 - charpente sans assemblages ni contreventement, équarrissages et épaisseur des murs indépendants de la portée ; tour sans plancher (§ 8) ;
-- matières : encadrements en relief, chaînes d'angle, chaperons à faire (§ 8) ; couleurs par sommet de `meshData`
+- matières : encadrements en relief, chaînes d'angle à faire (§ 8) ; couleurs par sommet de `meshData`
   inexactes pour l'église ;
 - textures : relief (carte de normales), claveaux, faîtières et harpage à faire (§ 8) ; côté des carreaux écrit deux fois, dans le
   script et dans `romanesque_materials.cpp`, sans contrôle croisé ;
@@ -376,3 +400,22 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
   dans la basilique, C22 refusait aussi sans tailloir, ou avec un tailloir au-dessus de l'entrait. Pannes parallèles : même image,
   le décalage ignorait leur place dans la section. Bouts des chevrons au-delà d'une pente de 1 : pris pour des faces de long. Sept
   mutations volontaires, toutes rouges ; un faîtage sans appui passait d'abord, les chevrons qu'il porte comptant comme appuis.
+- **2026-12-29** — Décor de pierre, église et basilique : réglages `corniche` et `bandeaux`, terminaux `roman.moulure`,
+  `roman.corbeau` et `roman.anneau`. Les deux derniers suivent la courbe de l'abside ; le premier existe parce que `roman.prisme` est
+  d'axe X et sans onglet, alors que les bandeaux tournent aux angles. Trouvé par les contrôles : tablette de 0,28 m dépassée par les
+  contreforts de 0,30 m (portée à 0,31) ; anneaux posés au contact du mur de l'abside décollés de ses facettes quand elles sont peu nombreuses
+  (52 maillages du balayage de l'église et 18 de celui de la basilique), d'où leur prise de 0,05 m.
+- **2026-12-29** — Mutations volontaires du décor, sources restaurées et comparées par sha256 : 19 essayées, 18 rouges au premier
+  passage (modillons, tablette ou bandeau devant les baies, tablette dans les chevrons, chaperon enfoncé, modillon décollé, bandeau
+  dans l'abside, le portail ou le solin, matière, sens des onglets et des sections, UV du biseau, réglages non transmis…). La
+  survivante, les onglets des contreforts oubliés des deux côtés, laissait une encoche aux arêtes : cotes des bandeaux de contrefort
+  ajoutées dans les deux suites, puis rouge dans chacune.
+- **2026-12-29** — Relecture du décor. Bandeau du mur est de la basilique dans la tuile de l'abside, que le contrôle ne cherchait que
+  pour les pièces courbes : contrôle étendu à toutes, solin compris, vu rouge sur trois réglages, puis grammaire corrigée. Bandeaux qui
+  disparaissaient avec la corniche, les contreforts étant alors plus bas : trois tracés (RM-40). Cotes de corniche ramenées à la seule
+  figure à l'échelle, avant → après : épaisseur 0,14 → 0,20 ; modillon 0,25 × 0,21 → 0,32 × 0,27 ; pas 0,38 → 0,60 ; saillie de
+  tablette inchangée, bornée par le toit. RM-38 disait à tort le chaperon contraire à VLD III. Balayages partagés en tests indépendants, mêmes tirages et mêmes totaux.
+- **2026-12-29** — Mutations volontaires de cette reprise, sources restaurées et comparées par sha256 : 12 essayées, 9 rouges au premier
+  passage. Les trois survivantes : onglet de l'angle quand le bandeau s'arrête contre les contreforts, cote ajoutée ; détecteur privé
+  du toit de l'abside, ou du solin, les décors déplacés des contrôles négatifs tombant aussi dans d'autres pièces : déplacements
+  réécrits pour ne toucher que la pièce visée. Toutes rouges ensuite.

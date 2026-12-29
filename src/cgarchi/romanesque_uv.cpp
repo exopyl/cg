@@ -112,7 +112,7 @@ Uv Develop (const CylinderUv &s, const std::array<Point3, 3> &corners)
 {
 	Uv uv;
 	for (std::size_t k = 0; k < 3; ++k)
-		uv[k] = {s.side * s.radius * std::atan2 (corners[k][1], corners[k][0] - s.centerX), -corners[k][2]};
+		uv[k] = {s.side * s.radius * std::atan2 (corners[k][1], corners[k][0] - s.centerX), -(s.level + (corners[k][2] - s.level) * s.alongSlope)};
 	return uv;
 }
 

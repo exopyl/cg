@@ -11,7 +11,7 @@
 //     forme (paramIdFailures, param_ids.mjs) ;
 //   - meshDataCreased rend les triangles de meshData, et des groupes de matériau
 //     contigus et complets s'il y en a (material_groups.mjs) ; pour l'église, six
-//     matières nommées, aucune à `Materials` = `No`, avec chacun des clochers, UV et
+//     matières nommées, aucune à `Materials` = `No`, avec chacun des clochers, avec et sans décor, UV et
 //     images à `Textured` seulement, et OBJ en couleurs unies avec perte déclarée ;
 //     de même pour la basilique, avec le refus d'une abside plus large que la nef ;
 //     pour la tholos (types, toitures, piédestaux) et le temple grec (trois
@@ -148,6 +148,24 @@ for (const name of all) {
   Module.destroyShape(id);
 }
 
+// Décor de pierre : chacun des deux réglages retire des faces, et aucun ne change les matières.
+const decorFailures = (name, id) => {
+  const found = [], before = Module.getParams(id);
+  const facesWith = (cornices, courses) => {
+    for (const [key, value] of [["Cornices", cornices], ["String courses", courses]])
+      if (!Module.setParam(id, key, value)) found.push(`${name} : réglage absent, ${key}`);
+    const mesh = copy(Module.meshData(id)), label = `${name}, Cornices=${cornices}, String courses=${courses}`;
+    found.push(...materialGroupFailures(label, mesh, creasedOf(id), ROMAN_MATTERS[name]));
+    return mesh.nf;
+  };
+  Module.setParam(id, "Materials", 0);
+  const [both, cornices, courses, none] = [facesWith(0, 0), facesWith(0, 1), facesWith(1, 0), facesWith(1, 1)];
+  if (!(none < cornices && none < courses && both - none === cornices - none + courses - none && both > cornices))
+    found.push(`${name} : faces avec les deux décors ${both}, corniches ${cornices}, bandeaux ${courses}, aucun ${none}`);
+  for (const p of JSON.parse(before)) if (["Cornices", "String courses", "Materials"].includes(p.id)) Module.setParam(id, p.id, p.value);
+  return found;
+};
+
 if (all.includes(CHURCH)) {
   const id = Module.createShape(CHURCH);
   for (const belfry of [0, 1, 2]) {
@@ -161,6 +179,7 @@ if (all.includes(CHURCH)) {
       failures.push(...romanTextureFailures(label, creased, materials === 2));
     }
   }
+  failures.push(...decorFailures(CHURCH, id));
   // Sans charpente : ni bois, ni sa matière.
   Module.setParam(id, "Materials", 0);
   Module.setParam(id, "Roof framing", 1);
@@ -181,6 +200,7 @@ if (all.includes(BASILICA)) {
     if (materials !== 1) failures.push(...romanMatterFailures(label, creased));
     failures.push(...romanTextureFailures(label, creased, materials === 2));
   }
+  failures.push(...decorFailures(BASILICA, id));
   // Sans charpente : ni bois, ni sa matière.
   Module.setParam(id, "Materials", 0);
   Module.setParam(id, "Roof framing", 1);

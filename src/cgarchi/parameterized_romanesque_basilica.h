@@ -30,6 +30,8 @@ namespace cgarchi
 //   Aisle wall height    hauteurBasCote   3 .. 14 m     defaut 6,4
 //   Roof slope           pente            0,2 .. 1,2    defaut 0,4
 //   Roof framing         charpente        Yes (oui), No (non)
+//   Cornices             corniche         Yes (oui), No (non) ; defaut No
+//   String courses       bandeaux         Yes (oui), No (non) ; defaut No
 //   Arcade springing     naissance        1 .. 10 m     defaut 3,85
 //   Pilaster projection  dosseret         0 .. 0,5 m    defaut 0,15 ; 0 : aucun
 //   Impost projection    imposte          0 .. 0,3 m    defaut 0,08 ; 0 : aucun
@@ -53,7 +55,13 @@ namespace cgarchi
 // Roof framing = Yes : fermes, pannes et chevrons de bois sous les toits de la
 // nef et des bas-cotes. No : rien
 // sous la couverture ; les autres pieces sont les memes, hors des dosserets, qui
-// montent alors plus pres des toits.
+// montent alors plus pres des toits, et des corniches avec les contreforts qui les portent :
+// la tablette touche les chevrons, ou la tuile sans eux.
+//
+// Cornices = Yes : tablette de pierre sur modillons sous l'egout de la nef, des
+// bas-cotes et de l'abside. String courses = Yes : bandeaux de pierre a l'appui des
+// fenetres. Une piece qui rencontrerait une baie, un toit ou une autre piece est omise ;
+// aucun reglage n'est refuse a cause d'elles.
 //
 // Materials = Yes : chaque face porte l'un des six materiaux de
 // romanesque_materials.h, en couleur unie. No : aucun materiau, modele uni.
@@ -101,6 +109,8 @@ public:
 		float buttressProjection = 0.3f;
 		int   segments           = 96;
 		int   roofFraming        = 0;     // 0 : oui, 1 : non
+		int   cornices           = 1;     // 0 : oui, 1 : non
+		int   stringCourses      = 1;     // 0 : oui, 1 : non
 		int   materials          = 0;     // 0 : oui, 1 : non, 2 : textures
 	};
 

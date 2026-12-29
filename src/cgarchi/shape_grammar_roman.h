@@ -83,6 +83,22 @@
 //                         la direction (y, z) du fil, que suit l'image (TimberUv) :
 //                         celle de l'axe d'un arbaletrier, d'un poincon, d'un
 //                         chevron ; absent, le fil suit X (faitage, pannes).
+//   roman.moulure (face, matiere) { position m, section polygone m, debut m, fin m
+//                      [, ongletDebut 1, ongletFin 1] }
+//                         moulure droite sur un parement : `face` et `position` comme
+//                         roman.mur ; section (d, z), d compte depuis le parement vers
+//                         le dehors, negatif dans le mur ; de `debut` a `fin` le long du
+//                         mur (x au nord et au sud, y a l'est et a l'ouest). Onglet a
+//                         45 degres d'un bout : 1, angle saillant, le bout avance de d ;
+//                         -1, angle rentrant, il recule de d ; 0 (defaut), bout droit.
+//   roman.corbeau (matiere) { section polygone m, centre m, azimut deg, largeur m }
+//                         prisme de section (r, z), r compte de l'axe vertical
+//                         (centre, 0), large de `largeur` de part et d'autre du plan
+//                         d'azimut donne ; 0 : l'est ; 90 : le nord.
+//   roman.anneau (matiere) { section polygone m, centre m, segments 1 }
+//                         moulure du chevet : section (r, z) tournee sur le demi-tour
+//                         est autour de l'axe (centre, 0) (RevolveSection), aux memes
+//                         facettes que roman.couronnement.
 //   roman.boite (matiere) { x0 m, x1 m, y0 m, y1 m, z0 m, z1 m }
 //   roman.pyramide { centre m, demiCote m, pied m, bandeau m, pente ratio }
 //                         toit carre plein : bandeau vertical, puis quatre pans ;

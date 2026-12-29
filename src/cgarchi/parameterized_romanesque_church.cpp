@@ -30,6 +30,8 @@ struct Choice
 };
 const std::vector<Choice> kFacadeWindows = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kRoofFramings = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kCornices = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kStringCourses = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kMaterials = {{"Yes", "oui"}, {"No", "non"}, {"Textured", "textures"}};
 const std::vector<Choice> kBelfries = {{"Bell gable", "mur"}, {"Tower", "tour"}, {"None", "aucun"}};
 
@@ -105,6 +107,8 @@ void ClampRomanesqueChurchSettings (Church::Settings &s)
 	s.belfry       = std::clamp (s.belfry, 0, LastOf (kBelfries));
 	s.materials    = std::clamp (s.materials, 0, LastOf (kMaterials));
 	s.roofFraming  = std::clamp (s.roofFraming, 0, LastOf (kRoofFramings));
+	s.cornices     = std::clamp (s.cornices, 0, LastOf (kCornices));
+	s.stringCourses = std::clamp (s.stringCourses, 0, LastOf (kStringCourses));
 }
 
 shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church::Settings &s)
@@ -118,6 +122,8 @@ shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church
 	params["clocher"]       = GrammarChoice (kBelfries, s.belfry);
 	params["materiaux"]     = GrammarChoice (kMaterials, s.materials);
 	params["charpente"]     = GrammarChoice (kRoofFramings, s.roofFraming);
+	params["corniche"]      = GrammarChoice (kCornices, s.cornices);
+	params["bandeaux"]      = GrammarChoice (kStringCourses, s.stringCourses);
 	return params;
 }
 
@@ -144,6 +150,8 @@ std::vector<Parameter> Church::GetParameters ()
 	return {
 		real ("Width"), real ("Length"), real ("Wall height"), integer ("Bays"), real ("Wall thickness"),
 		real ("Roof slope"), Parameter::MakeEnum ("Roof framing", &s.roofFraming, Labels (kRoofFramings)),
+		Parameter::MakeEnum ("Cornices", &s.cornices, Labels (kCornices)),
+		Parameter::MakeEnum ("String courses", &s.stringCourses, Labels (kStringCourses)),
 		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"),
 		real ("Window width"), real ("Window ratio"), real ("Window sill"), real ("Window splay"),
 		Parameter::MakeEnum ("Facade window", &s.facadeWindow, Labels (kFacadeWindows)),
