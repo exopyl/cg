@@ -70,7 +70,8 @@ struct BayUv
 	int    step = 0;              // face annulaire : -1 tournee vers l'exterieur, 1 vers l'interieur
 };
 
-// Cylindre vertical d'axe (centerX, 0) : U = angle x rayon, V = -z. Bande conique d'une
+// Cylindre vertical d'axe (centerX, centerY) : U = angle x rayon, V = -z. Au tour complet, l'image se
+// rompt a l'ouest de l'axe. Bande conique d'une
 // moulure : V suit sa pente, comptee depuis la cote `level`, `alongSlope` metres de pente par
 // metre de hauteur ; `radius` est son plus grand rayon, et U s'y etire de `radius` sur le rayon.
 struct CylinderUv
@@ -80,6 +81,7 @@ struct CylinderUv
 	int    side = 1;              // 1 : vu de dehors ; -1 : du cote de l'axe
 	double level = 0.0;
 	double alongSlope = 1.0;
+	double centerY = 0.0;
 };
 
 // Couverture en demi-cone d'axe (centerX, 0), en `sectors` triangles de l'egout au

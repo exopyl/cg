@@ -39,6 +39,19 @@ inline bool IsDecor (const std::string &terminal)
 	return terminal == kMoulding || terminal == kCorbel || terminal == kRing || IsDressing (terminal);
 }
 
+inline constexpr const char *kCourse = "roman.assise";      // socle, imposte
+inline constexpr const char *kTurned = "roman.tournee";     // base, fut
+inline constexpr const char *kCapital = "roman.chapiteau";
+inline constexpr const char *kArchivolt = "roman.archivolte";
+inline constexpr const char *kLintel = "roman.linteau";
+inline constexpr const char *kTympanum = "roman.tympan";
+
+// Piece logee dans l'ouverture du portail.
+inline bool IsPortalPiece (const std::string &terminal)
+{
+	return terminal == kCourse || terminal == kTurned || terminal == kCapital || terminal == kArchivolt || terminal == kLintel || terminal == kTympanum;
+}
+
 struct DecorFaults
 {
 	std::size_t pieces = 0, tested = 0;
@@ -110,6 +123,8 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 			parts.push_back ({&piece, first});
 			into (decor);
 		}
+		else if (IsPortalPiece (piece.terminal))
+			into (decor);
 		else if (piece.terminal == kTimber)
 			into (timbers);
 		else if (piece.terminal == "roman.prisme" && from->matter == Matter::Tile)
@@ -372,16 +387,22 @@ struct ClearBays
 	std::size_t bays = 0, rays = 0, stopped = 0, unframed = 0;   // bays : fenetres et baies de cloches ; unframed : celles sans claveau a leur clef
 	std::size_t portalRays = 0, portalStopped = 0;               // a travers le passage, et devant les ressauts
 	double      portalWidth = 0.0, portalHeight = 0.0;           // au nu exterieur
+	std::size_t tympanumRays = 0, tympanumLeaks = 0;             // au-dessus du linteau du portail ; ceux qui passent
+	double      headroom = 0.0;                                  // du passage, sous son linteau ou son cintre
 };
 
 // Rayons normaux au mur, a travers le jour de chaque baie jusqu'a 4 mm de ses bords et des facettes de
 // son cintre, de 0,4 m dehors a 0,1 m au-dela du mur ; aucune piece ne les arrete. Ceux de l'ouverture
-// du portail au nu exterieur s'arretent a ce nu : derriere lui sont ses ressauts.
+// du portail au nu exterieur s'arretent a ce nu : derriere lui sont ses ressauts ; l'imposte, qui en
+// deborde, n'y compte pas. Dans un passage a linteau, rien n'arrete ceux du dessous, tout arrete ceux du dessus.
 inline ClearBays LookThroughBays (const Model &m)
 {
 	ClearBays clear;
 	const double depth = 0.5 + m.values.at ("epaisseur"), facets = std::ceil (m.values.at ("segments") / 8.0) * 2.0;   // d'un cintre
 	std::vector<const Facet *> near;
+	std::vector<char> impost;   // par face : celles d'une assise qui ne pose pas au sol
+	for (const Piece &p : m.pieces)
+		impost.insert (impost.end (), p.f.size (), p.terminal == kCourse && std::all_of (p.v.begin (), p.v.end (), [] (const V3 &v) { return v[2] > 1e-3; }));
 	const auto stopped = [&] (const V3 &q, const V3 &way, double reach) {
 		return std::any_of (near.begin (), near.end (), [&] (const Facet *f) {
 			const double speed = Dot (f->n, way);
@@ -397,11 +418,14 @@ inline ClearBays LookThroughBays (const Model &m)
 			return true;
 		});
 	};
-	const auto look = [&] (const Opening &o, double reach, int across, std::size_t &rays, std::size_t &hits) {
+	const auto look = [&] (const Opening &o, double reach, int across, std::size_t &rays, std::size_t &hits, double lintel = 1e9, bool imposts = true) {
 		const double r = o.width / 2.0, springing = o.height - r;
 		near.clear ();
-		for (const Facet &f : m.facets)
+		for (std::size_t i = 0; i < m.facets.size (); ++i)
 		{
+			const Facet &f = m.facets[i];
+			if (!imposts && impost[i])
+				continue;
 			double low = 1e9, high = -1e9, bottom = 1e9, top = -1e9, front = -1e9, back = 1e9;
 			for (const V3 &p : f.p)
 			{
@@ -413,7 +437,7 @@ inline ClearBays LookThroughBays (const Model &m)
 				front = std::max (front, Dot (d, o.out));
 				back = std::min (back, Dot (d, o.out));
 			}
-			if (low < r && high > -r && bottom < o.height + 0.2 && top > 0.0 && front > -depth && back < 0.4)
+			if (low < r && high > -r && bottom < o.height + 0.2 && top > 0.0 && front > 0.4 - reach - 1e-6 && back < 0.4)
 				near.push_back (&f);
 		}
 		const V3 in = {-o.out[0], -o.out[1], 0.0};
@@ -427,8 +451,16 @@ inline ClearBays LookThroughBays (const Model &m)
 			const double u = (r - edge) * (2.0 * i / across - 1.0) + 1.3e-6, top = springing + std::sqrt (std::max (0.0, arc * arc - u * u));
 			for (int j = 0; j <= kUp; ++j)
 			{
+				const double z = edge + (top - 2.0 * edge) * j / kUp;
+				const bool hit = stopped (at (u, z, 0.4), in, reach);
+				if (z > lintel)
+				{
+					++clear.tympanumRays;
+					clear.tympanumLeaks += hit ? 0 : 1;
+					continue;
+				}
 				++rays;
-				hits += stopped (at (u, edge + (top - 2.0 * edge) * j / kUp, 0.4), in, reach) ? 1 : 0;
+				hits += hit ? 1 : 0;
 			}
 		}
 	};
@@ -446,9 +478,121 @@ inline ClearBays LookThroughBays (const Model &m)
 	const Portal portal = PortalOf (m);
 	clear.portalWidth = portal.mouth.width;
 	clear.portalHeight = portal.mouth.height;
-	look (portal.mouth, 0.4 - 1e-3, 60, clear.portalRays, clear.portalStopped);
-	look (portal.passage, depth, 12, clear.portalRays, clear.portalStopped);
+	double lintel = 1e9;
+	for (const Piece &p : m.pieces)
+		if (p.terminal == kLintel)
+			for (const V3 &v : p.v)
+				lintel = std::min (lintel, v[2]);
+	clear.headroom = std::min (lintel, portal.passage.height);
+	look (portal.mouth, 0.4 - 1e-3, 60, clear.portalRays, clear.portalStopped, 1e9, false);
+	look (portal.passage, depth, 12, clear.portalRays, clear.portalStopped, lintel);
 	return clear;
+}
+
+struct PortalFaults
+{
+	std::size_t pieces = 0, tested = 0;
+	std::size_t buried = 0;    // points d'une piece dans un mur, hors du linteau et du tympan, qui y entrent
+	std::size_t crossed = 0;   // points d'une piece dans une autre, du portail, du decor, de la charpente ou du toit
+	std::size_t loose = 0;     // pieces sans appui sous elles
+	std::size_t bared = 0;     // points d'un dos ou d'une prise hors du mur
+
+	std::size_t Bad () const { return buried + crossed + loose + bared; }
+	std::string Text () const
+	{
+		return "mur " + std::to_string (buried) + ", traverse " + std::to_string (crossed) + ", sans appui " + std::to_string (loose) + ", dos a nu " +
+		       std::to_string (bared) + " ";
+	}
+};
+
+// Pieces du portail : chacune repose sur le sol, sur une autre ou sur le mur ; son dos, tourne vers l'est,
+// touche le mur ; un linteau y entre par ses bouts, un tympan par son bord.
+inline PortalFaults PortalFaultsOf (const Model &m)
+{
+	// Seules comptent, pour des rayons verticaux, les faces a l'aplomb du portail.
+	std::array<double, 2> low {1e9, 1e9}, high {-1e9, -1e9};
+	for (const Piece &piece : m.pieces)
+		if (IsPortalPiece (piece.terminal))
+			for (const V3 &v : piece.v)
+				for (std::size_t k = 0; k < 2; ++k)
+				{
+					low[k] = std::min (low[k], v[k] - 0.1);
+					high[k] = std::max (high[k], v[k] + 0.1);
+				}
+	const auto above = [&] (const Facet &f) {
+		for (std::size_t k = 0; k < 2; ++k)
+			if (std::max ({f.p[0][k], f.p[1][k], f.p[2][k]}) < low[k] || std::min ({f.p[0][k], f.p[1][k], f.p[2][k]}) > high[k])
+				return false;
+		return true;
+	};
+	std::vector<Facet> masonry, others;
+	for (const Facet &f : m.facets)
+		if (above (f))
+			(f.terminal == "roman.mur" || f.terminal == "roman.sol" || f.terminal == "roman.boite" ? masonry : others).push_back (f);
+	const UpRay inMasonry (masonry), inOthers (others);
+	const auto everywhere = [] (const V3 &, const V3 &) { return true; };
+	const auto within = [] (const UpRay &ray, const V3 &q) { return ray.From (q).winding > 0 || ray.From ({q[0] + 1e-4, q[1] + 2e-4, q[2]}).winding > 0; };
+	PortalFaults faults;
+	std::vector<V3> points;
+	std::size_t first = 0;
+	for (const Piece &piece : m.pieces)
+	{
+		const std::size_t from = first, to = first += piece.f.size ();
+		if (!IsPortalPiece (piece.terminal))
+			continue;
+		++faults.pieces;
+		const bool lintel = piece.terminal == kLintel, tympanum = piece.terminal == kTympanum;
+		double foundation = 1e9;
+		for (const V3 &v : piece.v)
+			foundation = std::min (foundation, v[2]);
+		double under = 0.0, held = 0.0;   // aires
+		for (std::size_t f = from; f < to; ++f)
+		{
+			const Facet &facet = m.facets[f];
+			const bool lowest = std::all_of (facet.p.begin (), facet.p.end (), [&] (const V3 &p) { return p[2] < foundation + 1e-3; });
+			const bool foot = facet.n[2] < -0.9 && (tympanum || lowest);
+			const bool gripped = lintel ? std::fabs (facet.n[1]) > 0.999 : tympanum ? !foot && std::fabs (facet.n[0]) < 0.5 : facet.n[0] > 0.999 && piece.terminal != kTurned;
+			points.clear ();
+			FinePoints (facet.p, facet.n, 0.1, everywhere, points);
+			const double share = facet.area / static_cast<double> (std::max<std::size_t> (1, points.size ()));
+			for (const V3 &q : points)
+			{
+				++faults.tested;
+				const V3 in = {q[0] - 4e-3 * facet.n[0], q[1] - 4e-3 * facet.n[1], q[2] - 4e-3 * facet.n[2]};
+				faults.buried += !lintel && !tympanum && inMasonry.From (in).winding > 0 ? 1 : 0;
+				faults.crossed += inOthers.From (in).winding > 1 ? 1 : 0;
+				faults.bared += gripped && !within (inMasonry, q) ? 1 : 0;
+				if (foot)
+				{
+					under += share;
+					held += within (inMasonry, q) || within (inOthers, q) ? share : 0.0;
+				}
+			}
+		}
+		// Un linteau ne porte que par ses bouts ; un biseau d'imposte commence un centimetre en avant.
+		faults.loose += held > (lintel ? 0.02 : 0.75) * under ? 0 : 1;
+	}
+	return faults;
+}
+
+// Copie de `m` ou les sommets des pieces `terminal` sont deplaces.
+template <class Move>
+Model WithMoved (Model m, const std::string &terminal, Move move)
+{
+	std::size_t first = 0;
+	for (Piece &piece : m.pieces)
+	{
+		if (piece.terminal == terminal)
+		{
+			for (std::size_t f = first; f < first + piece.f.size (); ++f)
+				for (V3 &p : m.facets[f].p)
+					p = move (p);
+			for (V3 &p : piece.v)
+				p = move (p);
+		}
+		first += piece.f.size ();
+	}
+	return m;
 }
 
 inline std::size_t DecorCount (const std::vector<Piece> &pieces, const std::string &terminal)

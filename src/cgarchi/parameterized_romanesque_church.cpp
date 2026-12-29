@@ -34,6 +34,8 @@ const std::vector<Choice> kCornices = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kStringCourses = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kOpeningSurrounds = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kQuoins = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kPortalColumns = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kTympanums = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kMaterials = {{"Yes", "oui"}, {"No", "non"}, {"Textured", "textures"}};
 const std::vector<Choice> kBelfries = {{"Bell gable", "mur"}, {"Tower", "tour"}, {"None", "aucun"}};
 
@@ -113,6 +115,8 @@ void ClampRomanesqueChurchSettings (Church::Settings &s)
 	s.stringCourses = std::clamp (s.stringCourses, 0, LastOf (kStringCourses));
 	s.openingSurrounds = std::clamp (s.openingSurrounds, 0, LastOf (kOpeningSurrounds));
 	s.quoins       = std::clamp (s.quoins, 0, LastOf (kQuoins));
+	s.portalColumns = std::clamp (s.portalColumns, 0, LastOf (kPortalColumns));
+	s.tympanum     = std::clamp (s.tympanum, 0, LastOf (kTympanums));
 }
 
 shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church::Settings &s)
@@ -130,6 +134,8 @@ shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church
 	params["bandeaux"]      = GrammarChoice (kStringCourses, s.stringCourses);
 	params["encadrements"]  = GrammarChoice (kOpeningSurrounds, s.openingSurrounds);
 	params["chaines"]       = GrammarChoice (kQuoins, s.quoins);
+	params["colonnettes"]   = GrammarChoice (kPortalColumns, s.portalColumns);
+	params["tympan"]        = GrammarChoice (kTympanums, s.tympanum);
 	return params;
 }
 
@@ -164,6 +170,8 @@ std::vector<Parameter> Church::GetParameters ()
 		real ("Window width"), real ("Window ratio"), real ("Window sill"), real ("Window splay"),
 		Parameter::MakeEnum ("Facade window", &s.facadeWindow, Labels (kFacadeWindows)),
 		real ("Portal width"), integer ("Portal orders"),
+		Parameter::MakeEnum ("Portal columns", &s.portalColumns, Labels (kPortalColumns)),
+		Parameter::MakeEnum ("Tympanum", &s.tympanum, Labels (kTympanums)),
 		real ("Buttress projection"),
 		Parameter::MakeEnum ("Belfry", &s.belfry, Labels (kBelfries)),
 		integer ("Bell openings"), real ("Bell opening width"), real ("Belfry width"),

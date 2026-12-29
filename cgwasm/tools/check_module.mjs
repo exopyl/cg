@@ -148,10 +148,12 @@ for (const name of all) {
   Module.destroyShape(id);
 }
 
-// Décor de pierre : chacun des quatre réglages ajoute des faces, seul comme avec les trois autres, et aucun
-// ne change les matières. `room` : réglages qui laissent de la place aux quatre, une pièce sans place étant omise.
-const DECOR = ["Cornices", "String courses", "Opening surrounds", "Quoins"];
+// Décor de pierre : chaque réglage de `DECORS[name]` ajoute des faces, seul comme avec les autres, et aucun
+// ne change les matières. `room` : réglages qui laissent de la place à tous, une pièce sans place étant omise.
+const DECOR_OF_BOTH = ["Cornices", "String courses", "Opening surrounds", "Quoins"];
+const DECORS = { [CHURCH]: [...DECOR_OF_BOTH, "Portal columns", "Tympanum"], [BASILICA]: DECOR_OF_BOTH };
 const decorFailures = (name, id, room) => {
+  const DECOR = DECORS[name];
   const found = [], before = Module.getParams(id);
   const facesWith = (shown) => {
     for (const key of DECOR) if (!Module.setParam(id, key, shown.includes(key) ? 0 : 1)) found.push(`${name} : réglage absent, ${key}`);
@@ -183,8 +185,9 @@ if (all.includes(CHURCH)) {
       failures.push(...romanTextureFailures(label, creased, materials === 2));
     }
   }
-  // Un clocher : sans lui, les contreforts tiennent tous les angles et il n'y a pas de chaîne.
-  failures.push(...decorFailures(CHURCH, id, { Belfry: 0 }));
+  // Un clocher : sans lui, les contreforts tiennent tous les angles et il n'y a pas de chaîne. Un portail à
+  // ressauts, assez haut pour un linteau.
+  failures.push(...decorFailures(CHURCH, id, { Belfry: 0, "Portal orders": 2, "Portal width": 1.5 }));
   // Sans charpente : ni bois, ni sa matière.
   Module.setParam(id, "Materials", 0);
   Module.setParam(id, "Roof framing", 1);

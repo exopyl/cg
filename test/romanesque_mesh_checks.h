@@ -88,9 +88,14 @@ inline std::string Defect (const Piece &p, double minAltitude = 1e-5)
 	return p.f.empty () ? "vide" : "";
 }
 
-// Aire commune a deux triangles d'un meme plan de normale unitaire `n`.
+// Aire commune a deux triangles d'un meme plan de normale unitaire `n`, nulle si leurs boites sont a plus de
+// 1 mm l'une de l'autre : des plans confondus a `planeSlack` pres ont des boites disjointes.
 inline double OverlapArea (const std::array<V3, 3> &a, const std::array<V3, 3> &b, const V3 &n)
 {
+	for (std::size_t k = 0; k < 3; ++k)
+		if (std::max ({a[0][k], a[1][k], a[2][k]}) + 1e-3 < std::min ({b[0][k], b[1][k], b[2][k]}) ||
+		    std::max ({b[0][k], b[1][k], b[2][k]}) + 1e-3 < std::min ({a[0][k], a[1][k], a[2][k]}))
+			return 0.0;
 	std::vector<V3> poly (a.begin (), a.end ());
 	for (int k = 0; k < 3 && !poly.empty (); ++k)
 	{

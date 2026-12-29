@@ -230,7 +230,10 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "width sans effet si Belfry = None. Cornices, String courses, Opening "
 		  "surrounds et Quoins : corniches a modillons, chaperon du clocher-mur, "
 		  "bandeaux, encadrements des baies et chaines d'angle de pierre, omis la "
-		  "ou ils rencontreraient une baie, un toit ou un contrefort" },
+		  "ou ils rencontreraient une baie, un toit ou un contrefort. Portal "
+		  "columns et Tympanum : colonnettes et archivoltes des ressauts, sans "
+		  "effet si Portal orders = 0 ; linteau et tympan, omis s'ils laissaient "
+		  "moins de 1,9 m de passage" },
 		{ "shape.romanesque.basilica", "Basilique romane",
 		  SHAPE_CAVEAT_COMMON " Derivee de la grammaire embarquee "
 		  "romanesque-basilica/v2, en metres : nef a grandes arcades, deux "

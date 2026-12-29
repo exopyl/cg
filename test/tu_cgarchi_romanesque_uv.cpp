@@ -196,7 +196,7 @@ std::array<double, 2> Stretch (const Jacobian &j)
 	return {std::sqrt (std::max (0.0, mean - r)), std::sqrt (mean + r)};
 }
 
-enum class Kind { Flat, Bay, Crown, Dome, Ring };
+enum class Kind { Flat, Bay, Crown, Dome, Ring, Roll, Round };
 
 // Regle de la face, d'apres sa piece, sa matiere et sa forme, jamais d'apres ses UV :
 // seuls les appuis et cintres des baies, le demi-cone, les faces en pente des moulures de
@@ -209,6 +209,10 @@ Kind KindOf (const rc::Facet &f)
 		return f.matter == Matter::Plaster ? Kind::Dome : f.matter == Matter::Tile ? Kind::Crown : Kind::Flat;
 	if (f.terminal == "roman.anneau")
 		return std::fabs (f.n[2]) > 1e-6 && std::fabs (f.n[2]) < 1.0 - 1e-6 ? Kind::Ring : Kind::Flat;
+	if (f.terminal == "roman.archivolte")
+		return f.n[2] > -1.0 + 1e-6 ? Kind::Roll : Kind::Flat;
+	if (f.terminal == "roman.tournee" || f.terminal == "roman.chapiteau")
+		return std::fabs (f.n[2]) < 1.0 - 1e-6 ? Kind::Round : Kind::Flat;
 	if ((f.terminal != "roman.mur" && f.terminal != "roman.abside") || f.matter != Matter::CutStone)
 		return Kind::Flat;
 	if (std::fabs (f.n[2]) > 1e-6)
@@ -339,10 +343,13 @@ TEST (TEST_cgarchi_romanesque_uv, the_scale_is_real_and_never_mirrored)
 		// baies de l'abside, coupees par un cylindre a facettes. Cintres : ceux d'un
 		// ebrasement, au plus ouvert.
 		const std::map<Kind, std::array<double, 2>> limits = {
-			{Kind::Flat, {0.999, 1.09}}, {Kind::Bay, {0.69, 1.65}}, {Kind::Crown, {0.87, 1.02}}, {Kind::Dome, {0.69, 1.40}}, {Kind::Ring, {0.95, 1.11}}};
+			{Kind::Flat, {0.999, 1.09}}, {Kind::Bay, {0.69, 1.65}}, {Kind::Crown, {0.87, 1.02}}, {Kind::Dome, {0.69, 1.40}}, {Kind::Ring, {0.95, 1.11}},
+			{Kind::Roll, {0.79, 1.24}}, {Kind::Round, {0.66, 1.40}}};
 		for (const auto &[kind, limit] : limits)
 		{
 			if (kind == Kind::Ring && std::none_of (c.model.pieces.begin (), c.model.pieces.end (), [] (const rc::Piece &p) { return p.terminal == "roman.anneau"; }))
+				continue;
+			if ((kind == Kind::Roll || kind == Kind::Round) && std::none_of (c.model.pieces.begin (), c.model.pieces.end (), [] (const rc::Piece &p) { return p.terminal == "roman.archivolte"; }))
 				continue;
 			ASSERT_EQ (range.count (kind), 1u) << c.name << ", surface " << static_cast<int> (kind);
 			EXPECT_GT (range[kind][0], limit[0]) << c.name << ", surface " << static_cast<int> (kind);

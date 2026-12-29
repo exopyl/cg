@@ -41,6 +41,8 @@ namespace cgarchi
 //   Facade window        fenetreFacade    Yes (oui), No (non)
 //   Portal width         portail          0,8 .. 4 m    defaut 1,5
 //   Portal orders        ressauts         0 .. 3        defaut 2
+//   Portal columns       colonnettes      Yes (oui), No (non)
+//   Tympanum             tympan           Yes (oui), No (non)
 //   Buttress projection  saillie          0 .. 1 m      defaut 0,3 ; 0 : aucun ;
 //                                         entre 0 et 0,01 : portee a 0,01
 //   Belfry               clocher          Bell gable (mur), Tower (tour), None (aucun)
@@ -61,6 +63,12 @@ namespace cgarchi
 // chaines de pierre aux angles libres : ceux du clocher et, sans contrefort, ceux de la nef. Une piece qui
 // rencontrerait une baie, un toit ou une autre piece est omise ; aucun reglage n'est refuse
 // a cause d'elles.
+//
+// Portal columns = Yes : dans chaque ressaut du portail et de chaque cote, une colonnette sur
+// socle, une imposte continue et une archivolte ; le passage garde ses cotes. Sans effet si
+// Portal orders = 0. Tympanum = Yes : linteau a la naissance du cintre, et tympan au-dessus ; le
+// passage n'a plus que les trois quarts de sa hauteur, et l'un et l'autre sont omis s'il lui
+// restait moins de 1,9 m (Portal width sous 1,27 m environ).
 //
 // Materials = Yes : chaque face porte l'un des six materiaux de
 // romanesque_materials.h, en couleur unie. No : aucun materiau, modele uni.
@@ -112,6 +120,8 @@ public:
 		int   stringCourses      = 0;     // 0 : oui, 1 : non
 		int   openingSurrounds   = 0;     // 0 : oui, 1 : non
 		int   quoins             = 0;     // 0 : oui, 1 : non
+		int   portalColumns      = 0;     // 0 : oui, 1 : non
+		int   tympanum           = 0;     // 0 : oui, 1 : non
 		int   materials          = 0;     // 0 : oui, 1 : non, 2 : textures
 	};
 

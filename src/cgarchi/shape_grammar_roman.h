@@ -118,6 +118,33 @@
 //                         pierre d'angle, en equerre sur l'arete verticale (x, y) d'un mur qui est du cote
 //                         oppose a (sensX, sensY), chacun 1 ou -1 : longueurX sur la face nord ou sud,
 //                         longueurY sur la face est ou ouest.
+//   roman.archivolte (face, matiere) { position m, axe m, naissance m, section polygone m,
+//                      segments 1 }
+//                         rouleau d'un arc en plein cintre : section (r, p), 256 sommets au plus, balayee sur le
+//                         demi-cercle, aux facettes du cintre d'une baie ; r > 0 compte de l'axe
+//                         (axe, naissance), p la profondeur dans le mur depuis le parement. Abouts
+//                         horizontaux, a la naissance.
+//   roman.linteau (face, matiere) { position m, axe m, naissance m, rayon m, milieu m, about m,
+//                      encastrement m, profondeur m, epaisseur m }
+//                         linteau d'une baie en plein cintre de demi-largeur `rayon` : dessous a la
+//                         naissance, haut de `milieu` dans l'axe et, en deux pentes, de `about` au bord
+//                         du jour ; il entre de `encastrement` dans chaque jambage ; de `profondeur`
+//                         a `profondeur` + `epaisseur` dans le mur.
+//   roman.tympan (face, matiere) { comme roman.linteau, et segments 1 }
+//                         dalle entre le dessus de ce linteau et le cintre, dont le bord entre de
+//                         `encastrement` dans le mur.
+//                         Pour les trois, `face` et `position` comme roman.mur ; l'abside est refusee.
+//   roman.assise (matiere) { dessous polygone m, dessus polygone m, pied m, tete m[, arete m] }
+//                         pierre horizontale entre deux contours (x, y) de memes sommets, 256 au plus, aux
+//                         aretes paralleles deux a deux : `dessous` a `pied`, `dessus` a `arete` (defaut :
+//                         `tete`), puis droite jusqu'a `tete`.
+//   roman.tournee (matiere) { section polygone m, x m, y m, segments 1 }
+//                         base ou fut : section (r, z) tournee autour de l'axe vertical (x, y).
+//   roman.chapiteau (matiere) { x m, y m, astragale polygone m, demiCote m, de m, tete m,
+//                      segments 1 }
+//                         chapiteau epannele d'axe (x, y) : cercles `astragale`, points (r, z) de bas en
+//                         haut ; corbeille reglee du dernier cercle a un carre, a la cote `de` ; de carre
+//                         jusqu'a `tete`.
 //   roman.boite (matiere) { x0 m, x1 m, y0 m, y1 m, z0 m, z1 m }
 //   roman.pyramide { centre m, demiCote m, pied m, bandeau m, pente ratio }
 //                         toit carre plein : bandeau vertical, puis quatre pans ;

@@ -10,7 +10,8 @@
 # Ordre des pieces : sol, murs de la nef (sud, nord, ouest, est), abside (mur,
 # couronnement), contreforts, toit, clocher, charpente (fermes d'ouest en est,
 # faitage, pannes, chevrons), decor de pierre (corniches, chaperon, bandeaux,
-# encadrements des baies, chaines d'angle).
+# encadrements des baies, chaines d'angle), portail (colonnettes, impostes,
+# archivoltes, linteau, tympan).
 
 grammar romanesque-church/v2
 uses roman
@@ -41,6 +42,8 @@ param corniche enum { oui, non } = oui "corniches a modillons sous l'egout de la
 param bandeaux enum { oui, non } = oui "bandeaux de pierre a l'appui des fenetres et des baies de cloches"
 param encadrements enum { oui, non } = oui "encadrements de pierre taillee, jambages et arc a claveaux, autour des fenetres et des baies de cloches"
 param chaines enum { oui, non } = oui "chaines de pierre aux angles des murs que n'occupe pas un contrefort"
+param colonnettes enum { oui, non } = oui "colonnettes, impostes et archivoltes dans les ressauts du portail ; sans effet si ressauts = 0"
+param tympan enum { oui, non } = oui "linteau et tympan sous le cintre du portail ; omis si le passage libre serait plus bas que 1,9 m"
 param materiaux enum { oui, non, textures } = oui "une matiere par face ; non : modele uni ; textures : avec leurs images"
 param segments int 32..512 = 96 "segments d'un tour complet, portes au multiple de 8 superieur"
 
@@ -349,6 +352,44 @@ let bandeSouche = if avecTour and avecBandeaux or bandeauSouche then zCloches el
 let bandeTour = if bandeauFacade then zAppuiFacade else 0
 let sousBande(z) = max(0, z - hBandeau)
 
+# Portail (RM-47 a RM-54). Le ressaut k, de 1 au passage a `ressauts` au dehors, laisse un carre de cote
+# `ressaut` : de rayonOrdre(k - 1) a rayonOrdre(k) de l'axe, et de profondeurOrdre(k) a un ressaut de plus
+# dans le mur. Tout ce qu'il porte affleure ce carre, sauf la saillie de l'imposte.
+let avecColonnettes = colonnettes == "oui" and ressauts > 0
+let xPortail = if avecTour then xTour else -xExt
+let zNaissance = hPortail - demiPortail
+let rayonOrdre(k) = demiPortail + k * ressaut
+let profondeurOrdre(k) = (ressauts - k) * ressaut
+let diametreFut = 0.16              # source [T], six pouces
+let panneaux = 16                   # pans d'un fut
+let hSocle = 0.22                   # source [F]
+let hBase = 0.9 * diametreFut       # source [F]
+let hChapiteau = 1.5 * diametreFut  # source [F]
+let hDe = 0.05                      # partie carree du chapiteau
+let hImposte = 0.13                 # source [F]
+let listelImposte = 0.07            # face verticale de l'imposte, au-dessus de son biseau
+let saillieImposte = 0.04
+let piedImposte = 0.01              # saillie du bas du biseau
+let zImposte = zNaissance - hImposte
+let zChapiteau = zImposte - hChapiteau
+let rBoudin = 0.045
+let bordGorge = 0.115               # de l'arete a l'autre bord de la gorge du boudin
+let fondGorge = 0.0225              # le boudin y finit : rBoudin * (1 - sin 30)
+let cos30 = 0.8660254
+
+# Linteau et tympan, dans la profondeur du passage.
+let passageMin = 1.9                # sous le linteau : en deca, ni linteau ni tympan
+let avecTympan = tympan == "oui" and zNaissance >= passageMin - arrondi
+let profondeurPassage = epaisseur - ressauts * ressaut
+let retraitLinteau = min(0.05, profondeurPassage / 5)
+let epLinteau = min(0.3, profondeurPassage - 2 * retraitLinteau)
+let retraitTympan = min(0.04, epLinteau / 5)      # du nu du linteau
+let epTympan = min(0.15, epLinteau / 2)
+let hLinteau = 0.2 * portail        # source [F], dans l'axe
+let aboutLinteau = 0.7 * hLinteau   # source [F]
+let priseLinteau = 0.1
+let priseTympan = 0.05
+
 let marge = max(saillie + 0.2, 0.5)               # dalle au-dela des murs
 
 axiom Eglise
@@ -367,6 +408,8 @@ Eglise --> {
     Bandeaux
     Encadrements
     Chaines
+    Portail
+    Tympan
 }
 
 Sol --> roman.sol {
@@ -933,3 +976,97 @@ Harpe(x: num, y: num, sx: num, sy: num, lx: num, ly: num, z0: num, z1: num) --> 
 }
 
 PaireChaines(x: num, d: num, sx: num, lx: num, ly: num, z0: num, z1: num, b1: num, h1: num, b2: num, h2: num) --> Chaine(x, -d, sx, -1, lx, ly, z0, z1, b1, h1, b2, h2) Chaine(x, d, sx, 1, lx, ly, z0, z1, b1, h1, b2, h2)
+
+Portail : avecColonnettes --> {
+    for k in 1 .. ressauts : PaireColonnettes(k)
+    Imposte(-1)
+    Imposte(1)
+    for k in 1 .. ressauts : Archivolte(k)
+}
+
+PaireColonnettes(k: num) --> Colonnette(k, -1) Colonnette(k, 1)
+
+Colonnette(k: num, c: num) --> ColonnetteEn(xPortail + profondeurOrdre(k) + ressaut / 2, c * (rayonOrdre(k) - ressaut / 2))
+
+# Colonnette d'axe (x, y) : socle, base (tore, scotie, tore), fut, chapiteau.
+ColonnetteEn(x: num, y: num) --> {
+    roman.assise("pierre_taillee") {
+        dessous = polygone u [x - ressaut / 2, x + ressaut / 2, x + ressaut / 2, x - ressaut / 2] h [y - ressaut / 2, y - ressaut / 2, y + ressaut / 2, y + ressaut / 2] m
+        dessus = polygone u [x - ressaut / 2, x + ressaut / 2, x + ressaut / 2, x - ressaut / 2] h [y - ressaut / 2, y - ressaut / 2, y + ressaut / 2, y + ressaut / 2] m
+        pied = 0 m
+        tete = hSocle m
+    }
+    roman.tournee("pierre_taillee") {
+        section = polygone u [0, 0.094, 0.105, 0.105, 0.094, 0.086, 0.086, 0.094, 0.094, 0.084, 0] h [hSocle, hSocle, hSocle + 0.14 * hBase, hSocle + 0.3 * hBase, hSocle + 0.44 * hBase, hSocle + 0.5 * hBase, hSocle + 0.68 * hBase, hSocle + 0.76 * hBase, hSocle + 0.92 * hBase, hSocle + hBase, hSocle + hBase] m
+        x = x m
+        y = y m
+        segments = panneaux 1
+    }
+    roman.tournee("pierre_taillee") {
+        section = polygone u [0, diametreFut / 2, diametreFut / 2, 0] h [hSocle + hBase, hSocle + hBase, zChapiteau, zChapiteau] m
+        x = x m
+        y = y m
+        segments = panneaux 1
+    }
+    roman.chapiteau("pierre_taillee") {
+        x = x m
+        y = y m
+        astragale = polygone u [0.082, 0.095, 0.095, 0.08] h [zChapiteau, zChapiteau + 0.01, zChapiteau + 0.022, zChapiteau + 0.032] m
+        demiCote = ressaut / 2 m
+        de = zImposte - hDe m
+        tete = zImposte m
+        segments = panneaux 1
+    }
+}
+
+# Imposte du cote c, d'un seul tenant sur tous les chapiteaux ; elle s'arrete au nu du passage. Contour
+# des faces vues, du passage au dehors, puis retour le long du mur.
+let xImposte(j, s) = xPortail + profondeurOrdre(floor((j + 1) / 2)) + (if j == 0 then 0 else -s)
+let bordImposte(j, s) = if j < 2 then demiPortail else rayonOrdre(floor(j / 2)) - s
+let xRetour(j) = xPortail + floor((j + 1) / 2) * ressaut
+let yRetour(j) = rayonOrdre(ressauts - floor(j / 2))
+Imposte(c: num) --> roman.assise("pierre_taillee") {
+    dessous = polygone u [each j in 0 .. 2 * ressauts - 1 : xImposte(j, piedImposte), xPortail - piedImposte, xPortail, each j in 0 .. 2 * ressauts - 1 : xRetour(j)] h [each j in 0 .. 2 * ressauts - 1 : c * bordImposte(j, piedImposte), c * (demiPortailExt + piedImposte), c * (demiPortailExt + piedImposte), each j in 0 .. 2 * ressauts - 1 : c * yRetour(j)] m
+    dessus = polygone u [each j in 0 .. 2 * ressauts - 1 : xImposte(j, saillieImposte), xPortail - saillieImposte, xPortail, each j in 0 .. 2 * ressauts - 1 : xRetour(j)] h [each j in 0 .. 2 * ressauts - 1 : c * bordImposte(j, saillieImposte), c * (demiPortailExt + saillieImposte), c * (demiPortailExt + saillieImposte), each j in 0 .. 2 * ressauts - 1 : c * yRetour(j)] m
+    pied = zImposte m
+    arete = zNaissance - listelImposte m
+    tete = zNaissance m
+}
+
+# Rouleau de section carree, un boudin degage par deux gorges sur son arete. Coupe symetrique : le point i
+# est a aretier(i) de l'arete dans le plan de l'arc et a aretier(13 - i) en profondeur ; points 3 a 10, le
+# boudin, tous les 30 degres.
+let aretier(i) = if i == 0 or i == 1 or i == 5 then 0 else if i == 2 or i == 3 or i == 7 then fondGorge else if i == 4 or i == 6 then rBoudin * (1 - cos30) else if i == 8 then rBoudin else if i == 9 then 1.5 * rBoudin else if i == 10 then rBoudin * (1 + cos30) else if i == 13 then ressaut else bordGorge
+Archivolte(k: num) --> roman.archivolte("ouest", "pierre_taillee") {
+    position = xPortail m
+    axe = 0 m
+    naissance = zNaissance m
+    section = polygone u [each i in 0 .. 13 : rayonOrdre(k - 1) + aretier(i), rayonOrdre(k)] h [each i in 0 .. 13 : profondeurOrdre(k) + aretier(13 - i), profondeurOrdre(k) + ressaut] m
+    segments = segments 1
+}
+
+Tympan : avecTympan --> {
+    roman.linteau("ouest", "pierre_taillee") {
+        position = xPortail m
+        axe = 0 m
+        naissance = zNaissance m
+        rayon = demiPortail m
+        milieu = hLinteau m
+        about = aboutLinteau m
+        encastrement = priseLinteau m
+        profondeur = ressauts * ressaut + retraitLinteau m
+        epaisseur = epLinteau m
+    }
+    roman.tympan("ouest", "pierre_taillee") {
+        position = xPortail m
+        axe = 0 m
+        naissance = zNaissance m
+        rayon = demiPortail m
+        milieu = hLinteau m
+        about = aboutLinteau m
+        encastrement = priseTympan m
+        profondeur = ressauts * ressaut + retraitLinteau + retraitTympan m
+        epaisseur = epTympan m
+        segments = segments 1
+    }
+}

@@ -110,9 +110,17 @@ Uv Develop (const BayUv &s, const std::array<Point3, 3> &corners)
 
 Uv Develop (const CylinderUv &s, const std::array<Point3, 3> &corners)
 {
+	std::array<double, 3> angle {};
+	for (std::size_t k = 0; k < 3; ++k)
+		angle[k] = std::atan2 (corners[k][1] - s.centerY, corners[k][0] - s.centerX);
+	// Face a cheval sur l'angle pi : ses trois angles du meme tour.
+	const auto [least, most] = std::minmax_element (angle.begin (), angle.end ());
+	if (*most - *least > kPi)
+		for (double &a : angle)
+			a += a < 0.0 ? 2.0 * kPi : 0.0;
 	Uv uv;
 	for (std::size_t k = 0; k < 3; ++k)
-		uv[k] = {s.side * s.radius * std::atan2 (corners[k][1], corners[k][0] - s.centerX), -(s.level + (corners[k][2] - s.level) * s.alongSlope)};
+		uv[k] = {s.side * s.radius * angle[k], -(s.level + (corners[k][2] - s.level) * s.alongSlope)};
 	return uv;
 }
 

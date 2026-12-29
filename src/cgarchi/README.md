@@ -57,13 +57,13 @@ catalogues et leur sérialisation.
 - **église romane au catalogue** : « Romanesque Church » (`parameterized_romanesque_church.h`,
   `shape.romanesque.church`), petite église rurale à nef unique et abside semi-circulaire, dérivée de la grammaire
   embarquée `romanesque-church/v2` (`data/grammar_romanesque_church.grammar`, bibliothèque `roman`,
-  `shape_grammar_roman.h`), en mètres ; vingt-huit réglages, ceux de la grammaire, dont la charpente de la nef et le décor de pierre (corniches à modillons, bandeaux, encadrements des baies, chaînes d'angle) ; refus rendus comme ceux de la
+  `shape_grammar_roman.h`), en mètres ; trente réglages, ceux de la grammaire, dont la charpente de la nef, le décor de pierre (corniches à modillons, bandeaux, encadrements des baies, chaînes d'angle) et celui du portail (colonnettes, archivoltes, tympan) ; refus rendus comme ceux de la
   tholos. Une matière par face (`romanesque_materials.h`), sauf au réglage `Materials` = `No`. Ses murs percés de baies en plein cintre, droits ou en demi-cylindre, sont des volumes fermés
   (`romanesque_wall.h`). Conventions, contrôles et limites : `docs/romanesque_church_implementation.md` ;
 - **basilique romane au catalogue** : « Romanesque Basilica » (`parameterized_romanesque_basilica.h`,
   `shape.romanesque.basilica`), nef à grandes arcades et fenêtres hautes, deux bas-côtés sous appentis, une abside, dérivée
   de la grammaire embarquée `romanesque-basilica/v2` (`data/grammar_romanesque_basilica.grammar`, même bibliothèque
-  `roman`), en mètres ; trente réglages, ceux de la grammaire, dont la charpente, et le même décor de pierre, absent par défaut ; refus et matières comme ceux de l'église.
+  `roman`), en mètres ; trente réglages, ceux de la grammaire, dont la charpente, et le même décor de pierre, hors celui du portail, absent par défaut ; refus et matières comme ceux de l'église.
   Conventions, contrôles et limites : `docs/romanesque_basilica_implementation.md` ;
 - **catalogues** : `GothicParametricShapes()`, `ClassicalParametricShapes()` et `RomanesqueParametricShapes()`. Une
   forme paramétrique gothique, classique ou romane s'ajoute à l'une de ces trois listes ; la réunion avec celle de `cgmesh` se lit chez le consommateur,

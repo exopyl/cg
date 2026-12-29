@@ -9,6 +9,7 @@
 #include <initializer_list>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -502,6 +503,23 @@ void DoCorbel (const TerminalCall &call, PieceOutput &out)
 	EmitMoulding (call, out, Points (call, "section"), run, MatterArgument (call, 0));
 }
 
+// Surface de chaque arete d'une section (r, z) directe, tournee autour de l'axe vertical (x, y).
+std::vector<romanesque::UvSurface> RevolvedSurfaces (const std::vector<Point2> &section, double x, double y)
+{
+	std::vector<romanesque::UvSurface> surfaces;
+	// Section directe : le dehors est a droite de chaque arete.
+	for (std::size_t i = 0; i < section.size (); ++i)
+	{
+		const Point2 &p = section[i], &q = section[(i + 1) % section.size ()];
+		const double dr = q[0] - p[0], dz = q[1] - p[1];
+		if (std::fabs (dz) < 1e-9)
+			surfaces.emplace_back (romanesque::PlaneUv {{0.0, 0.0, dr < 0.0 ? 1.0 : -1.0}});
+		else
+			surfaces.emplace_back (romanesque::CylinderUv {x, std::max (p[0], q[0]), dz > 0.0 ? 1 : -1, std::max (p[1], q[1]), std::hypot (dr, dz) / std::fabs (dz), y});
+	}
+	return surfaces;
+}
+
 void DoRing (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -529,16 +547,7 @@ void DoRing (const TerminalCall &call, PieceOutput &out)
 		mesh->GetVertex (v, p);
 		mesh->SetVertex (v, static_cast<float> (p[0] + centre), p[1], p[2]);
 	}
-	// Section directe : le dehors est a droite de chaque arete.
-	for (std::size_t i = 0; i < section.size (); ++i)
-	{
-		const Point2 &p = section[i], &q = section[(i + 1) % section.size ()];
-		const double dr = q[0] - p[0], dz = q[1] - p[1];
-		if (std::fabs (dz) < 1e-9)
-			uv.surfaces.emplace_back (romanesque::PlaneUv {{0.0, 0.0, dr < 0.0 ? 1.0 : -1.0}});
-		else
-			uv.surfaces.emplace_back (romanesque::CylinderUv {centre, std::max (p[0], q[0]), dz > 0.0 ? 1 : -1, std::max (p[1], q[1]), std::hypot (dr, dz) / std::fabs (dz)});
-	}
+	uv.surfaces = RevolvedSurfaces (section, centre, 0.0);
 	uv.surfaces.emplace_back (romanesque::PlaneUv {{-1.0, 0.0, 0.0}});
 	Uniform (out, *mesh, matter, std::move (uv));
 }
@@ -727,6 +736,417 @@ void DoQuoin (const TerminalCall &call, PieceOutput &out)
 	Uniform (out, *mesh, matter, romanesque::PlanarUv (*mesh, PrismNormals (plan, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0})));
 }
 
+// --- portail ---
+
+double SignedArea (const std::vector<Point2> &polygon)
+{
+	double area = 0.0;
+	for (std::size_t i = 0; i < polygon.size (); ++i)
+	{
+		const Point2 &p = polygon[i], &q = polygon[(i + 1) % polygon.size ()];
+		area += p[0] * q[1] - q[0] * p[1];
+	}
+	return area / 2.0;
+}
+
+// Triangles d'un polygone simple, par indices de ses sommets, dans l'ordre de ceux-ci : parmi toutes les
+// triangulations, une de celles dont la plus petite hauteur d'un triangle est la plus grande. Le sens du
+// contour est libre : deux contours images l'un de l'autre, sommet pour sommet, ont les memes triangles.
+// Cout cubique, d'ou la borne sur le nombre de sommets.
+std::vector<std::array<unsigned, 3>> Triangulated (const TerminalCall &call, const std::vector<Point2> &polygon)
+{
+	constexpr std::size_t kMost = 256;
+	const std::size_t n = polygon.size ();
+	if (n > kMost)
+		Refuse (call, "contour de plus de " + std::to_string (kMost) + " sommets");
+	// Refus d'un contour non simple.
+	const std::unique_ptr<Mesh> prism =
+	    Geometry (call, [&] { return classical::detail::PrismMesh (polygon, classical::detail::Extrusion::AlongZ, 0.0, 1.0); });
+	if (prism->GetNVertices () != 2 * n)
+		Refuse (call, "section a sommets alignes ou confondus");
+	const double sense = SignedArea (polygon) < 0.0 ? -1.0 : 1.0;
+	const auto apart = [&] (std::size_t a, std::size_t b) { return std::hypot (polygon[b][0] - polygon[a][0], polygon[b][1] - polygon[a][1]); };
+	const auto altitude = [&] (std::size_t a, std::size_t b, std::size_t c) {
+		const Point2 &p = polygon[a], &q = polygon[b], &r = polygon[c];
+		const double area = sense * ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+		return area > 0.0 ? area / std::max ({apart (a, b), apart (b, c), apart (c, a)}) : 0.0;
+	};
+	// best[i * n + j] : plus petite hauteur dans la meilleure triangulation du contour i, i + 1, ..., j, et le
+	// troisieme sommet du triangle porte par i j. Des triangles tous du sens d'un contour simple ne peuvent se
+	// recouvrir : aucun controle de visibilite n'est du.
+	std::vector<double> best (n * n, 1e300);
+	std::vector<std::size_t> apex (n * n, 0);
+	for (std::size_t span = 2; span < n; ++span)
+		for (std::size_t i = 0; i + span < n; ++i)
+		{
+			const std::size_t j = i + span;
+			best[i * n + j] = 0.0;
+			for (std::size_t k = i + 1; k < j; ++k)
+			{
+				const double sides = std::min (best[i * n + k], best[k * n + j]);
+				if (!(sides > best[i * n + j]))
+					continue;
+				const double least = std::min (sides, altitude (i, k, j));
+				if (least > best[i * n + j])
+				{
+					best[i * n + j] = least;
+					apex[i * n + j] = k;
+				}
+			}
+		}
+	if (!(best[n - 1] > 1e-9))
+		Refuse (call, "contour sans triangulation");
+	std::vector<std::array<unsigned, 3>> triangles;
+	std::vector<std::array<std::size_t, 2>> open = {{0, n - 1}};
+	while (!open.empty ())
+	{
+		const auto [i, j] = open.back ();
+		open.pop_back ();
+		if (j < i + 2)
+			continue;
+		const std::size_t k = apex[i * n + j];
+		triangles.push_back ({static_cast<unsigned> (i), static_cast<unsigned> (k), static_cast<unsigned> (j)});
+		open.push_back ({i, k});
+		open.push_back ({k, j});
+	}
+	return triangles;
+}
+
+// Section d'un argument, en sens direct.
+std::vector<Point2> DirectSection (const TerminalCall &call, const char *key)
+{
+	std::vector<Point2> section = Points (call, key);
+	if (SignedArea (section) < 0.0)
+		std::reverse (section.begin (), section.end ());
+	return section;
+}
+
+// Solide de coupes successives, de meme nombre de sommets : `rings[j][i]`, bouts triangules. Le sens des
+// faces est retabli par le signe du volume. Faces : premier bout, dernier bout, puis, coupe par coupe, deux
+// triangles par arete. `turned (j, i)` : diagonale du sommet i + 1 de la coupe j au sommet i de la suivante,
+// au lieu de i a i + 1.
+struct Loft
+{
+	std::vector<std::vector<Point3>>     rings;
+	std::vector<std::array<unsigned, 3>> first, last;   // triangles des bouts, dans l'ordre des sommets de la coupe
+	std::function<bool (std::size_t, std::size_t)> turned = [] (std::size_t, std::size_t) { return false; };
+};
+
+std::unique_ptr<Mesh> LoftMesh (const Loft &loft)
+{
+	const unsigned n = static_cast<unsigned> (loft.rings.front ().size ()), levels = static_cast<unsigned> (loft.rings.size ());
+	std::vector<Point3> positions;
+	for (const std::vector<Point3> &ring : loft.rings)
+		positions.insert (positions.end (), ring.begin (), ring.end ());
+	std::vector<std::array<unsigned, 3>> triangles;
+	const unsigned end = (levels - 1) * n;
+	for (const std::array<unsigned, 3> &t : loft.first)
+		triangles.push_back ({t[0], t[2], t[1]});
+	for (const std::array<unsigned, 3> &t : loft.last)
+		triangles.push_back ({end + t[0], end + t[1], end + t[2]});
+	for (unsigned j = 0; j + 1 < levels; ++j)
+		for (unsigned i = 0; i < n; ++i)
+		{
+			const unsigned a = j * n + i, b = j * n + (i + 1) % n;
+			if (loft.turned (j, i))
+				triangles.insert (triangles.end (), {{a, b, a + n}, {b, b + n, a + n}});
+			else
+				triangles.insert (triangles.end (), {{a, b, b + n}, {a, b + n, a + n}});
+		}
+	double volume = 0.0;
+	const Point3 &o = positions[0];
+	for (const std::array<unsigned, 3> &t : triangles)
+	{
+		const Point3 &p = positions[t[0]], &q = positions[t[1]], &r = positions[t[2]];
+		const Point3 a = {p[0] - o[0], p[1] - o[1], p[2] - o[2]}, b = {q[0] - o[0], q[1] - o[1], q[2] - o[2]}, c = {r[0] - o[0], r[1] - o[1], r[2] - o[2]};
+		volume += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+	}
+	if (volume < 0.0)
+		for (std::array<unsigned, 3> &t : triangles)
+			std::swap (t[1], t[2]);
+	return classical::MakeTriangleMesh (positions, triangles);
+}
+
+// Parement droit de `face` ; l'abside est refusee.
+StoneSeat StraightSeat (const TerminalCall &call)
+{
+	StoneSeat seat = SeatOf (call, call.positional.at (0).string);
+	if (seat.cylinder)
+		Refuse (call, "parement droit attendu (nord, sud, est, ouest)");
+	return seat;
+}
+
+// Directions du parement : le long du mur, et de la profondeur vers l'interieur.
+std::array<Point3, 2> AxesOf (const StoneSeat &seat)
+{
+	const Point3 o = seat.place (0.0, 0.0, 0.0), u = seat.place (1.0, 0.0, 0.0), d = seat.place (0.0, 0.0, 1.0);
+	return {{{u[0] - o[0], u[1] - o[1], 0.0}, {o[0] - d[0], o[1] - d[1], 0.0}}};
+}
+
+// Section (r, p) balayee sur le demi-cercle d'un cintre, d'une naissance a l'autre.
+void DoArchivolt (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const StoneSeat seat = StraightSeat (call);
+	const double axis = Value (call, "axe"), springing = Value (call, "naissance");
+	const std::vector<Point2> section = DirectSection (call, "section");
+	const int arch = Segments (call) / 4;
+	double least = section[0][0], most = least;
+	for (const Point2 &p : section)
+	{
+		least = std::min (least, p[0]);
+		most = std::max (most, p[0]);
+	}
+	if (!(least > 0.0))
+		Refuse (call, "section qui touche l'axe");
+	const Matter matter = MatterArgument (call, 1);
+	Loft loft;
+	loft.first = loft.last = Triangulated (call, section);
+	for (int k = 0; k <= arch; ++k)
+	{
+		const double angle = kPi * k / arch;
+		std::vector<Point3> &ring = loft.rings.emplace_back ();
+		for (const Point2 &p : section)
+			ring.push_back (k == arch ? seat.place (axis - p[0], springing, -p[1])
+			                          : seat.place (axis + p[0] * std::cos (angle), springing + p[0] * std::sin (angle), -p[1]));
+	}
+	// Un seul rayon pour toute la section : les joints de l'image la traversent d'un trait.
+	const std::array<Point3, 2> axes = AxesOf (seat);
+	romanesque::BayUv band;
+	band.origin = seat.place (axis, springing, 0.0);
+	band.across = axes[0];
+	band.inward = axes[1];
+	band.radius = (least + most) / 2.0;
+	romanesque::UvMap uv;
+	uv.surfaces.emplace_back (romanesque::PlaneUv {{0.0, 0.0, -1.0}});
+	for (std::size_t i = 0; i < section.size (); ++i)
+	{
+		const Point2 &p = section[i], &q = section[(i + 1) % section.size ()];
+		const double dr = q[0] - p[0], dp = q[1] - p[1], length = std::hypot (dr, dp);
+		romanesque::BayUv edge = band;
+		// Section directe : le dehors est a droite de chaque arete, (dp, -dr).
+		if (std::fabs (dr) > std::fabs (dp))
+			edge.step = dr > 0.0 ? -1 : 1;
+		else
+			edge.jambScale = dp < 0.0 ? length / -dp : -length / dp;   // vers l'axe, ou a l'oppose : image retournee
+		uv.surfaces.emplace_back (edge);
+	}
+	uv.ofFace.assign (2 * loft.first.size (), 0u);
+	for (int k = 0; k < arch; ++k)
+		for (unsigned i = 0; i < section.size (); ++i)
+			uv.ofFace.insert (uv.ofFace.end (), 2, i + 1);
+	Uniform (out, *LoftMesh (loft), matter, std::move (uv));
+}
+
+// Plaque de contour (u, z), dans l'epaisseur d'un mur, de la profondeur `front` a `front + thickness`. Ses bouts
+// sont en eventail du premier sommet, d'ou tout le contour est en vue ; pris dans l'axe d'une plaque
+// symetrique, il en donne les triangles symetriques.
+void EmitSlab (const TerminalCall &call, PieceOutput &out, const StoneSeat &seat, const std::vector<Point2> &outline, Matter matter)
+{
+	const double front = Value (call, "profondeur"), thickness = Positive (call, "epaisseur");
+	Loft loft;
+	for (unsigned i = 1; i + 1 < outline.size (); ++i)
+		loft.first.push_back ({0u, i, i + 1});
+	loft.last = loft.first;
+	for (const double depth : {front, front + thickness})
+	{
+		std::vector<Point3> &ring = loft.rings.emplace_back ();
+		for (const Point2 &p : outline)
+			ring.push_back (seat.place (p[0], p[1], -depth));
+	}
+	const std::array<Point3, 2> axes = AxesOf (seat);
+	const std::unique_ptr<Mesh> mesh = LoftMesh (loft);
+	Uniform (out, *mesh, matter, romanesque::PlanarUv (*mesh, PrismNormals (outline, axes[0], {0.0, 0.0, 1.0}, axes[1])));
+}
+
+// Linteau sous un cintre de rayon `radius` : son dessus, compte de la naissance, est a `crown` dans l'axe et
+// descend en deux pentes a `ends` au bord du jour.
+struct LintelTop
+{
+	double axis, springing, radius, crown, ends;
+
+	explicit LintelTop (const TerminalCall &call)
+	    : axis (Value (call, "axe")), springing (Value (call, "naissance")), radius (Positive (call, "rayon")), crown (Positive (call, "milieu")),
+	      ends (Positive (call, "about"))
+	{
+		if (!(ends <= crown) || !(crown < radius))
+			Refuse (call, "about <= milieu < rayon attendu");
+	}
+	double Fall () const { return (crown - ends) / radius; }
+};
+
+void DoLintel (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const StoneSeat seat = StraightSeat (call);
+	const LintelTop top (call);
+	const double half = top.radius + Positive (call, "encastrement"), end = top.springing + top.crown - half * top.Fall ();
+	if (!(end > top.springing))
+		Refuse (call, "linteau sans epaisseur a son about");
+	const std::vector<Point2> outline = {{top.axis, top.springing + top.crown}, {top.axis - half, end}, {top.axis - half, top.springing},
+	                                     {top.axis + half, top.springing}, {top.axis + half, end}};
+	EmitSlab (call, out, seat, outline, MatterArgument (call, 1));
+}
+
+void DoTympanum (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const StoneSeat seat = StraightSeat (call);
+	const LintelTop top (call);
+	const double reach = top.radius + Positive (call, "encastrement");
+	const int arch = Segments (call) / 4;
+	// Angle ou l'arc de rayon `reach` coupe le dessus du linteau.
+	const double from = std::asin (top.crown / (reach * std::hypot (1.0, top.Fall ()))) - std::atan (top.Fall ()), snap = 2e-3 / reach;
+	std::vector<Point2> outline = {{top.axis, top.springing + top.crown}};
+	const auto add = [&] (double angle) { outline.push_back ({top.axis + reach * std::cos (angle), top.springing + reach * std::sin (angle)}); };
+	add (from);
+	for (int k = 1; k < arch; ++k)
+		if (kPi * k / arch > from + snap && kPi * k / arch < kPi - from - snap)
+			add (kPi * k / arch);
+	add (kPi - from);
+	EmitSlab (call, out, seat, outline, MatterArgument (call, 1));
+}
+
+// Assise horizontale, d'un contour a un autre de memes sommets, aux aretes paralleles deux a deux.
+void DoCourse (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const std::vector<Point2> below = Points (call, "dessous"), above = Points (call, "dessus");
+	if (below.size () != above.size ())
+		Refuse (call, "dessous et dessus de nombres de sommets differents");
+	if (!(SignedArea (below) * SignedArea (above) > 0.0))
+		Refuse (call, "dessous et dessus de sens contraires, ou sans aire");
+	for (std::size_t i = 0; i < below.size (); ++i)
+	{
+		const std::size_t j = (i + 1) % below.size ();
+		const double du = below[j][0] - below[i][0], dv = below[j][1] - below[i][1], eu = above[j][0] - above[i][0], ev = above[j][1] - above[i][1];
+		const double lengths = std::hypot (du, dv) * std::hypot (eu, ev);
+		if (!(du * eu + dv * ev > 0.0) || !(std::fabs (du * ev - dv * eu) <= 1e-6 * lengths))
+			Refuse (call, "arete " + std::to_string (i) + " de dessus non parallele a celle de dessous");
+	}
+	const double z0 = Value (call, "pied"), z1 = Value (call, "tete"), edge = Given (call, "arete") ? Value (call, "arete") : z1;
+	if (!(z0 < edge) || !(edge <= z1))
+		Refuse (call, "pied < arete <= tete attendu");
+	Loft loft;
+	loft.first = Triangulated (call, below);
+	loft.last = Triangulated (call, above);
+	const auto ring = [&] (const std::vector<Point2> &plan, double z) {
+		std::vector<Point3> &points = loft.rings.emplace_back ();
+		for (const Point2 &p : plan)
+			points.push_back ({p[0], p[1], z});
+	};
+	ring (below, z0);
+	ring (above, edge);
+	if (edge < z1)
+		ring (above, z1);
+	const Matter matter = MatterArgument (call, 0);
+	std::vector<Point3> normals = PrismNormals (above, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0});
+	// Biseaux : normale de l'arete, inclinee du retrait de `dessous`.
+	const double sense = SignedArea (above) < 0.0 ? -1.0 : 1.0;
+	for (std::size_t i = 0; i < above.size (); ++i)
+	{
+		const Point2 &p = above[i], &q = above[(i + 1) % above.size ()], &r = below[i];
+		const double du = q[0] - p[0], dv = q[1] - p[1], length = std::hypot (du, dv);
+		const Point2 n = {sense * dv / length, -sense * du / length};
+		const double out1 = (p[0] - r[0]) * n[0] + (p[1] - r[1]) * n[1], rise = edge - z0, slant = std::hypot (rise, out1);
+		normals.push_back ({n[0] * rise / slant, n[1] * rise / slant, -out1 / slant});
+	}
+	const std::unique_ptr<Mesh> mesh = LoftMesh (loft);
+	Uniform (out, *mesh, matter, romanesque::PlanarUv (*mesh, normals));
+}
+
+// Solide de revolution d'axe vertical (x, y).
+void DoTurned (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const double x = Value (call, "x"), y = Value (call, "y");
+	const std::vector<Point2> section = DirectSection (call, "section");
+	const Matter matter = MatterArgument (call, 0);
+	classical::RevolveOptions options;
+	options.segments = Segments (call);
+	romanesque::UvMap uv;
+	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return classical::RevolveSection (section, options, &uv.ofFace); });
+	for (unsigned v = 0; v < mesh->GetNVertices (); ++v)
+	{
+		float p[3];
+		mesh->GetVertex (v, p);
+		mesh->SetVertex (v, static_cast<float> (p[0] + x), static_cast<float> (p[1] + y), p[2]);
+	}
+	uv.surfaces = RevolvedSurfaces (section, x, y);
+	Uniform (out, *mesh, matter, std::move (uv));
+}
+
+// Chapiteau : coupes circulaires de l'astragale, puis corbeille reglee du dernier cercle a un carre, puis de.
+void DoCapital (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const double x = Value (call, "x"), y = Value (call, "y"), half = Positive (call, "demiCote"), die = Value (call, "de"), head = Value (call, "tete");
+	const std::vector<Point2> astragal = Points (call, "astragale");
+	const int segments = Segments (call);
+	for (std::size_t i = 0; i < astragal.size (); ++i)
+		if (!(astragal[i][0] > 0.0) || (i > 0 && !(astragal[i - 1][1] < astragal[i][1])))
+			Refuse (call, "astragale : rayons > 0 et cotes croissantes attendus");
+	if (astragal.empty () || !(astragal.back ()[1] < die) || !(die < head))
+		Refuse (call, "astragale < de < tete attendu");
+	if (!(astragal.back ()[0] < half))
+		Refuse (call, "corbeille qui ne s'evase pas");
+	const Matter matter = MatterArgument (call, 0);
+	Loft loft;
+	romanesque::UvMap uv;
+	uv.surfaces = {romanesque::PlaneUv {{0.0, 0.0, -1.0}}, romanesque::PlaneUv {{0.0, 0.0, 1.0}}};
+	std::vector<Point2> flat;
+	const auto ring = [&] (double z, const std::function<double (double)> &radius) {
+		std::vector<Point3> &points = loft.rings.emplace_back ();
+		flat.clear ();
+		for (int i = 0; i < segments; ++i)
+		{
+			const double angle = 2.0 * kPi * i / segments, r = radius (angle);
+			flat.push_back ({r * std::cos (angle), r * std::sin (angle)});
+			points.push_back ({x + flat.back ()[0], y + flat.back ()[1], z});
+		}
+	};
+	const auto fan = [&] {
+		std::vector<std::array<unsigned, 3>> triangles;
+		for (unsigned i = 1; i + 1 < static_cast<unsigned> (segments); ++i)
+			triangles.push_back ({0, i, i + 1});
+		return triangles;
+	};
+	for (const Point2 &p : astragal)
+		ring (p[1], [&] (double) { return p[0]; });
+	loft.first = fan ();
+	const std::size_t bell = loft.rings.size () - 1;
+	const auto square = [&] (double angle) { return half / std::max (std::fabs (std::cos (angle)), std::fabs (std::sin (angle))); };
+	ring (die, square);
+	ring (head, square);
+	// Les cotes du carre portent des sommets alignes : bandes d'un cote au suivant autour de chaque angle,
+	// puis le carre des quatre milieux.
+	const unsigned count = static_cast<unsigned> (segments), side = count / 4, corner = side / 2;
+	for (unsigned middle = 0; middle < count; middle += side)
+		for (unsigned i = 0; i < corner; ++i)
+		{
+			const unsigned a = middle + i, b = middle + side - i;
+			loft.last.push_back ({a, a + 1, b % count});
+			if (a + 1 < b - 1)
+				loft.last.push_back ({a + 1, b - 1, b % count});
+		}
+	loft.last.push_back ({0, side, 2 * side});
+	loft.last.push_back ({0, 2 * side, 3 * side});
+	// Diagonales de la corbeille vers l'angle du carre le plus proche : elle garde les symetries du carre.
+	loft.turned = [=] (std::size_t level, std::size_t i) { return level == bell && i % side >= corner; };
+	uv.ofFace.assign (loft.first.size (), 0u);
+	uv.ofFace.insert (uv.ofFace.end (), loft.last.size (), 1u);
+	std::vector<Point2> profile = astragal;
+	profile.insert (profile.end (), {{half, die}, {half, head}});
+	for (std::size_t j = 0; j + 1 < profile.size (); ++j)
+	{
+		const Point2 &p = profile[j], &q = profile[j + 1];
+		const double dz = q[1] - p[1];
+		uv.surfaces.emplace_back (romanesque::CylinderUv {x, std::max (p[0], q[0]), 1, q[1], std::hypot (q[0] - p[0], dz) / dz, y});
+		uv.ofFace.insert (uv.ofFace.end (), 2 * static_cast<std::size_t> (segments), static_cast<unsigned> (uv.surfaces.size () - 1));
+	}
+	Uniform (out, *LoftMesh (loft), matter, std::move (uv));
+}
+
 void DoPyramid (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -907,6 +1327,30 @@ LibraryDeclaration RomanLibrary ()
 	                                      DoQuoin);
 	quoin.positional = {PositionalParameter (Genre::Str)};
 	l.terminals.push_back (std::move (quoin));
+	const auto stone = [&l] (const char *name, std::vector<NamedParameter> named, PiecesFunction pieces, std::size_t positional) {
+		TerminalDeclaration t = Terminal (name, std::move (named), std::move (pieces));
+		t.positional.assign (positional, PositionalParameter (Genre::Str));
+		l.terminals.push_back (std::move (t));
+	};
+	stone ("archivolte", {Key ("position", "m"), Key ("axe", "m"), Key ("naissance", "m"), Key ("section", "m", true, ArgumentForm::Polygon), Key ("segments", "1")},
+	       DoArchivolt, 2);
+	stone ("linteau",
+	       {Key ("position", "m"), Key ("axe", "m"), Key ("naissance", "m"), Key ("rayon", "m"), Key ("milieu", "m"), Key ("about", "m"), Key ("encastrement", "m"),
+	        Key ("profondeur", "m"), Key ("epaisseur", "m")},
+	       DoLintel, 2);
+	stone ("tympan",
+	       {Key ("position", "m"), Key ("axe", "m"), Key ("naissance", "m"), Key ("rayon", "m"), Key ("milieu", "m"), Key ("about", "m"), Key ("encastrement", "m"),
+	        Key ("profondeur", "m"), Key ("epaisseur", "m"), Key ("segments", "1")},
+	       DoTympanum, 2);
+	stone ("assise",
+	       {Key ("dessous", "m", true, ArgumentForm::Polygon), Key ("dessus", "m", true, ArgumentForm::Polygon), Key ("pied", "m"), Key ("arete", "m", false),
+	        Key ("tete", "m")},
+	       DoCourse, 1);
+	stone ("tournee", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("x", "m"), Key ("y", "m"), Key ("segments", "1")}, DoTurned, 1);
+	stone ("chapiteau",
+	       {Key ("x", "m"), Key ("y", "m"), Key ("astragale", "m", true, ArgumentForm::Polygon), Key ("demiCote", "m"), Key ("de", "m"), Key ("tete", "m"),
+	        Key ("segments", "1")},
+	       DoCapital, 1);
 	TerminalDeclaration box = Terminal (
 	    "boite", {Key ("x0", "m"), Key ("x1", "m"), Key ("y0", "m"), Key ("y1", "m"), Key ("z0", "m"), Key ("z1", "m")}, DoBox);
 	box.positional = {PositionalParameter (Genre::Str)};
