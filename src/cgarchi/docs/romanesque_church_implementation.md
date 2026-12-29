@@ -14,7 +14,7 @@ mêmes statuts [T] et [F] ; décor : même *Dictionnaire*, tome et article nomm�
 Une église rurale à nef unique, sous toit à deux versants, à abside semi-circulaire, dans l'esprit des XIe-XIIe s. ;
 elle ne reproduit aucun édifice. Elle comprend une dalle de sol, quatre murs de nef creux percés de fenêtres
 ébrasées, un portail ouest à ressauts, orné de colonnettes, d'archivoltes et d'un tympan sur linteau, un arc triomphal, une abside voûtée en cul-de-four sous un demi-cône de toit,
-une charpente apparente, des contreforts plats, un décor extérieur de pierre (corniches à modillons, bandeaux, chaperon, encadrements des baies, chaînes d'angle) et un clocher au choix : clocher-mur (défaut), tour carrée à l'ouest, ou aucun.
+une charpente apparente, des contreforts plats, un décor extérieur de pierre (corniches à modillons, bandeaux, chaperon, encadrements des baies, chaînes d'angle), deux vantaux de bois au portail, des vitrages, et un clocher au choix : clocher-mur (défaut), tour carrée à l'ouest, ou aucun, avec ses cloches.
 
 - Chaque pièce est un volume fermé, à normales sortantes. Les pièces se touchent par des faces opposées ou se
   pénètrent franchement ; elles ne sont pas fusionnées.
@@ -35,15 +35,20 @@ pyramide de la tour) ; charpente : fermes d'ouest en est (entrait, arbalétriers
 chantignoles), faîtage, pannes, chevrons par paires d'ouest en est ; décor : corniche sud, puis nord (tablette, modillons d'ouest en
 est), corniche de l'abside, chaperon, bandeaux sud, nord, de la façade, du clocher et de l'abside ; encadrements des fenêtres sud, nord, de la façade, de l'abside,
 puis des cloches (jambages, puis claveaux) ; chaînes de la nef, puis du clocher ; portail : colonnettes sud et nord, du passage au
-dehors (socle, base, fût, chapiteau), impostes sud et nord, archivoltes du passage au dehors, linteau, tympan.
+dehors (socle, base, fût, chapiteau), impostes sud et nord, archivoltes du passage au dehors, linteau, tympan ; vantaux sud, puis nord (planches, traverses,
+deux paires de bandes de penture), et leurs quatre yeux et gonds ; vitrages sud, nord, de la façade, de l'abside (panneau, barlotières, montant) ; cloches (mouton, cloche, battant), précédées dans
+la tour des poutres, solives et planches du plancher, puis des deux pans du beffroi et de leurs deux liernes. Vantaux, vitrages et cloches viennent après tout le reste : sans eux, les pièces
+qui précèdent sont les mêmes, au bit près.
 
 | Clocher | Pièces | Faces | Sommets | Encombrement x × y × z (m) |
 |---|---|---|---|---|
-| `mur` | 580 | 20 358 | 11 311 | −8,40..11,55 × ±4,40 × −0,20..11,29 |
-| `tour` | 698 | 23 242 | 12 977 | −12,65..11,55 × ±4,40 × −0,20..11,64 |
-| `aucun` | 455 | 18 044 | 9 908 | −8,40..11,55 × ±4,40 × −0,20..7,76 |
+| `mur` | 646 | 24 590 | 13 559 | −8,40..11,55 × ±4,40 × −0,20..11,29 |
+| `tour` | 796 | 27 858 | 15 481 | −12,65..11,55 × ±4,40 × −0,20..11,64 |
+| `aucun` | 515 | 20 076 | 11 044 | −8,40..11,55 × ±4,40 × −0,20..7,76 |
 
-(aux défauts, [M] ; sans matériaux, 20 250, 23 140 et 17 942 faces : RM-20). Le portail compte 22 pièces et 3 912 faces : archivoltes, 1 492 ; bases et fûts, 1 408 ;
+(aux défauts, [M] ; sans matériaux, 24 482, 27 756 et 19 974 faces : RM-20). Vantaux, ouverts ou fermés : 36 pièces et 640 faces ; vitrages : 24 et 1 392 ; cloches du
+clocher-mur : 6 et 2 200, dont 896 par cloche et 192 par battant ; cloches, plancher et beffroi de la tour : 38 et 2 584. `vantaux = non`, `vitrages = non` et `cloches = non` : 580, 698 et
+455 pièces, 20 358, 23 242 et 18 044 faces, et les comptes qui suivent valent sans ces trois-là. Le portail compte 22 pièces et 3 912 faces : archivoltes, 1 492 ; bases et fûts, 1 408 ;
 chapiteaux, 752 ; socles et impostes, 160 ; linteau et tympan, 100. À 0, 1 et 3 ressauts, clocher-mur : 16 330, 18 352 et 22 364 faces. Le reste du décor compte 451 pièces et 8 168 faces avec le
 clocher-mur : corniches et chaperon, 65 et 1 494 ; bandeaux, 40 et 954 ; encadrements, 318 et 5 160 ; chaînes, 28 et 560.
 `colonnettes = non` et `tympan = non` : 558, 676 et 433 pièces, 16 446, 19 330 et 14 132 faces ; avec `encadrements = non` et `chaines = non` : 212, 216 et 205 pièces, 10 726, 11 650 et 10 388 faces. Sans aucun décor : 107, 111 et 106 pièces,
@@ -82,6 +87,8 @@ Coupe longitudinale, cotes z :
 | Naissance du portail ; dessous du linteau | 2,25 | `1,5 × portail` |
 | Imposte, dessous ; chapiteau, dessous ; socle, dessus | 2,12 ; 1,88 ; 0,22 | naissance − 0,13 ; − 0,24 |
 | Linteau, dessus dans l'axe | 2,55 | naissance + `0,2 × portail` |
+| Vantaux, de 0,015 à | 2,24 | dessous du linteau − 0,01 ; sans tympan, cintrés, à 0,01 du passage |
+| Traverses et pentures, axes | 0,20 ; 1,12 ; 2,04 | la dernière à 0,20 sous le haut droit du vantail ; pentures sur la première et la dernière |
 | Appui de la fenêtre de façade | 4,015 | arc extérieur + 0,40 + élargissement |
 | Appui des fenêtres d'abside | 1,925 | naissance − 0,30 − élargissement − hauteur du jour |
 | Naissance du cul-de-four et de l'arc triomphal | 3,60 | `hauteurAbside` |
@@ -98,6 +105,8 @@ Coupe longitudinale, cotes z :
 | Appui des baies de cloches | 8,11 | faîte + 0,35 |
 | Sommet des baies de cloches | 10,27 | + `2,7 × baie` |
 | Épaules du clocher | 10,52 | + 0,25 |
+| Clocher-mur : mouton, dessous ; bord des cloches | 9,67 ; 9,20 | sous la naissance des baies ; − 0,98 × 0,48 |
+| Tour : plancher, dessus ; chapeau du beffroi, dessus ; bord des cloches | 8,06 ; 9,19 ; 8,70 | appui − 0,05 ; + `1,35 × baie` ; mouton − 0,47 |
 
 Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout pour les bords) ; tour 4,25 de côté.
 
@@ -126,6 +135,12 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-48 | Imposte continue sur les chapiteaux, d'une assise distincte ; chapiteau à dé carré, qui reçoit l'archivolte, sous cette tablette saillante ; corbeille épannelée, sans feuillage | Double tailloir : VLD II, CHAPITEAU, p. 486, « le premier tenant à l'assise même du chapiteau, et le second formant tablette saillante » ; du cylindre au carré par un encorbellement, p. 482 ; chapiteaux souvent laissés épannelés, p. 485, dit du Xe s. [T]. Imposte continue : VLD VII, fig. 52 et 53 [F]. Chapiteaux tournés sans sculpture, tailloirs d'une autre assise, à Saint-Étienne de Nevers : VLD VII, p. 394 [T]. Saillie d'un seul côté, ici nulle vers le passage : Choisy II, fig. 5 E [F] |
 | RM-49 | Archivolte de section carrée dans chaque ressaut, portée par l'imposte, un boudin sur l'arête | VLD VII, PORTE, p. 406-407 et tracé P de la fig. 60 [T] et [F] ; Choisy II, p. 174, « voussure » d'arcs emboîtés [T]. **Date :** VLD III, CLAVEAU, p. 252 : les claveaux reçoivent souvent des moulures « à dater du XIIe siècle ; jusqu'à cette époque, ils sont généralement taillés à vives arêtes, ou parfois en demi-cylindres » [T] ; mais la porte de Saint-Étienne de Nevers, « des dernières années du XIe siècle » (VLD VII, p. 394 [T]), a déjà un boudin sur l'arête de ses archivoltes (fig. 52, profil A [F]). Le boudin va donc à un portail de la fin du XIe s. ou du XIIe, non à un plus ancien |
 | RM-50 | Linteau d'une pièce, plus haut au milieu, sous un tympan plein | Choisy II, p. 174 : « toujours la porte romane présente, au-dessous de la voussure, un linteau droit », « une pierre plus épaisse en son milieu qu'à ses extrémités » [T] ; VLD VII, p. 400 et fig. 56 (Notre-Dame-du-Port), linteau « renforcé dans son milieu » [T] ; tympan : VLD IX, TYMPAN, p. 332 [T]. **Contradiction :** VLD VII, p. 400, dit les portes de Saintonge et d'Angoumois « habituellement dépourvues de linteau et de tympan » [T], contre le « toujours » de Choisy : le tympan a son réglage. **Écarts :** Choisy place la porte à l'affleurement du parement intérieur, sur des corbeaux ; ici le linteau est près des ressauts et sans corbeaux, qui rétréciraient le passage |
+| RM-55 | Matières des vantaux, des vitrages et des cloches : bois, fer, verre, bronze. Les quatre baies de cloches restent ouvertes | Bois et pentures de fer : RM-56. Panneaux de verre et barres de fer : RM-59. Cloches de bronze : VLD III, CLOCHE, p. 283-285 [T] |
+| RM-56 | Deux vantaux de planches jointives, languette au fond d'une rainure à chaque joint, sur des traverses horizontales ; deux pentures par vantail, bande dehors et bande sur la traverse, œil et gond. Sous le linteau, vantaux droits ; sans tympan, vantaux cintrés | Choisy II, p. 392 : « Les plus anciens vantaux consistent en des planches jointives, rainées à grains d'orge et clouées sur des traverses horizontales », les écharpes n'étant ordinaires qu'au XIIIe s. ; la languette, droite, tient lieu du grain d'orge ; p. 175 : la menuiserie « se réduit à des traverses et des bracons avec panneaux en madriers » [T] : les bracons, d'un côté dits ordinaires, de l'autre tardifs, ne sont pas construits. VLD IX, VANTAIL, p. 346-347 et fig. 1 : les vantaux « doubles habituellement » [T], et cintrés [F], y sont de grossiers vantaux à tourillons de bois, sans pentures ; le même article, p. 347, dit les pentures en usage « Dès l'époque gallo-romaine » et ce moyen « généralement adopté à dater de la période carlovingienne », et p. 348 « ou apparentes à l'extérieur sur les frises, ou prises entre celles-ci et la membrure » [T]. Deux vantaux, et deux pentures portantes : VLD VIII, SERRURERIE, p. 293-295, Ébreuil, « Chaque vantail n'est suspendu que par deux pentures; sept fausses pentures… » [T] ; pentures « munies d'un œil entrant dans un gond », p. 293 [T], et fig. 1, p. 294 : œil b au bout de la bande, gond H, mamelon vertical sur une barre scellée dans le jambage [F] |
+| RM-59 | Vitrage : un panneau de verre par fenêtre, maintenu par des barres de fer horizontales, au dehors du panneau ; un montant de fer si le jour passe 1 m | **Contradiction, d'où le réglage `vitrages` :** VLD V, FENÊTRE, p. 370, dit que, dans les églises du VIIIe au XIe s., « les vitraux étaient une exception », les fenêtres étant « béantes ou fermées, pour briser le vent, par des claires-voies en pierre, en bois ou en métal », et qu'en haute Bourgogne « les églises clunisiennes n'admettaient aucune fermeture à leurs fenêtres jusqu'au XIIIe siècle » [T] ; Choisy II, p. 177, dit à l'inverse : « Le vitrage paraît s'introduire dans l'architecture clunisienne; son application générale, et surtout sa décoration colorée, n'appartiendra qu'à l'époque gothique » [T] ; Choisy II, p. 176 : « Primitivement, les fenêtres romanes n'avaient point de vitrage : tout au plus étaient-elles garnies de claires-voies », et p. 401 : « Au 12e siècle, lorsqu'on commença à vitrer les baies, on se contenta tout d'abord de vitraux incolores » [T]. Pour : VLD V, p. 372, les fenêtres de Notre-Dame-du-Port et de Saint-Étienne de Nevers « furent toujours fermées par des panneaux de morceaux de verres enchâssés dans du plomb et maintenus au moyen de barres de fer » [T]. Le vitrage va donc à une église de la fin du XIe s. ou du XIIe. Barres dehors : VLD V, p. 379, « généralement les fenêtres hautes sont vitrées du dehors, tandis que celles des collatéraux plus près du sol sont vitrées de l'intérieur » ; celles d'une petite église sont basses. Montant : p. 391, « il ne fallait pas laisser plus d'un mètre environ de vide entre les meneaux, à moins d'être entraîné à placer des montants en fer » [T], dit du XIIIe s. |
+| RM-60 | Clocher-mur : une cloche par baie, dans la baie même | Choisy II, p. 237, clocher-pignon « percé de baies, H, où se logent les cloches » ; VLD III, CLOCHER, p. 288, petites cloches dans des « arcatures ménagées au sommet des pignons » [T] |
+| RM-61 | Tour : un plancher à l'appui des baies porte un beffroi de charpente, qui porte les cloches et ne touche pas les murs ; deux pans parallèles à semelle, poteaux, poinçon, arbalétriers et chapeau | Plancher : une hypothèse de VLD III, CLOCHER, p. 353, sur Thaon, où « Il est assez embarrassant de savoir comment était disposé le beffroi de bois » : « Nous serions assez porté à croire qu'un plancher de bois était posé au niveau de l'appui des baies supérieures, d'autant que les trous de scellement des poutres de ce plancher existent encore, et que les cloches étaient suspendues à ces poutres et peut-être à deux pièces de bois en croix » [T] ; p. 293, Brantôme, « un plancher qui portait évidemment le beffroi de charpente » [T]. Pans et isolement : VLD II, BEFFROI, p. 186-189 [T] et fig. 2 [F], d'après un beffroi du XIVe s. : « Il ne nous reste pas une seule de ces charpentes antérieures au XVIe siècle ». **Écarts :** cette hypothèse suspend les cloches aux poutres du plancher ; Choisy II, p. 236, les fait porter par « Une simple retraite, ou bien des corbeaux encastrés dans la maçonnerie », et VLD II, p. 186, pose les beffrois sur les mêmes appuis : ici, sur le plancher, comme à Brantôme |
+| RM-62 | Solives de 0,20 m, autant de plein que de vide, sous des planches ; poutres au-delà de 4,5 m de portée. Cloche : profil d'une cloche de Moissac de 1273, bord de 0,6 baie | VLD VIII, SOLIVE, p. 440 : « poser les solives tant plein que vide », de 0,164 à 0,22 m [T]. Profil : VLD III, CLOCHE, p. 285, fig. 1 [F], de 1,46 m de diamètre [T] ; plus ancienne figure lue, postérieure à l'édifice. Taille : Choisy II, p. 236, « Les cloches paraissent avoir été de faible dimension », « sans doute elles étaient assez légères pour être montées après coup par les baies de la tour » [T], donc plus étroites qu'une baie |
 
 ### 4.2 Conventions sans source
 
@@ -136,13 +151,13 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-7 | Couverture lisse, 0,20 m d'épaisseur verticale ; débords : 0,40 m à l'égout, 0,25 m sur un pignon, 0,30 m à l'abside |
 | RM-8 | Abside de 4,5 m de diamètre, naissance à 3,6 m ; même pente que la nef ; sommet du toit à 0,30 m au-dessus de la tangente au cul-de-four. Arc triomphal concentrique au cul-de-four, en retrait de 0,25 m |
 | RM-9 | Fenêtres : jour de 0,5 m, 2,4 fois plus haut que large : un choix, un peu au-dessus des rapports lus sur des fenêtres d'église, 2,1 à Vézelay et 2,3 au Puy [F] (VLD V, FENÊTRE, fig. 6 et 8) ; appui à 3 m ; partie droite sur 0,30 de l'épaisseur (R lit 0,43 sur une figure sans échelle) ; appui intérieur abaissé de l'élargissement latéral. À l'abside : trois fenêtres du même modèle, au pas de 180° / (n + 1), sommet de l'ébrasement à 0,30 m sous la naissance |
-| RM-10 | Portail : passage de 1,5 m, deux fois plus haut que large ; deux ressauts de 0,22 m en largeur et en profondeur (0,32 et 0,33 m sur les fig. 52 et 53 de VLD VII, PORTE [F]) ; pas de vantail. Ce qui l'orne : RM-47 à RM-54 |
+| RM-10 | Portail : passage de 1,5 m, deux fois plus haut que large ; deux ressauts de 0,22 m en largeur et en profondeur (0,32 et 0,33 m sur les fig. 52 et 53 de VLD VII, PORTE [F]) ; ses vantaux : RM-56 à RM-58. Ce qui l'orne : RM-47 à RM-54 |
 | RM-11 | Fenêtre de façade du modèle de la nef, 0,40 m au-dessus de l'arc extérieur du portail |
 | RM-12 | Contreforts saillants de 0,30 m, aux séparations de travées et aux quatre angles des murs latéraux, dessus plat sous la tablette de la corniche, sinon à 0,20 m sous le toit ; aucun à l'abside, à la façade ni à la tour |
 | RM-13 | Clocher : baies de 0,80 m, trumeau de 0,45 m, appui à 0,35 m au-dessus du faîte, 0,25 m de mur au-dessus des baies. Largeurs déduites : clocher-mur, emprise des baies + 1,20 m ; tour, le plus grand de deux besoins, baies (ou portail et fenêtre) entre les murs latéraux + 0,40 m, arc extérieur du portail + 0,80 m. Façade du clocher-mur relevée à 0,15 m au-dessus du toit, sa couverture épaisse de 0,12 m et débordant de 0,15 m ; pyramide de la tour à la pente du toit, débord de 0,30 m, bandeau de 0,15 m |
 | RM-14 | Dalle de 0,20 m, au-delà des murs du plus grand de 0,50 m et de la saillie + 0,20 m ; plein minimal de 0,10 m entre une baie et un bord, valeur de construction et non de stabilité |
 | RM-15 | Tolérances : une contrainte est satisfaite à 1 µm près ; une tour dont la demi-largeur est à 1 mm au plus de celle de la façade prend celle-ci ; un contrefort saille d'au moins 0,01 m, ou il n'y en a pas |
-| RM-18 | Intérieur de la tour en moellon nu : ses baies de cloches ne sont pas closes, et il n'y a pas de plancher entre le porche et les cloches. Face commune avec la nef : moellon des deux côtés, passage en pierre taillée |
+| RM-18 | Intérieur de la tour en moellon nu : ses baies de cloches ne sont pas closes ; son plancher : RM-61 à RM-63. Face commune avec la nef : moellon des deux côtés, passage en pierre taillée |
 | RM-19 | Teintes, sRGB : pierre taillée 214, 197, 160 ; moellon 166, 148, 124 ; enduit 243, 234, 210 ; tuile 178, 94, 64 ; dallage 156, 156, 152. R ne donne aucune valeur chiffrée ; seul le fond jaunâtre de l'enduit en vient. Choisies pour se distinguer en éclairage simple |
 | RM-20 | Deux parements vus en partie dehors et en partie dedans sont partagés par une ligne cachée sous une autre pièce (§ 5.2) : revers du clocher-mur, à mi-épaisseur de la couverture de la nef ; pignon est, à 0,10 m au-delà du cul-de-four, d'un cintre aux mêmes segments : les deux lignes brisées sont homothétiques, et l'écart ne descend pas sous 0,10 × cos(180° / `segments`), soit 99,5 mm à 32 segments. Sans objet si `materiaux = non` |
 | RM-21 | Tranches des murs en moellon, rampants du clocher-mur compris, sous leur chaperon ; dessous des toits en tuile, visible entre les chevrons ; dalle entière en dallage ; contreforts entiers en pierre taillée |
@@ -168,13 +183,16 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-52 | Imposte haute de 0,13 m (0,15 et 0,13 [F]), biseau de 0,06 m, parti à 0,01 m du nu, sous une face verticale de 0,07 m, en saillie de 0,04 m vers le dehors et vers l'axe, jamais dans le passage ; elle tourne de 0,04 m sur la façade et n'y court pas, alors que celle de la fig. 53 s'y prolonge : les chaînes d'angle viennent à 0,05 m. Archivolte : boudin de 0,09 m entre deux gorges de 0,025 m. Un seul rouleau par ressaut, et non des claveaux séparés : l'image en dessine les joints |
 | RM-53 | Linteau haut de 0,20 fois le passage dans l'axe (0,20, 0,31, 0,12 et 0,40 relevés sur les fig. 52, 53, 55 et 56 de VLD VII [F]) et de 0,7 fois autant au bord du jour (fig. 56 [F]) ; dessous à la naissance (fig. 55 [F] ; plus bas sur la fig. 52, plus haut sur la fig. 53) ; il entre de 0,10 m dans les jambages. Épais de 0,30 m, à 0,05 m en arrière du dernier ressaut ; tympan de 0,15 m, 0,04 m plus en arrière, entré de 0,05 m dans le mur ; tous réduits dans un passage peu profond : au plus, à `portail` = 4, `ressauts` = 3, `epaisseur` = 0,76, un linteau de 0,06 m et un tympan de 0,03 m [M] |
 | RM-54 | Place. Le mur garde ses ressauts et son passage : les pièces occupent les carrés des ressauts, sans rien prendre au passage. Le linteau en ramène la hauteur de 2 à 1,5 largeurs ; linteau et tympan sont omis s'il restait moins de 1,9 m, soit sous `portail` = 1,27 environ. Sans ressaut, ni colonnette, ni imposte, ni archivolte. Tour : dans sa porte, non dans celle de la nef derrière elle. Aucun refus |
+| RM-57 | Cotes des vantaux. Jeu de 0,01 m au jambage, au cintre ou au linteau, 0,015 au sol, 0,006 entre les deux, les planches s'arrêtant à 0,001 des rives. Planches de 0,20 m environ, deux au moins, de 0,035 m, à joints de 0,002, ouverts dehors sur 0,012 et fermés au fond par une languette de 0,018 d'épaisseur, prise de 0,003 dans chaque planche et arrêtée à 0,003 de leurs bouts ; traverses de 0,14 × 0,053 m, à 0,03 m des bords, au pas de 1 m environ, et une ou deux sous le cintre, selon que le passage a moins de 2 m ou non. Pentures : bandes de 0,05 m, de 0,8 et 0,7 de la largeur du vantail, sans volutes ; œil de 0,014 m de rayon ; gond scellé de 0,12 m, ou des 0,6 de la profondeur du passage si elle est moindre. Tout le bois est entre les deux bandes |
+| RM-58 | Pose. `ouverts` : chaque vantail tourne sur son gond, dans le nu du jambage, à 0,01 m du jour et 0,02 m en deçà du parement intérieur. Rabattu contre ce parement si toute sa course, de la fermeture à cette pose, est libre à 0,05 m près : murs, pannes, chevrons, premier entrait ; sinon d'équerre avec lui, si sa course jusque-là est libre ; sinon les deux sont omis. La course est comptée par le cercle que décrit le coin du vantail le plus loin du gond. Les vantaux s'ouvrent l'un après l'autre : ensemble, leurs rives se toucheraient sous 2,45 m de portail : à 1,5 m, chacune passe l'axe de 2,5 mm, à 0,8 m de 7,9 mm [M]. D'équerre, un vantail avance de 0,097 m au plus dans l'alignement du passage, au-delà du mur : le passage lui-même reste entier. Aux défauts, rabattus dans la nef, d'équerre dans le porche de la tour, qui n'a que 1,225 m de part et d'autre de l'axe. `fermes` : à fleur du parement intérieur, donc derrière le linteau. Tour : dans sa porte, seule munie de vantaux. Aucun refus |
+| RM-63 | Cotes des vitrages, du plancher et des cloches. Verre de 0,010 m, d'un seul tenant, sans plombs, pris de 0,02 m dans la pierre, 0,02 m avant la fin de la part droite de l'épaisseur ; barres de 30 × 12 mm, scellées de 0,04 m, au pas de 0,50 m environ, une au moins. Abside : panneaux plans dans un mur courbe, omis si leurs bords viennent à moins de 0,03 m du dehors. Plancher 0,05 m sous l'appui, planches de 0,04 m et 0,25 environ ; solives scellées de 0,15 m, poutres de 0,30 × 0,35 scellées de 0,25. Mouton de 0,22 baie, entre 0,10 et 0,22 m, pris de 0,10 m dans les jambages. Beffroi : bois de 0,2 baie, entre 0,08 et 0,20 m ; 0,06 m entre une cloche au repos et le bois voisin ; une cloche par baie d'une face, chapeau à 1,35 baie au-dessus de l'appui. Anses réduites à un tenon tourné, battant fixe. Verre 186, 205, 196 ; fer 62, 60, 60 ; bronze 134, 108, 58, sans image. Une cloche au repos ne touche rien ; sa volée n'est pas étudiée |
 
 ## 5. Matières
 
 ### 5.1 Matière par type de face
 
 Le constructeur de la pièce donne la matière ; aucune n'est déduite d'une normale. Matériaux du maillage, du GLB et du
-MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage`, `bois` (`MaterialColor` ; `MaterialPbr` avec les images).
+MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage`, `bois`, `verre`, `fer`, `bronze` (`MaterialColor` ; `MaterialPbr` avec les images, sauf les trois derniers, unis partout : `MatterHasImage`). Un modèle ne porte que les matériaux de ses faces.
 
 | Pièce | Face | Matière | Vue |
 |---|---|---|---|
@@ -204,6 +222,10 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage`, `bois` (`Materi
 | Toits de la nef et du clocher | toutes, dessous compris | tuile | dehors ; nef et tour pour le dessous |
 | Murs de la tour | parements extérieur et intérieur, tranches | moellon | dehors ; porche et cloches |
 | Charpente | toutes | bois | nef ; dehors pour les bouts des chevrons |
+| Planches et traverses des vantaux ; plancher, beffroi, moutons | toutes | bois | dehors et dedans |
+| Pentures, yeux et gonds ; barlotières, montants ; battants | toutes | fer | dehors et dedans |
+| Vitrages | toutes | verre, opaque | dehors et dedans |
+| Cloches | toutes | bronze | dehors |
 
 ### 5.2 Chaîne, et exception de géométrie
 
@@ -239,6 +261,7 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage`, `bois` (`Materi
 - Images : six PNG à palette, 1 521 961 octets, dans la cible `cgarchi_romanesque_textures`. `cgarchi` n'en contient aucune :
   `maker`, `cgarchi-cli` et les tests les enregistrent (`UseRomanesqueTextures`). Un programme qui ne le fait pas, comme
   `sinaia`, obtient les UV et les couleurs unies.
+- Verre, fer et bronze ont des UV et pas d'image : leur matériau est une couleur unie, comme en `oui`.
 - GLB : PNG embarqués tels quels et `TEXCOORD_0`. OBJ : `cgmesh` n'y écrit pas d'image ; `maker` remplace alors les matières
   par leur couleur unie et la page le dit. Les `vt` sont écrits sans retourner V, comme pour tout export OBJ de `cgmesh`.
 
@@ -264,11 +287,14 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage`, `bois` (`Materi
 | Portal orders | `ressauts` | 0 à 3 | 2 |
 | Portal columns | `colonnettes` | `oui`, `non` ; imposte et archivoltes comprises ; sans effet si `ressauts` = 0 | `oui` |
 | Tympanum | `tympan` | `oui`, `non` ; linteau compris | `oui` |
+| Door leaves | `vantaux` | `ouverts`, `fermes`, `non` ; ouverts, omis faute de place pour pivoter | `ouverts` |
+| Glazing | `vitrages` | `oui`, `non` ; jamais aux baies de cloches | `oui` |
 | Buttress projection | `saillie` | 0 : aucun, ou 0,01 à 1 m | 0,3 |
 | Belfry | `clocher` | `mur`, `tour`, `aucun` | `mur` |
 | Bell openings | `baies` | 1 à 3 | 2 |
 | Bell opening width | `baie` | 0,3 à 2 m | 0,8 |
 | Belfry width | `largeurClocher` | 0 à 12 m, 0 : déduite | 0 |
+| Bells | `cloches` | `oui`, `non` ; plancher et beffroi de la tour compris ; sans effet si `clocher = aucun` | `oui` |
 | Roof framing | `charpente` | `oui`, `non` | `oui` |
 | Cornices | `corniche` | `oui`, `non` ; chaperon compris | `oui` |
 | String courses | `bandeaux` | `oui`, `non` | `oui` |
@@ -279,7 +305,8 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage`, `bois` (`Materi
 
 Quatre réglages pour le décor des murs, un par sujet : les sources séparent les corniches, générales avant le XIIIe s., des bandeaux ; le chaperon, qui
 couvre un mur comme elles, suit les corniches ; encadrements et chaînes se rencontrent l'un sans l'autre. Deux pour le portail : les archivoltes n'ont de sens que portées par les colonnettes (RM-47) ;
-le tympan, lui, abaisse le passage, et des écoles entières s'en passent (RM-50).
+le tympan, lui, abaisse le passage, et des écoles entières s'en passent (RM-50). Un seul pour les cloches et le plancher de la tour : les cloches pendent au beffroi, que le
+plancher porte ; l'un sans l'autre laisserait des bois sans objet, ou des cloches sans appui.
 
 Un réel non fini reprend son défaut, une valeur hors bornes est ramenée à la borne ; une saillie
 entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avance de 5 mm) et refusée par la grammaire. Un refus vide le maillage ;
@@ -287,15 +314,15 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 
 ## 7. Contrôles
 
-`test/tu_cgarchi_romanesque_wall.cpp` (9 tests), `test/tu_cgarchi_romanesque_church.cpp` (35 tests, dont le balayage en 4 parties),
+`test/tu_cgarchi_romanesque_wall.cpp` (9 tests), `test/tu_cgarchi_romanesque_church.cpp` (44 tests, dont le balayage en 4 parties),
 `test/tu_cgarchi_romanesque_materials.cpp` (11 tests), `test/tu_cgarchi_romanesque_uv.cpp` (16 tests, église et basilique),
-`cgarchi-cli/tests/check_romanesque_church_commands.py` (45 contrôles, hors CI) ; groupes de matériau de `maker` : `cgwasm/tools/material_groups.mjs`, appelé par `check_module.mjs`
+`cgarchi-cli/tests/check_romanesque_church_commands.py` (57 contrôles, hors CI) ; groupes de matériau de `maker` : `cgwasm/tools/material_groups.mjs`, appelé par `check_module.mjs`
 (CI, job `maker-wasm`).
 
 - Fermeture : chaque arête orientée portée une fois et son opposée une fois ; volume positif ; aucun triangle de hauteur
   inférieure à 0,01 mm (0,001 mm dans le balayage, sur ses tirages seulement : voir § 8) ; le contrôle est vu en échec sur des pièces cassées.
 - Volume analytique des murs droits percés ; volume exact du mur d'abside sans fenêtre, encadré avec fenêtres.
-- Cotes par défaut et effet de chacun des 30 réglages, mesurés sur les sommets.
+- Cotes par défaut et effet de chacun des 33 réglages, mesurés sur les sommets.
 - Tour de la largeur exacte de la façade : tous les couples largeur et épaisseur au dixième de mètre ; limites exactes
   de l'abside et du clocher-mur, valeurs presque nulles, saillies de tous les pas du curseur.
 - Symétrie nord-sud, murs au contact du dessous du toit sans le traverser, faces coplanaires superposées.
@@ -327,6 +354,15 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
   l'octet à ceux d'avant, 27 réglages de l'église, et 9 de la basilique, qui n'a pas ces réglages [M]. Triangles des bouts, symétriques du nord au
   sud ; plus petite hauteur : tympan 94 mm, imposte 7,1, de un à trois ressauts, archivolte 6,0 ; tympan à `segments` = 512, 5,9 mm ; à `segments` = 96
   et `portail` = 1,312, 2,1 mm, sa première facette n'ayant que 2,3 mm [M].
+- Vantaux, vitrages, cloches (`test/romanesque_fitting_checks.h`, `romanesque_fitting_measures.h`) : ils n'ajoutent que leurs pièces, et tous les contrôles précédents
+  jugent le reste du modèle, au bit près celui de `non`. Eux-mêmes, par des points sur chaque face, sur tout le balayage et 180 tirages serrés (portail de 0,8 à 4 m, 0 à 3 ressauts, murs
+  minces, une à trois baies, tours étroites, petites fenêtres) : ni dans le mur, hors des scellements, ni dans une autre pièce, hors des prises ; chaque pièce tient à une autre ou
+  au mur ; bords du verre et bouts des barres cachés dans la pierre ; 3 cm libres autour de chaque cloche. Cotes du registre mesurées sur le maillage, pour les trois poses des vantaux, droits et cintrés, à trois largeurs de
+  portail, les fenêtres larges et étroites, les trois clochers. `LookThroughBays` distingue ce que chaque rayon rencontre : une fenêtre vitrée doit être libre de toute autre pièce et close par
+  le verre ou ses barres sur tous ses rayons ; des vantaux fermés arrêtent tout rayon hors de leurs jeux de pose, à 1 mm de chaque bord de planche compris ; ouverts, aucun rayon du passage ne les rencontre ; une cloche ne bouche qu'une part de sa baie. Vu en échec sur 26
+  pièces déplacées ou manquantes. Place des vantaux ouverts, dans le balayage et ces tirages : les sommets du vantail fermé tournent autour de son gond, et sont cherchés dans le
+  maillage ; une pose rendue tourne à 0,04 m au moins de tout, une pose écartée rencontre quelque chose à moins de 0,07 m. Vitrage de l'abside omis : ses barres seraient à moins de
+  0,05 m du dehors. Profil de la cloche, sommet par sommet. Plancher de la tour, poutres comprises, au-dessus des passages et des vantaux. Les trois réglages à `non` : GLB identiques à l'octet à ceux d'avant, 73 réglages de l'église et de la basilique [M].
 - Matières, trois clochers et six jeux de réglages : une matière par face, chacune sur plus de 1 m² ; par un rayon vertical
   depuis des points espacés de 0,3 m au plus, aucun enduit visible dehors ou sous le ciel, aucun moellon visible dans la nef
   ni l'abside ; limite entre enduit et moellon d'un même plan toujours cachée ; au
@@ -352,7 +388,11 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 - Épaisseur des murs : selon VLD III, p. 4 [T], ce système sous un comble peu incliné « exige des murs d'une grande épaisseur »,
   1,10 m pour 7,60 m de portée, pour que la rencontre des arbalétriers et de l'entrait ne porte pas à faux. Le modèle admet des
   murs dès 0,50 m (0,90 m pour 6 m aux défauts) et coupe l'arbalétrier dans le mur, à 0,27 m du nu.
-- Pas de plancher de cloches, de cloches, de vantaux ni de vitrages ; la pyramide de la tour est pleine.
+- Vantaux : ni bracons, ni serrure, ni barre, ni feuillure dans la pierre ; pentures droites, sans volutes. Ouverts, omis si rien ne les laisse tourner. D'équerre, ils
+  avancent un peu dans l'alignement du passage ; sous 2,45 m de portail, ils ne s'ouvrent pas ensemble (RM-58). La porte entre la tour et la nef n'en a pas.
+- Verre opaque : l'export GLB écrit l'alpha d'une matière, mais `maker` n'en reçoit que la couleur (`DescribeMaterial`) et `sinaia` ne mélange pas ; de l'intérieur, on ne voit ni le jour, ni les barlotières, qui sont dehors.
+  Ni plombs ni verres séparés ; ni claires-voies de pierre, que les sources donnent aux fenêtres les plus anciennes (RM-59). Panneaux plans à l'abside.
+- Cloches : volée non étudiée ; ni cordes, ni ferrures du mouton, ni trappe ni échelle dans le plancher. La pyramide de la tour est pleine.
 - Le plein minimal de 0,10 m est géométrique : un réglage admis n'est pas forcément constructible ni vraisemblable.
 - La pente vaut pour tous les toits ; au-dessus de 0,49 elle sort du domaine de la tuile creuse de R.
 - `baies`, `baie` et `largeurClocher` sont sans effet si `clocher = aucun`.
@@ -364,7 +404,7 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
   faîtière ; rives et égouts montrent la même image. Répétition visible de loin sur un grand mur.
 - Décor : modillons tous semblables, sans sculpture ; bandeaux droits, sans larmier ni archivolte ; ni corniche ni bandeau sur le pignon est,
   ni corniche à la tour. La tablette s'arrête au nu des pignons. Cotes fixes, quelle que soit la taille de l'édifice.
-- Portail : fût de même diamètre quelle que soit la hauteur, donc très élancé sous un grand passage (RM-51) ; ni vantaux, ni corbeaux, ni gâble, ni
+- Portail : fût de même diamètre quelle que soit la hauteur, donc très élancé sous un grand passage (RM-51) ; ni corbeaux, ni gâble, ni
   sculpture ; les deux archivoltes ont le même profil. Fûts à 16 pans, archivoltes aux facettes du cintre. L'image garde ses joints : sur un fût, que la source
   dit monolithe, elle dessine des assises ; sur la corbeille d'un chapiteau, elle s'étire de 0,67 à 1,39 fois [M], et se rompt derrière le fût.
 - Encadrements : pas autour du portail, l'arc triomphal ne montrant sa pierre que par son intrados ; rien dedans ; claveaux même aux baies étroites, où
@@ -383,11 +423,12 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 
 À numéroter à la suite des entrées du registre de dette :
 
-- conventions RM-5 à RM-15, RM-18 à RM-26, RM-29 à RM-34, RM-39, RM-40, RM-43, RM-46 et RM-54 sans source, RM-36, RM-44, RM-45 et RM-51 à RM-53 en partie : à confronter à un relevé d'église rurale romane ;
+- conventions RM-5 à RM-15, RM-18 à RM-26, RM-29 à RM-34, RM-39, RM-40, RM-43, RM-46, RM-54, RM-57, RM-58 et RM-63 sans source, RM-36, RM-44, RM-45 et RM-51 à RM-53 en partie : à confronter à un relevé d'église rurale romane ;
 - rapport des baies de cloches (RM-4a) repris de clochers rhénans, faute de mesure d'un clocher-mur ;
 - joint du mur d'abside et du couronnement à facettes différentes (§ 8) ;
 - `check_romanesque_church_commands.py` n'est lancé par aucun job de la CI, comme les autres `check_*.py` ;
-- charpente sans assemblages ni contreventement, équarrissages et épaisseur des murs indépendants de la portée ; tour sans plancher (§ 8) ;
+- charpente sans assemblages ni contreventement, équarrissages et épaisseur des murs indépendants de la portée (§ 8) ;
+- verre opaque, sans plombs ; vantaux sans bracons ni feuillure ; volée des cloches non étudiée (§ 8) ;
 - matières : couleurs par sommet de `meshData`
   inexactes pour l'église ;
 - textures : relief (carte de normales), faîtières, joints accordés aux pierres à faire (§ 8) ; côté des carreaux écrit deux fois, dans le
@@ -500,3 +541,17 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
   un socle avancé de 4 cm ou reculé de 3 cm, une assise vrillée et neuf cotes changées. `OverlapArea` écarte d'abord les triangles aux boîtes
   éloignées, avec une marge de 1 mm : sans marge, deux faces confondues à un arrondi près ne se voyaient plus, ce qu'un contrôle négatif de la
   basilique a montré.
+- **2026-12-29** — Vantaux, vitrages, cloches : réglages `vantaux`, `vitrages` et `cloches`, matières `verre`, `fer` et `bronze`, terminal `roman.panneau` (plaque droite, coupée au
+  besoin par un cintre, contre un mur droit ou dans une baie de l'abside) ; cloches et yeux des pentures par `roman.tournee`, bois du plancher et du beffroi par `roman.bois`. Trouvé par les
+  contrôles : gond scellé de 0,12 m qui perçait le dernier ressaut d'un mur mince ; bouts des traverses cintrées dans le plan du haut des planches ; montant enfoncé de 5 mm
+  dans le verre. Contrôles du reste du modèle repris sans ces pièces, qui ont les leurs. Durées, 5 shards : balayage de l'église, de 14 à 20 s par quart à 19 à 27 s ; de la basilique, de
+  10 à 24 s par partie à 11 à 28 s ; 180 tirages serrés, 11 s [M]. Le surcoût vient des points de chaque pièce nouvelle et des rayons qui la distinguent.
+- **2026-12-29** — Mutations volontaires de ces pièces, sources restaurées et comparées par sha256 : 26 essayées, 24 rouges au premier passage. Survivaient la teinte du verre et la règle
+  qui écarte les vantaux des piles de la basilique ; un contrôle ajouté pour chacune, rouge, puis vert sur les sources restaurées.
+- **2026-12-29** — Reprise après relecture. Joints des planches fermés par une languette : le jour y passait sur 2 mm. Place des vantaux jugée sur toute leur course, et non à l'arrivée : l'un
+  heurtait un entrait en tournant, un autre un tailloir, et d'autres étaient omis sans raison près d'une pile sans tailloir. Les contrôles recopiaient la règle : ils font maintenant tourner le
+  vantail dans le maillage, et toute pose écartée doit y trouver son obstacle. De même pour les vitrages de l'abside, le profil des cloches et la hauteur sous le plancher de la tour.
+  Citations de RM-56, RM-59 et RM-61 relues sur les pages : Thaon est une hypothèse, et les vantaux doubles de VLD IX n'ont pas de pentures. Verre : l'export GLB écrit bien l'alpha.
+  Durées, 5 shards : balayage de l'église, 21 à 25 s par quart ; de la basilique, 11 à 25 s par partie ; tirages serrés, 19 s [M].
+- **2026-12-29** — Mutations volontaires de cette reprise, sources restaurées et comparées par sha256 : 22 essayées, 19 rouges au premier passage. Survivaient, à la basilique, la règle du dosseret
+  et 0,75 m de hauteur libre en trop, et la fusion des sommets à moins de 2 mm d'un panneau ; un cas ajouté pour chacune, rouge, puis vert sur les sources restaurées.

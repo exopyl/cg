@@ -6,7 +6,7 @@
 //   assises : V = -z et U continue d'une piece a l'autre ; cintres sans rupture ;
 //   bois : U suit la longueur de chaque piece, inclinee ou non ;
 //   tuiles : V descend la pente de chaque type de toit, raccord du demi-cone ;
-//   GLB : TEXCOORD_0 et une image par matiere ;
+//   GLB : TEXCOORD_0, et une image par matiere qui en a une ;
 //   images absentes, refusees ou ramenees a une couleur unie.
 
 #include <algorithm>
@@ -142,8 +142,8 @@ std::vector<std::pair<std::string, Basilica::Settings>> Basilicas ()
 	s.portalOrders = 0;
 	all.emplace_back ("basilique sans saillie", s);
 	s = {};
-	s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = 0;
-	all.emplace_back ("basilique, decor de pierre", s);
+	s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = s.doorLeaves = s.glazing = 0;
+	all.emplace_back ("basilique, decor de pierre, vantaux et vitrages", s);
 	return all;
 }
 
@@ -196,7 +196,7 @@ std::array<double, 2> Stretch (const Jacobian &j)
 	return {std::sqrt (std::max (0.0, mean - r)), std::sqrt (mean + r)};
 }
 
-enum class Kind { Flat, Bay, Crown, Dome, Ring, Roll, Round };
+enum class Kind { Flat, Bay, Crown, Dome, Ring, Roll, Round, Plain };
 
 // Regle de la face, d'apres sa piece, sa matiere et sa forme, jamais d'apres ses UV :
 // seuls les appuis et cintres des baies, le demi-cone, les faces en pente des moulures de
@@ -211,6 +211,9 @@ Kind KindOf (const rc::Facet &f)
 		return std::fabs (f.n[2]) > 1e-6 && std::fabs (f.n[2]) < 1.0 - 1e-6 ? Kind::Ring : Kind::Flat;
 	if (f.terminal == "roman.archivolte")
 		return f.n[2] > -1.0 + 1e-6 ? Kind::Roll : Kind::Flat;
+	// Cloches, battants et yeux des pentures, sans image : seul le sens du repere compte.
+	if (f.terminal == "roman.tournee" && !rq::MatterHasImage (f.matter))
+		return Kind::Plain;
 	if (f.terminal == "roman.tournee" || f.terminal == "roman.chapiteau")
 		return std::fabs (f.n[2]) < 1.0 - 1e-6 ? Kind::Round : Kind::Flat;
 	if ((f.terminal != "roman.mur" && f.terminal != "roman.abside") || f.matter != Matter::CutStone)
@@ -344,12 +347,14 @@ TEST (TEST_cgarchi_romanesque_uv, the_scale_is_real_and_never_mirrored)
 		// ebrasement, au plus ouvert.
 		const std::map<Kind, std::array<double, 2>> limits = {
 			{Kind::Flat, {0.999, 1.09}}, {Kind::Bay, {0.69, 1.65}}, {Kind::Crown, {0.87, 1.02}}, {Kind::Dome, {0.69, 1.40}}, {Kind::Ring, {0.95, 1.11}},
-			{Kind::Roll, {0.79, 1.24}}, {Kind::Round, {0.66, 1.40}}};
+			{Kind::Roll, {0.79, 1.24}}, {Kind::Round, {0.66, 1.40}}, {Kind::Plain, {0.3, 3.0}}};
 		for (const auto &[kind, limit] : limits)
 		{
 			if (kind == Kind::Ring && std::none_of (c.model.pieces.begin (), c.model.pieces.end (), [] (const rc::Piece &p) { return p.terminal == "roman.anneau"; }))
 				continue;
 			if ((kind == Kind::Roll || kind == Kind::Round) && std::none_of (c.model.pieces.begin (), c.model.pieces.end (), [] (const rc::Piece &p) { return p.terminal == "roman.archivolte"; }))
+				continue;
+			if (kind == Kind::Plain && std::none_of (c.model.facets.begin (), c.model.facets.end (), [] (const rc::Facet &f) { return f.matter == Matter::Iron; }))
 				continue;
 			ASSERT_EQ (range.count (kind), 1u) << c.name << ", surface " << static_cast<int> (kind);
 			EXPECT_GT (range[kind][0], limit[0]) << c.name << ", surface " << static_cast<int> (kind);
@@ -371,13 +376,16 @@ TEST (TEST_cgarchi_romanesque_uv, the_grain_follows_every_timber)
 		std::set<std::array<long, 2>> rafters;
 		std::size_t rafterCount = 0;
 		std::vector<std::vector<P2>> beams;   // faitage, pannes, murailleres : UV du premier coin de chaque face
+		std::size_t boards = 0;
 		for (const rc::Piece &piece : c.model.pieces)
 		{
-			if (piece.terminal == rc::kTimber)
+			const bool board = piece.terminal == "roman.panneau" && c.model.facets[first].matter == Matter::Timber;   // planche ou traverse d'un vantail
+			boards += board ? 1 : 0;
+			if (piece.terminal == rc::kTimber || board)
 			{
 				// Une chantignole, plus courte que haute, a le fil de l'arbaletrier : selon la pente.
 				const double slope = c.model.values.at ("pente"), secant = std::sqrt (1.0 + slope * slope);
-				const bool cleat = std::fabs (piece.v.back ()[0] - piece.v.front ()[0] - 0.14) < 1e-4;
+				const bool cleat = !board && std::fabs (piece.v.back ()[0] - piece.v.front ()[0] - 0.14) < 1e-4;
 				const V3 down {0.0, std::copysign (1.0 / secant, piece.v.front ()[1]), -slope / secant};
 				const V3 axis = cleat ? down : rc::LongestEdge (piece);
 				const bool slanted = std::fabs (axis[2]) > 0.1 && std::fabs (axis[1]) > 0.1;
@@ -400,7 +408,7 @@ TEST (TEST_cgarchi_romanesque_uv, the_grain_follows_every_timber)
 					ASSERT_GT (std::fabs (rc::Dot (j.du, axis)), 0.98) << c.name << ", face " << f;
 					ASSERT_LT (std::fabs (rc::Dot (j.dv, axis)), 0.02) << c.name << ", face " << f;
 				}
-				if (std::fabs (axis[0]) > 0.999)
+				if (std::fabs (axis[0]) > 0.999 && !board)
 				{
 					beams.emplace_back ();
 					for (std::size_t f = first; f < first + piece.f.size (); ++f)
@@ -417,6 +425,7 @@ TEST (TEST_cgarchi_romanesque_uv, the_grain_follows_every_timber)
 			}
 			first += piece.f.size ();
 		}
+		EXPECT_EQ (boards > 0, c.name.find ("eglise") == 0 || c.name.find ("vantaux") != std::string::npos) << c.name;
 		EXPECT_GT (along, 500u) << c.name;
 		EXPECT_GT (ends, 100u) << c.name;
 		EXPECT_GT (inclined, 60u) << c.name;
@@ -628,17 +637,19 @@ TEST (TEST_cgarchi_romanesque_uv, cone_channels_stay_near_their_pitch)
 		}
 }
 
-// Un GLB porte les UV de chaque primitive et les six PNG, tels quels.
+// Un GLB porte les UV de chaque primitive et les PNG des six matieres qui ont une image, tels quels.
 TEST (TEST_cgarchi_romanesque_uv, a_glb_embeds_the_six_images)
 {
 	const ScopedImages images;
-	for (const Mesh &mesh : {MeshOf<Church> ({}, kTextured), MeshOf<Basilica> ({}, kTextured)})
+	// Le verre, le fer et le bronze gardent leur couleur unie, dans le meme fichier.
+	for (const auto &[mesh, matters] : {std::pair {MeshOf<Church> ({}, kTextured), std::size_t {9}}, {MeshOf<Basilica> ({}, kTextured), std::size_t {6}}})
 	{
 		const std::string bytes = MeshIO::export_glb_bytes (BuildCreaseSplitMesh (mesh, 22.f));
 		for (const auto &[name, png] : cgarchi::RomanesqueTextures ())
 			EXPECT_NE (bytes.find (std::string (png)), std::string::npos) << name;
 		const std::string json = GlbJson (BuildCreaseSplitMesh (mesh, 22.f));
-		EXPECT_EQ (Count (json, "\"TEXCOORD_0\""), 6u);
+		EXPECT_EQ (Count (json, "\"TEXCOORD_0\""), matters);
+		EXPECT_EQ (mesh.GetNMaterials (), matters);
 		EXPECT_EQ (Count (json, "\"image/png\""), 6u);
 		EXPECT_EQ (Count (json, "\"baseColorTexture\""), 6u);
 	}
@@ -688,7 +699,7 @@ TEST (TEST_cgarchi_romanesque_uv, textured_matters_flatten_to_their_colour)
 	const Mesh plain = MeshOf<Basilica> ({}, kYes);
 	EXPECT_FALSE (rq::HasTexturedMatters (plain));
 	EXPECT_TRUE (rq::HasTexturedMatters (mesh));
-	EXPECT_EQ (rq::FlattenTexturedMatters (mesh), 6u);
+	EXPECT_EQ (rq::FlattenTexturedMatters (mesh), 6u);   // la basilique n'a par defaut ni verre, ni fer
 	EXPECT_FALSE (rq::HasTexturedMatters (mesh));
 	ASSERT_EQ (mesh.GetNMaterials (), plain.GetNMaterials ());
 	for (unsigned id = 0; id < mesh.GetNMaterials (); ++id)
@@ -711,6 +722,13 @@ TEST (TEST_cgarchi_romanesque_uv, tiles_have_the_side_of_their_image)
 	EXPECT_EQ (rq::MatterTileMeters (Matter::Tile), 2.0);
 	EXPECT_EQ (rq::MatterTileMeters (Matter::Paving), 3.0);
 	EXPECT_EQ (rq::MatterTileMeters (Matter::Timber), 1.6);
+	for (const Matter matter : rq::kMatters)
+	{
+		const bool image = cgarchi::RomanesqueTextures ().count (rq::MatterName (matter)) == 1;
+		EXPECT_EQ (rq::MatterHasImage (matter), image) << rq::MatterName (matter);
+		if (!image)
+			EXPECT_EQ (rq::MatterTileMeters (matter), 1.0);
+	}
 }
 
 // Autant d'UV que de sommets sans leur etre paralleles : un sommet inutilise, un

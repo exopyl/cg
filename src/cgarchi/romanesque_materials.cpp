@@ -23,15 +23,19 @@ struct MatterEntry
 	unsigned char r, g, b;   // sRGB
 	double        tile;      // m
 	float         roughness;
+	bool          image;
 };
 
 constexpr MatterEntry kEntries[] = {
-	{Matter::CutStone, "pierre_taillee", 214, 197, 160, 2.4, 0.85f},
-	{Matter::Rubble, "moellon", 166, 148, 124, 3.0, 0.95f},
-	{Matter::Plaster, "enduit", 243, 234, 210, 2.4, 0.9f},
-	{Matter::Tile, "tuile", 178, 94, 64, 2.0, 0.85f},
-	{Matter::Paving, "dallage", 156, 156, 152, 3.0, 0.8f},
-	{Matter::Timber, "bois", 140, 104, 68, 1.6, 0.85f},
+	{Matter::CutStone, "pierre_taillee", 214, 197, 160, 2.4, 0.85f, true},
+	{Matter::Rubble, "moellon", 166, 148, 124, 3.0, 0.95f, true},
+	{Matter::Plaster, "enduit", 243, 234, 210, 2.4, 0.9f, true},
+	{Matter::Tile, "tuile", 178, 94, 64, 2.0, 0.85f, true},
+	{Matter::Paving, "dallage", 156, 156, 152, 3.0, 0.8f, true},
+	{Matter::Timber, "bois", 140, 104, 68, 1.6, 0.85f, true},
+	{Matter::Glass, "verre", 186, 205, 196, 1.0, 0.2f, false},
+	{Matter::Iron, "fer", 62, 60, 60, 1.0, 0.6f, false},
+	{Matter::Bronze, "bronze", 134, 108, 58, 1.0, 0.45f, false},
 };
 
 using EncodedImages = std::map<std::string, std::shared_ptr<const std::string>>;
@@ -80,6 +84,14 @@ classical::MaterialPalette MatterPalette ()
 	return palette;
 }
 
+bool MatterHasImage (Matter matter)
+{
+	for (const MatterEntry &e : kEntries)
+		if (e.matter == matter)
+			return e.image;
+	throw std::invalid_argument ("matiere hors de l'enumeration");
+}
+
 double MatterTileMeters (Matter matter)
 {
 	for (const MatterEntry &e : kEntries)
@@ -94,6 +106,8 @@ void RegisterMatterImages (const MatterImages &images)
 	if (!images.empty ())
 		for (const MatterEntry &e : kEntries)
 		{
+			if (!e.image)
+				continue;
 			const auto image = images.find (e.name);
 			if (image == images.end ())
 				throw std::invalid_argument (std::string ("Matieres : '") + e.name + "' sans image");
@@ -114,8 +128,11 @@ classical::MaterialPalette TexturedMatterPalette ()
 {
 	if (!HasMatterImages ())
 		return MatterPalette ();
-	classical::MaterialPalette palette;
+	classical::MaterialPalette palette = MatterPalette ();
 	for (const MatterEntry &e : kEntries)
+	{
+		if (!e.image)
+			continue;
 		palette[e.name] = [e, bytes = RegisteredImages ().at (e.name)] {
 			cgpbr::TextureRef map;
 			map.name = e.name;
@@ -128,6 +145,7 @@ classical::MaterialPalette TexturedMatterPalette ()
 			material->SetMap (cgpbr::MapSlot::base_color, std::move (map));
 			return material;
 		};
+	}
 	return palette;
 }
 

@@ -6,8 +6,9 @@
 `grammar romanesque-church/v2 --glb` rend `ok` pour les trois clochers, avec le
 nombre de pieces et de faces des defauts, et un GLB d'une primitive par matiere,
 materiaux nommes ; `materiaux=non` rend le modele uni, d'une seule primitive ; `materiaux=textures`, les memes faces
-avec des UV et un PNG par matiere ; `corniche=non`, `bandeaux=non`, `encadrements=non`, `chaines=non`,
-`colonnettes=non` et `tympan=non` retirent le decor, chacun le sien, et `charpente=non` en plus les bois et leur matiere ; un refus de la grammaire rend sa
+avec des UV et un PNG par matiere qui a une image ; `corniche=non`, `bandeaux=non`, `encadrements=non`, `chaines=non`,
+`colonnettes=non` et `tympan=non` retirent le decor, chacun le sien ; `vantaux=non`, `vitrages=non` et `cloches=non`, leurs
+pieces et leurs matieres ; `charpente=non` en plus les bois et leur matiere ; un refus de la grammaire rend sa
 categorie et son sujet (code 1), sans GLB. Les fichiers sont ecrits dans un
 repertoire temporaire supprime a la fin. Sortie : une ligne VERT/ROUGE par
 controle, puis le compte. Code de sortie : 0 si tout est vert, 1 sinon.
@@ -24,7 +25,14 @@ import tempfile
 
 GRAMMAR = "romanesque-church/v2"
 # clocher -> (pieces, faces) aux defauts (romanesque_church_implementation.md, par. 2).
-DEFAULTS = {"mur": (580, 20358), "tour": (698, 23242), "aucun": (455, 18044)}
+DEFAULTS = {"mur": (646, 24590), "tour": (796, 27858), "aucun": (515, 20076)}
+# clocher -> (pieces, faces) sans vantaux, sans vitrages, sans cloches, sans aucun des trois.
+NO_DOORS = {"mur": (610, 23950), "tour": (760, 27218), "aucun": (479, 19436)}
+NO_GLAZING = {"mur": (622, 23198), "tour": (772, 26466), "aucun": (491, 18684)}
+NO_BELLS = {"mur": (640, 22390), "tour": (758, 25274), "aucun": (515, 20076)}
+UNFURNISHED = {"mur": (580, 20358), "tour": (698, 23242), "aucun": (455, 18044)}
+NO_FITTINGS = ("vantaux=non", "vitrages=non", "cloches=non")
+# De meme, sans vantaux, vitrages ni cloches :
 # clocher -> (pieces, faces) sans l'un des six decors, sans la pierre des baies et des angles, sans le portail, sans aucun. Sans clocher,
 # un contrefort est a chaque angle : aucune chaine.
 NO_CORNICES = {"mur": (519, 18944), "tour": (635, 21772), "aucun": (392, 16574)}
@@ -40,8 +48,16 @@ NO_DECOR = ("corniche=non", "bandeaux=non", "encadrements=non", "chaines=non", "
 # clocher -> (pieces, faces) sans decor ni charpente.
 BARE = {"mur": (19, 7222), "tour": (23, 8146), "aucun": (18, 6956)}
 # faces sans materiaux.
-PLAIN = {"mur": 20250, "tour": 23140, "aucun": 17942}
+PLAIN = {"mur": 24482, "tour": 27756, "aucun": 19974}
 MATTERS = ["bois", "dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
+
+
+def matters(params: tuple[str, ...]) -> list[str]:
+    """Matieres d'un modele a charpente : les six de l'edifice, celles qu'ajoutent les vantaux, les vitrages et les cloches."""
+    return sorted(MATTERS + (["fer"] if not all(p in params for p in NO_FITTINGS) else []) + (["verre"] if "vitrages=non" not in params else [])
+                  + (["bronze"] if "cloches=non" not in params and "clocher=aucun" not in params else []))
+
+
 # parametres refuses -> sujet.
 REFUSALS = {("abside=6",): "abside", ("travees=10", "fenetre=1"): "fenetre", ("portail=4",): "portail",
             ("largeur=3", "epaisseur=0.5", "hauteur=3", "pente=0.2", "ressauts=0", "fenetreFacade=non", "abside=2",
@@ -100,29 +116,32 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="cgarchi_cli_eglise_") as out:
         # Portail haut, sans fenetre : a 0,6 m des bois.
-        cases = [((), DEFAULTS["mur"]), (("portail=3", "fenetreFacade=non", *NO_DECOR), (107, 8112))]
-        for extra, counts in [((), DEFAULTS), (("corniche=non",), NO_CORNICES), (("bandeaux=non",), NO_COURSES),
+        cases = [((), DEFAULTS["mur"]), (("portail=3", "fenetreFacade=non", *NO_DECOR, *NO_FITTINGS), (107, 8112))]
+        for extra, counts in [((), DEFAULTS), (("vantaux=non",), NO_DOORS), (("vitrages=non",), NO_GLAZING), (("cloches=non",), NO_BELLS)]:
+            cases += [(("clocher=" + b, *extra), n) for b, n in counts.items()]
+        for extra, counts in [((), UNFURNISHED), (("corniche=non",), NO_CORNICES), (("bandeaux=non",), NO_COURSES),
                               (("encadrements=non",), NO_SURROUNDS), (("chaines=non",), NO_QUOINS),
                               (("colonnettes=non",), NO_COLUMNS), (("tympan=non",), NO_TYMPANUM),
                               (("encadrements=non", "chaines=non"), NO_DRESSINGS), (("colonnettes=non", "tympan=non"), NO_PORTAL), (NO_DECOR, UNDECORATED)]:
-            cases += [(("clocher=" + b, *extra), n) for b, n in counts.items()]
+            cases += [(("clocher=" + b, *extra, *NO_FITTINGS), n) for b, n in counts.items()]
         for i, (params, (pieces, faces)) in enumerate(cases):
             glb = os.path.join(out, "ok%d.glb" % i)
             code, j = run(exe, args.timeout, glb, params)
             check("%s %s : %d pieces, %d faces" % (GRAMMAR, " ".join(params), pieces, faces),
                   code == 0 and j.get("ok") is True and j.get("grammar") == GRAMMAR and j.get("pieces") == pieces
-                  and j.get("faces") == faces and primitive_materials(glb) == MATTERS and textures(glb) == (0, 0),
+                  and j.get("faces") == faces and primitive_materials(glb) == matters(params) and textures(glb) == (0, 0),
                   "code %s, %s, %s" % (code, j, primitive_materials(glb)))
         for belfry, (_, faces) in DEFAULTS.items():
             glb = os.path.join(out, "textures_%s.glb" % belfry)
             code, j = run(exe, args.timeout, glb, ("clocher=" + belfry, "materiaux=textures"))
-            check("%s clocher=%s materiaux=textures : %d faces, 6 UV, 6 PNG" % (GRAMMAR, belfry, faces),
-                  code == 0 and j.get("faces") == faces and primitive_materials(glb) == MATTERS and textures(glb) == (6, 6),
+            names = matters(("clocher=" + belfry,))
+            check("%s clocher=%s materiaux=textures : %d faces, %d UV, 6 PNG" % (GRAMMAR, belfry, faces, len(names)),
+                  code == 0 and j.get("faces") == faces and primitive_materials(glb) == names and textures(glb) == (len(names), 6),
                   "code %s, %s, %s" % (code, j, textures(glb)))
         for belfry, (pieces, faces) in BARE.items():
             glb = os.path.join(out, "nue_%s.glb" % belfry)
-            code, j = run(exe, args.timeout, glb, ("clocher=" + belfry, "charpente=non", *NO_DECOR))
-            check("%s clocher=%s charpente=non, sans decor : %d pieces, %d faces, sans bois" % (GRAMMAR, belfry, pieces, faces),
+            code, j = run(exe, args.timeout, glb, ("clocher=" + belfry, "charpente=non", *NO_DECOR, *NO_FITTINGS))
+            check("%s clocher=%s charpente=non, sans decor, vantaux, vitrages ni cloches : %d pieces, %d faces, sans bois" % (GRAMMAR, belfry, pieces, faces),
                   code == 0 and j.get("pieces") == pieces and j.get("faces") == faces
                   and primitive_materials(glb) == [m for m in MATTERS if m != "bois"],
                   "code %s, %s, %s" % (code, j, primitive_materials(glb)))
@@ -131,7 +150,7 @@ def main() -> int:
             code, j = run(exe, args.timeout, glb, ("clocher=" + belfry, "materiaux=non"))
             names = primitive_materials(glb)
             check("%s clocher=%s materiaux=non : %d faces, une primitive" % (GRAMMAR, belfry, faces),
-                  code == 0 and j.get("faces") == faces and len(names) == 1 and names[0] not in MATTERS,
+                  code == 0 and j.get("faces") == faces and len(names) == 1 and names[0] not in matters(()),
                   "code %s, %s, %s" % (code, j, names))
         for i, (params, subject) in enumerate(REFUSALS.items()):
             glb = os.path.join(out, "refus%d.glb" % i)

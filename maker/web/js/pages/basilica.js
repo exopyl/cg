@@ -27,7 +27,9 @@ const MATTERS = {
   enduit: "Enduit : murs et voûte, dedans",
   tuile: "Tuile : toits",
   dallage: "Dallage : sol",
-  bois: "Bois : charpente, nef et bas-côtés",
+  bois: "Bois : charpente, nef et bas-côtés, vantaux",
+  verre: "Verre : fenêtres",
+  fer: "Fer : pentures et gonds, barlotières",
 };
 
 runPage(async () => {

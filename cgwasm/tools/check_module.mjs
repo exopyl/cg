@@ -32,7 +32,7 @@ import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { inflateRawSync } from "node:zlib";
 import {
-  BASILICA, CHURCH, ROMAN_MATTERS, romanMatterFailures, romanTextureFailures, flattenedObjFailures, materialGroupFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
+  BASILICA, CHURCH, ROMAN_MATTERS, romanMatters, romanMatterFailures, romanTextureFailures, flattenedObjFailures, materialGroupFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
   THOLOS, tholosMatterFailures, tholosMatters,
 } from "./material_groups.mjs";
 import { paramIdFailures } from "./param_ids.mjs";
@@ -148,26 +148,34 @@ for (const name of all) {
   Module.destroyShape(id);
 }
 
-// Décor de pierre : chaque réglage de `DECORS[name]` ajoute des faces, seul comme avec les autres, et aucun
-// ne change les matières. `room` : réglages qui laissent de la place à tous, une pièce sans place étant omise.
+// Décor de pierre, vantaux, vitrages, cloches : chaque réglage de `DECORS[name]` ajoute des faces, seul comme avec les
+// autres ; le décor de pierre ne change pas les matières, les autres ajoutent les leurs. `room` : réglages qui laissent de la place à tous, une pièce sans place étant omise.
+// `HIDES[key]` : réglage à retirer pour compter les faces de `key`. Sans tympan, les vantaux sont cintrés et ont plus de
+// faces que sous un linteau.
 const DECOR_OF_BOTH = ["Cornices", "String courses", "Opening surrounds", "Quoins"];
-const DECORS = { [CHURCH]: [...DECOR_OF_BOTH, "Portal columns", "Tympanum"], [BASILICA]: DECOR_OF_BOTH };
+const DECORS = { [CHURCH]: [...DECOR_OF_BOTH, "Portal columns", "Tympanum", "Door leaves", "Glazing", "Bells"], [BASILICA]: [...DECOR_OF_BOTH, "Door leaves", "Glazing"] };
+const OFF = { "Door leaves": 2 };   // 1 pour les autres
+const HIDES = { "Tympanum": "Door leaves" };
 const decorFailures = (name, id, room) => {
   const DECOR = DECORS[name];
   const found = [], before = Module.getParams(id);
   const facesWith = (shown) => {
-    for (const key of DECOR) if (!Module.setParam(id, key, shown.includes(key) ? 0 : 1)) found.push(`${name} : réglage absent, ${key}`);
+    for (const key of DECOR) if (!Module.setParam(id, key, shown.includes(key) ? 0 : OFF[key] ?? 1)) found.push(`${name} : réglage absent, ${key}`);
     const mesh = copy(Module.meshData(id)), label = `${name}, décor : ${shown.join(", ") || "aucun"}`;
-    found.push(...materialGroupFailures(label, mesh, creasedOf(id), ROMAN_MATTERS[name]));
+    found.push(...materialGroupFailures(label, mesh, creasedOf(id),
+      romanMatters(name, { doors: shown.includes("Door leaves"), glazing: shown.includes("Glazing"), bells: shown.includes("Bells") })));
     return mesh.nf;
   };
   Module.setParam(id, "Materials", 0);
   for (const [key, value] of Object.entries(room)) if (!Module.setParam(id, key, value)) found.push(`${name} : réglage absent, ${key}`);
   const none = facesWith([]);
-  const alone = DECOR.map((key) => facesWith([key]) - none), without = DECOR.map((key) => facesWith(DECOR.filter((k) => k !== key)));
-  const every = facesWith(DECOR);
-  if (!alone.every((n) => n > 0) || !without.every((n) => every > n))
-    found.push(`${name} : faces sans décor ${none}, ajoutées par ${DECOR.join(", ")} ${alone.join(", ")}, avec tout ${every}, avec tout sauf un ${without.join(", ")}`);
+  const alone = DECOR.map((key) => facesWith([key]) - none), every = facesWith(DECOR);
+  const among = DECOR.map((key) => {
+    const others = DECOR.filter((k) => k !== key && k !== HIDES[key]);
+    return facesWith([...others, key]) - facesWith(others);
+  });
+  if (![...alone, ...among].every((n) => n > 0))
+    found.push(`${name} : faces sans décor ${none}, ajoutées par ${DECOR.join(", ")} ${alone.join(", ")}, parmi les autres ${among.join(", ")}, avec tout ${every}`);
   for (const p of JSON.parse(before)) if ([...DECOR, ...Object.keys(room), "Materials"].includes(p.id)) Module.setParam(id, p.id, p.value);
   return found;
 };
@@ -180,7 +188,7 @@ if (all.includes(CHURCH)) {
       Module.setParam(id, "Belfry", belfry);
       Module.setParam(id, "Materials", materials);
       const mesh = copy(Module.meshData(id)), creased = creasedOf(id);
-      failures.push(...materialGroupFailures(label, mesh, creased, materials !== 1 ? ROMAN_MATTERS[CHURCH] : []));
+      failures.push(...materialGroupFailures(label, mesh, creased, materials !== 1 ? romanMatters(CHURCH, { doors: true, glazing: true, bells: belfry !== 2 }) : []));
       if (materials !== 1) failures.push(...romanMatterFailures(label, creased));
       failures.push(...romanTextureFailures(label, creased, materials === 2));
     }
@@ -188,10 +196,14 @@ if (all.includes(CHURCH)) {
   // Un clocher : sans lui, les contreforts tiennent tous les angles et il n'y a pas de chaîne. Un portail à
   // ressauts, assez haut pour un linteau.
   failures.push(...decorFailures(CHURCH, id, { Belfry: 0, "Portal orders": 2, "Portal width": 1.5 }));
-  // Sans charpente : ni bois, ni sa matière.
+  // Sans charpente, vantaux ni cloches : ni bois, ni sa matière.
   Module.setParam(id, "Materials", 0);
   Module.setParam(id, "Roof framing", 1);
-  failures.push(...materialGroupFailures(`${CHURCH}, Roof framing=1`, copy(Module.meshData(id)), creasedOf(id), ROMAN_MATTERS[CHURCH].filter((m) => m !== "bois")));
+  Module.setParam(id, "Door leaves", 2);
+  Module.setParam(id, "Bells", 1);
+  failures.push(...materialGroupFailures(`${CHURCH}, Roof framing=1`, copy(Module.meshData(id)), creasedOf(id), romanMatters(CHURCH, { framing: false, glazing: true })));
+  Module.setParam(id, "Door leaves", 0);
+  Module.setParam(id, "Bells", 0);
   Module.setParam(id, "Roof framing", 0);
   Module.destroyShape(id);
 } else {

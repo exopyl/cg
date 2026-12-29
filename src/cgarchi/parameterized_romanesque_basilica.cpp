@@ -34,8 +34,13 @@ const std::vector<std::string> kFramingChoices = {"Yes", "No"};
 constexpr const char *kFramingValues[] = {"oui", "non"};
 constexpr int kLastFraming = 1;
 
+// De meme pour `Door leaves` et `vantaux`.
+const std::vector<std::string> kLeafChoices = {"Open", "Closed", "None"};
+constexpr const char *kLeafValues[] = {"ouverts", "fermes", "non"};
+constexpr int kLastLeaf = 2;
+
 // De meme pour `Cornices` et `corniche`, `String courses` et `bandeaux`, `Opening surrounds` et
-// `encadrements`, `Quoins` et `chaines`.
+// `encadrements`, `Quoins` et `chaines`, `Glazing` et `vitrages`.
 const std::vector<std::string> kDecorChoices = {"Yes", "No"};
 constexpr const char *kDecorValues[] = {"oui", "non"};
 constexpr int kLastDecor = 1;
@@ -101,6 +106,8 @@ void ClampRomanesqueBasilicaSettings (Basilica::Settings &s)
 	s.stringCourses = std::clamp (s.stringCourses, 0, kLastDecor);
 	s.openingSurrounds = std::clamp (s.openingSurrounds, 0, kLastDecor);
 	s.quoins = std::clamp (s.quoins, 0, kLastDecor);
+	s.doorLeaves = std::clamp (s.doorLeaves, 0, kLastLeaf);
+	s.glazing = std::clamp (s.glazing, 0, kLastDecor);
 }
 
 shape_grammar::GrammarParameters RomanesqueBasilicaGrammarParameters (const Basilica::Settings &s)
@@ -116,6 +123,8 @@ shape_grammar::GrammarParameters RomanesqueBasilicaGrammarParameters (const Basi
 	params["bandeaux"] = kDecorValues[std::clamp (s.stringCourses, 0, kLastDecor)];
 	params["encadrements"] = kDecorValues[std::clamp (s.openingSurrounds, 0, kLastDecor)];
 	params["chaines"] = kDecorValues[std::clamp (s.quoins, 0, kLastDecor)];
+	params["vantaux"] = kLeafValues[std::clamp (s.doorLeaves, 0, kLastLeaf)];
+	params["vitrages"] = kDecorValues[std::clamp (s.glazing, 0, kLastDecor)];
 	return params;
 }
 
@@ -151,6 +160,8 @@ std::vector<Parameter> Basilica::GetParameters ()
 		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"),
 		real ("Window width"), real ("Window ratio"), real ("Clerestory sill"), real ("Aisle window sill"), real ("Window splay"),
 		real ("Portal width"), integer ("Portal orders"),
+		Parameter::MakeEnum ("Door leaves", &s.doorLeaves, kLeafChoices),
+		Parameter::MakeEnum ("Glazing", &s.glazing, kDecorChoices),
 		real ("Buttress projection"),
 		integer ("Segments"),
 		Parameter::MakeEnum ("Materials", &s.materials, kMaterialChoices),

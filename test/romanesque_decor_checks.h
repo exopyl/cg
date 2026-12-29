@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "romanesque_fitting_checks.h"
 #include "romanesque_timber_checks.h"
 
 namespace romanesque_checks
@@ -389,22 +390,46 @@ struct ClearBays
 	double      portalWidth = 0.0, portalHeight = 0.0;           // au nu exterieur
 	std::size_t tympanumRays = 0, tympanumLeaks = 0;             // au-dessus du linteau du portail ; ceux qui passent
 	double      headroom = 0.0;                                  // du passage, sous son linteau ou son cintre
+	std::size_t glazed = 0, glassLeaks = 0;                      // fenetres vitrees ; rayons qui les traversent
+	std::size_t bellBays = 0, bellRays = 0, bellStopped = 0;     // baies de cloches ; rayons, et ceux qu'une cloche ou son mouton arrete
+	std::size_t leafRays = 0, leafLeaks = 0;                     // vantaux fermes : rayons du passage, et ceux qui le traversent
+	std::size_t wayRays = 0, wayStopped = 0;                     // vantaux ouverts : le passage, puis la voie entre eux
 };
 
 // Rayons normaux au mur, a travers le jour de chaque baie jusqu'a 4 mm de ses bords et des facettes de
-// son cintre, de 0,4 m dehors a 0,1 m au-dela du mur ; aucune piece ne les arrete. Ceux de l'ouverture
+// son cintre, de 0,4 m dehors a 0,1 m au-dela du mur ; aucune piece de l'edifice ne les arrete. Dans une fenetre
+// vitree, le verre et ses barlotieres les arretent tous, et eux seuls ; dans une baie de cloches, une cloche en arrete une part ; au
+// portail, des vantaux ouverts n'en arretent aucun et laissent, au-dela du mur, une voie plus etroite de 0,2 m ; des vantaux fermes les
+// arretent tous, hors de leurs jeux de pose, joints des planches compris : ceux-la ont leurs propres rayons. Ceux de l'ouverture
 // du portail au nu exterieur s'arretent a ce nu : derriere lui sont ses ressauts ; l'imposte, qui en
 // deborde, n'y compte pas. Dans un passage a linteau, rien n'arrete ceux du dessous, tout arrete ceux du dessus.
 inline ClearBays LookThroughBays (const Model &m)
 {
 	ClearBays clear;
 	const double depth = 0.5 + m.values.at ("epaisseur"), facets = std::ceil (m.values.at ("segments") / 8.0) * 2.0;   // d'un cintre
-	std::vector<const Facet *> near;
+	const auto is = [&m] (const char *name, const char *value) { return m.choices.count (name) != 0 && m.choices.at (name) == value; };
+	struct Seen
+	{
+		const Facet *facet;
+		Fitting      kind;
+	};
+	std::vector<Seen> near;
+	std::vector<Fitting> kindOf;   // par face
+	{
+		const std::vector<Fitting> kinds = FittingsOf (m);
+		for (std::size_t i = 0; i < m.pieces.size (); ++i)
+			kindOf.insert (kindOf.end (), m.pieces[i].f.size (), kinds[i]);
+	}
+	// Dessous du faite du toit : les baies de cloches sont au-dessus.
+	const double ridge = m.values.count ("largeurClocher") != 0 ? FloorOf (m) - 0.35 : 1e9;
 	std::vector<char> impost;   // par face : celles d'une assise qui ne pose pas au sol
 	for (const Piece &p : m.pieces)
 		impost.insert (impost.end (), p.f.size (), p.terminal == kCourse && std::all_of (p.v.begin (), p.v.end (), [] (const V3 &v) { return v[2] > 1e-3; }));
-	const auto stopped = [&] (const V3 &q, const V3 &way, double reach) {
-		return std::any_of (near.begin (), near.end (), [&] (const Facet *f) {
+	const auto stopped = [&] (const V3 &q, const V3 &way, double reach, Fitting kind) {
+		return std::any_of (near.begin (), near.end (), [&] (const Seen &seen) {
+			const Facet *f = seen.facet;
+			if (seen.kind != kind)
+				return false;
 			const double speed = Dot (f->n, way);
 			if (std::fabs (speed) < 1e-6)
 				return false;
@@ -418,8 +443,8 @@ inline ClearBays LookThroughBays (const Model &m)
 			return true;
 		});
 	};
-	const auto look = [&] (const Opening &o, double reach, int across, std::size_t &rays, std::size_t &hits, double lintel = 1e9, bool imposts = true) {
-		const double r = o.width / 2.0, springing = o.height - r;
+	const auto gather = [&] (const Opening &o, double reach, bool imposts) {
+		const double r = o.width / 2.0;
 		near.clear ();
 		for (std::size_t i = 0; i < m.facets.size (); ++i)
 		{
@@ -438,42 +463,68 @@ inline ClearBays LookThroughBays (const Model &m)
 				back = std::min (back, Dot (d, o.out));
 			}
 			if (low < r && high > -r && bottom < o.height + 0.2 && top > 0.0 && front > 0.4 - reach - 1e-6 && back < 0.4)
-				near.push_back (&f);
+				near.push_back ({&f, kindOf[i]});
 		}
+	};
+	constexpr int kUp = 24;
+	// Appelle `judge (z, depart, direction)` pour chaque rayon ; `also` : abscisses de rayons en plus de la grille.
+	const auto cast = [&] (const Opening &o, int across, const auto &judge, const std::vector<double> &also = {}) {
+		const double r = o.width / 2.0, springing = o.height - r;
 		const V3 in = {-o.out[0], -o.out[1], 0.0};
 		const auto at = [&] (double u, double z, double d) {
 			return V3 {o.foot[0] + u * o.across[0] + d * o.out[0], o.foot[1] + u * o.across[1] + d * o.out[1], o.foot[2] + z};
 		};
-		constexpr int kUp = 24;
 		const double edge = 4e-3, arc = r * std::cos (3.14159265358979323846 / 2.0 / facets) - edge;
+		std::vector<double> places = also;
 		for (int i = 0; i <= across; ++i)
+			places.push_back ((r - edge) * (2.0 * i / across - 1.0) + 1.3e-6);
+		for (const double u : places)
 		{
-			const double u = (r - edge) * (2.0 * i / across - 1.0) + 1.3e-6, top = springing + std::sqrt (std::max (0.0, arc * arc - u * u));
+			if (std::fabs (u) > r - edge + 1e-5)
+				continue;
+			const double top = springing + std::sqrt (std::max (0.0, arc * arc - u * u));
 			for (int j = 0; j <= kUp; ++j)
 			{
 				const double z = edge + (top - 2.0 * edge) * j / kUp;
-				const bool hit = stopped (at (u, z, 0.4), in, reach);
-				if (z > lintel)
-				{
-					++clear.tympanumRays;
-					clear.tympanumLeaks += hit ? 0 : 1;
-					continue;
-				}
-				++rays;
-				hits += hit ? 1 : 0;
+				judge (z, at (u, z, 0.4), in);
 			}
 		}
+	};
+	const auto look = [&] (const Opening &o, double reach, int across, std::size_t &rays, std::size_t &hits, double lintel = 1e9, bool imposts = true) {
+		gather (o, reach, imposts);
+		cast (o, across, [&] (double z, const V3 &q, const V3 &in) {
+			const bool hit = stopped (q, in, reach, Fitting::Structure);
+			if (z > lintel)
+			{
+				++clear.tympanumRays;
+				clear.tympanumLeaks += hit ? 0 : 1;
+				return;
+			}
+			++rays;
+			hits += hit ? 1 : 0;
+		});
 	};
 	for (const Opening &o : OpeningsOf (m))
 	{
 		++clear.bays;
 		look (o, depth, 12, clear.rays, clear.stopped);
+		const bool bells = o.foot[2] > ridge;
+		const bool glass = std::any_of (near.begin (), near.end (), [] (const Seen &s) { return s.facet->matter == Matter::Glass; });
+		clear.bellBays += bells ? 1 : 0;
+		clear.glazed += glass ? 1 : 0;
+		cast (o, 12, [&] (double, const V3 &q, const V3 &in) {
+			clear.glassLeaks += glass && !stopped (q, in, depth, Fitting::Glazing) ? 1 : 0;
+			const bool bell = stopped (q, in, depth, Fitting::Bells);
+			clear.bellRays += bells ? 1 : 0;
+			clear.bellStopped += bells && bell ? 1 : 0;
+			clear.stopped += (!bells && bell) || stopped (q, in, depth, Fitting::Door) || (bells && stopped (q, in, depth, Fitting::Glazing)) ? 1 : 0;
+		});
 		// Au-dessus de la clef : un claveau a moins de 5 cm devant le nu.
-		std::vector<const Facet *> stones;
-		std::copy_if (near.begin (), near.end (), std::back_inserter (stones), [] (const Facet *f) { return f->terminal == kVoussoir; });
+		std::vector<Seen> stones;
+		std::copy_if (near.begin (), near.end (), std::back_inserter (stones), [] (const Seen &s) { return s.facet->terminal == kVoussoir; });
 		near.swap (stones);
 		const V3 above = {o.foot[0] + 1.3e-3 * o.across[0] + 0.05 * o.out[0], o.foot[1] + 1.3e-3 * o.across[1] + 0.05 * o.out[1], o.foot[2] + o.height + 0.03};
-		clear.unframed += stopped (above, {-o.out[0], -o.out[1], 0.0}, 0.05) ? 0 : 1;
+		clear.unframed += stopped (above, {-o.out[0], -o.out[1], 0.0}, 0.05, Fitting::Structure) ? 0 : 1;
 	}
 	const Portal portal = PortalOf (m);
 	clear.portalWidth = portal.mouth.width;
@@ -486,6 +537,53 @@ inline ClearBays LookThroughBays (const Model &m)
 	clear.headroom = std::min (lintel, portal.passage.height);
 	look (portal.mouth, 0.4 - 1e-3, 60, clear.portalRays, clear.portalStopped, 1e9, false);
 	look (portal.passage, depth, 12, clear.portalRays, clear.portalStopped, lintel);
+	if (is ("vantaux", "ouverts"))
+	{
+		// Jusqu'au parement interieur, tout le passage ; au-dela, sur la longueur d'un vantail, la voie.
+		Opening whole = portal.passage, way = whole;
+		way.width -= 0.2;
+		way.height = clear.headroom;
+		const double leaf = depth + portal.passage.width / 2.0;
+		gather (whole, depth - 0.1, true);
+		cast (whole, 12, [&] (double, const V3 &q, const V3 &in) {
+			++clear.wayRays;
+			clear.wayStopped += stopped (q, in, depth - 0.1, Fitting::Door) ? 1 : 0;
+		});
+		gather (way, leaf, true);
+		cast (way, 12, [&] (double, const V3 &q, const V3 &in) {
+			++clear.wayRays;
+			clear.wayStopped += stopped (q, in, leaf, Fitting::Door) ? 1 : 0;
+		});
+	}
+	if (is ("vantaux", "fermes"))
+	{
+		// Hors des jeux de pose : 10 mm au pourtour, 15 mm au sol, 8 mm entre les planches des deux vantaux, et des 3 mm dont les
+		// languettes s'arretent avant les bouts des planches. Un rayon a 1 mm de chaque bord des bois.
+		std::vector<double> edges;
+		std::size_t first = 0;
+		for (const Piece &p : m.pieces)
+		{
+			if (kindOf[first] == Fitting::Door && m.facets[first].matter == Matter::Timber)
+			{
+				const Bounds b = BoundsOf (p);
+				for (const double y : {b.lo[1], b.hi[1]})
+					for (const double beside : {-1e-3, 1e-3})
+						edges.push_back (y + beside);
+			}
+			first += p.f.size ();
+		}
+		Opening shut = portal.passage;
+		shut.foot[2] += 0.015;
+		shut.width -= 0.03;
+		shut.height = clear.headroom - 0.03;
+		gather (shut, depth, true);
+		cast (shut, 24, [&] (double, const V3 &q, const V3 &in) {
+			if (std::fabs (q[1]) < 3.1e-3)
+				return;
+			++clear.leafRays;
+			clear.leafLeaks += stopped (q, in, depth, Fitting::Door) ? 0 : 1;
+		}, edges);
+	}
 	return clear;
 }
 

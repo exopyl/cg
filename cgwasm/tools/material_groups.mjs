@@ -63,17 +63,35 @@ export function materialGroupFailures(label, plain, creased, names) {
 export const CHURCH = "Romanesque Church";
 export const BASILICA = "Romanesque Basilica";
 
-// Ordre de première rencontre : le mur de nef de la basilique donne d'abord son
-// parement sous l'appentis.
+// Matières dans l'ordre de première rencontre : le mur de nef de la basilique donne d'abord son
+// parement sous l'appentis ; puis viennent la charpente, les vantaux, les vitrages et les cloches, s'ils y sont.
+export function romanMatters(name, { framing = true, doors = false, glazing = false, bells = false } = {}) {
+  const walls = name === CHURCH ? ["moellon", "enduit"] : ["enduit", "moellon"];
+  return [...new Set(["dallage", "pierre_taillee", ...walls, "tuile", ...(framing ? ["bois"] : []), ...(doors ? ["bois", "fer"] : []),
+    ...(glazing ? ["verre", "fer"] : []), ...(bells ? ["bois", "bronze", "fer"] : [])])];
+}
+
+// Aux défauts de chaque forme.
 export const ROMAN_MATTERS = {
-  [CHURCH]: ["dallage", "pierre_taillee", "moellon", "enduit", "tuile", "bois"],
-  [BASILICA]: ["dallage", "pierre_taillee", "enduit", "moellon", "tuile", "bois"],
+  [CHURCH]: romanMatters(CHURCH, { doors: true, glazing: true, bells: true }),
+  [BASILICA]: romanMatters(BASILICA),
 };
 
+// Matières sans image : une couleur unie, même dans un modèle texturé.
+const PLAIN_MATTERS = ["verre", "fer", "bronze"];
+
 // Église et basilique : le groupe `dallage` contient exactement les triangles qui ne dépassent
-// pas le sol (z = 0) ; ceux de `tuile` et de `bois` sont au-dessus de 3 m.
+// pas le sol (z = 0) ; ceux de `tuile` et de `bois` sont au-dessus de 3 m, hors du bois des vantaux, à moins
+// d'un mètre des ferrures dont la plus basse est à 0,2 m du sol.
 export function romanMatterFailures(label, creased) {
-  const failures = [];
+  const failures = [], corner = (c, k) => creased.positions[3 * creased.indices[c] + k];
+  const low = [Infinity, Infinity], high = [-Infinity, -Infinity];
+  creased.groups.forEach((g, i) => {
+    if (creased.materials[i]?.name !== "fer") return;
+    for (let c = g.start; c < g.start + g.count; c++)
+      if (corner(c, 2) < 1) for (const k of [0, 1]) { low[k] = Math.min(low[k], corner(c, k)); high[k] = Math.max(high[k], corner(c, k)); }
+  });
+  const byDoor = (c) => [0, 1, 2].every((j) => [0, 1].every((k) => corner(c + j, k) > low[k] - 1 && corner(c + j, k) < high[k] + 1));
   creased.groups.forEach((g, i) => {
     const name = creased.materials[i]?.name;
     let wrong = 0;
@@ -81,10 +99,10 @@ export function romanMatterFailures(label, creased) {
       const z = [0, 1, 2].map((k) => creased.positions[3 * creased.indices[c + k] + 2]);
       // Ni le pied d'un mur, dans le plan du sol, ni celui des murs à arcades, pris
       // jusqu'à 0,1 m dans la dalle épaisse de 0,2 m, ne sont du dallage.
-      const low = Math.min(...z), sunk = low < -1e-4 && low > -0.15;
+      const foot = Math.min(...z), sunk = foot < -1e-4 && foot > -0.15;
       const paving = Math.max(...z) <= 1e-4 && !sunk && creased.normals[3 * creased.indices[c] + 2] > -0.5;
       if (name === "dallage" ? Math.max(...z) > 1e-4 : paving) wrong++;
-      else if ((name === "tuile" || name === "bois") && Math.min(...z) < 3) wrong++;
+      else if ((name === "tuile" || (name === "bois" && !byDoor(c))) && foot < 3) wrong++;
     }
     if (wrong > 0) failures.push(`${label} : ${wrong} triangle(s) mal rangé(s) dans « ${name} »`);
   });
@@ -92,14 +110,14 @@ export function romanMatterFailures(label, creased) {
 }
 
 // Église et basilique, `Materials` = `Textured` : un couple d'UV fini par sommet et un
-// PNG par matériau. Sinon : ni UV ni image.
+// PNG par matériau, ou sa couleur pour une matière sans image. Sinon : ni UV ni image.
 export function romanTextureFailures(label, creased, textured) {
   const { uvs, nv, materials } = creased, failures = [];
   if (uvs?.length !== (textured ? 2 * nv : 0)) return [`${label} : ${uvs?.length} composantes d'UV pour ${nv} sommets`];
   if (uvs.some((x) => !Number.isFinite(x))) failures.push(`${label} : UV non finie`);
   for (const m of materials) {
     const png = m.kind === "image" && m.mime === "image/png" && [0x89, 0x50, 0x4e, 0x47].every((b, i) => m.bytes[i] === b);
-    if (textured ? !png : m.kind !== "color") failures.push(`${label} : « ${m.name} » de genre ${m.kind}`);
+    if (textured && !PLAIN_MATTERS.includes(m.name) ? !png : m.kind !== "color") failures.push(`${label} : « ${m.name} » de genre ${m.kind}`);
     if (![m.r, m.g, m.b].every((c) => c > 0 && c < 1)) failures.push(`${label} : « ${m.name} » sans teinte`);
   }
   return failures;
@@ -227,7 +245,14 @@ function selfTest() {
     ["église, tuile basse", romanMatterFailures("", stack([0, 2, 9], ["dallage", "tuile", "tuile"])), 1],
     ["église, charpente en place", romanMatterFailures("", stack([0, 5, 9], ["dallage", "bois", "tuile"])), 0],
     ["église, bois à hauteur d'homme", romanMatterFailures("", stack([0, 2, 9], ["dallage", "bois", "tuile"])), 1],
+    ["église, vantail", romanMatterFailures("", stack([0, 0.2, 9, 0.3], ["dallage", "bois", "tuile", "fer"])), 0],
+    ["église, bois bas sans ferrure proche", romanMatterFailures("", stack([0, 0.2, 9, 3.3], ["dallage", "bois", "tuile", "fer"])), 1],
+    ["matières de l'église", ROMAN_MATTERS[CHURCH].slice(5).join() === "bois,fer,verre,bronze" ? [] : ["ordre"], 0],
+    ["matières de la basilique, vitrages seuls, sans charpente", romanMatters(BASILICA, { framing: false, glazing: true }).slice(5).join() === "verre,fer" ? [] : ["ordre"], 0],
     ["église texturée", romanTextureFailures("", textured, true), 0],
+    ["église texturée, verre uni", romanTextureFailures("", { ...textured, materials: [image, { ...image, name: "verre", kind: "color" }] }, true), 0],
+    ["église texturée, verre avec image", romanTextureFailures("", { ...textured, materials: [{ ...image, name: "verre" }] }, true), 1],
+    ["église texturée, tuile unie", romanTextureFailures("", { ...textured, materials: [{ ...image, kind: "color" }] }, true), 1],
     ["église texturée, sans UV", romanTextureFailures("", { ...textured, uvs: [] }, true), 1],
     ["église texturée, UV non finie", romanTextureFailures("", { ...textured, uvs: [NaN, 0] }, true), 1],
     ["église texturée, image illisible", romanTextureFailures("", { ...textured, materials: [{ ...image, bytes: [0, 0, 0, 0] }] }, true), 1],

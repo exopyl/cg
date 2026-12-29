@@ -28,7 +28,7 @@ MATTERS = ["bois", "dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
 # et solins), 2 dosserets et 1 tailloir par pile libre, 2 contreforts par ligne.
 # Charpente, avec C = arrondi(longueur / 0,5) chevrons par versant : nef, 9 par ferme, 5 et
 # 2 C ; par bas-cote, 4 par demi-ferme, 3 et C. Decor : 206 pieces de corniche, 50 de bandeau,
-# 25 par fenetre encadree, 40 pierres d'angle ; sous la corniche, les 10 fenetres des bas-cotes sont nues.
+# 25 par fenetre encadree, 40 pierres d'angle ; 23 par vantail, avec ses gonds, 4 par fenetre vitree ; sous la corniche, les 10 fenetres des bas-cotes sont nues.
 PIECES = {
     (): 50 + 287,
     ("charpente=non",): 50,
@@ -41,6 +41,9 @@ PIECES = {
     ("encadrements=oui",): 50 + 287 + 28 * 25,
     ("chaines=oui",): 50 + 287 + 40,
     ("corniche=oui", "encadrements=oui"): 50 + 287 + 206 + 18 * 25,
+    ("vantaux=ouverts",): 50 + 287 + 2 * 23,
+    ("vantaux=fermes",): 50 + 287 + 2 * 23,
+    ("vitrages=oui",): 50 + 287 + 28 * 4,
 }
 # Encombrement aux defauts, en metres (romanesque_basilica_implementation.md, par. 2).
 BOUNDS = ([-14.4, -11.0, -0.2], [18.8, 11.0, 15.36])
@@ -107,6 +110,8 @@ def main() -> int:
             code, j = run(exe, args.timeout, glb, params)
             doc = document(glb)
             matters = [m for m in MATTERS if m != "bois" or "charpente=non" not in params]
+            matters += ["fer"] if any(p.startswith(("vantaux=", "vitrages=")) for p in params) else []
+            matters = sorted(matters + (["verre"] if "vitrages=oui" in params else []))
             check("%s %s : %d pieces, %d matieres" % (GRAMMAR, " ".join(params), pieces, len(matters)),
                   code == 0 and j.get("ok") is True and j.get("grammar") == GRAMMAR and j.get("pieces") == pieces
                   and j.get("faces", 0) > 0 and primitive_materials(doc) == matters,

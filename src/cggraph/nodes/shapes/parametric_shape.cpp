@@ -233,7 +233,10 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "ou ils rencontreraient une baie, un toit ou un contrefort. Portal "
 		  "columns et Tympanum : colonnettes et archivoltes des ressauts, sans "
 		  "effet si Portal orders = 0 ; linteau et tympan, omis s'ils laissaient "
-		  "moins de 1,9 m de passage" },
+		  "moins de 1,9 m de passage. Door leaves : vantaux de bois ferres, ouverts "
+		  "vers l'interieur, omis s'ils n'ont pas la place de pivoter. Glazing : "
+		  "vitrages opaques et barlotieres. Bells : cloches de bronze et, dans la "
+		  "tour, leur plancher et leur beffroi, sans effet si Belfry = None" },
 		{ "shape.romanesque.basilica", "Basilique romane",
 		  SHAPE_CAVEAT_COMMON " Derivee de la grammaire embarquee "
 		  "romanesque-basilica/v2, en metres : nef a grandes arcades, deux "
@@ -244,7 +247,9 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "maillage VIDE (LastError), pas une exception. Pieces fermees qui se "
 		  "touchent ou se penetrent, sans union ; Cornices, String courses, "
 		  "Opening surrounds et Quoins, a No par defaut : corniches a modillons, "
-		  "bandeaux, encadrements des fenetres et chaines d'angle de pierre" }
+		  "bandeaux, encadrements des fenetres et chaines d'angle de pierre ; Door "
+		  "leaves et Glazing, de meme a None et No : vantaux de bois ferres, "
+		  "vitrages opaques et barlotieres" }
 	};
 	return notes;
 }

@@ -10,6 +10,7 @@
 //       ferme, ou contrainte de la grammaire ;
 //   charpente : cotes, place des bois, dosserets sous les entraits ;
 //   decor de pierre : cotes, appui sur les murs, baies degagees, pieces omises ;
+//   vantaux et vitrages : cotes, tenue, passage ; ils n'ajoutent que leurs pieces ;
 //   catalogue et enveloppe.
 
 #include <gtest/gtest.h>
@@ -38,6 +39,8 @@
 #include "../src/cgmesh/parametric_catalog.h"
 #include "romanesque_matter_checks.h"
 #include "romanesque_decor_checks.h"
+#include "romanesque_fitting_checks.h"
+#include "romanesque_fitting_measures.h"
 #include "romanesque_timber_checks.h"
 
 namespace sg = cgarchi::shape_grammar;
@@ -937,6 +940,93 @@ TEST (TEST_cgarchi_romanesque_basilica, a_decor_piece_without_room_is_left_out)
 	EXPECT_GT (corbels, all - 40);
 }
 
+// Vantaux et vitrages, a non par defaut : ils n'ajoutent que leurs pieces ; cotes du registre, tenue, passage. Leurs
+// vantaux sont cintres, la basilique n'ayant ni linteau ni tympan.
+TEST (TEST_cgarchi_romanesque_basilica, the_doors_and_the_glazing_are_measured_and_only_add_their_pieces)
+{
+	struct Case
+	{
+		sg::GrammarParameters params;
+		rc::Pose              pose;
+		std::size_t           windows;
+	};
+	const std::vector<Case> cases = {
+		{{{"vantaux", "ouverts"}}, rc::Pose::Folded, 28},
+		{{{"vantaux", "fermes"}, {"portail", "0.8"}, {"fenetre", "1.2"}, {"elancement", "1.6"}}, rc::Pose::Closed, 28},
+		{{{"vantaux", "ouverts"}, {"portail", "3.2"}, {"largeur", "5.4"}, {"abside", "4"}, {"fenetresAbside", "0"}, {"ressauts", "0"}, {"dosseret", "0"}, {"imposte", "0"}}, rc::Pose::Square, 25},
+		{{{"vantaux", "ouverts"}, {"ressauts", "3"}, {"epaisseur", "0.76"}, {"fenetresAbside", "0"}, {"travees", "2"}}, rc::Pose::Folded, 13},
+	};
+	for (const Case &c : cases)
+	{
+		SCOPED_TRACE (Text (c.params));
+		sg::GrammarParameters params = c.params;
+		params["vitrages"] = "oui";
+		const Model m = ModelOf (params), cut = rc::StructureOf (m);
+		params["vantaux"] = params["vitrages"] = "non";
+		const Model bare = ModelOf (params);
+		ASSERT_EQ (cut.pieces.size (), bare.pieces.size ());
+		for (std::size_t i = 0; i < cut.pieces.size (); ++i)
+			EXPECT_TRUE (cut.pieces[i].v == bare.pieces[i].v && cut.pieces[i].f == bare.pieces[i].f && cut.matters[i] == bare.matters[i]) << i;
+		EXPECT_EQ (static_cast<int> (rc::PoseOf (m)), static_cast<int> (c.pose));
+		rc::ExpectDoors (m, rc::PortalOf (m), c.pose);
+		EXPECT_EQ (rc::ExpectGlazing (m, rc::OpeningsOf (m)), c.windows);
+		const rc::FittingFaults faults = rc::FittingFaultsOf (m);
+		EXPECT_EQ (faults.Bad (), 0u) << faults.Text ();
+		const rc::ClearBays clear = rc::LookThroughBays (m);
+		EXPECT_EQ (clear.glazed, c.windows);
+		EXPECT_EQ (clear.stopped + clear.portalStopped + clear.glassLeaks + clear.leafLeaks + clear.wayStopped, 0u);
+		EXPECT_LT (rc::CoplanarOverlap (m.pieces), 1e-3);
+		EXPECT_EQ (rc::UnmirroredMatters (m).bad, rc::UnmirroredMatters (bare).bad);   // les appuis gauches de l'abside, sans plus
+		for (const rc::Piece &p : m.pieces)
+			EXPECT_EQ (rc::Defect (p), "") << p.terminal;
+	}
+}
+
+// Course des vantaux entre les premieres piles, leurs dosserets et leurs tailloirs, sous la premiere ferme : chaque pose rendue est
+// libre de bout en bout, chaque pose ecartee rencontre l'un d'eux.
+TEST (TEST_cgarchi_romanesque_basilica, an_open_leaf_swings_clear_of_the_piers)
+{
+	const sg::GrammarParameters narrow = {{"portail", "4"}, {"largeur", "4.4"}, {"travee", "2.4"}, {"pile", "0.9"}, {"abside", "2.5"}, {"fenetre", "0.4"}, {"charpente", "non"}};
+	const sg::GrammarParameters imposts = {{"portail", "4"}, {"ressauts", "0"}, {"epaisseur", "0.6"}, {"largeur", "8.2"}, {"travee", "2.1"}, {"travees", "3"}, {"pile", "0.7"}, {"imposte", "0.3"}, {"dosseret", "0.5"}, {"naissance", "3"}, {"hauteur", "14"},
+	                                       {"appuiHaut", "10"}, {"hauteurBasCote", "5"}, {"fenetre", "0.3"}, {"abside", "3"}, {"hauteurAbside", "4"}, {"fenetresAbside", "0"}};
+	const sg::GrammarParameters pilasters = {{"largeur", "4"}, {"basCote", "4.62"}, {"travee", "2.23"}, {"travees", "2"}, {"pile", "1.22"}, {"epaisseur", "0.96"}, {"hauteur", "12.69"}, {"hauteurBasCote", "5.94"}, {"pente", "0.56"}, {"naissance", "1.31"},
+	                                         {"dosseret", "0.4"}, {"imposte", "0"}, {"abside", "3"}, {"hauteurAbside", "4"}, {"fenetresAbside", "1"}, {"fenetre", "0.257"}, {"appuiHaut", "10.38"}, {"appuiBasCote", "1.44"}, {"portail", "3.338"}, {"ressauts", "3"},
+	                                         {"saillie", "0"}, {"segments", "32"}};
+	const sg::GrammarParameters low = {{"portail", "4"}, {"ressauts", "0"}, {"epaisseur", "0.6"}, {"largeur", "4.4"}, {"travee", "2.4"}, {"pile", "0.9"}, {"dosseret", "0"}, {"imposte", "0"}, {"naissance", "2"}, {"abside", "2"}, {"hauteurAbside", "3"},
+	                                   {"fenetresAbside", "0"}, {"fenetre", "0.15"}, {"elancement", "1"}, {"ebrasement", "1"}, {"pente", "0.2"}, {"charpente", "non"}, {"hauteurBasCote", "4.5"}, {"appuiBasCote", "3"}, {"appuiHaut", "8.1"},
+	                                   {"hauteur", "8.5"}};
+	const auto with = [] (sg::GrammarParameters params, const sg::GrammarParameters &more) {
+		for (const auto &[name, value] : more)
+			params[name] = value;
+		return params;
+	};
+	struct Case
+	{
+		sg::GrammarParameters params;
+		std::string           pose;
+	};
+	const std::vector<Case> cases = {
+		{{}, "rabattu"},
+		{narrow, "omis"},                                               // d'equerre, il rencontrerait les tailloirs
+		{with (narrow, {{"dosseret", "0"}, {"imposte", "0"}}), "equerre"},
+		{imposts, "equerre"},                                           // rabattu, il rencontrerait un tailloir au passage
+		{with (imposts, {{"imposte", "0"}, {"dosseret", "0"}}), "rabattu"},
+		{pilasters, "equerre"},                                         // le dosseret, plus etroit que la pile, lui laisse la place
+		{with (pilasters, {{"travee", "2.1"}}), "omis"},                // plus pres, le dosseret seul l'arrete
+		{low, "equerre"},                                               // 0,6 m sous le toit
+	};
+	for (const Case &c : cases)
+	{
+		SCOPED_TRACE (Text (c.params));
+		const Model m = ModelOf (with (c.params, {{"vantaux", "ouverts"}})), shut = ModelOf (with (c.params, {{"vantaux", "fermes"}}));
+		const std::string pose = rc::FittingCount (m, rc::Fitting::Door) == 0 ? "omis" : rc::PoseOf (m) == rc::Pose::Folded ? "rabattu" : "equerre";
+		EXPECT_EQ (pose, c.pose);
+		rc::ExpectRoomForLeaves (m, shut);
+		EXPECT_EQ (rc::FittingFaultsOf (m).Bad (), 0u) << rc::FittingFaultsOf (m).Text ();
+	}
+	EXPECT_TRUE (rc::LeafSweep (ModelOf (with (imposts, {{"vantaux", "fermes"}}))).Clash (0.0, 180.0));
+}
+
 // Une arcade ouverte jusqu'au sol, une fenetre haute et une fenetre de bas-cote par
 // travee de chaque cote ; une pile pleine entre deux arcades.
 TEST (TEST_cgarchi_romanesque_basilica, one_arcade_and_two_windows_per_bay)
@@ -1023,6 +1113,9 @@ TEST (TEST_cgarchi_romanesque_basilica, each_parameter_has_a_measured_effect)
 		{"bandeaux", "oui", [&] (const Pieces &p) { return static_cast<double> (rc::DecorCount (p, rc::kMoulding)); }, 0, 3 + 2 * 21 + 4},
 		{"encadrements", "oui", [&] (const Pieces &p) { return static_cast<double> (rc::DecorCount (p, rc::kJambStone)); }, 0, 280},
 		{"chaines", "oui", [&] (const Pieces &p) { return static_cast<double> (rc::DecorCount (p, rc::kQuoin)); }, 0, 40},
+		{"vantaux", "ouverts", [&] (const Pieces &p) { const Pieces q = Of (p, rc::kPanel); return q.empty () ? 0.0 : lo (q[0], 0); }, 0, -13.0 + 0.084},
+		{"vantaux", "fermes", [&] (const Pieces &p) { const Pieces q = Of (p, rc::kPanel); return q.empty () ? 0.0 : lo (q[0], 0); }, 0, -13.0 - 0.079},
+		{"vitrages", "oui", [&] (const Pieces &p) { return static_cast<double> (rc::DecorCount (p, rc::kPanel)); }, 0, 28 * 4},
 		{"materiaux", "non", [&] (const Pieces &p) { const auto &v = p[kSouthNave].v; return static_cast<double> (std::count_if (v.begin (), v.end (), [] (const rc::V3 &q) { return Near (q[2], 8.54); })); }, 2, 0},
 		{"segments", "160", [&] (const Pieces &p) { return p[kCrown].f.size () > 5000 ? 1.0 : 0.0; }, 0, 1},
 	};
@@ -1292,7 +1385,7 @@ std::vector<DomainCase> DomainCases ()
 		for (const float value : {r.min, r.max})
 		{
 			Basilica::Settings s;
-			s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = 0;
+			s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = s.doorLeaves = s.glazing = 0;
 			s.*r.field = value;
 			cases.push_back ({s, r.name});
 		}
@@ -1326,6 +1419,8 @@ std::vector<DomainCase> DomainCases ()
 		s.stringCourses = i % 7 < 4 ? 0 : 1;
 		s.openingSurrounds = i % 6 < 5 ? 0 : 1;
 		s.quoins = i % 11 < 10 ? 0 : 1;
+		s.doorLeaves = i % 8 == 7 ? 2 : i % 3 == 2 ? 1 : 0;
+		s.glazing = i % 9 < 7 ? 0 : 1;
 		cgarchi::ClampRomanesqueBasilicaSettings (s);
 		cases.push_back ({s, "tirage " + std::to_string (i)});
 	}
@@ -1343,34 +1438,37 @@ class RomanesqueBasilicaDomain : public testing::TestWithParam<std::size_t>
 
 TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_constraint)
 {
-	std::size_t meshes = 0, refusals = 0, framed = 0, decorated = 0, framings = 0, timberRefusals = 0;
+	std::size_t meshes = 0, refusals = 0, framed = 0, decorated = 0, framings = 0, timberRefusals = 0, open = 0, omitted = 0, glazed = 0;
 	std::map<std::string, std::size_t> motifs;
 	const auto judge = [&] (const Basilica::Settings &s, const std::string &what) {
 		const sg::GrammarParameters params = cgarchi::RomanesqueBasilicaGrammarParameters (s);
-		Model m;
-		const Refusal r = RefusalOf ([&] { m = ModelOf (params); });
+		Model full;
+		const Refusal r = RefusalOf ([&] { full = ModelOf (params); });
 		if (!r.message.empty ())
 		{
 			EXPECT_EQ (r.category, "contrainte") << r.message << "\n" << what << " " << Text (params);
 			++refusals;
 			++motifs[r.subject];
-			// Le decor n'est jamais la cause d'un refus.
+			// Ni le decor, ni les vantaux, ni les vitrages ne sont la cause d'un refus.
 			sg::GrammarParameters bare = params;
-			bare["corniche"] = bare["bandeaux"] = bare["encadrements"] = bare["chaines"] = "non";
+			bare["corniche"] = bare["bandeaux"] = bare["encadrements"] = bare["chaines"] = bare["vantaux"] = bare["vitrages"] = "non";
 			EXPECT_EQ (RefusalOf (bare).message, r.message) << Text (params);
 			if (r.message.find ("d'une ferme") != std::string::npos || r.message.find ("demi-ferme") != std::string::npos ||
 			    r.message.find ("des entraits") != std::string::npos || r.message.find ("muraillere") != std::string::npos)
 			{
 				++timberRefusals;
-				m = ModelOf (Unconstrained (), params);
+				const Model m = ModelOf (Unconstrained (), bare);
 				EXPECT_TRUE (rc::NearBays (m, ShellOf (m), kRefusedReach, 0.02, 1) > 0 || TimberNearImpost (m)) << r.message << "\n" << what << " " << Text (params);
 			}
 			return;
 		}
 		++meshes;
-		for (const rc::Piece &p : m.pieces)
+		for (const rc::Piece &p : full.pieces)
 			EXPECT_EQ (rc::Defect (p, 1e-6), "") << p.terminal << "\n" << what << " " << Text (params);
-		EXPECT_LT (rc::CoplanarOverlap (m.pieces), 1e-2) << what << " " << Text (params);
+		EXPECT_LT (rc::CoplanarOverlap (full.pieces), 1e-2) << what << " " << Text (params);
+		const rc::FittingFaults fittings = rc::FittingFaultsOf (full);
+		EXPECT_EQ (fittings.Bad (), 0u) << fittings.Text () << "\n" << what << " " << Text (params);
+		const Model m = rc::StructureOf (full);
 		const Rise rise = RiseOf (m);
 		EXPECT_LT (rise.walls, 1e-4) << what << " " << Text (params);
 		EXPECT_LT (rise.blocks, -0.09) << what << " " << Text (params);
@@ -1384,9 +1482,24 @@ TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_c
 			EXPECT_FALSE (TimberNearImpost (m)) << what << " " << Text (params);
 			EXPECT_EQ (rc::Unsupported (m), std::vector<std::size_t> ()) << what << " " << Text (params);
 		}
-		const rc::ClearBays clear = rc::LookThroughBays (m);
+		const rc::ClearBays clear = rc::LookThroughBays (full);
 		EXPECT_EQ (clear.stopped, 0u) << what << " " << Text (params);
 		EXPECT_EQ (clear.portalStopped, 0u) << what << " " << Text (params);
+		EXPECT_EQ (clear.wayStopped + clear.leafLeaks + clear.glassLeaks, 0u) << clear.wayStopped << " " << clear.leafLeaks << " " << clear.glassLeaks << "\n" << what << " " << Text (params);
+		EXPECT_EQ (clear.glazed, s.glazing == 1 ? 0u : clear.bays - (rc::ApseGlass (full) > 0 ? 0u : static_cast<unsigned> (s.apseWindows))) << what << " " << Text (params);
+		const bool doors = rc::FittingCount (full, rc::Fitting::Door) > 0;
+		EXPECT_TRUE (s.doorLeaves == 0 || doors == (s.doorLeaves == 1)) << what << " " << Text (params);
+		if (s.glazing == 0)
+			rc::ExpectApseGlazing (full, rc::OpeningsOf (full));
+		if (s.doorLeaves == 0)
+		{
+			sg::GrammarParameters shut = params;
+			shut["vantaux"] = "fermes";
+			rc::ExpectRoomForLeaves (full, ModelOf (shut));
+		}
+		open += s.doorLeaves == 0 && doors ? 1 : 0;
+		omitted += s.doorLeaves == 0 && !doors ? 1 : 0;
+		glazed += clear.glazed > 0 ? 1 : 0;
 		framings += s.openingSurrounds == 0 && clear.unframed < clear.bays ? 1 : 0;
 		if (s.cornices == 0 || s.stringCourses == 0 || s.openingSurrounds == 0 || s.quoins == 0)
 		{
@@ -1405,6 +1518,9 @@ TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_c
 	std::printf ("balayage : %zu maillages, dont %zu avec charpente, %zu avec decor et %zu avec des encadrements, %zu refus, dont %zu de la charpente\n", meshes, framed, decorated, framings, refusals, timberRefusals);
 	for (const auto &[subject, count] : motifs)
 		std::printf ("  %s : %zu\n", subject.c_str (), count);
+	std::printf ("  vantaux ouverts %zu, omis %zu ; modeles vitres %zu\n", open, omitted, glazed);
+	EXPECT_GT (open, 5u);
+	EXPECT_GT (glazed, 9u);
 	EXPECT_GT (meshes, 14u);
 	EXPECT_GT (framed, 9u);
 	EXPECT_GT (decorated, 9u);
@@ -1511,7 +1627,7 @@ TEST (TEST_cgarchi_romanesque_basilica, the_shape_carries_the_matters_of_the_pie
 	const Mesh &mesh = *basilica.GetMesh ();
 	const Model m = ModelOf ({});
 	ASSERT_EQ (mesh.GetNFaces (), m.facets.size ());
-	EXPECT_EQ (mesh.GetNMaterials (), cgarchi::romanesque::kMatters.size ());
+	EXPECT_EQ (mesh.GetNMaterials (), 6u);   // ni verre, ni fer sans vantaux ni vitrages, et jamais de bronze
 	std::size_t wrong = 0;
 	for (unsigned f = 0; f < mesh.GetNFaces (); ++f)
 	{

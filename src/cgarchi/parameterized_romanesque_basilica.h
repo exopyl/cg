@@ -47,6 +47,8 @@ namespace cgarchi
 //   Window splay         ebrasement       1 .. 2,5      defaut 1,7
 //   Portal width         portail          0,8 .. 4 m    defaut 2
 //   Portal orders        ressauts         0 .. 3        defaut 2
+//   Door leaves          vantaux          Open (ouverts), Closed (fermes), None (non) ; defaut None
+//   Glazing              vitrages         Yes (oui), No (non) ; defaut No
 //   Buttress projection  saillie          0 .. 1 m      defaut 0,3 ; 0 : aucun
 //   Segments             segments         32 .. 512     defaut 96
 //   Materials            materiaux        Yes (oui), No (non), Textured (textures)
@@ -67,11 +69,16 @@ namespace cgarchi
 // bas-cotes. Une piece qui rencontrerait une baie, un toit ou une autre piece est omise ;
 // aucun reglage n'est refuse a cause d'elles.
 //
-// Materials = Yes : chaque face porte l'un des six materiaux de
+// Door leaves : deux vantaux de bois au portail, sous son cintre. Open : rabattus contre
+// le mur interieur ou, faute de place, d'equerre avec lui ; omis s'ils n'ont place ni l'un ni l'autre. Glazing = Yes :
+// un vitrage opaque et ses barlotieres dans chaque fenetre ; celles de l'abside n'en ont pas si son mur est
+// trop courbe pour un panneau plan.
+//
+// Materials = Yes : chaque face porte l'un des materiaux de
 // romanesque_materials.h, en couleur unie. No : aucun materiau, modele uni.
 // Textured : ceux de Yes, sur la meme geometrie, avec des coordonnees de texture
-// (romanesque_uv.h) et les images enregistrees par RegisterMatterImages ; sans elles, les
-// couleurs unies. Le volume est toujours le meme ; de Yes ou Textured a No,
+// (romanesque_uv.h) et les images enregistrees par RegisterMatterImages ; sans elles, et pour
+// le verre et le fer, les couleurs unies. Le volume est toujours le meme ; de Yes ou Textured a No,
 // trois parements sont decoupes autrement (les murs de nef et le mur est).
 //
 // Un reel est ecrit par ShortestFloatText (parameterized_tholos.h) : aux defauts,
@@ -117,6 +124,8 @@ public:
 		int   stringCourses      = 1;     // 0 : oui, 1 : non
 		int   openingSurrounds   = 1;     // 0 : oui, 1 : non
 		int   quoins             = 1;     // 0 : oui, 1 : non
+		int   doorLeaves         = 2;     // 0 : ouverts, 1 : fermes, 2 : non
+		int   glazing            = 1;     // 0 : oui, 1 : non
 		int   materials          = 0;     // 0 : oui, 1 : non, 2 : textures
 	};
 

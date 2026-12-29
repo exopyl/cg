@@ -43,12 +43,15 @@ namespace cgarchi
 //   Portal orders        ressauts         0 .. 3        defaut 2
 //   Portal columns       colonnettes      Yes (oui), No (non)
 //   Tympanum             tympan           Yes (oui), No (non)
+//   Door leaves          vantaux          Open (ouverts), Closed (fermes), None (non)
+//   Glazing              vitrages         Yes (oui), No (non)
 //   Buttress projection  saillie          0 .. 1 m      defaut 0,3 ; 0 : aucun ;
 //                                         entre 0 et 0,01 : portee a 0,01
 //   Belfry               clocher          Bell gable (mur), Tower (tour), None (aucun)
 //   Bell openings        baies            1 .. 3        defaut 2
 //   Bell opening width   baie             0,3 .. 2 m    defaut 0,8
 //   Belfry width         largeurClocher   0 .. 12 m     defaut 0 (deduite des baies)
+//   Bells                cloches          Yes (oui), No (non)
 //   Segments             segments         32 .. 512     defaut 96
 //   Materials            materiaux        Yes (oui), No (non), Textured (textures)
 //
@@ -70,11 +73,17 @@ namespace cgarchi
 // passage n'a plus que les trois quarts de sa hauteur, et l'un et l'autre sont omis s'il lui
 // restait moins de 1,9 m (Portal width sous 1,27 m environ).
 //
-// Materials = Yes : chaque face porte l'un des six materiaux de
+// Door leaves : deux vantaux de bois au portail, sous le linteau ou sous le cintre. Open : rabattus contre
+// le mur interieur ou, faute de place, d'equerre avec lui ; omis s'ils n'ont place ni l'un ni l'autre. Glazing = Yes :
+// un vitrage opaque et ses barlotieres dans chaque fenetre ; celles de l'abside n'en ont pas si son mur est
+// trop courbe pour un panneau plan. Bells = Yes : une cloche par baie du clocher-mur ou d'une
+// face de la tour, avec le plancher et le beffroi de celle-ci ; sans effet si Belfry = None.
+//
+// Materials = Yes : chaque face porte l'un des materiaux de
 // romanesque_materials.h, en couleur unie. No : aucun materiau, modele uni.
 // Textured : ceux de Yes, sur la meme geometrie, avec des coordonnees de texture
-// (romanesque_uv.h) et les images enregistrees par RegisterMatterImages ; sans elles, les
-// couleurs unies. Le volume est toujours le meme ; de Yes ou Textured a No,
+// (romanesque_uv.h) et les images enregistrees par RegisterMatterImages ; sans elles, et pour
+// le verre, le fer et le bronze, les couleurs unies. Le volume est toujours le meme ; de Yes ou Textured a No,
 // deux parements sont decoupes autrement (convention RM-20).
 //
 // Bell openings, Bell opening width et Belfry width sont sans effet si Belfry =
@@ -122,6 +131,9 @@ public:
 		int   quoins             = 0;     // 0 : oui, 1 : non
 		int   portalColumns      = 0;     // 0 : oui, 1 : non
 		int   tympanum           = 0;     // 0 : oui, 1 : non
+		int   doorLeaves         = 0;     // 0 : ouverts, 1 : fermes, 2 : non
+		int   glazing            = 0;     // 0 : oui, 1 : non
+		int   bells              = 0;     // 0 : oui, 1 : non
 		int   materials          = 0;     // 0 : oui, 1 : non, 2 : textures
 	};
 

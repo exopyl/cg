@@ -13,7 +13,7 @@
 # facade, mur est, abside (mur, couronnement), dosserets et tailloirs, contreforts,
 # toit de la nef, appentis et solins (sud, nord), charpente (nef, bas-cote sud,
 # bas-cote nord), decor de pierre (corniches, bandeaux, encadrements des fenetres,
-# chaines d'angle).
+# chaines d'angle), vantaux, vitrages.
 
 grammar romanesque-basilica/v2
 uses roman
@@ -46,6 +46,8 @@ param corniche enum { oui, non } = non "corniches a modillons sous l'egout de la
 param bandeaux enum { oui, non } = non "bandeaux de pierre a l'appui des fenetres"
 param encadrements enum { oui, non } = non "encadrements de pierre taillee, jambages et arc a claveaux, autour des fenetres"
 param chaines enum { oui, non } = non "chaines de pierre aux angles des murs que n'occupe pas un contrefort"
+param vantaux enum { ouverts, fermes, non } = non "vantaux de bois a pentures de fer, au portail ; ouverts : omis s'ils n'ont pas la place de pivoter"
+param vitrages enum { oui, non } = non "vitrages et barlotieres de fer dans les fenetres"
 param materiaux enum { oui, non, textures } = oui "une matiere par face ; non : modele uni ; textures : avec leurs images"
 param segments int 32..512 = 96 "segments d'un tour complet, portes au multiple de 8 superieur"
 
@@ -374,6 +376,68 @@ let bandeNef = if bandeauNef then appuiHaut else 0          # dessus d'un bandea
 let bandeBas = if bandeauBasCote then appuiBasCote else 0
 let sousBande(z) = max(0, z - hBandeau)
 
+let demiPortail = portail / 2
+# Vantaux du portail (RM-56 a RM-58, RB-32). Un vantail se decrit par s, compte de sa rive vers l'autre vantail, et par la
+# profondeur q, comptee du dehors de ses planches vers ses traverses ; trois poses le placent, autour
+# d'un gond d'axe a 0,02 m en deca du parement interieur et a 0,01 m du jour, dans le nu du jambage.
+let xDedans = -xExt + epaisseur                  # parement interieur, ou pivotent les vantaux
+let jeuVantail = 0.01                # entre un vantail et le jambage, le cintre ou le linteau
+let largeurVantail = demiPortail - jeuVantail - 0.003
+let zCintreVantail = hPortail - demiPortail   # naissance du cintre d'un vantail ; son dessus, s'il est droit
+let hVantail = hPortail - jeuVantail
+let largeurPlanche = 0.2
+let nPlanches = max(2, round(largeurVantail / largeurPlanche))
+let epPlanche = 0.035
+let rainure = 0.012                  # devant la languette d'un joint, large de 0,002 m
+let epBois = 0.085                   # planche et traverse
+let hTraverse = 0.14
+let retraitTraverse = 0.03           # du bord du vantail au bout d'une traverse
+let zTraverseBasse = 0.2             # dans l'axe de la traverse, comme la suivante
+let zTraverseHaute = zCintreVantail - 0.2
+let nTraverses = 1 + max(1, round(zTraverseHaute - zTraverseBasse))
+let zTraverse(k) = zTraverseBasse + (zTraverseHaute - zTraverseBasse) * k / (nTraverses - 1)
+let nTraversesCintre = if portail >= 2 then 2 else 1
+let zTraverseCintre(k) = zCintreVantail + demiPortail * (if nTraversesCintre == 1 then 0.45 else 0.05 + 0.35 * k)
+let prisePiece = 0.003               # d'une traverse, d'une bande ou d'une barre dans ce qui la porte
+let hPenture = 0.05
+let epPenture = 0.008                # hors du bois
+let rOeil = 0.014
+let priseGond = min(0.12, 0.6 * (epaisseur - ressauts * ressaut))   # dans le jambage, sans atteindre les ressauts
+# Poses : rabattu contre le parement interieur, si le vantail peut y tourner ; sinon d'equerre ; sinon omis. Son coin le plus loin
+# du gond, avec `jeuDecor` de libre, decrit un cercle de rayon `rayonVantail` : jusqu'a 90 degres pour l'equerre, et au-dela pour l'autre.
+let axeRabattu = 0.03                # de la rive au jour
+let axeDroit = 0.04                  # de la rive au parement interieur
+let xGond = 0.02                     # du parement interieur
+let yGond = demiPortail + 0.01
+let rayonVantail = norme(largeurVantail + 0.02 + jeuDecor, 0.099 + jeuDecor)
+let rabattuVantail = yGond + rayonVantail          # au plus loin de l'axe de la nef
+let droitVantail = demiPortail + 0.008 + jeuDecor
+let hautVantail = hVantail + jeuDecor
+# Dessous d'une panne, puis du premier bois ou du toit, au-dessus d'un vantail qui va jusqu'a y.
+let sousPanne(k, y) = if y <= yPente(tPanne(yInt, k, 2) - cotePanne / 2, dPanne) + arrondi then zFaite else zFaite + sousPente(min(y, yPente(tPanne(yInt, k, 2) + cotePanne / 2, dPanne)), dPanne)
+let sousToit(y) = if avecCharpente then min(zFaite + sousPente(y, dChevron), min(sousPanne(1, y), sousPanne(2, y))) else zFaite + sousPente(y, 0)
+# Premiere pile libre : coin de son dosseret, puis de son tailloir s'il n'est pas au-dessus du vantail, comptes du parement interieur et de l'axe.
+let horsCoin(x, y, droit) = norme(max(0, x - xGond), max(0, y - yGond)) >= rayonVantail - arrondi or droit and y >= droitVantail - arrondi
+let horsPile(droit) = (dosseret == 0 or horsCoin(travee - pile / 2 + retraitDosseret, yInt - dosseret, droit)) and (imposte == 0 or hautVantail <= naissance - hTailloir + arrondi or horsCoin(travee - pile / 2 - imposte, yInt - saillieBasCote, droit))
+let sousEntrait = not avecCharpente or hautVantail <= zEntrait - hEntrait + arrondi or xGond + rayonVantail <= travee - demiEntrait + arrondi
+let placeRabattu = rabattuVantail <= yInt + arrondi and hautVantail <= sousToit(rabattuVantail) + arrondi and sousEntrait and horsPile(1 == 0)
+let placeDroit = hautVantail <= sousToit(droitVantail) + arrondi and sousEntrait and horsPile(1 == 1)
+let poseVantail = if vantaux == "non" then 0 else if vantaux == "fermes" then 1 else if placeRabattu then 2 else if placeDroit then 3 else 0
+
+# Vitrages (RM-59, RB-33) : un panneau par fenetre, au bout de la part droite de son epaisseur, et des barlotieres devant.
+let avecVitrages = vitrages == "oui"
+let epVerre = 0.01
+let priseVerre = 0.02                # dans les jambages et le cintre
+let priseBarre = 0.04
+let profondeurVerre = tableau * epaisseur - 0.02
+let hBarre = 0.03
+let epBarre = 0.012
+let pasBarres = 0.5
+let nBarres = max(1, round(hFenetre / pasBarres) - 1)
+let panneauMax = 1                   # source [T] : au-dela, un montant de fer dans l'axe
+# Un panneau plan, dans le mur courbe de l'abside : ses bords restent dans la part droite, a 0,03 m du dehors.
+let vitrageAbside = fenetresAbside > 0 and profondeurVerre - epBarre >= rAbsideExt - sqrt(rAbsideExt * rAbsideExt - (demiJour + priseBarre) * (demiJour + priseBarre)) + 0.03 - arrondi
+
 let marge = max(saillie + 0.2, 0.5)               # dalle au-dela des murs
 
 axiom Basilique
@@ -396,6 +460,8 @@ Basilique --> {
     Bandeaux
     Encadrements
     Chaines
+    Vantaux
+    Vitrages
 }
 
 Sol --> roman.sol {
@@ -959,3 +1025,182 @@ Harpe(x: num, y: num, sx: num, sy: num, lx: num, ly: num, z0: num, z1: num) --> 
 }
 
 PaireChaines(x: num, d: num, sx: num, lx: num, ly: num, z0: num, z1: num, b1: num, h1: num, b2: num, h2: num) --> Chaine(x, -d, sx, -1, lx, ly, z0, z1, b1, h1, b2, h2) Chaine(x, d, sx, 1, lx, ly, z0, z1, b1, h1, b2, h2)
+
+# Vantaux, du sud au nord.
+Vantaux : poseVantail == 1 --> {
+    Vantail("ouest", xDedans + 0.006 - epBois, -(demiPortail - jeuVantail), 1)
+    Vantail("ouest", xDedans + 0.006 - epBois, demiPortail - jeuVantail, -1)
+    Gonds
+}
+
+Vantaux : poseVantail == 2 --> {
+    Vantail("est", xDedans + 0.034 + epBois, -(demiPortail + axeRabattu), -1)
+    Vantail("est", xDedans + 0.034 + epBois, demiPortail + axeRabattu, 1)
+    Gonds
+}
+
+Vantaux : poseVantail == 3 --> {
+    Vantail("nord", epBois + 0.004 - demiPortail, xDedans + axeDroit, 1)
+    Vantail("sud", demiPortail - 0.004 - epBois, xDedans + axeDroit, 1)
+    Gonds
+}
+
+# Vantail vu sur `face`, planches a `position` : le point s est a u0 + g s le long du mur.
+Vantail(face: str, position: num, u0: num, g: num) --> {
+    for i in 0 .. nPlanches - 1 : Bois(face, position, u0, g, i * largeurVantail / nPlanches + 0.001, (i + 1) * largeurVantail / nPlanches - 0.001, 0.015, hVantail, 0, epPlanche, 1, 0)
+    for i in 1 .. nPlanches - 1 : Languette(face, position, u0, g, i * largeurVantail / nPlanches)
+    for k in 0 .. nTraverses - 1 : Traverse(face, position, u0, g, zTraverse(k))
+    for k in 1 .. nTraversesCintre : Traverse(face, position, u0, g, zTraverseCintre(k))
+    Penture(face, position, u0, g, zTraverseBasse)
+    Penture(face, position, u0, g, zTraverseHaute)
+}
+
+# Ferme le joint de deux planches, prise de 0,003 m dans l'une et l'autre, au fond d'une rainure.
+Languette(face: str, position: num, u0: num, g: num, s: num) --> Bois(face, position, u0, g, s - 0.001 - prisePiece, s + 0.001 + prisePiece, 0.015 + prisePiece, hVantail - prisePiece, rainure, epPlanche - 0.005, 1, prisePiece)
+
+Traverse(face: str, position: num, u0: num, g: num, z: num) --> Bois(face, position, u0, g, retraitTraverse, largeurVantail - retraitTraverse, z - hTraverse / 2, z + hTraverse / 2, epPlanche - prisePiece, epBois, 0, retraitTraverse)
+
+# De s0 a s1, de q0 a q1, sous le cintre du vantail, en retrait de lui.
+Bois(face: str, position: num, u0: num, g: num, s0: num, s1: num, z0: num, z1: num, q0: num, q1: num, debout: num, retrait: num) --> roman.panneau(face, "bois") {
+    position = position m
+    u0 = min(u0 + g * s0, u0 + g * s1) m
+    u1 = max(u0 + g * s0, u0 + g * s1) m
+    pied = z0 m
+    tete = z1 m
+    profondeur = q0 m
+    epaisseur = q1 - q0 m
+    axe = u0 + g * (demiPortail - jeuVantail) m
+    naissance = zCintreVantail m
+    rayon = demiPortail - jeuVantail - retrait m
+    segments = segments 1
+    debout = debout 1
+}
+
+# Bande de fer sur les planches, bande sur la traverse, qui mene a l'oeil, dans l'axe du gond.
+Penture(face: str, position: num, u0: num, g: num, z: num) --> {
+    Fer(face, position, u0 + g * 0.005, u0 + g * 0.8 * largeurVantail, z - hPenture / 2, z + hPenture / 2, -epPenture, prisePiece)
+    Fer(face, position, u0 - g * 0.02, u0 + g * 0.7 * largeurVantail, z - hPenture / 2, z + hPenture / 2, epBois - prisePiece, epBois + 0.012)
+}
+
+Fer(face: str, position: num, ua: num, ub: num, z0: num, z1: num, p0: num, p1: num) --> roman.panneau(face, "fer") {
+    position = position m
+    u0 = min(ua, ub) m
+    u1 = max(ua, ub) m
+    pied = z0 m
+    tete = z1 m
+    profondeur = p0 m
+    epaisseur = p1 - p0 m
+}
+
+# OEil d'une penture, et gond scelle dans le jambage, dessous ; les memes pour les trois poses.
+Gonds --> {
+    PaireGonds(zTraverseBasse)
+    PaireGonds(zTraverseHaute)
+}
+
+PaireGonds(z: num) --> Gond(-1, z) Gond(1, z)
+
+Gond(c: num, z: num) --> {
+    roman.tournee("fer") {
+        section = polygone u [0, rOeil, rOeil, 0] h [z - 0.045, z - 0.045, z + 0.045, z + 0.045] m
+        x = xDedans + 0.02 m
+        y = c * (demiPortail + 0.01) m
+        segments = 16 1
+    }
+    Fer("ouest", xDedans, c * (demiPortail + 0.002), c * (demiPortail + 0.018), z - 0.075, z - 0.04, -priseGond, 0.032)
+}
+
+Vitrages : avecVitrages --> {
+    for k in 0 .. travees - 1 : Vitrage("sud", -yExt, axe(k), appuiHaut)
+    for k in 0 .. travees - 1 : Vitrage("nord", yExt, axe(k), appuiHaut)
+    Vitrage("ouest", -xExt, 0, appuiHaut)
+    for k in 0 .. travees - 1 : Vitrage("sud", -yBExt, axe(k), appuiBasCote)
+    for k in 0 .. travees - 1 : Vitrage("nord", yBExt, axe(k), appuiBasCote)
+    VitragesDeBout("ouest", -xExt)
+    VitragesDeBout("est", xExt)
+    VitragesAbside
+}
+
+VitragesDeBout(face: str, position: num) --> Vitrage(face, position, -yAxeBasCote, appuiBasCote) Vitrage(face, position, yAxeBasCote, appuiBasCote)
+
+Vitrage(face: str, position: num, u: num, za: num) --> {
+    roman.panneau(face, "verre") {
+        position = position m
+        u0 = u - demiJour - priseVerre m
+        u1 = u + demiJour + priseVerre m
+        pied = za - priseVerre m
+        tete = za + hFenetre + priseVerre m
+        profondeur = profondeurVerre m
+        epaisseur = epVerre m
+        axe = u m
+        naissance = za + hFenetre - demiJour m
+        rayon = demiJour + priseVerre m
+        segments = segments 1
+    }
+    for k in 1 .. nBarres : roman.panneau(face, "fer") {
+        position = position m
+        u0 = u - demiJour - priseBarre m
+        u1 = u + demiJour + priseBarre m
+        pied = za + hFenetre * k / (nBarres + 1) - hBarre / 2 m
+        tete = za + hFenetre * k / (nBarres + 1) + hBarre / 2 m
+        profondeur = profondeurVerre - epBarre m
+        epaisseur = epBarre + prisePiece m
+        axe = u m
+        naissance = za + hFenetre - demiJour m
+        rayon = demiJour + priseBarre m
+        segments = segments 1
+    }
+    Montant(face, position, u, za)
+}
+
+# Sa face avant et son dos ne sont pas dans les plans de ceux des barlotieres qu'il croise.
+Montant(face: str, position: num, u: num, za: num) : fenetre > panneauMax --> Fer(face, position, u - hBarre / 2, u + hBarre / 2, za - priseBarre, za + hFenetre + priseBarre, profondeurVerre - epBarre + 0.003, profondeurVerre + prisePiece / 2)
+
+VitragesAbside : vitrageAbside --> for k in 0 .. fenetresAbside - 1 : VitrageAbside((k - (fenetresAbside - 1) / 2) * 180 / (fenetresAbside + 1))
+
+# Le meme, dans la fenetre de l'abside d'azimut a.
+VitrageAbside(a: num) --> {
+    roman.panneau("abside", "verre") {
+        position = rAbsideExt m
+        u0 = -demiJour - priseVerre m
+        u1 = demiJour + priseVerre m
+        pied = zAppuiAbside - priseVerre m
+        tete = zAppuiAbside + hFenetre + priseVerre m
+        profondeur = profondeurVerre m
+        epaisseur = epVerre m
+        axe = 0 m
+        naissance = zAppuiAbside + hFenetre - demiJour m
+        rayon = demiJour + priseVerre m
+        segments = segments 1
+        centre = xExt m
+        azimut = a deg
+    }
+    for k in 1 .. nBarres : roman.panneau("abside", "fer") {
+        position = rAbsideExt m
+        u0 = -demiJour - priseBarre m
+        u1 = demiJour + priseBarre m
+        pied = zAppuiAbside + hFenetre * k / (nBarres + 1) - hBarre / 2 m
+        tete = zAppuiAbside + hFenetre * k / (nBarres + 1) + hBarre / 2 m
+        profondeur = profondeurVerre - epBarre m
+        epaisseur = epBarre + prisePiece m
+        axe = 0 m
+        naissance = zAppuiAbside + hFenetre - demiJour m
+        rayon = demiJour + priseBarre m
+        segments = segments 1
+        centre = xExt m
+        azimut = a deg
+    }
+    MontantAbside(a)
+}
+
+MontantAbside(a: num) : fenetre > panneauMax --> roman.panneau("abside", "fer") {
+    position = rAbsideExt m
+    u0 = -hBarre / 2 m
+    u1 = hBarre / 2 m
+    pied = zAppuiAbside - priseBarre m
+    tete = zAppuiAbside + hFenetre + priseBarre m
+    profondeur = profondeurVerre - epBarre + 0.003 m
+    epaisseur = epBarre - prisePiece / 2 m
+    centre = xExt m
+    azimut = a deg
+}

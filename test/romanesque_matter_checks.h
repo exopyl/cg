@@ -44,6 +44,7 @@ struct Model
 	std::vector<sg::FaceMatters> matters;
 	std::vector<Facet>           facets;
 	std::map<std::string, double> values;   // reels de l'instance
+	sg::GrammarParameters        choices;   // ses reglages, tous
 };
 
 // Edifice derive de la grammaire `tree`.
@@ -75,6 +76,7 @@ inline Model ModelOf (const std::shared_ptr<const sg::GrammarTree> &tree, const 
 			m.facets.push_back (facet);
 		}
 	}
+	m.choices = instance.parameters;
 	for (const auto &[name, text] : instance.parameters)
 		if (!text.empty () && (std::isdigit (static_cast<unsigned char> (text[0])) != 0))
 			m.values[name] = std::stod (text);

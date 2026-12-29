@@ -387,6 +387,20 @@ void DoPrism (const TerminalCall &call, PieceOutput &out)
 	Uniform (out, *mesh, matter, romanesque::PlanarUv (*mesh, PrismNormals (section, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0})));
 }
 
+// Surfaces planes de `uv` changees en faces de bois de fil `grain`, pour une piece dont la section, au
+// depart `start`, a les sommets `section`. Decalage de l'image : multiples irrationnels du centre de l'about ;
+// deux pieces paralleles different, d'une ferme a l'autre comme d'un versant ou d'une panne a l'autre.
+void AlongGrain (romanesque::UvMap &uv, const Point3 &grain, double start, const std::vector<Point2> &section)
+{
+	Point2 centre = {0.0, 0.0};
+	for (const Point2 &p : section)
+		centre = {centre[0] + p[0] / static_cast<double> (section.size ()), centre[1] + p[1] / static_cast<double> (section.size ())};
+	const Point2 shift = {start * 1.6180339887 + centre[0] * 2.2360679775 + centre[1] * 3.3166247904,
+	                      start * 0.4142135624 + centre[0] * 1.7320508076 + centre[1] * 2.6457513111};
+	for (romanesque::UvSurface &surface : uv.surfaces)
+		surface = romanesque::TimberUv {std::get<romanesque::PlaneUv> (surface).normal, grain, shift};
+}
+
 void DoTimber (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -406,15 +420,7 @@ void DoTimber (const TerminalCall &call, PieceOutput &out)
 	const std::unique_ptr<Mesh> mesh =
 	    Geometry (call, [&] { return classical::detail::PrismMesh (section, classical::detail::Extrusion::AlongX, x0, x1); });
 	romanesque::UvMap uv = romanesque::PlanarUv (*mesh, PrismNormals (section, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}));
-	// Multiples irrationnels du centre de l'about : deux pieces paralleles different, d'une
-	// ferme a l'autre comme d'un versant ou d'une panne a l'autre.
-	Point2 centre = {0.0, 0.0};
-	for (const Point2 &p : section)
-		centre = {centre[0] + p[0] / static_cast<double> (section.size ()), centre[1] + p[1] / static_cast<double> (section.size ())};
-	const Point2 shift = {x0 * 1.6180339887 + centre[0] * 2.2360679775 + centre[1] * 3.3166247904,
-	                      x0 * 0.4142135624 + centre[0] * 1.7320508076 + centre[1] * 2.6457513111};
-	for (romanesque::UvSurface &surface : uv.surfaces)
-		surface = romanesque::TimberUv {std::get<romanesque::PlaneUv> (surface).normal, grain, shift};
+	AlongGrain (uv, grain, x0, section);
 	Uniform (out, *mesh, Matter::Timber, std::move (uv));
 }
 
@@ -1007,6 +1013,107 @@ void DoTympanum (const TerminalCall &call, PieceOutput &out)
 	EmitSlab (call, out, seat, outline, MatterArgument (call, 1));
 }
 
+// --- menuiserie, vitrages, ferrures ---
+
+// Partie du polygone convexe direct `polygon` a gauche de la droite p -> q.
+std::vector<Point2> ClippedLeft (const std::vector<Point2> &polygon, const Point2 &p, const Point2 &q)
+{
+	const auto side = [&] (const Point2 &a) { return (q[0] - p[0]) * (a[1] - p[1]) - (q[1] - p[1]) * (a[0] - p[0]); };
+	std::vector<Point2> kept;
+	for (std::size_t i = 0; i < polygon.size (); ++i)
+	{
+		const Point2 &a = polygon[i], &b = polygon[(i + 1) % polygon.size ()];
+		const double sa = side (a), sb = side (b);
+		if (sa >= 0.0)
+			kept.push_back (a);
+		if ((sa > 0.0 && sb < 0.0) || (sa < 0.0 && sb > 0.0))
+			kept.push_back ({a[0] + (b[0] - a[0]) * sa / (sa - sb), a[1] + (b[1] - a[1]) * sa / (sa - sb)});
+	}
+	return kept;
+}
+
+// Rectangle (u, z), restreint au contour d'une baie en plein cintre de demi-largeur `radius`, aux facettes de
+// `arch` cotes. Un sommet du cintre a moins de 2 mm d'un autre sommet s'y confond.
+std::vector<Point2> UnderArch (std::vector<Point2> outline, double axis, double springing, double radius, int arch)
+{
+	const auto at = [&] (int k) { return Point2 {axis + radius * std::cos (kPi * k / arch), springing + radius * std::sin (kPi * k / arch)}; };
+	outline = ClippedLeft (outline, {axis + radius, springing - 1.0}, {axis + radius, springing});
+	for (int k = 0; k < arch; ++k)
+		outline = ClippedLeft (outline, at (k), at (k + 1));
+	outline = ClippedLeft (outline, {axis - radius, springing}, {axis - radius, springing - 1.0});
+	const auto onArch = [&] (const Point2 &p) {
+		for (int k = 0; k <= arch; ++k)
+			if (std::hypot (p[0] - at (k)[0], p[1] - at (k)[1]) < 1e-9)
+				return true;
+		return false;
+	};
+	for (std::size_t i = 0; i < outline.size () && outline.size () > 3;)
+	{
+		const std::size_t j = (i + 1) % outline.size ();
+		if (std::hypot (outline[j][0] - outline[i][0], outline[j][1] - outline[i][1]) < 2e-3)
+		{
+			outline.erase (outline.begin () + static_cast<std::ptrdiff_t> (onArch (outline[i]) ? i : j));
+			i = 0;
+		}
+		else
+			++i;
+	}
+	return outline;
+}
+
+// Panneau plan parallele a un parement : planche, traverse, bande de fer, verre, barlotiere.
+void DoPanel (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const std::string &face = call.positional.at (0).string;
+	const Matter matter = MatterArgument (call, 1);
+	const double u0 = Value (call, "u0"), u1 = Value (call, "u1"), foot = Value (call, "pied"), head = Value (call, "tete"),
+	             front = Value (call, "profondeur"), thickness = Positive (call, "epaisseur"), at = Value (call, "position");
+	if (!(u0 < u1) || !(foot < head))
+		Refuse (call, "panneau sans face");
+	std::vector<Point2> outline = {{u0, foot}, {u1, foot}, {u1, head}, {u0, head}};
+	if (Group (call, {"axe", "naissance", "rayon", "segments"}))
+		outline = UnderArch (std::move (outline), Value (call, "axe"), Value (call, "naissance"), Positive (call, "rayon"), Segments (call) / 4);
+	if (outline.size () < 3 || !(SignedArea (outline) > 1e-6))
+		Refuse (call, Given (call, "axe") ? "panneau hors de son cintre, ou de moins de 1 mm2 dessous" : "panneau de moins de 1 mm2");
+
+	// Repere : `origin` au parement, `along` le long de lui, `inward` vers l'interieur.
+	Point3 origin = {0.0, 0.0, 0.0}, along = {0.0, 0.0, 0.0}, inward = {0.0, 0.0, 0.0};
+	if (face == "abside")
+	{
+		if (!Group (call, {"centre", "azimut"}))
+			Refuse (call, "abside sans centre et azimut");
+		const double azimuth = Value (call, "azimut") * (kPi / 180.0), c = std::cos (azimuth), s = std::sin (azimuth);
+		origin = {Value (call, "centre") + at * c, at * s, 0.0};
+		along = {-s, c, 0.0};
+		inward = {-c, -s, 0.0};
+	}
+	else
+	{
+		if (Given (call, "centre") || Given (call, "azimut"))
+			Refuse (call, "centre et azimut ne valent que pour l'abside");
+		const StoneSeat seat = SeatOf (call, face);
+		const std::array<Point3, 2> axes = AxesOf (seat);
+		origin = seat.place (0.0, 0.0, 0.0);
+		along = axes[0];
+		inward = axes[1];
+	}
+	Loft loft;
+	loft.first = loft.last = Triangulated (call, outline);
+	for (const double depth : {front, front + thickness})
+	{
+		std::vector<Point3> &ring = loft.rings.emplace_back ();
+		for (const Point2 &p : outline)
+			ring.push_back ({origin[0] + p[0] * along[0] + depth * inward[0], origin[1] + p[0] * along[1] + depth * inward[1], p[1]});
+	}
+	const std::unique_ptr<Mesh> mesh = LoftMesh (loft);
+	romanesque::UvMap uv = romanesque::PlanarUv (*mesh, PrismNormals (outline, along, {0.0, 0.0, 1.0}, inward));
+	const bool upright = Given (call, "debout") && Count (call, "debout", 0, 1) == 1;
+	if (matter == Matter::Timber)
+		AlongGrain (uv, upright ? Point3 {0.0, 0.0, 1.0} : along, at + front, outline);
+	Uniform (out, *mesh, matter, std::move (uv));
+}
+
 // Assise horizontale, d'un contour a un autre de memes sommets, aux aretes paralleles deux a deux.
 void DoCourse (const TerminalCall &call, PieceOutput &out)
 {
@@ -1342,6 +1449,11 @@ LibraryDeclaration RomanLibrary ()
 	       {Key ("position", "m"), Key ("axe", "m"), Key ("naissance", "m"), Key ("rayon", "m"), Key ("milieu", "m"), Key ("about", "m"), Key ("encastrement", "m"),
 	        Key ("profondeur", "m"), Key ("epaisseur", "m"), Key ("segments", "1")},
 	       DoTympanum, 2);
+	stone ("panneau",
+	       {Key ("position", "m"), Key ("u0", "m"), Key ("u1", "m"), Key ("pied", "m"), Key ("tete", "m"), Key ("profondeur", "m"), Key ("epaisseur", "m"),
+	        Key ("axe", "m", false), Key ("naissance", "m", false), Key ("rayon", "m", false), Key ("segments", "1", false), Key ("centre", "m", false),
+	        Key ("azimut", "deg", false), Key ("debout", "1", false)},
+	       DoPanel, 2);
 	stone ("assise",
 	       {Key ("dessous", "m", true, ArgumentForm::Polygon), Key ("dessus", "m", true, ArgumentForm::Polygon), Key ("pied", "m"), Key ("arete", "m", false),
 	        Key ("tete", "m")},

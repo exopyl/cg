@@ -134,12 +134,24 @@
 //                         dalle entre le dessus de ce linteau et le cintre, dont le bord entre de
 //                         `encastrement` dans le mur.
 //                         Pour les trois, `face` et `position` comme roman.mur ; l'abside est refusee.
+//   roman.panneau (face, matiere) { position m, u0 m, u1 m, pied m, tete m, profondeur m, epaisseur m
+//                      [, axe m, naissance m, rayon m, segments 1] [, centre m, azimut deg]
+//                      [, debout 1] }
+//                         panneau plan, parallele a un parement : rectangle de `u0` a `u1` le long du mur et de
+//                         `pied` a `tete`, de `profondeur` a `profondeur` + `epaisseur` vers l'interieur. `axe`,
+//                         `naissance`, `rayon`, `segments` : il s'arrete au contour de cette baie en plein cintre, aux
+//                         memes facettes ; deux sommets a moins de 2 mm l'un de l'autre se confondent. 256 sommets au plus,
+//                         1 mm2 au moins.
+//                         `face` et `position` comme roman.mur, ou "abside" : `position` est le rayon du
+//                         parement, le panneau est perpendiculaire a l'axe de la baie, d'azimut `azimut` autour
+//                         de (centre, 0) ; les deux ensemble, et la seulement. Bois : fil vertical si
+//                         `debout` vaut 1, sinon le long du mur.
 //   roman.assise (matiere) { dessous polygone m, dessus polygone m, pied m, tete m[, arete m] }
 //                         pierre horizontale entre deux contours (x, y) de memes sommets, 256 au plus, aux
 //                         aretes paralleles deux a deux : `dessous` a `pied`, `dessus` a `arete` (defaut :
 //                         `tete`), puis droite jusqu'a `tete`.
 //   roman.tournee (matiere) { section polygone m, x m, y m, segments 1 }
-//                         base ou fut : section (r, z) tournee autour de l'axe vertical (x, y).
+//                         base, fut, cloche : section (r, z) tournee autour de l'axe vertical (x, y).
 //   roman.chapiteau (matiere) { x m, y m, astragale polygone m, demiCote m, de m, tete m,
 //                      segments 1 }
 //                         chapiteau epannele d'axe (x, y) : cercles `astragale`, points (r, z) de bas en

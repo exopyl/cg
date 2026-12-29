@@ -1,5 +1,5 @@
 // Matieres de la petite eglise romane (romanesque_materials.h,
-// ApplyRomanMaterials ; registre RM-16 a RM-21 et RM-34 de
+// ApplyRomanMaterials ; registre RM-16 a RM-21, RM-34 et RM-55 de
 // src/cgarchi/docs/romanesque_church_implementation.md).
 //
 //   une matiere par face, posee par le constructeur, gardee par la fusion, le
@@ -140,6 +140,15 @@ TEST (TEST_cgarchi_romanesque_materials, each_matter_has_a_name_and_a_colour_of_
 		const auto *colour = dynamic_cast<const MaterialColor *> (material.get ());
 		ASSERT_NE (colour, nullptr) << name;
 		colours.insert ({colour->GetFloatRed (), colour->GetFloatGreen (), colour->GetFloatBlue ()});
+		// Teintes du registre des matieres sans image, que rien d'autre ne montre.
+		const std::map<Matter, std::array<float, 3>> plain = {{Matter::Glass, {186, 205, 196}}, {Matter::Iron, {62, 60, 60}}, {Matter::Bronze, {134, 108, 58}}};
+		ASSERT_EQ (plain.count (matter) == 0, cgarchi::romanesque::MatterHasImage (matter)) << name;
+		if (const auto tint = plain.find (matter); tint != plain.end ())
+		{
+			EXPECT_NEAR (colour->GetFloatRed () * 255.0f, tint->second[0], 0.6f) << name;
+			EXPECT_NEAR (colour->GetFloatGreen () * 255.0f, tint->second[1], 0.6f) << name;
+			EXPECT_NEAR (colour->GetFloatBlue () * 255.0f, tint->second[2], 0.6f) << name;
+		}
 	}
 	EXPECT_EQ (colours.size (), cgarchi::romanesque::kMatters.size ());
 	EXPECT_FALSE (cgarchi::romanesque::MatterNamed ("marbre").has_value ());
@@ -166,9 +175,22 @@ TEST (TEST_cgarchi_romanesque_materials, each_kind_of_face_has_the_matter_of_the
 	EXPECT_EQ (matterOf ("roman.prisme", any), (std::set<Matter> {Matter::CutStone, Matter::Tile}));
 	EXPECT_EQ (matterOf ("roman.prisme", [&] (const Facet &f) { return all (f, 0, 8.15); }), tile);
 	EXPECT_EQ (matterOf ("roman.prisme", [&] (const Facet &f) { return all (f, 0, -8.0); }), stone);   // chaperon
-	for (const char *terminal : {"roman.moulure", "roman.corbeau", "roman.anneau", "roman.claveau", "roman.piedroit", "roman.harpe", "roman.assise", "roman.tournee",
+	for (const char *terminal : {"roman.moulure", "roman.corbeau", "roman.anneau", "roman.claveau", "roman.piedroit", "roman.harpe", "roman.assise",
 	                             "roman.chapiteau", "roman.archivolte", "roman.linteau", "roman.tympan"})
 		EXPECT_EQ (matterOf (terminal, any), stone) << terminal;
+	// Pieces tournees : bases et futs devant la facade, yeux des pentures dedans, cloches et battants au-dessus du toit.
+	const auto turned = [&] (double low, double high, double x0, double x1) {
+		return matterOf ("roman.tournee", [=] (const Facet &f) { return f.p[0][2] > low && f.p[0][2] < high && f.p[0][0] > x0 && f.p[0][0] < x1; });
+	};
+	EXPECT_EQ (turned (0.0, 7.0, -8.0, -7.3), stone);
+	EXPECT_EQ (turned (0.0, 7.0, -7.1, 7.0), std::set<Matter> {Matter::Iron});
+	EXPECT_EQ (turned (7.0, 12.0, -8.0, 7.0), (std::set<Matter> {Matter::Iron, Matter::Bronze}));
+	// Panneaux : vantaux de bois et leurs pentures a l'ouest, contre la facade ; verre et barlotieres ailleurs.
+	const auto panels = [&] (bool door) {
+		return matterOf ("roman.panneau", [=] (const Facet &f) { return (f.p[0][2] < 2.5 && f.p[0][0] < -6.8 && std::fabs (f.p[0][1]) < 2.0) == door; });
+	};
+	EXPECT_EQ (panels (true), (std::set<Matter> {Matter::Timber, Matter::Iron}));
+	EXPECT_EQ (panels (false), (std::set<Matter> {Matter::Glass, Matter::Iron}));
 	EXPECT_EQ (matterOf ("roman.bois", any), std::set<Matter> {Matter::Timber});
 	EXPECT_EQ (matterOf ("roman.mur", [&] (const Facet &f) { return all (f, 1, -3.9) || all (f, 1, 3.9); }), rubble);
 	EXPECT_EQ (matterOf ("roman.mur", [&] (const Facet &f) { return all (f, 1, -3.0) || all (f, 1, 3.0); }), plaster);
@@ -216,7 +238,13 @@ TEST (TEST_cgarchi_romanesque_materials, every_matter_covers_some_area)
 	{
 		const std::map<Matter, double> areas = Areas (ModelOf (params));
 		for (const Matter matter : cgarchi::romanesque::kMatters)
-			EXPECT_GT (areas.count (matter) ? areas.at (matter) : 0.0, 1.0) << cgarchi::romanesque::MatterName (matter) << " " << Text (params);
+		{
+			const double area = areas.count (matter) ? areas.at (matter) : 0.0;
+			if (matter == Matter::Bronze && params.at ("clocher") == "aucun")
+				EXPECT_EQ (area, 0.0) << Text (params);
+			else
+				EXPECT_GT (area, matter == Matter::Iron || matter == Matter::Bronze ? 0.5 : 1.0) << cgarchi::romanesque::MatterName (matter) << " " << Text (params);
+		}
 	}
 }
 
@@ -402,7 +430,7 @@ TEST (TEST_cgarchi_romanesque_materials, the_shape_and_its_creased_copy_carry_th
 		ASSERT_EQ (creased.GetNFaces (), m.facets.size ());
 		for (const Mesh *copy : {&mesh, &creased})
 		{
-			EXPECT_EQ (copy->GetNMaterials (), cgarchi::romanesque::kMatters.size ());
+			EXPECT_EQ (copy->GetNMaterials (), cgarchi::romanesque::kMatters.size () - (belfry == 2 ? 1 : 0));   // sans cloche, pas de bronze
 			std::size_t wrong = 0;
 			for (unsigned f = 0; f < copy->GetNFaces (); ++f)
 			{
@@ -428,8 +456,9 @@ TEST (TEST_cgarchi_romanesque_materials, the_setting_gives_back_the_plain_model)
 	EXPECT_EQ (plain.size (), 1u);
 	EXPECT_EQ (plain.count (""), 1u);
 	// Nombre de faces du modele uni, par clocher.
-	const std::array<unsigned, 3> faces = {7114, 8044, 6854};   // sans parement partage, charpente ni decor
-	s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = s.portalColumns = s.tympanum = 1;
+	const std::array<unsigned, 3> faces = {7114, 8044, 6854};   // sans parement partage, charpente, decor, vantaux, vitrages ni cloches
+	s.doorLeaves = 2;
+	s.glazing = s.bells = s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = s.portalColumns = s.tympanum = 1;
 	for (int belfry = 0; belfry < 3; ++belfry)
 		for (const int framing : {0, 1})
 		{
@@ -440,20 +469,21 @@ TEST (TEST_cgarchi_romanesque_materials, the_setting_gives_back_the_plain_model)
 			EXPECT_EQ (church.GetMesh ()->GetNFaces (), faces[static_cast<std::size_t> (belfry)] + (framing == 0 ? 88u * 12 : 0u));
 			EXPECT_EQ (church.GetMesh ()->GetNMaterials (), 0u);
 		}
-	// Sans charpente, la table des materiaux ne porte pas le bois.
+	// Sans charpente, vantaux, vitrages ni cloches, la table des materiaux ne porte ni bois, ni verre, ni fer, ni bronze.
 	s = {};
-	s.roofFraming = s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = s.portalColumns = s.tympanum = 1;
+	s.doorLeaves = 2;
+	s.glazing = s.bells = s.roofFraming = s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = s.portalColumns = s.tympanum = 1;
 	church.SetSettings (s);
 	church.Regenerate ();
 	EXPECT_EQ (church.GetMesh ()->GetNFaces (), 7222u);
 	const std::map<std::string, double> bare = AreasByName (*church.GetMesh ());
-	EXPECT_EQ (bare.size (), cgarchi::romanesque::kMatters.size () - 1);
-	EXPECT_EQ (bare.count ("bois"), 0u);
-	EXPECT_EQ (church.GetMesh ()->GetNMaterials (), cgarchi::romanesque::kMatters.size () - 1);
+	EXPECT_EQ (bare.size (), cgarchi::romanesque::kMatters.size () - 4);
+	EXPECT_EQ (bare.count ("bois") + bare.count ("verre") + bare.count ("fer") + bare.count ("bronze"), 0u);
+	EXPECT_EQ (church.GetMesh ()->GetNMaterials (), cgarchi::romanesque::kMatters.size () - 4);
 }
 
 // Un GLB porte un materiau et une primitive par matiere, sous son nom.
-TEST (TEST_cgarchi_romanesque_materials, a_glb_names_the_six_matters)
+TEST (TEST_cgarchi_romanesque_materials, a_glb_names_every_matter)
 {
 	const auto jsonOf = [] (const Mesh &mesh) {
 		const std::string bytes = MeshIO::export_glb_bytes (mesh);

@@ -27,7 +27,10 @@ const MATTERS = {
   enduit: "Enduit : murs et voûte, dedans",
   tuile: "Tuile : toits",
   dallage: "Dallage : sol",
-  bois: "Bois : charpente, nef",
+  bois: "Bois : charpente de la nef, vantaux, moutons des cloches, plancher et beffroi de la tour",
+  verre: "Verre : fenêtres",
+  fer: "Fer : pentures et gonds, barlotières, battants",
+  bronze: "Bronze : cloches",
 };
 
 runPage(async () => {
