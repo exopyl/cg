@@ -1,7 +1,7 @@
 // ===========================================================================
 //  Groupe « Export pour impression 3D » des edifices romans : eglise, basilique.
 // ===========================================================================
-//  Le module derive la forme une seconde fois, tuiles en geometrie (binding
+//  Le module derive la forme une seconde fois, tuiles et pierres en geometrie (binding
 //  exportPrint) : le maillage affiche n'est pas touche. Le calcul bloque la page ;
 //  « Calcul en cours » est donc peint avant l'appel.
 // ===========================================================================
@@ -10,7 +10,7 @@ import { exportFailed, exportVerdict, safeName, saveBlob } from "./exporters.js"
 
 const TYPES = { stl: "model/stl", glb: "model/gltf-binary" };
 
-// Bornes de TileReliefOptions (romanesque_tile_relief.h).
+// Bornes de PrintReliefOptions (romanesque_print_relief.h).
 // `whole` : un point ou une virgule devant trois chiffres y serait pris pour un separateur de milliers.
 const SCALE  = { label: "Échelle", min: 1, max: 1000, unit: "", example: "100 pour le 1/100", whole: true };
 const DETAIL = { label: "Détail minimal", min: 0.01, max: 2, unit: " mm", example: "0,2" };
@@ -35,7 +35,7 @@ export function readNumber(text, { label, min, max, unit, example, whole }) {
   return { value };
 }
 
-// Motifs de la bibliotheque (romanesque_print.cpp, romanesque_tile_relief.cpp), ecrits sans accents
+// Motifs de la bibliotheque (romanesque_print.cpp, romanesque_tile_relief.cpp, romanesque_stone_relief.cpp), ecrits sans accents
 // ni virgule decimale pour la console. Ceux des grammaires, qui citent le fichier et la ligne, restent tels quels.
 const ACCENTS = {
   Echelle: "Échelle", detail: "détail", reduire: "réduire", memoire: "mémoire", ecriture: "écriture", ecrire: "écrire",
@@ -43,7 +43,29 @@ const ACCENTS = {
 };
 export function accented(motif) {
   if (motif.startsWith("réglages refusés")) return motif;
-  return motif.replace(/\b[A-Za-z]+\b/g, (w) => (Object.hasOwn(ACCENTS, w) ? ACCENTS[w] : w)).replace(/(\d)\.(\d+) mm/g, "$1,$2 mm");
+  return motif.replace("detail minimal a ", "detail minimal à ").replace(/\b[A-Za-z]+\b/g, (w) => (Object.hasOwn(ACCENTS, w) ? ACCENTS[w] : w)).replace(/(\d)\.(\d+) mm/g, "$1,$2 mm");
+}
+
+// Valeur de `relief` du binding exportPrint.
+export const reliefKind = (tiles, stones) => (tiles ? (stones ? "tout" : "tuiles") : stones ? "pierres" : "aucun");
+
+// Le module rend le relief qu'il a applique. Un autre, ou aucun : il n'est pas du meme age que la page, et son
+// fichier, ou son motif, ne repond pas a la demande. Rend le motif, ou null.
+export function staleRelief(res, asked) {
+  if (res.relief === asked) return null;
+  return "le module WebAssembly n'est pas de la même version que cette page. " +
+         "Rechargez avec Ctrl+Shift+R, ou relancez cgwasm\\build.ps1.";
+}
+
+// Cote imprimee : 0,2 s'ecrit 0,20 et 0,155 garde son millieme.
+const size = (x) => x.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+
+// Compte rendu des pierres posees ; vide sans elles. Les joints de la pierre taillee n'y sont pas.
+export function describeStones(stones) {
+  if (!stones) return "";
+  const text = `${french(stones.count)} pierres, saillie de ${size(stones.reliefMm)} mm, joints des moellons de ${size(stones.jointMm)} mm` +
+               (stones.jointWidened ? ", élargis au détail minimal" : "");
+  return stones.reliefBounded ? `${text}. Attention : saillie plus fine que le détail minimal, les pierres risquent de ne pas s'imprimer` : text;
 }
 
 // Rend la main au navigateur le temps d'une image. Un onglet masque ne peint pas : le delai suffit.
@@ -62,6 +84,7 @@ export function mountPrintExport(ctx) {
   group.innerHTML = `
     <div class="lbl">Export pour impression 3D</div>
     <div class="ctrlrow"><label for="printRelief">Relief des tuiles</label><input type="checkbox" id="printRelief" checked></div>
+    <div class="ctrlrow"><label for="printStones">Relief des pierres</label><input type="checkbox" id="printStones" checked></div>
     <div class="ctrlrow"><label for="printScale">Échelle 1/</label><input type="text" inputmode="decimal" class="num" id="printScale" value="100" autocomplete="off"></div>
     <div class="ctrlrow"><label for="printDetail">Détail minimal (mm)</label><input type="text" inputmode="decimal" class="num" id="printDetail" value="0,2" autocomplete="off"></div>
     <div class="btnrow">
@@ -69,16 +92,16 @@ export function mountPrintExport(ctx) {
       <button id="printGlbBtn">GLB</button>
     </div>
     <div id="printResult" class="stats" role="status"></div>
-    <p class="hint-sm">Les tuiles deviennent de la géométrie, dans le fichier seulement. STL : pièce en
+    <p class="hint-sm">Tuiles et pierres des murs deviennent de la géométrie, dans le fichier seulement. STL : pièce en
       millimètres, à l'échelle choisie. GLB : édifice en vraie grandeur, en mètres ; l'échelle n'y règle que la
-      finesse des tuiles. Détail minimal : le plus petit relief que l'imprimante rend.</p>
+      finesse du relief. Détail minimal : le plus petit relief que l'imprimante rend.</p>
     <p class="hint-sm">Aux petites échelles, vitrages et ferrures sont trop fins pour être imprimés :
       <code>Glazing</code> à <code>No</code> et <code>Door leaves</code> à <code>None</code> les retirent.
       Le modèle est fait de volumes qui se pénètrent : le logiciel d'impression doit les réunir.</p>`;
   ctx.footerExtras.append(group);
 
   const field = (id) => group.querySelector(id);
-  const relief = field("#printRelief"), scale = field("#printScale"), detail = field("#printDetail");
+  const tiles = field("#printRelief"), stones = field("#printStones"), scale = field("#printScale"), detail = field("#printDetail");
   const buttons = { stl: field("#printStlBtn"), glb: field("#printGlbBtn") };
   const result = field("#printResult");
 
@@ -89,15 +112,15 @@ export function mountPrintExport(ctx) {
   };
   const setBusy = (busy) => { for (const b of Object.values(buttons)) b.disabled = busy; };
 
-  // Le message affiche porte sur les tuiles (motif du module) ou sur une saisie.
-  let aboutRelief = false, aboutFields = false;
+  // Case dont parle le motif affiche, s'il vient du module ; ou le message porte sur une saisie.
+  let aboutRelief = null, aboutFields = false;
 
   // Etat des champs, marque sur ceux qui sont fautifs : { values } ou { errors }.
   function readFields() {
-    const values = { relief: relief.checked };
+    const values = { relief: reliefKind(tiles.checked, stones.checked) };
     const errors = [];
     for (const [key, input, rule] of [["scale", scale, SCALE], ["detail", detail, DETAIL]]) {
-      const used = key === "scale" || relief.checked;
+      const used = key === "scale" || tiles.checked || stones.checked;
       const { value, error } = used ? readNumber(input.value, rule) : { value: 0.2 };
       values[key] = value;
       input.setAttribute("aria-invalid", String(!!error));
@@ -107,42 +130,47 @@ export function mountPrintExport(ctx) {
     return errors.length ? { errors } : { values };
   }
 
-  relief.addEventListener("change", () => {
-    detail.disabled = !relief.checked;
+  for (const box of [tiles, stones]) box.addEventListener("change", () => {
+    detail.disabled = !tiles.checked && !stones.checked;
     if (aboutFields) {
       const { errors } = readFields();
       aboutFields = !!errors;
       show(errors ? errors.join(" ; ") : "", !!errors);
-    } else if (aboutRelief) {
-      aboutRelief = false;
+    } else if (aboutRelief === box) {
+      aboutRelief = null;
       show("");
     }
   });
 
-  function exportNow(format, { relief: tiles, scale: n, detail: mm }) {
-    const base = `${safeName(document.getElementById("filename").value, "")}-impression-1-${String(n).replace(".", "_")}`;
+  function exportNow(format, { relief, scale: n, detail: mm }) {
+    // Les pierres se lisent dans le nom.
+    const suffix = relief === "pierres" || relief === "tout" ? `-${relief}` : "";
+    const base = `${safeName(document.getElementById("filename").value, "")}-impression-1-${String(n).replace(".", "_")}${suffix}`;
     let res;
     try {
-      res = ctx.Module.exportPrint(ctx.currentId(), base, format, tiles, n, mm);
+      res = ctx.Module.exportPrint(ctx.currentId(), base, format, relief, n, mm);
+      const stale = staleRelief(res, relief);
+      if (stale) res = { refused: stale };
     } catch (e) {
       res = exportFailed(e);
     }
     const verdict = exportVerdict(res);
     if (verdict && verdict.refused !== undefined) {
-      aboutRelief = verdict.refused.startsWith("Relief des tuiles");
+      aboutRelief = verdict.refused.startsWith("Relief des tuiles") ? tiles : verdict.refused.startsWith("Relief des pierres") ? stones : null;
       show(`Export refusé — ${accented(verdict.refused)}`, true);
       return;
     }
     const name = safeName(base, `.${format}`);
     saveBlob(new Blob([res.bytes], { type: TYPES[format] }), name);
     show(`${name} : ${french(res.triangles)} triangles · ${french(res.bytes.length / 1e6, 1)} Mo · ` +
-         `imprimé au 1/${n.toLocaleString("fr-FR")} : ${res.extentMm.map((x) => french(x, 1)).join(" × ")} mm`);
+         `imprimé au 1/${n.toLocaleString("fr-FR")} : ${res.extentMm.map((x) => french(x, 1)).join(" × ")} mm` +
+         (res.stones ? ` · ${describeStones(res.stones)}` : ""));
   }
 
   for (const [format, button] of Object.entries(buttons))
     button.addEventListener("click", async () => {
       const { values, errors } = readFields();
-      aboutRelief = false;
+      aboutRelief = null;
       aboutFields = !!errors;
       if (errors) { show(errors.join(" ; "), true); return; }
       // Un bouton desactive perd le focus : il lui est rendu, sauf si l'utilisateur est alle ailleurs.

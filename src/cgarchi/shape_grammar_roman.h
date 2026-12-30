@@ -210,6 +210,10 @@ struct RomanPiece
 {
 	FaceMatters       matters;
 	romanesque::UvMap uv;
+	std::vector<romanesque::WallFace> roles {};   // une par face d'un mur ; vide pour les autres pieces
+	// Un par sommet d'une pierre plaquee a un mur (claveau, piedroit, harpe) ; vide pour les autres. Direction dans laquelle
+	// le relief d'impression avance le sommet, par metre ; nulle au dos.
+	std::vector<romanesque::Point3>   lift {};
 };
 
 // Declaration de la bibliotheque `roman`.

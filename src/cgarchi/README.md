@@ -65,7 +65,7 @@ catalogues et leur sérialisation.
   de la grammaire embarquée `romanesque-basilica/v2` (`data/grammar_romanesque_basilica.grammar`, même bibliothèque
   `roman`), en mètres ; trente-trois réglages, ceux de la grammaire, dont la charpente, les tuiles faîtières, et, absents par défaut, le même décor de pierre, hors celui du portail, les vantaux et les vitrages ; refus et matières comme ceux de l'église.
   Conventions, contrôles et limites : `docs/romanesque_basilica_implementation.md` ;
-- **export pour l'impression 3D** des deux formes romanes (`romanesque_print.h`, `romanesque_tile_relief.h`) : tuiles en géométrie, STL à
+- **export pour l'impression 3D** des deux formes romanes (`romanesque_print.h`, `romanesque_tile_relief.h`, `romanesque_stone_relief.h`) : tuiles et pierres en géométrie, STL à
   l'échelle ou GLB, sans toucher au maillage affiché ; `cgarchi-cli grammar` et `maker`. `docs/romanesque_print_relief.md` ;
 - **catalogues** : `GothicParametricShapes()`, `ClassicalParametricShapes()` et `RomanesqueParametricShapes()`. Une
   forme paramétrique gothique, classique ou romane s'ajoute à l'une de ces trois listes ; la réunion avec celle de `cgmesh` se lit chez le consommateur,

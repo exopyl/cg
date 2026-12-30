@@ -190,6 +190,37 @@ void RefusesWithoutTouchingTheShape (float tooWideApse)
 
 TEST (TEST_cgarchi_romanesque_print, the_church_is_exported_and_left_alone) { ExportsWithoutTouchingTheShape<Church> (); }
 TEST (TEST_cgarchi_romanesque_print, the_basilica_is_exported_and_left_alone) { ExportsWithoutTouchingTheShape<Basilica> (); }
+
+// Les pierres s'ajoutent aux tuiles ou s'en passent ; la forme n'est pas touchee.
+TEST (TEST_cgarchi_romanesque_print, stones_are_exported_with_or_without_tiles)
+{
+	Church shape;
+	shape.Regenerate ();
+	const auto before = StateOf (shape);
+	const std::size_t shown = shape.GetMesh ()->GetNFaces ();
+	std::array<double, 3> extent {};
+	for (const bool tiles : {false, true})
+	{
+		PrintOptions o;
+		o.relief = tiles;
+		o.stones = true;
+		const cgarchi::PrintFile file = BuildPrintFile (shape, PrintFormat::Stl, o, "x");
+		ASSERT_TRUE (file.stones.has_value ());
+		EXPECT_EQ (file.relief.has_value (), tiles);
+		EXPECT_EQ (file.triangles, shown + file.stones->triangles + (tiles ? file.relief->triangles : 0));
+		EXPECT_EQ (ReadStl (file.bytes).openEdges, 0u);
+		// Ni les pierres ni les tuiles ne changent l'emprise hors tout.
+		if (tiles)
+			for (int k = 0; k < 2; ++k)
+				EXPECT_DOUBLE_EQ (file.extentMm[k], extent[k]);
+		extent = file.extentMm;
+		// 50 mm au 1/250 : les tuiles l'admettent, pas les pierres.
+		o.sizes = {250.0, 0.2};
+		EXPECT_THROW (BuildPrintFile (shape, PrintFormat::Stl, o, "x"), std::invalid_argument);
+	}
+	EXPECT_TRUE (before == StateOf (shape));
+}
+
 TEST (TEST_cgarchi_romanesque_print, the_church_refuses_and_is_left_alone) { RefusesWithoutTouchingTheShape<Church> (5.9f); }
 TEST (TEST_cgarchi_romanesque_print, the_basilica_refuses_and_is_left_alone) { RefusesWithoutTouchingTheShape<Basilica> (9.0f); }
 
@@ -212,8 +243,10 @@ TEST (TEST_cgarchi_romanesque_print, settings_are_clamped_in_the_export_only)
 TEST (TEST_cgarchi_romanesque_print, a_building_without_tiled_roof_is_refused_with_relief_only)
 {
 	const auto tree = sg::LoadRomanGrammar ("grammar essai/v2\nuses roman\naxiom A\nA --> roman.boite(\"moellon\") {\nx0 = 0 m\nx1 = 1 m\ny0 = 0 m\ny1 = 1 m\nz0 = 0 m\nz1 = 1 m\n}\n", "essai");
-	const sg::TileReliefOptions relief;
-	EXPECT_THROW (cgarchi::DeriveRomanesque (tree, {}, &relief), std::invalid_argument);
+	const PrintOptions tiles, stones {false, true, {}}, none {false, false, {}};
+	EXPECT_THROW (cgarchi::DeriveRomanesque (tree, {}, &tiles), std::invalid_argument);
+	EXPECT_THROW (cgarchi::DeriveRomanesque (tree, {}, &stones), std::invalid_argument);
+	EXPECT_EQ (cgarchi::DeriveRomanesque (tree, {}, &none).pieces, 1u);
 	EXPECT_EQ (cgarchi::DeriveRomanesque (tree, {}).pieces, 1u);
 }
 

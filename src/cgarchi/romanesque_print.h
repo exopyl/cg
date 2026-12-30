@@ -18,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 
+#include <cgarchi/romanesque_stone_relief.h>
 #include <cgarchi/romanesque_tile_relief.h>
 #include <cgarchi/shape_grammar_core.h>
 
@@ -30,19 +31,25 @@ struct RomanesqueDerivation
 {
 	std::unique_ptr<Mesh> mesh;   // en metres
 	std::size_t           pieces = 0;
-	std::optional<shape_grammar::TileReliefReport> relief;
+	std::optional<shape_grammar::TileReliefReport>  relief;
+	std::optional<shape_grammar::StoneReliefReport> stones;
 };
-
-// Derive `grammar` (de la bibliotheque `roman`), pose ses materiaux et, si `relief` n'est pas nul, la geometrie des
-// tuiles. Leve GrammarError ; std::invalid_argument si le relief est refuse ou si aucun toit n'est de tuiles.
-RomanesqueDerivation DeriveRomanesque (const std::shared_ptr<const shape_grammar::GrammarTree> &grammar, const shape_grammar::GrammarParameters &params,
-                                       const shape_grammar::TileReliefOptions *relief = nullptr);
 
 struct PrintOptions
 {
-	bool relief = true;                       // sans lui, `sizes.minDetail` est sans effet
-	shape_grammar::TileReliefOptions sizes;   // l'echelle est aussi celle du STL
+	bool relief = true;                        // tuiles
+	bool stones = false;                       // moellons et pierres de taille
+	shape_grammar::PrintReliefOptions sizes;   // l'echelle est aussi celle du STL ; `minDetail` est sans effet sans relief
 };
+
+// Derive `grammar` (de la bibliotheque `roman`), pose ses materiaux et, si `print` n'est pas nul, les reliefs qu'il
+// demande. Leve GrammarError ; std::invalid_argument si un relief est refuse ou n'a rien a couvrir.
+RomanesqueDerivation DeriveRomanesque (const std::shared_ptr<const shape_grammar::GrammarTree> &grammar, const shape_grammar::GrammarParameters &params,
+                                       const PrintOptions *print = nullptr);
+
+// Remplace les pieces de `sink` par les memes avec les reliefs que demande `print`, les tuiles d'abord ; `relief` et `stones` de
+// `into` en recoivent le compte. Leve comme DeriveRomanesque.
+void AddPrintReliefs (shape_grammar::MeshSink &sink, const PrintOptions &print, RomanesqueDerivation &into);
 
 // Forme qui sait se deriver pour l'impression.
 class RomanesquePrintable
@@ -61,7 +68,8 @@ struct PrintFile
 	std::string           bytes;
 	std::size_t           triangles = 0;
 	std::array<double, 3> extentMm {};   // de la piece imprimee, a l'echelle, dans les deux formats
-	std::optional<shape_grammar::TileReliefReport> relief;
+	std::optional<shape_grammar::TileReliefReport>  relief;
+	std::optional<shape_grammar::StoneReliefReport> stones;
 };
 
 // Le modele ne tient pas dans la memoire disponible, ou dans un GLB ; what () dit comment l'alleger.

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <cgarchi/classical_mesh.h>
+#include <cgarchi/romanesque_relief_solid.h>
 #include <cgarchi/shape_grammar_roman.h>
 
 #include "mesh.h"
@@ -29,9 +30,7 @@ namespace
 {
 
 using romanesque::Matter;
-using romanesque::Point2;
-using romanesque::Point3;
-using Triangle = std::array<unsigned, 3>;
+using namespace relief_detail;
 
 constexpr double kPi = 3.14159265358979323846;
 
@@ -82,34 +81,9 @@ constexpr double kFlat = 5e-4;             // ecart de normales de deux faces d'
 constexpr double kShort = 5e-4;            // arete retiree apres une coupe
 constexpr double kThin = 2e-5;             // hauteur d'un triangle presque plat
 
-Point3 operator+ (const Point3 &a, const Point3 &b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
-Point3 operator- (const Point3 &a, const Point3 &b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
-Point3 operator* (double s, const Point3 &a) { return {s * a[0], s * a[1], s * a[2]}; }
-double Dot (const Point3 &a, const Point3 &b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-double Length (const Point3 &a) { return std::sqrt (Dot (a, a)); }
-Point3 Unit (const Point3 &a) { return (1.0 / Length (a)) * a; }
-Point3 Cross (const Point3 &a, const Point3 &b)
-{
-	return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
-}
-
 [[noreturn]] void Refuse (const std::string &motif) { throw std::invalid_argument ("Relief des tuiles : " + motif); }
 
 // --- solides ---
-
-struct Solid
-{
-	std::vector<Point3>   points;
-	std::vector<Triangle> faces;
-};
-
-double Volume (const Solid &s)
-{
-	double sum = 0.0;
-	for (const Triangle &t : s.faces)
-		sum += Dot (s.points[t[0]] - s.points[0], Cross (s.points[t[1]] - s.points[0], s.points[t[2]] - s.points[0]));
-	return sum / 6.0;
-}
 
 // Demi-espace n.p <= limit, n unitaire.
 struct Plane
@@ -118,52 +92,11 @@ struct Plane
 	double limit = 0.0;
 };
 
-// Triangles d'un polygone simple en sens direct, par rangs de ses sommets : une des triangulations dont la plus petite hauteur
-// d'un triangle est la plus grande. Des sommets alignes sont admis ; aucun triangle n'est plat. Cout cubique.
 std::vector<Triangle> Triangulated (const std::vector<Point2> &polygon)
 {
-	const std::size_t n = polygon.size ();
-	const auto apart = [&] (std::size_t a, std::size_t b) { return std::hypot (polygon[b][0] - polygon[a][0], polygon[b][1] - polygon[a][1]); };
-	const auto altitude = [&] (std::size_t a, std::size_t b, std::size_t c) {
-		const Point2 &p = polygon[a], &q = polygon[b], &r = polygon[c];
-		const double area = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-		return area > 0.0 ? area / std::max ({apart (a, b), apart (b, c), apart (c, a)}) : 0.0;
-	};
-	std::vector<double> best (n * n, 1e300);
-	std::vector<std::size_t> apex (n * n, 0);
-	for (std::size_t span = 2; span < n; ++span)
-		for (std::size_t i = 0; i + span < n; ++i)
-		{
-			const std::size_t j = i + span;
-			best[i * n + j] = 0.0;
-			for (std::size_t k = i + 1; k < j; ++k)
-			{
-				const double sides = std::min (best[i * n + k], best[k * n + j]);
-				if (!(sides > best[i * n + j]))
-					continue;
-				const double least = std::min (sides, altitude (i, k, j));
-				if (least > best[i * n + j])
-				{
-					best[i * n + j] = least;
-					apex[i * n + j] = k;
-				}
-			}
-		}
-	if (n < 3 || !(best[n - 1] > 0.0))
+	std::vector<Triangle> triangles = TriangulationOf (polygon);
+	if (triangles.empty ())
 		throw std::logic_error ("Relief des tuiles : coupe sans triangulation");
-	std::vector<Triangle> triangles;
-	std::vector<std::array<std::size_t, 2>> open = {{0, n - 1}};
-	while (!open.empty ())
-	{
-		const auto [i, j] = open.back ();
-		open.pop_back ();
-		if (j < i + 2)
-			continue;
-		const std::size_t k = apex[i * n + j];
-		triangles.push_back ({static_cast<unsigned> (i), static_cast<unsigned> (k), static_cast<unsigned> (j)});
-		open.push_back ({i, k});
-		open.push_back ({k, j});
-	}
 	return triangles;
 }
 
@@ -241,11 +174,6 @@ void Bridge (Loop &outer, const Loop &hole, const std::vector<Loop> &holes)
 	for (std::size_t i = from; i < outer.at.size (); ++i)
 		take (outer, i);
 	outer = std::move (joined);
-}
-
-double Altitude (const Point3 &a, const Point3 &b, const Point3 &c)
-{
-	return Length (Cross (b - a, c - a)) / std::max ({Length (b - a), Length (c - b), Length (a - c), 1e-300});
 }
 
 // Un triangle presque plat qui n'a pas d'arete courte a un sommet presque sur son plus long cote : ce cote est remplace par l'autre
@@ -849,7 +777,7 @@ Solid Column (const Panel &panel, const TileShape &shape, double axis, int first
 			s.faces.push_back ({a + i, a + j + n, a + j});
 			s.faces.push_back ({a + i, a + i + n, a + j + n});
 		}
-	if (Volume (s) < 0.0)
+	if (SolidVolume (s) < 0.0)
 		for (Triangle &t : s.faces)
 			std::swap (t[1], t[2]);
 	return s;
@@ -990,7 +918,7 @@ Solid RidgeFill (const Panel &panel, const Panel &other, const Edge &edge, int l
 	half ({0, 1, 2, 3});
 	firsts = s.faces.size ();
 	half ({3, 4, 5, 0});
-	if (Volume (s) < 0.0)
+	if (SolidVolume (s) < 0.0)
 		for (Triangle &t : s.faces)
 			std::swap (t[1], t[2]);
 	return s;

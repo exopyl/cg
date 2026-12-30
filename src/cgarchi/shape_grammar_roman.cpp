@@ -139,9 +139,9 @@ Matter MatterArgument (const TerminalCall &call, std::size_t rank)
 }
 
 // Piece d'une seule matiere.
-void Uniform (PieceOutput &out, const Mesh &mesh, Matter matter, romanesque::UvMap uv)
+void Uniform (PieceOutput &out, const Mesh &mesh, Matter matter, romanesque::UvMap uv, std::vector<Point3> lift = {})
 {
-	out.Piece (mesh, RomanPiece {FaceMatters (mesh.GetNFaces (), matter), std::move (uv)});
+	out.Piece (mesh, RomanPiece {FaceMatters (mesh.GetNFaces (), matter), std::move (uv), {}, std::move (lift)});
 }
 
 // Normales sortantes des faces planes d'un prisme de section `outline`, a `cap` pres :
@@ -276,7 +276,8 @@ void DoWall (const TerminalCall &call, PieceOutput &out)
 	std::vector<romanesque::WallFace> faces;
 	romanesque::UvMap uv;
 	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return romanesque::StraightWallMesh (wall, place, &faces, &uv); });
-	out.Piece (*mesh, RomanPiece {WallMatters (faces, inner, outer, inset), std::move (uv)});
+	FaceMatters matters = WallMatters (faces, inner, outer, inset);
+	out.Piece (*mesh, RomanPiece {std::move (matters), std::move (uv), std::move (faces)});
 }
 
 void DoApse (const TerminalCall &call, PieceOutput &out)
@@ -301,7 +302,8 @@ void DoApse (const TerminalCall &call, PieceOutput &out)
 	std::vector<romanesque::WallFace> faces;
 	romanesque::UvMap uv;
 	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return romanesque::ApseWallMesh (wall, &faces, &uv); });
-	out.Piece (*mesh, RomanPiece {WallMatters (faces, Matter::Plaster), std::move (uv)});
+	FaceMatters matters = WallMatters (faces, Matter::Plaster);
+	out.Piece (*mesh, RomanPiece {std::move (matters), std::move (uv), std::move (faces)});
 }
 
 // Section (r, z) : lit de pose sur le mur, parement exterieur, egout, pan du
@@ -572,6 +574,9 @@ struct StoneSeat
 // jour, pour que le flanc de la pierre ne soit pas dans le plan du tableau.
 constexpr double kStoneRelease = 0.005;   // m
 
+// Pas de la direction d'avance d'une pierre (RomanPiece::lift), en metres.
+constexpr double kLiftStep = 0.01;
+
 StoneSeat SeatOf (const TerminalCall &call, const std::string &face)
 {
 	StoneSeat seat;
@@ -615,9 +620,14 @@ void EmitStone (PieceOutput &out, const StoneSeat &seat, const std::vector<Point
 	}
 	for (std::vector<Point2> *ring : {&front, &back})
 		ring->insert (ring->end (), {tail[1], tail[0]});
-	std::vector<Point3> positions;
+	std::vector<Point3> positions, lift;
 	for (const Point2 &p : front)
-		positions.push_back (seat.place (p[0], p[1], relief));
+	{
+		const Point3 at = seat.place (p[0], p[1], relief), beyond = seat.place (p[0], p[1], relief + kLiftStep);
+		positions.push_back (at);
+		lift.push_back ({(beyond[0] - at[0]) / kLiftStep, (beyond[1] - at[1]) / kLiftStep, (beyond[2] - at[2]) / kLiftStep});
+	}
+	lift.resize (2 * front.size ());
 	for (const Point2 &p : back)
 		positions.push_back (seat.place (p[0], p[1], seat.back));
 
@@ -670,7 +680,7 @@ void EmitStone (PieceOutput &out, const StoneSeat &seat, const std::vector<Point
 			uv.ofFace.push_back (on);
 		}
 	}
-	Uniform (out, *classical::MakeTriangleMesh (positions, triangles), matter, std::move (uv));
+	Uniform (out, *classical::MakeTriangleMesh (positions, triangles), matter, std::move (uv), std::move (lift));
 }
 
 void DoVoussoir (const TerminalCall &call, PieceOutput &out)
@@ -739,7 +749,15 @@ void DoQuoin (const TerminalCall &call, PieceOutput &out)
 	const Matter matter = MatterArgument (call, 0);
 	const std::unique_ptr<Mesh> mesh =
 	    Geometry (call, [&] { return classical::detail::PrismMesh (plan, classical::detail::Extrusion::AlongZ, z0, z1); });
-	Uniform (out, *mesh, matter, romanesque::PlanarUv (*mesh, PrismNormals (plan, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0})));
+	std::vector<Point3> lift;
+	for (unsigned v = 0; v < mesh->GetNVertices (); ++v)
+	{
+		float p[3];
+		mesh->GetVertex (v, p);
+		// Hors du mur d'un cote, de l'autre ou des deux.
+		lift.push_back ({(p[0] - x) * sx > relief / 2.0 ? sx : 0.0, (p[1] - y) * sy > relief / 2.0 ? sy : 0.0, 0.0});
+	}
+	Uniform (out, *mesh, matter, romanesque::PlanarUv (*mesh, PrismNormals (plan, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0})), std::move (lift));
 }
 
 // --- portail ---

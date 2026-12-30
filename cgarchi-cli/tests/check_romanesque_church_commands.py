@@ -133,6 +133,16 @@ def check_print(exe: str, args: argparse.Namespace, out: str, check) -> None:
     check("%s --print-relief tuiles : %s triangles de tuiles, STL au 1/100 en mm" % (GRAMMAR, report.get("triangles")),
           code == 0 and report.get("panels") == 52 and faces == j.get("faces") == DEFAULTS["mur"][1] + report.get("triangles", 0)
           and 199.0 < size[0] < 201.5 and 114.0 < size[2] < 118.0, "code %s, %s, %s" % (code, j, size))
+    for kind in ("pierres", "tout"):
+        code, j = command(exe, args.timeout, "--stl", stl, "--print-relief", kind)
+        both = j.get("print_relief", {})
+        stones = both.get("stones", {})
+        tiles = report.get("triangles", 0) if kind == "tout" else 0
+        faces, size = stl_size(stl)
+        check("%s --print-relief %s : %s pierres" % (GRAMMAR, kind, stones.get("stones")),
+              code == 0 and both.get("kind") == kind and both.get("triangles", 0) == tiles and stones.get("panels") == 20
+              and faces == DEFAULTS["mur"][1] + tiles + stones.get("triangles", 0) and 80000 < stones.get("triangles", 0) < 120000
+              and 199.0 < size[0] < 201.5, "code %s, %s, %s" % (code, both, size))
     code, j = command(exe, args.timeout, "--stl", smooth, "--print-scale", "50")
     faces, size = stl_size(smooth)
     check("%s --stl sans --glb, au 1/50" % GRAMMAR, code == 0 and "print_relief" not in j and faces == DEFAULTS["mur"][1] and 398.0 < size[0] < 400.0,
@@ -141,7 +151,7 @@ def check_print(exe: str, args: argparse.Namespace, out: str, check) -> None:
     command(exe, args.timeout, "--glb", again, "--stl", smooth)
     with open(plain, "rb") as a, open(again, "rb") as b:
         check("%s : GLB inchange par --stl" % GRAMMAR, a.read() == b.read(), "octets differents")
-    for options in (("--print-relief", "pierres"), ("--print-scale", "100"), ("--min-detail", "0.2"), ("--print-relief", "tuiles", "--print-scale", "0"),
+    for options in (("--print-relief", "briques"), ("--print-relief", "pierres", "--print-scale", "250"), ("--print-relief", "tout", "--print-scale", "250"), ("--print-scale", "100"), ("--min-detail", "0.2"), ("--print-relief", "tuiles", "--print-scale", "0"),
                     ("--print-relief", "tuiles", "--print-scale", "nan"), ("--print-relief", "tuiles", "--min-detail", "-1"),
                     ("--print-relief", "tuiles", "--min-detail", "0.2mm"), ("--print-relief", "tuiles", "--print-scale", "900"),
                     ("--print-relief", "tuiles", "--print-relief", "tuiles"), ("--stl", "a.obj")):

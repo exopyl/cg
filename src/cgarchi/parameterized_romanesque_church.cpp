@@ -240,7 +240,7 @@ RomanesqueDerivation Church::DeriveForPrint (const PrintOptions &options) const
 {
 	Settings settings = m_settings;
 	ClampRomanesqueChurchSettings (settings);
-	return DeriveRomanesque (shape_grammar::RomanesqueChurchGrammar (), RomanesqueChurchGrammarParameters (settings), options.relief ? &options.sizes : nullptr);
+	return DeriveRomanesque (shape_grammar::RomanesqueChurchGrammar (), RomanesqueChurchGrammarParameters (settings), &options);
 }
 
 } // namespace cgarchi

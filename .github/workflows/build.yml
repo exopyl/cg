@@ -606,3 +606,6 @@ jobs:
           node --version
           node cgwasm/tools/check_module.mjs cgwasm/dist \
             "$MAKER_EXPECTED_SHAPES" "$MAKER_EXPECTED_GOTHIC"
+
+      - name: Check the print export page
+        run: node cgwasm/tools/check_print_page.mjs

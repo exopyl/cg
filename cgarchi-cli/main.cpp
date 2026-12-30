@@ -7,7 +7,7 @@
 //   cgarchi-cli defaults  [--order <ordre>] [--source <source>]
 //   cgarchi-cli data      orders [--source <source>] | hephaistos
 //   cgarchi-cli grammar   <id|fichier> [--param nom=valeur]... --glb <chemin.glb> [--view none|element]
-//                         [--stl <chemin.stl>] [--print-scale N] [--print-relief tuiles [--min-detail mm]]
+//                         [--stl <chemin.stl>] [--print-scale N] [--print-relief tuiles|pierres|tout [--min-detail mm]]
 //   cgarchi-cli monument  <nom> --glb <chemin.glb> [--view <vue>] [--exterieur]
 //   cgarchi-cli rose      svg <sortie.svg> [--grammar <id|fichier|->] [--preset <nom|fichier>] [--param nom=valeur]...
 //   cgarchi-cli rose      roughness [--grammar <id|fichier|->] [--preset <nom|fichier>] [--param nom=valeur]...
@@ -36,9 +36,10 @@
 // grammaire ses matieres. La legende de la vue sort sous `legend`, vide pour none.
 //
 // Impression 3D : `--stl` ecrit, en plus du GLB ou sans lui, un STL binaire en millimetres de la piece
-// imprimee, a l'echelle 1/`--print-scale` (100 par defaut). `--print-relief tuiles` donne aux toits de
-// `roman` la geometrie de leurs tuiles (romanesque_tile_relief.h), dans les deux fichiers, pour cette echelle et
-// un detail minimal imprime de `--min-detail` mm (0.2 par defaut) ; une grammaire sans toit de tuiles est refusee
+// imprimee, a l'echelle 1/`--print-scale` (100 par defaut). `--print-relief` donne aux toits de
+// `roman` la geometrie de leurs tuiles (`tuiles`, romanesque_tile_relief.h), a ses murs celle de leurs pierres
+// (`pierres`, romanesque_stone_relief.h), ou les deux (`tout`), dans les deux fichiers, pour cette echelle et
+// un detail minimal imprime de `--min-detail` mm (0.2 par defaut) ; une grammaire qui n'a rien a couvrir est refusee
 // (code 1). Sans ces options, le GLB est celui de la grammaire, a l'octet.
 //
 // `monument` ecrit en GLB millimetrique, a aretes vives, les parties completes
@@ -119,6 +120,7 @@
 #include <cgarchi/parameterized_classical.h>
 #include <cgarchi/parameterized_classical_json.h>
 #include <cgarchi/romanesque_print.h>
+#include <cgarchi/romanesque_stone_relief.h>
 #include <cgarchi/romanesque_tile_relief.h>
 #include <cgarchi/classical_temple_labels.h>
 #include <cgarchi/classical_temple_uv.h>
@@ -186,7 +188,7 @@ constexpr const char *kUsage =
 	"                        [--source vignole|vitruve|serlio|palladio|scamozzi]\n"
 	"  cgarchi-cli data      orders [--source vignole|vitruve|serlio|palladio|scamozzi] | hephaistos\n"
 	"  cgarchi-cli grammar   <id|file> [--param name=value]... --glb <path.glb> [--view none|element]\n"
-	"                        [--stl <path.stl>] [--print-scale N] [--print-relief tuiles [--min-detail mm]]\n"
+	"                        [--stl <path.stl>] [--print-scale N] [--print-relief tuiles|pierres|tout [--min-detail mm]]\n"
 	"  cgarchi-cli monument  hephaistos|ares|parthenon --glb <path.glb> [--view <view>] [--exterieur]\n"
 	"  cgarchi-cli rose      svg <out.svg> [--grammar <id|file|->] [--preset <name|file>] [--param name=value]...\n"
 	"  cgarchi-cli rose      roughness [--grammar <id|file|->] [--preset <name|file>] [--param name=value]...\n";
@@ -569,9 +571,9 @@ GrammarView GrammarViewNamed (const std::string &name)
 // Sortie d'impression de `grammar`.
 struct PrintOptions
 {
-	std::string stl;                                   // vide : pas de STL
-	bool        relief = false;
-	cgarchi::shape_grammar::TileReliefOptions sizes;   // l'echelle vaut aussi pour le STL
+	std::string stl;                      // vide : pas de STL
+	std::string kind;                     // valeur de --print-relief ; vide : pas de relief
+	cgarchi::PrintOptions reliefs {false, false, {}};
 };
 
 double NumberOption (const std::string &option, const std::string &text)
@@ -601,28 +603,32 @@ bool ParsePrintOption (const std::string &option, const std::string &value, std:
 	}
 	else if (option == "--print-relief")
 	{
-		if (value != "tuiles")
-			throw CliError {2, "relief inconnu : " + value + " (tuiles)"};
-		print.relief = true;
+		if (value != "tuiles" && value != "pierres" && value != "tout")
+			throw CliError {2, "relief inconnu : " + value + " (tuiles|pierres|tout)"};
+		print.kind = value;
+		print.reliefs.relief = value != "pierres";
+		print.reliefs.stones = value != "tuiles";
 	}
 	else
-		(option == "--print-scale" ? print.sizes.scale : print.sizes.minDetail) = NumberOption (option, value);
+		(option == "--print-scale" ? print.reliefs.sizes.scale : print.reliefs.sizes.minDetail) = NumberOption (option, value);
 	return true;
 }
 
-// Options sans effet, ou valeurs que SizeTileRelief refuse : CliError 2.
+// Options sans effet, ou valeurs que SizeTileRelief ou SizeStoneRelief refuse : CliError 2.
 void CheckPrintOptions (const std::vector<std::string> &given, const PrintOptions &print)
 {
 	const auto has = [&given] (const char *option) { return std::find (given.begin (), given.end (), option) != given.end (); };
-	if (has ("--min-detail") && !print.relief)
+	if (has ("--min-detail") && print.kind.empty ())
 		throw CliError {2, "--min-detail sans --print-relief"};
-	if (has ("--print-scale") && !print.relief && print.stl.empty ())
+	if (has ("--print-scale") && print.kind.empty () && print.stl.empty ())
 		throw CliError {2, "--print-scale sans --stl ni --print-relief"};
 	try
 	{
-		cgarchi::shape_grammar::CheckPrintScale (print.sizes.scale);
-		if (print.relief)
-			cgarchi::shape_grammar::SizeTileRelief (print.sizes);
+		cgarchi::shape_grammar::CheckPrintScale (print.reliefs.sizes.scale);
+		if (print.reliefs.relief)
+			cgarchi::shape_grammar::SizeTileRelief (print.reliefs.sizes);
+		if (print.reliefs.stones)
+			cgarchi::shape_grammar::SizeStoneRelief (print.reliefs.sizes);
 	}
 	catch (const std::invalid_argument &e) { throw CliError {2, e.what ()}; }
 }
@@ -755,15 +761,16 @@ int CmdGrammar (const std::vector<std::string> &args)
 		}
 		else
 			sg::Derive (instance, sink);
-		std::optional<sg::TileReliefReport> relief;
-		if (print.relief)
-		{
-			sg::MeshSink detailed;
-			relief = sg::AddTileRelief (sink, print.sizes, detailed);
-			if (relief->panels == 0)
-				return Fail ("--print-relief tuiles : la grammaire " + tree->id + " n'a pas de toit de tuiles");
-			sink = std::move (detailed);
-		}
+		cgarchi::RomanesqueDerivation reliefs;
+		if (!print.kind.empty ())
+			try { cgarchi::AddPrintReliefs (sink, print.reliefs, reliefs); }
+			catch (const std::invalid_argument &)
+			{
+				const bool roofless = reliefs.relief && reliefs.relief->panels == 0;
+				if (!roofless && !(reliefs.stones && reliefs.stones->panels == 0))
+					throw;
+				return Fail ("--print-relief " + print.kind + " : la grammaire " + tree->id + (roofless ? " n'a pas de toit de tuiles" : " n'a pas de mur de pierre"));
+			}
 
 		std::vector<unsigned> faces = sink.Faces ();
 		Mesh mesh;
@@ -781,13 +788,20 @@ int CmdGrammar (const std::vector<std::string> &args)
 			WriteMesh (BuildCreaseSplitMesh (mesh, kDefaultCreaseAngleDeg), out);
 
 		json j = MeshSummary (mesh, out.empty () ? print.stl : out);
-		if (relief)
-			j["print_relief"] = {{"kind", "tuiles"}, {"min_detail_mm", print.sizes.minDetail}, {"print_scale", print.sizes.scale},
-			                     {"lap_mm", relief->sizes.lap * 1000.0 / print.sizes.scale}, {"lap_bounded", relief->sizes.lapBounded},
-			                     {"panels", relief->panels}, {"shells", relief->shells}, {"ridge_fills", relief->fills}, {"triangles", relief->triangles}};
+		const double scale = print.reliefs.sizes.scale;
+		if (!print.kind.empty ())
+			j["print_relief"] = {{"kind", print.kind}, {"min_detail_mm", print.reliefs.sizes.minDetail}, {"print_scale", scale}};
+		if (const std::optional<sg::TileReliefReport> &relief = reliefs.relief)
+			j["print_relief"].update ({{"lap_mm", relief->sizes.lap * 1000.0 / scale}, {"lap_bounded", relief->sizes.lapBounded},
+			                           {"panels", relief->panels}, {"shells", relief->shells}, {"ridge_fills", relief->fills}, {"triangles", relief->triangles}});
+		if (const std::optional<sg::StoneReliefReport> &stones = reliefs.stones)
+			j["print_relief"]["stones"] = {{"relief_mm", stones->sizes.relief * 1000.0 / scale}, {"relief_bounded", stones->sizes.reliefBounded},
+			                               {"joint_mm", stones->sizes.rubbleJoint * 1000.0 / scale}, {"joint_widened", stones->sizes.jointWidened},
+			                               {"panels", stones->panels}, {"stones", stones->stones}, {"hidden", stones->hidden},
+			                               {"dropped", stones->dropped}, {"triangles", stones->triangles}};
 		if (!print.stl.empty ())
 		{
-			cgarchi::ScaleToPrint (mesh, print.sizes.scale);
+			cgarchi::ScaleToPrint (mesh, scale);
 			try { WriteMesh (mesh, print.stl); }
 			catch (...)
 			{
@@ -797,7 +811,7 @@ int CmdGrammar (const std::vector<std::string> &args)
 					std::filesystem::remove (PathOf (out), ignored);
 				throw;
 			}
-			j["stl"] = {{"out", print.stl}, {"print_scale", print.sizes.scale}, {"unit", "mm"}};
+			j["stl"] = {{"out", print.stl}, {"print_scale", scale}, {"unit", "mm"}};
 		}
 		j["ok"] = true;
 		j["unit"] = "mm";

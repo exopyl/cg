@@ -211,6 +211,24 @@ add_custom_command(
     VERBATIM)
 target_sources(cgarchi PRIVATE "${CGARCHI_ACANTHUS_CPP}")
 
+# Pierres des images `moellon` et `pierre_taillee` (romanesque_stones.h), produites par
+# tools/make_romanesque_textures.py : le script se lance a la main, jamais par la construction.
+set(CGARCHI_ROMANESQUE_STONES_JSON "${PROJECT_SOURCE_DIR}/data/romanesque_stones.json")
+set(CGARCHI_ROMANESQUE_STONES_CPP  "${CMAKE_CURRENT_BINARY_DIR}/generated/romanesque_stones_data.cpp")
+add_custom_command(
+    OUTPUT  "${CGARCHI_ROMANESQUE_STONES_CPP}"
+    COMMAND ${CMAKE_COMMAND}
+            -DINPUT=${CGARCHI_ROMANESQUE_STONES_JSON}
+            -DOUTPUT=${CGARCHI_ROMANESQUE_STONES_CPP}
+            -DNAMESPACE=cgarchi::romanesque
+            -DFUNCTION=RomanesqueStonesJson
+            -DHEADER=cgarchi/romanesque_stones.h
+            -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    DEPENDS "${CGARCHI_ROMANESQUE_STONES_JSON}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    COMMENT "Embedding data/romanesque_stones.json"
+    VERBATIM)
+target_sources(cgarchi PRIVATE "${CGARCHI_ROMANESQUE_STONES_CPP}")
+
 # Documents des monuments ("monument/v25"), embarques de meme, un par monument,
 # liste explicite : nom du JSON, puis fonction qui le rend
 # (classical_monument_data.h). Chaque JSON est la sortie de

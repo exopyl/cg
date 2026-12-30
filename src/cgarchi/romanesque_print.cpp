@@ -48,6 +48,7 @@ PrintFile WritePrintFile (const RomanesquePrintable &shape, PrintFormat format, 
 	ScaleToMillimeters (*d.mesh);
 	PrintFile file;
 	file.relief = d.relief;
+	file.stones = d.stones;
 	file.triangles = d.mesh->GetNFaces ();
 	if (format == PrintFormat::Glb)
 	{
@@ -74,29 +75,46 @@ PrintFile WritePrintFile (const RomanesquePrintable &shape, PrintFormat format, 
 	return file;
 }
 
-[[noreturn]] void RefuseTooLarge (PrintFormat format)
+[[noreturn]] void RefuseTooLarge (PrintFormat format, bool stones)
 {
-	throw PrintTooLarge (format == PrintFormat::Glb
-	                     ? "GLB trop lourd pour la memoire disponible : augmenter le detail minimal, reduire les segments ou exporter en STL"
-	                     : "STL trop lourd pour la memoire disponible : augmenter le detail minimal ou reduire les segments");
+	const bool glb = format == PrintFormat::Glb;
+	throw PrintTooLarge (std::string (glb ? "GLB" : "STL") + " trop lourd pour la memoire disponible : " + (stones ? "retirer le relief des pierres, " : "") +
+	                     (glb ? "augmenter le detail minimal, reduire les segments ou exporter en STL" : "augmenter le detail minimal ou reduire les segments"));
 }
 
 } // namespace
 
-RomanesqueDerivation DeriveRomanesque (const std::shared_ptr<const sg::GrammarTree> &grammar, const sg::GrammarParameters &params, const sg::TileReliefOptions *relief)
+void AddPrintReliefs (sg::MeshSink &sink, const PrintOptions &print, RomanesqueDerivation &into)
+{
+	// Un refus des pierres precede la pose des tuiles.
+	if (print.stones)
+		sg::SizeStoneRelief (print.sizes);
+	if (print.relief)
+	{
+		sg::MeshSink detailed;
+		into.relief = sg::AddTileRelief (sink, print.sizes, detailed);
+		if (into.relief->panels == 0)
+			throw std::invalid_argument ("Relief des tuiles : aucun toit de tuiles");
+		sink = std::move (detailed);
+	}
+	if (print.stones)
+	{
+		sg::MeshSink detailed;
+		into.stones = sg::AddStoneRelief (sink, print.sizes, detailed);
+		if (into.stones->panels == 0)
+			throw std::invalid_argument ("Relief des pierres : aucun mur de pierre");
+		sink = std::move (detailed);
+	}
+}
+
+RomanesqueDerivation DeriveRomanesque (const std::shared_ptr<const sg::GrammarTree> &grammar, const sg::GrammarParameters &params, const PrintOptions *print)
 {
 	const sg::Instance instance = sg::Instantiate (grammar, params);
 	sg::MeshSink sink;
 	sg::Derive (instance, sink);
 	RomanesqueDerivation d;
-	if (relief)
-	{
-		sg::MeshSink detailed;
-		d.relief = sg::AddTileRelief (sink, *relief, detailed);
-		if (d.relief->panels == 0)
-			throw std::invalid_argument ("Relief des tuiles : aucun toit de tuiles");
-		sink = std::move (detailed);
-	}
+	if (print)
+		AddPrintReliefs (sink, *print, d);
 	d.pieces = sink.Parts ().size ();
 	d.mesh = std::make_unique<Mesh> ();
 	const std::vector<sg::MeshPart> parts = sink.Parts ();
@@ -118,8 +136,8 @@ void ScaleToPrint (Mesh &mesh, double scale)
 PrintFile BuildPrintFile (const RomanesquePrintable &shape, PrintFormat format, const PrintOptions &options, const std::string &name)
 {
 	try { return WritePrintFile (shape, format, options, name); }
-	catch (const std::bad_alloc &) { RefuseTooLarge (format); }
-	catch (const std::length_error &) { RefuseTooLarge (format); }
+	catch (const std::bad_alloc &) { RefuseTooLarge (format, options.stones); }
+	catch (const std::length_error &) { RefuseTooLarge (format, options.stones); }
 }
 
 } // namespace cgarchi

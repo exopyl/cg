@@ -211,7 +211,7 @@ RomanesqueDerivation Basilica::DeriveForPrint (const PrintOptions &options) cons
 {
 	Settings settings = m_settings;
 	ClampRomanesqueBasilicaSettings (settings);
-	return DeriveRomanesque (shape_grammar::RomanesqueBasilicaGrammar (), RomanesqueBasilicaGrammarParameters (settings), options.relief ? &options.sizes : nullptr);
+	return DeriveRomanesque (shape_grammar::RomanesqueBasilicaGrammar (), RomanesqueBasilicaGrammarParameters (settings), &options);
 }
 
 } // namespace cgarchi

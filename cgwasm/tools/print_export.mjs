@@ -5,6 +5,9 @@
 //     positif (faces vers l'extérieur), normales écrites conformes à l'ordre des sommets ;
 //   - relief : plus de triangles que sans, mêmes dimensions ; échelle : dimensions au 1/N ;
 //     détail minimal : plus fin, plus de triangles ;
+//   - aucun, tuiles, pierres, tout : la réponse rend la valeur appliquée, « tout » a les triangles
+//     des tuiles et ceux des pierres, les cotes des pierres suivent l'échelle et le détail ;
+//   - booléen à la place du mot, comme le donne une page d'une autre version : refus qui le dit, jamais un fichier ;
 //   - GLB : vraie grandeur, en mètres une fois lu, triangles du STL, matériaux et images du GLB
 //     ordinaire ;
 //   - refus : motif, aucun octet, aucune exception ;
@@ -14,14 +17,21 @@
 
 const REFUSALS = [
   // [libellé, format, relief, échelle, détail, motif attendu]
-  ["échelle nulle", "stl", true, 0, 0.2, /1000/],
-  ["échelle nulle sans relief", "stl", false, 0, 0.2, /1000/],
-  ["échelle non numérique", "glb", true, NaN, 0.2, /1000/],
-  ["échelle trop grande", "stl", true, 1001, 0.2, /1000/],
-  ["détail nul", "stl", true, 100, 0, /detail/],
-  ["détail non numérique", "stl", true, 100, NaN, /detail/],
-  ["détail plus large qu'une tuile", "stl", true, 1000, 0.2, /detail/],
-  ["format inconnu", "ply", true, 100, 0.2, /format/],
+  ["échelle nulle", "stl", "tuiles", 0, 0.2, /1000/],
+  ["échelle nulle sans relief", "stl", "aucun", 0, 0.2, /1000/],
+  ["échelle non numérique", "glb", "tuiles", NaN, 0.2, /1000/],
+  ["échelle trop grande", "stl", "tuiles", 1001, 0.2, /1000/],
+  ["détail nul", "stl", "tuiles", 100, 0, /detail/],
+  ["détail non numérique", "stl", "tuiles", 100, NaN, /detail/],
+  ["détail plus large qu'une tuile", "stl", "tuiles", 1000, 0.2, /detail/],
+  ["échelle nulle, pierres", "stl", "pierres", 0, 0.2, /1000/],
+  ["détail nul, pierres", "stl", "pierres", 100, 0, /pierres.*detail/],
+  ["joints de plus de 40 mm", "stl", "pierres", 100, 0.401, /^Relief des pierres : .*tiers des murs/],
+  ["joints de plus de 40 mm, avec les tuiles", "glb", "tout", 300, 0.2, /^Relief des pierres : .*tiers des murs/],
+  ["format inconnu", "ply", "tuiles", 100, 0.2, /format/],
+  ["relief inconnu", "stl", "briques", 100, 0.2, /relief inconnu : « briques »/],
+  ["relief vide", "stl", "", 100, 0.2, /relief inconnu/],
+  ["relief en capitales", "glb", "Tout", 100, 0.2, /relief inconnu/],
 ];
 
 // Défauts d'un STL binaire, dimensions attendues en mm.
@@ -107,27 +117,52 @@ export function printExportFailures(Module, name, tooWideApse) {
   };
 
   const before = ordinary(Module, id);
-  print("ply", false, 100, 0.2);   // rend le tampon de l'export ordinaire, compté sinon dans la mémoire de départ
+  print("ply", "aucun", 100, 0.2);   // rend le tampon de l'export ordinaire, compté sinon dans la mémoire de départ
+  // Le premier relief de pierres lit leur table, gardée ensuite : il précède la mesure.
+  print("stl", "pierres", 100, 0.2);
   const used = Module.heapUsedBytes();
-  const tiled = print("stl", true, 100, 0.2), bare = print("stl", false, 100, 0.2), half = print("stl", false, 200, 0.2);
-  const glb = print("glb", true, 100, 0.2), coarse = print("stl", true, 100, 0.4);
-  for (const [label, r] of [["relief", tiled], ["détail de 0,4", coarse], ["sans relief", bare], ["1/200", half], ["GLB", glb]])
+  const tiled = print("stl", "tuiles", 100, 0.2), bare = print("stl", "aucun", 100, 0.2), half = print("stl", "aucun", 200, 0.2);
+  const glb = print("glb", "tuiles", 100, 0.2), coarse = print("stl", "tuiles", 100, 0.4);
+  const stony = print("stl", "pierres", 100, 0.2), both = print("stl", "tout", 100, 0.2), bothGlb = print("glb", "tout", 100, 0.2);
+  const thin = print("stl", "pierres", 200, 0.2), wide = print("stl", "pierres", 50, 0.2);
+  for (const [label, relief, r] of [["relief", "tuiles", tiled], ["détail de 0,4", "tuiles", coarse], ["sans relief", "aucun", bare], ["1/200", "aucun", half], ["GLB", "tuiles", glb],
+    ["pierres", "pierres", stony], ["tout", "tout", both], ["GLB, tout", "tout", bothGlb], ["pierres au 1/200", "pierres", thin], ["pierres au 1/50", "pierres", wide]])
     if (r.thrown || r.refused !== undefined) failures.push(`${name}, ${label} : ${r.thrown ?? r.refused}`);
+    else if (r.relief !== relief) failures.push(`${name}, ${label} : relief appliqué « ${r.relief} », demandé « ${relief} »`);
   if (failures.length) { Module.destroyShape(id); return failures; }
 
   failures.push(...stlFailures(`${name}, STL`, tiled.bytes, tiled.triangles, tiled.extentMm));
   failures.push(...stlFailures(`${name}, STL sans relief`, bare.bytes, bare.triangles, bare.extentMm));
+  failures.push(...stlFailures(`${name}, STL pierres`, stony.bytes, stony.triangles, stony.extentMm));
+  failures.push(...stlFailures(`${name}, STL tout`, both.bytes, both.triangles, both.extentMm));
   if (bare.triangles !== before[3].length / 12) failures.push(`${name} : sans relief, ${bare.triangles} triangles, autres que ceux affichés`);
   if (!(tiled.triangles > 2 * bare.triangles)) failures.push(`${name} : relief sans effet, ${tiled.triangles} triangles`);
   if (!(tiled.triangles > coarse.triangles && coarse.triangles > bare.triangles))
     failures.push(`${name} : détail minimal sans effet, ${tiled.triangles} triangles à 0,2 mm et ${coarse.triangles} à 0,4`);
+  const ofTiles = tiled.triangles - bare.triangles, ofStones = stony.triangles - bare.triangles, ofBoth = both.triangles - bare.triangles;
+  if (!(ofStones > 2 * bare.triangles)) failures.push(`${name} : pierres sans effet, ${stony.triangles} triangles`);
+  // Les tuiles cachent quelques pierres de plus ou de moins au bord des toits.
+  if (!(Math.abs(ofBoth - ofTiles - ofStones) < 0.01 * ofStones))
+    failures.push(`${name} : « tout » ajoute ${ofBoth} triangles, les tuiles ${ofTiles} et les pierres ${ofStones}`);
+  if (tiled.stones !== undefined || bare.stones !== undefined) failures.push(`${name} : cotes de pierres sans pierres`);
+  const near = (x, y) => Math.abs(x - y) < 1e-9;
+  for (const [label, r, relief, bounded, joint, widened] of [["1/100", stony, 0.21, false, 0.2, true], ["tout", both, 0.21, false, 0.2, true],
+    ["1/200", thin, 0.155, true, 0.2, true], ["1/50", wide, 0.32, false, 0.36, false]]) {
+    const s = r.stones;
+    if (!(s?.count > 1000 && near(s.reliefMm, relief) && s.reliefBounded === bounded && near(s.jointMm, joint) && s.jointWidened === widened))
+      failures.push(`${name}, pierres, ${label} : cotes ${JSON.stringify(s)}`);
+  }
+  const all = readGlb(bothGlb.bytes);
+  if (bothGlb.triangles !== both.triangles || all?.triangles !== both.triangles) failures.push(`${name} : GLB « tout » de ${all?.triangles} triangles, STL de ${both.triangles}`);
   const read = readGlb(glb.bytes), shown = readGlb(before[1]), metres = read?.extent;
   if (glb.triangles !== tiled.triangles || read?.triangles !== tiled.triangles)
     failures.push(`${name} : GLB de ${read?.triangles} triangles, ${glb.triangles} annoncés, STL de ${tiled.triangles}`);
   if (!shown.matters.some((m) => /^tuile:[1-9]/.test(m))) failures.push(`${name} : GLB ordinaire sans image de tuile, comparaison sans objet`);
   if (read?.matters.join() !== shown.matters.join())
     failures.push(`${name} : matières du GLB « ${read?.matters} », affichées « ${shown.matters} »`);
+  if (all?.matters.join() !== shown.matters.join()) failures.push(`${name} : matières du GLB « tout » « ${all?.matters} », affichées « ${shown.matters} »`);
   for (let k = 0; k < 3; k++) {
+    if (!(Math.abs(both.extentMm[k] - bare.extentMm[k]) < 1e-2 && Math.abs(stony.extentMm[k] - bare.extentMm[k]) < 1e-2)) failures.push(`${name} : les pierres changent la dimension ${k}`);
     if (!(Math.abs(tiled.extentMm[k] - bare.extentMm[k]) < 1e-2)) failures.push(`${name} : le relief change la dimension ${k}`);
     if (!(Math.abs(2 * half.extentMm[k] - bare.extentMm[k]) < 1e-2)) failures.push(`${name} : dimension ${k} au 1/200`);
     if (!metres || !(Math.abs(metres[k] * 10 - tiled.extentMm[k]) < 1e-2)) failures.push(`${name}, GLB : dimension ${k} de ${metres?.[k]} m`);
@@ -157,6 +192,13 @@ export function printExportFailures(Module, name, tooWideApse) {
   if (!/normales contraires/.test(negated)) failures.push(`${name} : normales inversées non détectées`);
 
   for (const [label, format, relief, scale, detail, motif] of REFUSALS) refusal(label, print(format, relief, scale, detail), motif);
+  if (print("stl", "briques", 100, 0.2).relief !== undefined) failures.push(`${name} : relief inconnu rendu comme appliqué`);
+  if (print("stl", "pierres", 300, 0.2).relief !== "pierres") failures.push(`${name} : refus sans le relief demandé`);
+  for (const old of [true, false]) {
+    const r = print("stl", old, 100, 0.2);
+    refusal(`relief booléen ${old}`, r, /pas de la même version/);
+    if (r.relief !== undefined) failures.push(`${name} : relief booléen ${old} rendu comme appliqué`);
+  }
 
   const kept = Module.heapUsedBytes() - used;
   if (kept > 1e4) failures.push(`${name} : ${kept} octets gardés après les exports`);
@@ -167,10 +209,10 @@ export function printExportFailures(Module, name, tooWideApse) {
   Module.meshData(id);
   const error = Module.shapeError(id);
   if (error === "") failures.push(`${name} : abside trop large acceptée`);
-  refusal("abside trop large", print("stl", true, 100, 0.2), /contrainte/);
+  refusal("abside trop large", print("stl", "tout", 100, 0.2), /contrainte/);
   if (Module.shapeError(id) !== error) failures.push(`${name} : erreur de la forme changée par l'export`);
   Module.destroyShape(id);
-  refusal("forme détruite", print("stl", true, 100, 0.2), /forme/);
+  refusal("forme détruite", print("stl", "tuiles", 100, 0.2), /forme/);
   return failures;
 }
 
@@ -178,7 +220,7 @@ export function printExportFailures(Module, name, tooWideApse) {
 export function unprintableFailures(Module, name) {
   if (typeof Module.exportPrint !== "function") return [`${name} : binding exportPrint absent du module`];
   const id = Module.createShape(name);
-  const r = Module.exportPrint(id, "x", "stl", true, 100, 0.2);
+  const r = Module.exportPrint(id, "x", "stl", "tout", 100, 0.2);
   Module.destroyShape(id);
   return r.refused === undefined || r.bytes.length !== 0 ? [`${name} : export pour l'impression non refusé`] : [];
 }

@@ -20,8 +20,8 @@
 //                                 aretes vives et normales (BuildCreaseSplitMesh)
 //   releaseMeshDataCreased()   -> rend au tas les tampons de meshDataCreased
 //   exportPrint(id, base, format, relief, scale, minDetail)
-//                              -> edifice roman pour l'impression 3D, STL ou GLB, tuiles en
-//                                 geometrie ; forme et maillage affiche inchanges
+//                              -> edifice roman pour l'impression 3D, STL ou GLB, tuiles et pierres
+//                                 en geometrie ; forme et maillage affiche inchanges
 //   heapSizeBytes()            -> taille du tas WebAssembly, en octets
 //   heapUsedBytes()            -> octets alloues dans le tas (mallinfo)
 //   destroyShape(id)           -> libere l'objet
@@ -775,15 +775,19 @@ emscripten::val exportGlb(int id, const std::string& base)
 }
 
 // Export d'un edifice roman pour l'impression 3D (cgarchi/romanesque_print.h), construit au clic
-// puis libere : { name, bytes, triangles, extentMm [, refused] }
+// puis libere : { name, bytes, triangles, extentMm [, relief] [, stones] [, refused] }
 //   format    : "stl" (piece imprimee, en mm, au 1/scale) | "glb" (vraie grandeur, en metres)
-//   relief    : tuiles en geometrie, pour un detail imprime d'au moins minDetail mm
+//   relief    : "aucun" | "tuiles" | "pierres" | "tout", mis en geometrie pour un detail imprime d'au moins
+//               minDetail mm. La reponse rend la valeur appliquee, meme sur un refus ; elle manque si la valeur est
+//               inconnue. La page y reconnait un module d'un autre age qu'elle ; une valeur qui n'est pas un texte vient
+//               d'une page d'un autre age que le module, et est refusee.
+//   stones    : { count, reliefMm, reliefBounded, jointMm, jointWidened }, cotes imprimees (StoneReliefSizes)
 //   bytes     : Uint8Array COPIE dans le tas JS ; vide si refuse
 //   extentMm  : dimensions de la piece imprimee au 1/scale, dans les deux formats
 //   refused   : motif, en francais. Aucune exception C++ n'en sort.
 // Lit les reglages de la forme sans la regenerer.
-emscripten::val exportPrint(int id, const std::string& base, const std::string& format, bool relief, double scale,
-                            double minDetail)
+emscripten::val exportPrint(int id, const std::string& base, const std::string& format, const emscripten::val& kind,
+                            double scale, double minDetail)
 {
     using namespace emscripten;
     // Le tampon du dernier export OBJ ou GLB est rendu avant la derivation.
@@ -798,20 +802,30 @@ emscripten::val exportPrint(int id, const std::string& base, const std::string& 
     out.set("extentMm", val::array());
     val bytes = val::global("Uint8Array").new_(0);
 
+    const bool worded = kind.isString();
+    const std::string relief = worded ? kind.as<std::string>() : std::string();
+    cgarchi::PrintOptions options;
+    options.relief          = relief == "tuiles" || relief == "tout";
+    options.stones          = relief == "pierres" || relief == "tout";
+    options.sizes.scale     = scale;
+    options.sizes.minDetail = minDetail;
+    const bool known = options.relief || options.stones || relief == "aucun";
+    if (known) out.set("relief", relief);
+
     std::string refused;
     const auto* shape = dynamic_cast<const cgarchi::RomanesquePrintable*>(find(id));
     if (!shape)
         refused = "cette forme n'a pas d'export pour l'impression 3D";
     else if (format != "stl" && format != "glb")
         refused = "format inconnu : " + format;
+    else if (!worded)
+        refused = "cette page n'est pas de la même version que le module WebAssembly. Rechargez avec Ctrl+Shift+R";
+    else if (!known)
+        refused = "relief inconnu : « " + relief + " » (aucun, tuiles, pierres ou tout)";
     else
     {
         try
         {
-            cgarchi::PrintOptions options;
-            options.relief          = relief;
-            options.sizes.scale     = scale;
-            options.sizes.minDetail = minDetail;
             const cgarchi::PrintFile file = cgarchi::BuildPrintFile(
                 *shape, format == "stl" ? cgarchi::PrintFormat::Stl : cgarchi::PrintFormat::Glb, options, safe);
             val extent = val::array();
@@ -820,6 +834,17 @@ emscripten::val exportPrint(int id, const std::string& base, const std::string& 
             bytes.call<void>("set", val(typed_memory_view(file.bytes.size(), (const unsigned char*)file.bytes.data())));
             out.set("extentMm", extent);
             out.set("triangles", static_cast<double>(file.triangles));
+            if (file.stones)
+            {
+                const cgarchi::shape_grammar::StoneReliefSizes& sizes = file.stones->sizes;
+                val stones = val::object();
+                stones.set("count", static_cast<double>(file.stones->stones));
+                stones.set("reliefMm", sizes.relief * 1000.0 / scale);
+                stones.set("reliefBounded", sizes.reliefBounded);
+                stones.set("jointMm", sizes.rubbleJoint * 1000.0 / scale);
+                stones.set("jointWidened", sizes.jointWidened);
+                out.set("stones", stones);
+            }
         }
         catch (const cgarchi::shape_grammar::GrammarError& e)
         {

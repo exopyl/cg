@@ -24,6 +24,7 @@
 
 #include <cstddef>
 
+#include <cgarchi/romanesque_print_relief.h>
 #include <cgarchi/shape_grammar_core.h>
 
 namespace cgarchi::shape_grammar
@@ -33,11 +34,7 @@ namespace cgarchi::shape_grammar
 constexpr const char *kTileReliefPiece = "relief.tuiles";
 constexpr const char *kRidgeFillPiece = "relief.arete";   // remplissage sous des faitieres ou des aretiers
 
-struct TileReliefOptions
-{
-	double scale = 100.0;     // echelle d'impression : 100 pour 1/100
-	double minDetail = 0.2;   // mm sur la piece imprimee : plus petit detail rendu
-};
+using TileReliefOptions = PrintReliefOptions;
 
 // Cotes, en metres de l'edifice, tirees des options.
 struct TileReliefSizes
@@ -53,9 +50,6 @@ struct TileReliefSizes
 // `scale` sort de [1, 1000], `minDetail` de [0.01, 2], ou si leur produit depasse la
 // demi-largeur d'un couvrant.
 TileReliefSizes SizeTileRelief (const TileReliefOptions &options);
-
-// Leve std::invalid_argument si l'echelle n'est pas finie ou sort de [1, 1000], relief ou non.
-void CheckPrintScale (double scale);
 
 struct TileReliefReport
 {
