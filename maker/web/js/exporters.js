@@ -76,7 +76,7 @@ export function exportVerdict(res) {
 // un refus. Le motif reste neutre : l'exception peut venir de la garde comme de
 // l'ecriture des octets, et de toute forme ; une geometrie non jugee par la
 // garde arrive, elle, en refus nomme du WASM (guardVerdict).
-function exportFailed(e) {
+export function exportFailed(e) {
   console.error(e);
   return { refused: `export impossible (${(e && e.message) || e})` };
 }

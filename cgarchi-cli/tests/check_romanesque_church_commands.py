@@ -9,7 +9,8 @@ materiaux nommes ; `materiaux=non` rend le modele uni, d'une seule primitive ; `
 avec des UV et un PNG par matiere qui a une image ; `faitieres=non` retire les tuiles faitieres et d'aretier ; `corniche=non`, `bandeaux=non`, `encadrements=non`, `chaines=non`,
 `colonnettes=non` et `tympan=non` retirent le decor, chacun le sien ; `vantaux=non`, `vitrages=non` et `cloches=non`, leurs
 pieces et leurs matieres ; `charpente=non` en plus les bois et leur matiere ; un refus de la grammaire rend sa
-categorie et son sujet (code 1), sans GLB. Les fichiers sont ecrits dans un
+categorie et son sujet (code 1), sans GLB. Impression : `--stl` rend le modele en millimetres a l'echelle demandee, et
+`--print-relief tuiles` y ajoute les tuiles sans changer le GLB des autres commandes ; options refusees : code 2, sans fichier. Les fichiers sont ecrits dans un
 repertoire temporaire supprime a la fin. Sortie : une ligne VERT/ROUGE par
 controle, puis le compte. Code de sortie : 0 si tout est vert, 1 sinon.
 Bibliotheque standard seule.
@@ -90,6 +91,28 @@ def textures(glb: str) -> tuple[int, int]:
     return uvs, sum(i.get("mimeType") == "image/png" for i in images)
 
 
+def stl_size(path: str) -> tuple[int, list[float]]:
+    """Triangles et dimensions d'un STL binaire."""
+    with open(path, "rb") as f:
+        data = f.read()
+    count = struct.unpack_from("<I", data, 80)[0]
+    if len(data) != 84 + 50 * count:
+        return -1, []
+    low, high = [1e30] * 3, [-1e30] * 3
+    for i in range(count):
+        corners = struct.unpack_from("<9f", data, 84 + 50 * i + 12)
+        for k in range(3):
+            low[k] = min(low[k], *corners[k::3])
+            high[k] = max(high[k], *corners[k::3])
+    return count, [high[k] - low[k] for k in range(3)]
+
+
+def command(exe: str, timeout: float, *options: str) -> tuple[int, dict]:
+    """`grammar` de l'eglise avec des options libres."""
+    done = subprocess.run([exe, "grammar", GRAMMAR, *options], capture_output=True, timeout=timeout, check=False)
+    return done.returncode, json.loads(done.stdout) if done.stdout.strip() else {}
+
+
 def primitive_materials(glb: str) -> list[str]:
     """Nom du materiau de chaque primitive d'un GLB, tries."""
     if not os.path.exists(glb):
@@ -98,6 +121,36 @@ def primitive_materials(glb: str) -> list[str]:
         data = f.read()
     j = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]])
     return sorted(j["materials"][p["material"]].get("name", "") for m in j["meshes"] for p in m["primitives"])
+
+
+def check_print(exe: str, args: argparse.Namespace, out: str, check) -> None:
+    """Options d'impression."""
+    plain, relief, stl, smooth = (os.path.join(out, name) for name in ("lisse.glb", "relief.glb", "relief.stl", "lisse.stl"))
+    command(exe, args.timeout, "--glb", plain)
+    code, j = command(exe, args.timeout, "--glb", relief, "--stl", stl, "--print-relief", "tuiles", "--print-scale", "100")
+    report = j.get("print_relief", {})
+    faces, size = stl_size(stl)
+    check("%s --print-relief tuiles : %s triangles de tuiles, STL au 1/100 en mm" % (GRAMMAR, report.get("triangles")),
+          code == 0 and report.get("panels") == 52 and faces == j.get("faces") == DEFAULTS["mur"][1] + report.get("triangles", 0)
+          and 199.0 < size[0] < 201.5 and 114.0 < size[2] < 118.0, "code %s, %s, %s" % (code, j, size))
+    code, j = command(exe, args.timeout, "--stl", smooth, "--print-scale", "50")
+    faces, size = stl_size(smooth)
+    check("%s --stl sans --glb, au 1/50" % GRAMMAR, code == 0 and "print_relief" not in j and faces == DEFAULTS["mur"][1] and 398.0 < size[0] < 400.0,
+          "code %s, %s, %s" % (code, j, size))
+    again = os.path.join(out, "encore.glb")
+    command(exe, args.timeout, "--glb", again, "--stl", smooth)
+    with open(plain, "rb") as a, open(again, "rb") as b:
+        check("%s : GLB inchange par --stl" % GRAMMAR, a.read() == b.read(), "octets differents")
+    for options in (("--print-relief", "pierres"), ("--print-scale", "100"), ("--min-detail", "0.2"), ("--print-relief", "tuiles", "--print-scale", "0"),
+                    ("--print-relief", "tuiles", "--print-scale", "nan"), ("--print-relief", "tuiles", "--min-detail", "-1"),
+                    ("--print-relief", "tuiles", "--min-detail", "0.2mm"), ("--print-relief", "tuiles", "--print-scale", "900"),
+                    ("--print-relief", "tuiles", "--print-relief", "tuiles"), ("--stl", "a.obj")):
+        glb = os.path.join(out, "refus_impression.glb")
+        code, _ = command(exe, args.timeout, "--glb", glb, *options)
+        check("%s %s : refus" % (GRAMMAR, " ".join(options)), code == 2 and not os.path.exists(glb), "code %s" % code)
+    glb = os.path.join(out, "stl_impossible.glb")
+    code, _ = command(exe, args.timeout, "--glb", glb, "--stl", os.path.join(out, "absent", "z.stl"))
+    check("%s --stl dans un dossier absent : refus, aucun GLB" % GRAMMAR, code == 1 and not os.path.exists(glb), "code %s" % code)
 
 
 def main() -> int:
@@ -161,6 +214,7 @@ def main() -> int:
             check("%s %s : contrainte (%s)" % (GRAMMAR, " ".join(params), subject),
                   code == 1 and j.get("ok") is False and j.get("category") == "contrainte" and j.get("subject") == subject
                   and not os.path.exists(glb), "code %s, %s" % (code, j))
+        check_print(exe, args, out, check)
     print(sum(results), "verts sur", len(results))
     return 0 if all(results) else 1
 

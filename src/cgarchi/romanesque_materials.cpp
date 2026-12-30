@@ -24,6 +24,7 @@ struct MatterEntry
 	double        tile;      // m
 	float         roughness;
 	bool          image;
+	unsigned char opacity = 255;   // alpha de la couleur unie
 };
 
 constexpr MatterEntry kEntries[] = {
@@ -33,7 +34,7 @@ constexpr MatterEntry kEntries[] = {
 	{Matter::Tile, "tuile", 178, 94, 64, 2.0, 0.85f, true},
 	{Matter::Paving, "dallage", 156, 156, 152, 3.0, 0.8f, true},
 	{Matter::Timber, "bois", 140, 104, 68, 1.6, 0.85f, true},
-	{Matter::Glass, "verre", 186, 205, 196, 1.0, 0.2f, false},
+	{Matter::Glass, "verre", 186, 205, 196, 1.0, 0.2f, false, 102},
 	{Matter::Iron, "fer", 62, 60, 60, 1.0, 0.6f, false},
 	{Matter::Bronze, "bronze", 134, 108, 58, 1.0, 0.45f, false},
 };
@@ -80,7 +81,7 @@ classical::MaterialPalette MatterPalette ()
 {
 	classical::MaterialPalette palette;
 	for (const MatterEntry &e : kEntries)
-		palette[e.name] = [e] { return std::make_unique<MaterialColor> (e.r, e.g, e.b); };
+		palette[e.name] = [e] { return std::make_unique<MaterialColor> (e.r, e.g, e.b, e.opacity); };
 	return palette;
 }
 

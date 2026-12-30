@@ -58,6 +58,7 @@ if (EMSCRIPTEN)
         # mesh_io_3ds.h et mesh_io_rply.h, soit deux formats binaires entiers a
         # embarquer pour ecrire un fichier texte.
         ${PROJECT_SOURCE_DIR}/mesh_io_obj.cpp
+        ${PROJECT_SOURCE_DIR}/mesh_io_stl_binary.cpp
         # Mesh::load / Mesh::save, restreints a l'OBJ. Ces deux membres vivent
         # dans mesh_io.cpp, qui reste exclu ; sans eux, tout consommateur WASM
         # qui charge ou enregistre un maillage ne LIE pas -- la compilation,

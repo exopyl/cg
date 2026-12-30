@@ -17,6 +17,11 @@
 //     pour la tholos (types, toitures, piédestaux) et le temple grec (trois
 //     monuments sans intérieur), aucune par défaut, celles attendues à `Yes`,
 //     sur les triangles du modèle uni ;
+//   - l'opacité transmise, à chaque lecture de meshDataCreased et par le graphe
+//     (graphMeshView) : le verre entre 0 et 1 exclus, toute autre matière opaque, dont
+//     les couleurs d'un SVG à remplissage à demi transparent ou absent ;
+//   - l'export pour l'impression 3D de l'église et de la basilique : STL fermé, dimensions, refus,
+//     exports ordinaires inchangés (print_export.mjs) ;
 //   - le module n'écrit aucune ligne sur stderr pendant ces opérations ;
 //   - le détecteur de stderr est lui-même vu fonctionner (contrôle positif).
 //
@@ -32,10 +37,11 @@ import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { inflateRawSync } from "node:zlib";
 import {
-  BASILICA, CHURCH, ROMAN_MATTERS, romanMatters, romanMatterFailures, romanTextureFailures, flattenedObjFailures, materialGroupFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
+  BASILICA, CHURCH, ROMAN_MATTERS, romanMatters, romanMatterFailures, romanTextureFailures, flattenedObjFailures, materialGroupFailures, opacityFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
   THOLOS, tholosMatterFailures, tholosMatters,
 } from "./material_groups.mjs";
 import { paramIdFailures } from "./param_ids.mjs";
+import { printExportFailures, unprintableFailures } from "./print_export.mjs";
 
 function usage(message) {
   process.stderr.write(`${message}\n`);
@@ -121,9 +127,15 @@ const copy = (mesh) => ({
   ...(mesh.normals && { normals: mesh.normals.slice() }),
   ...(mesh.uvs && { uvs: mesh.uvs.slice() }),
 });
+let glazedModels = 0;
+const checkOpacity = (label, materials) => {
+  failures.push(...opacityFailures(label, materials));
+  if (materials?.some((m) => m.name === "verre")) glazedModels += 1;
+};
 const creasedOf = (id) => {
   const creased = copy(Module.meshDataCreased(id, 22));
   Module.releaseMeshDataCreased();
+  checkOpacity(`forme ${id}, opacité`, creased.materials);
   return creased;
 };
 
@@ -264,9 +276,42 @@ for (const [name, type] of [[CHURCH, "shape.romanesque.church"], [BASILICA, "sha
   Module.graphReset();
   const node = Module.graphAddNode(type, 0, 0);
   if (!Module.graphSetInt(node, "Materials", 2)) failures.push(`${name}, graphe : Materials refusé`);
+  if (!Module.graphSetInt(node, "Glazing", 0)) failures.push(`${name}, graphe : Glazing refusé`);
   Module.graphEvaluate(node);
+  const seen = Module.graphMeshView(0).materials;
+  if (!seen.some((m) => m.name === "verre")) failures.push(`${name}, graphe : pas de verre`);
+  checkOpacity(`${name}, graphe, opacité`, seen);
   const byGraph = Module.graphExportObjZip(0, "x");
   failures.push(...flattenedObjFailures(`${name}, OBJ du graphe`, byGraph.loss, mtlOf(byGraph.bytes.slice()), ROMAN_MATTERS[name]));
+  Module.graphReset();
+}
+
+// Export pour l'impression 3D ; l'abside donnée est plus large que la nef ne l'admet.
+if (all.includes(CHURCH)) failures.push(...printExportFailures(Module, CHURCH, 5.9));
+if (all.includes(BASILICA)) failures.push(...printExportFailures(Module, BASILICA, 9));
+if (all.includes(THOLOS)) failures.push(...unprintableFailures(Module, THOLOS));
+
+// SVG en couleurs : un remplissage à demi transparent, et un trait sans remplissage qui en prend
+// la couleur, absente. Leur alpha est dans le GLB, et n'est pas transmis à l'affichage.
+{
+  const label = "SVG en couleurs", path = "/tmp/check_opacity.svg";
+  Module.FS.writeFile(path, `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+    <rect x="1" y="1" width="8" height="8" fill="#ff0000" fill-opacity="0.5"/>
+    <path d="M20 5 L38 5" fill="none" stroke="#0000ff" stroke-width="2"/></svg>`);
+  Module.graphReset();
+  const file = Module.graphAddNode("file.ref", 0, 0), svg = Module.graphAddNode("svg.extrude.colored", 0, 0);
+  if (!Module.graphSetString(file, "path", path)) failures.push(`${label} : path refusé`);
+  if (!Module.graphSetBool(svg, "strokeUsesStrokeColor", false)) failures.push(`${label} : strokeUsesStrokeColor refusé`);
+  Module.graphConnect(file, 0, svg, 0);
+  Module.graphEvaluate(svg);
+  const seen = Module.graphMeshView(0).materials;
+  const colours = seen.map((m) => [m.kind, m.r, m.g, m.b].join()).join(" ");
+  if (colours !== "color,1,0,0 color,0,0,0") failures.push(`${label} : matières « ${colours} »`);
+  checkOpacity(label, seen);
+  const glb = Buffer.from(Module.graphExportGlb(0, "x").bytes.slice());
+  const alphas = glb.length < 20 ? [] : JSON.parse(glb.toString("utf8", 20, 20 + glb.readUInt32LE(12)))
+    .materials.map((m) => m.pbrMetallicRoughness.baseColorFactor?.[3] ?? 1);
+  if (!(alphas.length === 2 && Math.abs(alphas[0] - 0.5) < 0.01 && alphas[1] === 0)) failures.push(`${label} : alphas du GLB ${alphas}`);
   Module.graphReset();
 }
 
@@ -306,6 +351,7 @@ if (all.includes(TEMPLE)) {
   failures.push(`forme absente du catalogue : ${TEMPLE}`);
 }
 
+if (glazedModels === 0) failures.push("opacité : aucun modèle vitré contrôlé");
 if (paramsChecked === 0) failures.push("getParams : aucun paramètre contrôlé");
 if (!probeDetected) failures.push("détecteur stderr inopérant : la sonde n'a pas été vue");
 if (stderrLines.length !== 0) failures.push(`${stderrLines.length} ligne(s) écrite(s) sur stderr par le module`);
@@ -318,6 +364,7 @@ const report = {
   counts,
   paramsChecked,
   groupedShapes,
+  glazedModels,
   stderrLines,
   stderrProbeDetected: probeDetected,
   failures,

@@ -193,6 +193,7 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-63 | Cotes des vitrages, du plancher et des cloches. Verre de 0,010 m, d'un seul tenant, sans plombs, pris de 0,02 m dans la pierre, 0,02 m avant la fin de la part droite de l'épaisseur ; barres de 30 × 12 mm, scellées de 0,04 m, au pas de 0,50 m environ, une au moins. Abside : panneaux plans dans un mur courbe, omis si leurs bords viennent à moins de 0,03 m du dehors. Plancher 0,05 m sous l'appui, planches de 0,04 m et 0,25 environ ; solives scellées de 0,15 m, poutres de 0,30 × 0,35 scellées de 0,25. Mouton de 0,22 baie, entre 0,10 et 0,22 m, pris de 0,10 m dans les jambages. Beffroi : bois de 0,2 baie, entre 0,08 et 0,20 m ; 0,06 m entre une cloche au repos et le bois voisin ; une cloche par baie d'une face, chapeau à 1,35 baie au-dessus de l'appui. Anses réduites à un tenon tourné, battant fixe. Verre 186, 205, 196 ; fer 62, 60, 60 ; bronze 134, 108, 58, sans image. Une cloche au repos ne touche rien ; sa volée n'est pas étudiée |
 | RM-66 | Cotes des faîtières et arêtiers. Faîtière large de 0,30 m, 0,34 aux bords relevés, longs de 0,05 ; longueur ajustée au faîte, de 0,52 à 1,05 m ; joints de 0,015 m, et autant contre le mur et à la rive. Arêtier large de 0,20 m en haut et 0,26 en bas, recouvrant de 0,06 m en plan, le dernier coupé d'aplomb des deux égouts. Section pleine à six pans, demi-cercle aux pentes faibles, demi-ellipse au-delà pour que la crête passe l'arête de 0,35 demi-largeur ; pied enfoncé d'un huitième de demi-largeur dans les pans, dont l'image donne les tuiles sans relief |
 | RM-67 | Chapeau rond de la tour, à seize pans, de 0,24 m de rayon : les quatre arêtiers se rencontrent au sommet, et leurs bouts y resteraient ouverts. Sans ornement : « Les épis de l'époque romane ne se sont pas conservés jusqu'à nos jours » (VLD V, ÉPI, p. 272). Faîtes et arêtes traités : nef, clocher-mur, quatre arêtes de la pyramide. Non traités, n'étant pas des arêtes saillantes : jonctions de la nef avec le clocher, du demi-cône avec le pignon ; facettes du demi-cône, qui est un cône |
+| RM-68 | Verre translucide : opacité 0,4 (alpha 102 sur 255), sur la teinte de RM-63. Choisie à l'œil entre 0,25, 0,35 et 0,5, sur des vues de `maker` : la charpente et le jour se voient au travers, et le panneau reste visible. Un seul alpha par matière, sans réfraction ni reflet ; toutes les autres matières sont opaques |
 
 ## 5. Matières
 
@@ -232,7 +233,7 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage`, `bois`, `verre`
 | Charpente | toutes | bois | nef ; dehors pour les bouts des chevrons |
 | Planches et traverses des vantaux ; plancher, beffroi, moutons | toutes | bois | dehors et dedans |
 | Pentures, yeux et gonds ; barlotières, montants ; battants | toutes | fer | dehors et dedans |
-| Vitrages | toutes | verre, opaque | dehors et dedans |
+| Vitrages | toutes | verre, translucide (RM-68) | dehors et dedans |
 | Cloches | toutes | bronze | dehors |
 
 ### 5.2 Chaîne, et exception de géométrie
@@ -404,7 +405,7 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
   murs dès 0,50 m (0,90 m pour 6 m aux défauts) et coupe l'arbalétrier dans le mur, à 0,27 m du nu.
 - Vantaux : ni bracons, ni serrure, ni barre, ni feuillure dans la pierre ; pentures droites, sans volutes. Ouverts, omis si rien ne les laisse tourner. D'équerre, ils
   avancent un peu dans l'alignement du passage ; sous 2,45 m de portail, ils ne s'ouvrent pas ensemble (RM-58). La porte entre la tour et la nef n'en a pas.
-- Verre opaque : l'export GLB écrit l'alpha d'une matière, mais `maker` n'en reçoit que la couleur (`DescribeMaterial`) et `sinaia` ne mélange pas ; de l'intérieur, on ne voit ni le jour, ni les barlotières, qui sont dehors.
+- Verre translucide dans `maker`, qui n'en dessine que les faces avant : un panneau est un volume fermé, qui se teinterait deux fois. Le GLB le donne en `BLEND`, à deux faces : un lecteur qui dessine les deux le montre plus dense, 0,64 au lieu de 0,4. `sinaia` ne mélange pas et le montre opaque.
   Ni plombs ni verres séparés ; ni claires-voies de pierre, que les sources donnent aux fenêtres les plus anciennes (RM-59). Panneaux plans à l'abside.
 - Cloches : volée non étudiée ; ni cordes, ni ferrures du mouton, ni trappe ni échelle dans le plancher. La pyramide de la tour est pleine.
 - Le plein minimal de 0,10 m est géométrique : un réglage admis n'est pas forcément constructible ni vraisemblable.
@@ -439,12 +440,12 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 
 À numéroter à la suite des entrées du registre de dette :
 
-- conventions RM-5 à RM-15, RM-18 à RM-26, RM-29 à RM-34, RM-39, RM-40, RM-43, RM-46, RM-54, RM-57, RM-58, RM-63, RM-66 et RM-67 sans source, RM-36, RM-44, RM-45 et RM-51 à RM-53 en partie : à confronter à un relevé d'église rurale romane ;
+- conventions RM-5 à RM-15, RM-18 à RM-26, RM-29 à RM-34, RM-39, RM-40, RM-43, RM-46, RM-54, RM-57, RM-58, RM-63 et RM-66 à RM-68 sans source, RM-36, RM-44, RM-45 et RM-51 à RM-53 en partie : à confronter à un relevé d'église rurale romane ;
 - rapport des baies de cloches (RM-4a) repris de clochers rhénans, faute de mesure d'un clocher-mur ;
 - joint du mur d'abside et du couronnement à facettes différentes (§ 8) ;
 - `check_romanesque_church_commands.py` n'est lancé par aucun job de la CI, comme les autres `check_*.py` ;
 - charpente sans assemblages ni contreventement, équarrissages et épaisseur des murs indépendants de la portée (§ 8) ;
-- verre opaque, sans plombs ; vantaux sans bracons ni feuillure ; volée des cloches non étudiée (§ 8) ;
+- verre sans plombs, opaque dans `sinaia` ; vantaux sans bracons ni feuillure ; volée des cloches non étudiée (§ 8) ;
 - matières : couleurs par sommet de `meshData`
   inexactes pour l'église ;
 - tuiles faîtières sans boutons, sans mortier et sans image propre (§ 8) ;
@@ -582,3 +583,4 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 - **2026-12-29** — Relecture de ces pièces, modèles inchangés. Pages et portée de VLD IX, TUILE, et V, ÉPI, et de Choisy II rectifiées (RM-64, RM-65, RM-67) ; longueur des faîtières de 0,52 à 1,05 m (RM-66).
   Trois mutations de la basilique survivaient : largeur du corps, longueur du bord relevé, course minimale de la contrefiche. Les deux premières sont mesurées par un contrôle commun aux deux édifices, la troisième
   par un cas où elle joue : rouges, puis vertes sur les sources restaurées.
+- **2026-12-30** — Verre translucide (RM-68) : alpha dans la table des matières, transmis par `DescribeMaterial`, mélangé par la vue des pages et par celle du graphe. GLB vitrés : seuls l'`alphaMode` et l'alpha du verre changent ; les autres sont identiques à l'octet [M]. Le MTL d'un OBJ donne `d 0.4` au verre et `d 1` aux autres matières [M]. Quatre mutations volontaires, quatre rouges ; une cinquième, `d` toujours à 1 dans le MTL, rouge aussi.

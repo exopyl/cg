@@ -893,6 +893,7 @@ std::string GlbWriter::finish()
 {
 	if (m_model.buffers[0].data.size() > kMaxBuffer) {
 		m_report.error = "scene trop volumineuse pour un GLB (2 Gio)";
+		m_report.outOfSpace = true;
 		return std::string();
 	}
 
@@ -905,7 +906,9 @@ std::string GlbWriter::finish()
 	std::ostringstream out;
 	tinygltf::TinyGLTF writer;
 	if (!writer.WriteGltfSceneToStream (&m_model, out, /*prettyPrint=*/false, /*writeBinary=*/true)) {
+		// Un flux en memoire ne refuse une ecriture que faute de place.
 		m_report.error = "ecriture du GLB impossible";
+		m_report.outOfSpace = !out.good();
 		return std::string();
 	}
 	return out.str();
@@ -1006,9 +1009,11 @@ Result guarded (ExportReport& report, const Result& failure, const Body& body)
 	}
 	catch (const std::bad_alloc&) {
 		report.error = "memoire insuffisante pour ecrire le GLB";
+		report.outOfSpace = true;
 	}
 	catch (const std::length_error&) {
 		report.error = "memoire insuffisante pour ecrire le GLB";
+		report.outOfSpace = true;
 	}
 	return failure;
 }

@@ -173,6 +173,17 @@ Uv Develop (const RidgeUv &s, const std::array<Point3, 3> &corners)
 	return uv;
 }
 
+Uv Develop (const AffineUv &s, const std::array<Point3, 3> &corners)
+{
+	Uv uv;
+	for (std::size_t k = 0; k < 3; ++k)
+	{
+		const Point3 d = Minus (corners[k], s.point);
+		uv[k] = {s.at[0] + Dot (s.alongU, d), s.at[1] + Dot (s.alongV, d)};
+	}
+	return uv;
+}
+
 } // namespace
 
 std::vector<UvSurface> BayBands (const ArchedBay &bay, const Point3 &origin, const Point3 &across, const Point3 &inward)

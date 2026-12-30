@@ -198,17 +198,7 @@ std::vector<Parameter> Church::GetParameters ()
 
 Church::Derivation Church::Derive (const shape_grammar::GrammarParameters &params) const
 {
-	namespace sg = shape_grammar;
-	const sg::Instance instance = sg::Instantiate (sg::RomanesqueChurchGrammar (), params);
-	sg::MeshSink sink;
-	sg::Derive (instance, sink);
-	Derivation d;
-	d.pieces = sink.Parts ().size ();
-	d.mesh = std::make_unique<Mesh> ();
-	const std::vector<sg::MeshPart> parts = sink.Parts ();
-	sink.MoveInto (*d.mesh);
-	sg::ApplyRomanMaterials (instance, parts, *d.mesh);
-	return d;
+	return DeriveRomanesque (shape_grammar::RomanesqueChurchGrammar (), params);
 }
 
 void Church::Regenerate ()
@@ -244,6 +234,13 @@ void Church::Regenerate ()
 	else
 		m_pMesh = new Mesh ();
 	m_pMesh->ComputeNormals ();
+}
+
+RomanesqueDerivation Church::DeriveForPrint (const PrintOptions &options) const
+{
+	Settings settings = m_settings;
+	ClampRomanesqueChurchSettings (settings);
+	return DeriveRomanesque (shape_grammar::RomanesqueChurchGrammar (), RomanesqueChurchGrammarParameters (settings), options.relief ? &options.sizes : nullptr);
 }
 
 } // namespace cgarchi

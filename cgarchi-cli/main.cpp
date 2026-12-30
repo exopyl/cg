@@ -7,6 +7,7 @@
 //   cgarchi-cli defaults  [--order <ordre>] [--source <source>]
 //   cgarchi-cli data      orders [--source <source>] | hephaistos
 //   cgarchi-cli grammar   <id|fichier> [--param nom=valeur]... --glb <chemin.glb> [--view none|element]
+//                         [--stl <chemin.stl>] [--print-scale N] [--print-relief tuiles [--min-detail mm]]
 //   cgarchi-cli monument  <nom> --glb <chemin.glb> [--view <vue>] [--exterieur]
 //   cgarchi-cli rose      svg <sortie.svg> [--grammar <id|fichier|->] [--preset <nom|fichier>] [--param nom=valeur]...
 //   cgarchi-cli rose      roughness [--grammar <id|fichier|->] [--preset <nom|fichier>] [--param nom=valeur]...
@@ -33,6 +34,12 @@
 // matieres de la grammaire ; une piece sans classe, comme toutes celles de tholos
 // et de roman, est refusee (code 2) et nommee ; `--view none` (defaut) laisse a la
 // grammaire ses matieres. La legende de la vue sort sous `legend`, vide pour none.
+//
+// Impression 3D : `--stl` ecrit, en plus du GLB ou sans lui, un STL binaire en millimetres de la piece
+// imprimee, a l'echelle 1/`--print-scale` (100 par defaut). `--print-relief tuiles` donne aux toits de
+// `roman` la geometrie de leurs tuiles (romanesque_tile_relief.h), dans les deux fichiers, pour cette echelle et
+// un detail minimal imprime de `--min-detail` mm (0.2 par defaut) ; une grammaire sans toit de tuiles est refusee
+// (code 1). Sans ces options, le GLB est celui de la grammaire, a l'octet.
 //
 // `monument` ecrit en GLB millimetrique, a aretes vives, les parties completes
 // d'un document embarque (BuildMonumentMesh) : hephaistos, ares ou parthenon ;
@@ -111,6 +118,8 @@
 #include <cgarchi/gothic_rose_drawings.h>
 #include <cgarchi/parameterized_classical.h>
 #include <cgarchi/parameterized_classical_json.h>
+#include <cgarchi/romanesque_print.h>
+#include <cgarchi/romanesque_tile_relief.h>
 #include <cgarchi/classical_temple_labels.h>
 #include <cgarchi/classical_temple_uv.h>
 #include <cgarchi/shape_grammar_column.h>
@@ -177,6 +186,7 @@ constexpr const char *kUsage =
 	"                        [--source vignole|vitruve|serlio|palladio|scamozzi]\n"
 	"  cgarchi-cli data      orders [--source vignole|vitruve|serlio|palladio|scamozzi] | hephaistos\n"
 	"  cgarchi-cli grammar   <id|file> [--param name=value]... --glb <path.glb> [--view none|element]\n"
+	"                        [--stl <path.stl>] [--print-scale N] [--print-relief tuiles [--min-detail mm]]\n"
 	"  cgarchi-cli monument  hephaistos|ares|parthenon --glb <path.glb> [--view <view>] [--exterieur]\n"
 	"  cgarchi-cli rose      svg <out.svg> [--grammar <id|file|->] [--preset <name|file>] [--param name=value]...\n"
 	"  cgarchi-cli rose      roughness [--grammar <id|file|->] [--preset <name|file>] [--param name=value]...\n";
@@ -556,21 +566,85 @@ GrammarView GrammarViewNamed (const std::string &name)
 	throw CliError {2, "vue inconnue : " + name + " (none|element)"};
 }
 
+// Sortie d'impression de `grammar`.
+struct PrintOptions
+{
+	std::string stl;                                   // vide : pas de STL
+	bool        relief = false;
+	cgarchi::shape_grammar::TileReliefOptions sizes;   // l'echelle vaut aussi pour le STL
+};
+
+double NumberOption (const std::string &option, const std::string &text)
+{
+	std::size_t read = 0;
+	double value = 0.0;
+	try { value = std::stod (text, &read); }
+	catch (const std::exception &) { read = 0; }
+	if (text.empty () || read != text.size ())
+		throw CliError {2, option + " : nombre attendu, lu '" + text + "'"};
+	return value;
+}
+
+// Lit une option d'impression, donnee une fois ; faux si `option` n'en est pas une.
+bool ParsePrintOption (const std::string &option, const std::string &value, std::vector<std::string> &given, PrintOptions &print)
+{
+	if (option != "--stl" && option != "--print-scale" && option != "--print-relief" && option != "--min-detail")
+		return false;
+	if (std::find (given.begin (), given.end (), option) != given.end ())
+		throw CliError {2, option + " donne deux fois"};
+	given.push_back (option);
+	if (option == "--stl")
+	{
+		if (Extension (value) != "stl")
+			throw CliError {2, "--stl : chemin .stl attendu : " + value};
+		print.stl = value;
+	}
+	else if (option == "--print-relief")
+	{
+		if (value != "tuiles")
+			throw CliError {2, "relief inconnu : " + value + " (tuiles)"};
+		print.relief = true;
+	}
+	else
+		(option == "--print-scale" ? print.sizes.scale : print.sizes.minDetail) = NumberOption (option, value);
+	return true;
+}
+
+// Options sans effet, ou valeurs que SizeTileRelief refuse : CliError 2.
+void CheckPrintOptions (const std::vector<std::string> &given, const PrintOptions &print)
+{
+	const auto has = [&given] (const char *option) { return std::find (given.begin (), given.end (), option) != given.end (); };
+	if (has ("--min-detail") && !print.relief)
+		throw CliError {2, "--min-detail sans --print-relief"};
+	if (has ("--print-scale") && !print.relief && print.stl.empty ())
+		throw CliError {2, "--print-scale sans --stl ni --print-relief"};
+	try
+	{
+		cgarchi::shape_grammar::CheckPrintScale (print.sizes.scale);
+		if (print.relief)
+			cgarchi::shape_grammar::SizeTileRelief (print.sizes);
+	}
+	catch (const std::invalid_argument &e) { throw CliError {2, e.what ()}; }
+}
+
 // Arguments de `grammar` apres <id|fichier> : "--param nom=valeur" (repetable),
-// "--glb chemin" et "--view vue" (une fois chacun) ; CliError 2 sur toute autre
-// forme.
+// "--glb chemin", "--view vue" et les options d'impression (une fois chacun) ; CliError 2 sur
+// toute autre forme.
 void ParseGrammarOptions (const std::vector<std::string> &args, cgarchi::shape_grammar::GrammarParameters &params,
-                          std::string &out, GrammarView &view)
+                          std::string &out, GrammarView &view, PrintOptions &print)
 {
 	bool viewGiven = false;
+	std::vector<std::string> printGiven;
 	for (std::size_t i = 3; i < args.size (); ++i)
 	{
 		const std::string &a = args[i];
-		if (a != "--param" && a != "--glb" && a != "--view")
+		if (a != "--param" && a != "--glb" && a != "--view" && a != "--stl" && a != "--print-scale" && a != "--print-relief" && a != "--min-detail")
 			throw CliError {2, "argument inattendu : " + a};
 		if (i + 1 >= args.size ())
 			throw CliError {2, "valeur manquante pour " + a};
 		const std::string &v = args[++i];
+		if (ParsePrintOption (a, v, printGiven, print))
+			continue;
 		if (a == "--glb")
 		{
 			if (!out.empty ())
@@ -592,10 +666,11 @@ void ParseGrammarOptions (const std::vector<std::string> &args, cgarchi::shape_g
 		if (!params.emplace (v.substr (0, eq), v.substr (eq + 1)).second)
 			throw CliError {2, "--param : parametre '" + v.substr (0, eq) + "' donne deux fois"};
 	}
-	if (out.empty ())
+	if (out.empty () && print.stl.empty ())
 		throw CliError {2, "option requise : --glb"};
-	if (Extension (out) != "glb")
+	if (!out.empty () && Extension (out) != "glb")
 		throw CliError {2, "--glb : chemin .glb attendu : " + out};
+	CheckPrintOptions (printGiven, print);
 }
 
 // Materiaux, et UV, que la grammaire pose selon son propre parametre (tholos, roman).
@@ -642,7 +717,8 @@ int CmdGrammar (const std::vector<std::string> &args)
 	sg::GrammarParameters params;
 	std::string out;
 	GrammarView view = GrammarView::None;
-	ParseGrammarOptions (args, params, out, view);
+	PrintOptions print;
+	ParseGrammarOptions (args, params, out, view, print);
 
 	auto registry = std::make_shared<sg::LibraryRegistry> ();
 	registry->Add (sg::TempleLibrary ());
@@ -679,6 +755,15 @@ int CmdGrammar (const std::vector<std::string> &args)
 		}
 		else
 			sg::Derive (instance, sink);
+		std::optional<sg::TileReliefReport> relief;
+		if (print.relief)
+		{
+			sg::MeshSink detailed;
+			relief = sg::AddTileRelief (sink, print.sizes, detailed);
+			if (relief->panels == 0)
+				return Fail ("--print-relief tuiles : la grammaire " + tree->id + " n'a pas de toit de tuiles");
+			sink = std::move (detailed);
+		}
 
 		std::vector<unsigned> faces = sink.Faces ();
 		Mesh mesh;
@@ -691,10 +776,29 @@ int CmdGrammar (const std::vector<std::string> &args)
 			legend = ApplyElementView (tree->id, sink.Parts (), mesh);
 		else
 			ApplyGrammarMatters (instance, sink.Parts (), mesh);
-		mesh.scale (1000.0f);
-		WriteMesh (BuildCreaseSplitMesh (mesh, kDefaultCreaseAngleDeg), out);
+		cgarchi::ScaleToMillimeters (mesh);
+		if (!out.empty ())
+			WriteMesh (BuildCreaseSplitMesh (mesh, kDefaultCreaseAngleDeg), out);
 
-		json j = MeshSummary (mesh, out);
+		json j = MeshSummary (mesh, out.empty () ? print.stl : out);
+		if (relief)
+			j["print_relief"] = {{"kind", "tuiles"}, {"min_detail_mm", print.sizes.minDetail}, {"print_scale", print.sizes.scale},
+			                     {"lap_mm", relief->sizes.lap * 1000.0 / print.sizes.scale}, {"lap_bounded", relief->sizes.lapBounded},
+			                     {"panels", relief->panels}, {"shells", relief->shells}, {"ridge_fills", relief->fills}, {"triangles", relief->triangles}};
+		if (!print.stl.empty ())
+		{
+			cgarchi::ScaleToPrint (mesh, print.sizes.scale);
+			try { WriteMesh (mesh, print.stl); }
+			catch (...)
+			{
+				// Un refus ne laisse aucun fichier.
+				std::error_code ignored;
+				if (!out.empty ())
+					std::filesystem::remove (PathOf (out), ignored);
+				throw;
+			}
+			j["stl"] = {{"out", print.stl}, {"print_scale", print.sizes.scale}, {"unit", "mm"}};
+		}
 		j["ok"] = true;
 		j["unit"] = "mm";
 		j["grammar"] = tree->id;

@@ -123,7 +123,17 @@ struct RidgeUv
 	double girth = 0.0;
 };
 
-using UvSurface = std::variant<PlaneUv, TimberUv, BayUv, CylinderUv, ConeUv, DomeUv, RidgeUv>;
+// Image lineaire : (U, V) vaut `at` en `point`, et croit de `alongU`, `alongV` par metre. Relief
+// d'un pan (romanesque_tile_relief.h), dont l'image est celle du pan, vue le long de sa normale.
+struct AffineUv
+{
+	Point3 point {};
+	Point2 at {0.0, 0.0};
+	Point3 alongU {1.0, 0.0, 0.0};
+	Point3 alongV {0.0, -1.0, 0.0};
+};
+
+using UvSurface = std::variant<PlaneUv, TimberUv, BayUv, CylinderUv, ConeUv, DomeUv, RidgeUv, AffineUv>;
 
 // Surface de chaque face d'une piece, dans l'ordre de ses faces.
 struct UvMap

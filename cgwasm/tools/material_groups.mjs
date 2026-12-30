@@ -137,6 +137,15 @@ export function flattenedObjFailures(label, loss, mtl, names) {
   return failures;
 }
 
+// Opacité transmise : entre 0 et 1 exclus pour le verre, absente ou 1 pour toute autre
+// matière, sur toutes les formes.
+export function opacityFailures(label, materials = []) {
+  const failures = [];
+  for (const { name, opacity } of materials)
+    if (name === "verre" ? !(opacity > 0 && opacity < 1) : (opacity ?? 1) !== 1) failures.push(`${label} : « ${name} » d'opacité ${opacity}`);
+  return failures;
+}
+
 export const THOLOS = "Tholos";
 
 // Ordre de première rencontre, celui de construction des pièces : l'enduit de la
@@ -259,6 +268,11 @@ function selfTest() {
     ["église en couleurs, avec image", romanTextureFailures("", { ...textured, uvs: [] }, false), 1],
     ["OBJ en couleurs", flattenedObjFailures("", "images", "newmtl a\nKd 0.5 0.4 0.3\nnewmtl b\nKd 0.2 0.4 0.3\n", ["a", "b"]), 0],
     ["OBJ blanc, sans perte déclarée", flattenedObjFailures("", undefined, "newmtl a\nKd 1 1 1\nnewmtl b\nKd 1 1 1\n", ["a", "b"]), 4],
+    ["verre translucide, tuile opaque", opacityFailures("", [{ name: "verre", opacity: 0.4 }, { name: "tuile" }, { opacity: 1 }]), 0],
+    ["verre sans opacité", opacityFailures("", [{ name: "verre" }]), 1],
+    ["verre opaque", opacityFailures("", [{ name: "verre", opacity: 1 }]), 1],
+    ["verre invisible", opacityFailures("", [{ name: "verre", opacity: 0 }]), 1],
+    ["tuile translucide, couleur invisible", opacityFailures("", [{ name: "tuile", opacity: 0.4 }, { opacity: 0 }]), 2],
     ["temple en ordre", templeMatterFailures("", "Parthenon", stack([0, 50, 90], ["pierre_piree", "marbre_pentelique", "marbre_paros"])), 0],
     ["temple, fondation en haut", templeMatterFailures("", "Hephaistos", stack([0, 50], ["marbre_pentelique", "poros"])), 1],
     ["temple, tuiles en bas", templeMatterFailures("", "Parthenon", stack([0, 50, 20], ["pierre_piree", "marbre_pentelique", "marbre_paros"])), 1],

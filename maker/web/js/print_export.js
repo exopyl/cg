@@ -1,0 +1,164 @@
+// ===========================================================================
+//  Groupe « Export pour impression 3D » des edifices romans : eglise, basilique.
+// ===========================================================================
+//  Le module derive la forme une seconde fois, tuiles en geometrie (binding
+//  exportPrint) : le maillage affiche n'est pas touche. Le calcul bloque la page ;
+//  « Calcul en cours » est donc peint avant l'appel.
+// ===========================================================================
+
+import { exportFailed, exportVerdict, safeName, saveBlob } from "./exporters.js";
+
+const TYPES = { stl: "model/stl", glb: "model/gltf-binary" };
+
+// Bornes de TileReliefOptions (romanesque_tile_relief.h).
+// `whole` : un point ou une virgule devant trois chiffres y serait pris pour un separateur de milliers.
+const SCALE  = { label: "Échelle", min: 1, max: 1000, unit: "", example: "100 pour le 1/100", whole: true };
+const DETAIL = { label: "Détail minimal", min: 0.01, max: 2, unit: " mm", example: "0,2" };
+
+const french = (x, digits = 0) =>
+  x.toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+// Nombre saisi, virgule ou point decimal, milliers separes par des espaces : { value } ou { error }.
+export function readNumber(text, { label, min, max, unit, example, whole }) {
+  const t = text.trim();
+  if (t === "") return { error: `${label} : valeur manquante, par exemple ${example}` };
+  const n = /^[+-]?\d{1,3}(\s\d{3})+([.,]\d*)?$/.test(t) ? t.replace(/\s/g, "") : t;
+  if (!/^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(n))
+    return { error: `${label} : « ${t} » n'est pas un nombre, par exemple ${example}` };
+  if (whole && /^[+-]?[1-9]\d{0,2}[.,]\d{3}$/.test(n)) {
+    const [units, rest] = n.split(/[.,]/);
+    return { error: `${label} : « ${t} » est ambigu, écrire ${units}${rest} ou ${Number(`${units}.${rest}`).toLocaleString("fr-FR")}` };
+  }
+  const value = Number(n.replace(",", "."));
+  if (value < min || value > max)
+    return { error: `${label} : ${t}${unit} est hors limites, de ${min.toLocaleString("fr-FR")} à ${max.toLocaleString("fr-FR")}${unit}` };
+  return { value };
+}
+
+// Motifs de la bibliotheque (romanesque_print.cpp, romanesque_tile_relief.cpp), ecrits sans accents
+// ni virgule decimale pour la console. Ceux des grammaires, qui citent le fichier et la ligne, restent tels quels.
+const ACCENTS = {
+  Echelle: "Échelle", detail: "détail", reduire: "réduire", memoire: "mémoire", ecriture: "écriture", ecrire: "écrire",
+  matiere: "matière", acces: "accès",
+};
+export function accented(motif) {
+  if (motif.startsWith("réglages refusés")) return motif;
+  return motif.replace(/\b[A-Za-z]+\b/g, (w) => (Object.hasOwn(ACCENTS, w) ? ACCENTS[w] : w)).replace(/(\d)\.(\d+) mm/g, "$1,$2 mm");
+}
+
+// Rend la main au navigateur le temps d'une image. Un onglet masque ne peint pas : le delai suffit.
+const painted = () => new Promise((done) => {
+  requestAnimationFrame(() => setTimeout(done));
+  setTimeout(done, 300);
+});
+
+// Monte le groupe sous les exports ordinaires. Ne monte rien si le module ne porte pas le binding.
+export function mountPrintExport(ctx) {
+  if (typeof ctx.Module.exportPrint !== "function") return;
+
+  const group = document.createElement("section");
+  group.className = "group";
+  group.id = "printExport";
+  group.innerHTML = `
+    <div class="lbl">Export pour impression 3D</div>
+    <div class="ctrlrow"><label for="printRelief">Relief des tuiles</label><input type="checkbox" id="printRelief" checked></div>
+    <div class="ctrlrow"><label for="printScale">Échelle 1/</label><input type="text" inputmode="decimal" class="num" id="printScale" value="100" autocomplete="off"></div>
+    <div class="ctrlrow"><label for="printDetail">Détail minimal (mm)</label><input type="text" inputmode="decimal" class="num" id="printDetail" value="0,2" autocomplete="off"></div>
+    <div class="btnrow">
+      <button id="printStlBtn">STL</button>
+      <button id="printGlbBtn">GLB</button>
+    </div>
+    <div id="printResult" class="stats" role="status"></div>
+    <p class="hint-sm">Les tuiles deviennent de la géométrie, dans le fichier seulement. STL : pièce en
+      millimètres, à l'échelle choisie. GLB : édifice en vraie grandeur, en mètres ; l'échelle n'y règle que la
+      finesse des tuiles. Détail minimal : le plus petit relief que l'imprimante rend.</p>
+    <p class="hint-sm">Aux petites échelles, vitrages et ferrures sont trop fins pour être imprimés :
+      <code>Glazing</code> à <code>No</code> et <code>Door leaves</code> à <code>None</code> les retirent.
+      Le modèle est fait de volumes qui se pénètrent : le logiciel d'impression doit les réunir.</p>`;
+  ctx.footerExtras.append(group);
+
+  const field = (id) => group.querySelector(id);
+  const relief = field("#printRelief"), scale = field("#printScale"), detail = field("#printDetail");
+  const buttons = { stl: field("#printStlBtn"), glb: field("#printGlbBtn") };
+  const result = field("#printResult");
+
+  const show = (text, isError = false) => {
+    result.className = isError ? "banner" : "stats";
+    result.textContent = text;
+    result.scrollIntoView({ block: "nearest" });
+  };
+  const setBusy = (busy) => { for (const b of Object.values(buttons)) b.disabled = busy; };
+
+  // Le message affiche porte sur les tuiles (motif du module) ou sur une saisie.
+  let aboutRelief = false, aboutFields = false;
+
+  // Etat des champs, marque sur ceux qui sont fautifs : { values } ou { errors }.
+  function readFields() {
+    const values = { relief: relief.checked };
+    const errors = [];
+    for (const [key, input, rule] of [["scale", scale, SCALE], ["detail", detail, DETAIL]]) {
+      const used = key === "scale" || relief.checked;
+      const { value, error } = used ? readNumber(input.value, rule) : { value: 0.2 };
+      values[key] = value;
+      input.setAttribute("aria-invalid", String(!!error));
+      if (error) { errors.push(error); input.setAttribute("aria-describedby", result.id); }
+      else input.removeAttribute("aria-describedby");
+    }
+    return errors.length ? { errors } : { values };
+  }
+
+  relief.addEventListener("change", () => {
+    detail.disabled = !relief.checked;
+    if (aboutFields) {
+      const { errors } = readFields();
+      aboutFields = !!errors;
+      show(errors ? errors.join(" ; ") : "", !!errors);
+    } else if (aboutRelief) {
+      aboutRelief = false;
+      show("");
+    }
+  });
+
+  function exportNow(format, { relief: tiles, scale: n, detail: mm }) {
+    const base = `${safeName(document.getElementById("filename").value, "")}-impression-1-${String(n).replace(".", "_")}`;
+    let res;
+    try {
+      res = ctx.Module.exportPrint(ctx.currentId(), base, format, tiles, n, mm);
+    } catch (e) {
+      res = exportFailed(e);
+    }
+    const verdict = exportVerdict(res);
+    if (verdict && verdict.refused !== undefined) {
+      aboutRelief = verdict.refused.startsWith("Relief des tuiles");
+      show(`Export refusé — ${accented(verdict.refused)}`, true);
+      return;
+    }
+    const name = safeName(base, `.${format}`);
+    saveBlob(new Blob([res.bytes], { type: TYPES[format] }), name);
+    show(`${name} : ${french(res.triangles)} triangles · ${french(res.bytes.length / 1e6, 1)} Mo · ` +
+         `imprimé au 1/${n.toLocaleString("fr-FR")} : ${res.extentMm.map((x) => french(x, 1)).join(" × ")} mm`);
+  }
+
+  for (const [format, button] of Object.entries(buttons))
+    button.addEventListener("click", async () => {
+      const { values, errors } = readFields();
+      aboutRelief = false;
+      aboutFields = !!errors;
+      if (errors) { show(errors.join(" ; "), true); return; }
+      // Un bouton desactive perd le focus : il lui est rendu, sauf si l'utilisateur est alle ailleurs.
+      const focused = document.activeElement === button;
+      setBusy(true);
+      show("Calcul en cours…");
+      await painted();
+      try {
+        exportNow(format, values);
+      } finally {
+        // Les clics donnes pendant le calcul sont livres avant, sur des boutons encore inactifs.
+        setTimeout(() => {
+          setBusy(false);
+          if (focused && (document.activeElement === document.body || document.activeElement === null))
+            button.focus({ preventScroll: true });
+        });
+      }
+    });
+}

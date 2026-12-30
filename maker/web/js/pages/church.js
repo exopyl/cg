@@ -6,6 +6,7 @@
 
 import { createShell, runPage } from "../shell.js";
 import { showLegend } from "../legend.js";
+import { mountPrintExport } from "../print_export.js";
 
 const SHAPE = "Romanesque Church";
 
@@ -50,6 +51,8 @@ runPage(async () => {
     if (error) ctx.banner.report(`Erreur : ${error}`);
     else ctx.banner.clear();
   });
+
+  mountPrintExport(ctx);
 
   for (const button of document.querySelectorAll("#views button"))
     button.addEventListener("click", () => {

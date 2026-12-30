@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include <cgarchi/romanesque_print.h>     // RomanesquePrintable
 #include <cgarchi/shape_grammar_core.h>   // GrammarParameters
 #include "parameterized_shapes.h"         // ParameterizedMesh, Mesh
 
@@ -101,7 +102,7 @@ namespace cgarchi
 // alors un maillage VIDE et LastError () nomme le refus, « <categorie> (<sujet>)
 // : <message> ». Une autre exception de la derivation est rapportee de meme,
 // « exception : <message> ».
-class ParameterizedRomanesqueChurch : public ParameterizedMesh
+class ParameterizedRomanesqueChurch : public ParameterizedMesh, public RomanesquePrintable
 {
 public:
 	struct Settings
@@ -150,16 +151,13 @@ public:
 	static const std::vector<IntRange> &IntRanges ();
 
 	// Maillage et nombre de pieces d'une derivation reussie.
-	struct Derivation
-	{
-		std::unique_ptr<Mesh> mesh;
-		std::size_t pieces = 0;
-	};
+	using Derivation = RomanesqueDerivation;
 
 	ParameterizedRomanesqueChurch ();
 	std::vector<Parameter> GetParameters () override;
 	void Regenerate () override;
 	std::string GetName () const override { return "Romanesque Church"; }
+	RomanesqueDerivation DeriveForPrint (const PrintOptions &options) const override;
 
 	// Reglages courants. SetSettings les remplace sans regenerer ; Regenerate
 	// les borne en place avant de deriver.

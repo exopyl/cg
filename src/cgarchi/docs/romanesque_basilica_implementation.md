@@ -190,7 +190,7 @@ fenêtre de façade et de l'arc du portail, contrôlé dans l'église, est tenu 
 
 ### 6.1 Matière par type de face
 
-Matériaux et teintes de l'église (RM-16 à RM-21 et RM-34, `romanesque_materials.h`).
+Matériaux et teintes de l'église (RM-16 à RM-21, RM-34 et RM-68, `romanesque_materials.h`).
 
 | Pièce | Face | Matière | Vue |
 |---|---|---|---|
@@ -208,7 +208,7 @@ Matériaux et teintes de l'église (RM-16 à RM-21 et RM-34, `romanesque_materia
 | Dosserets, tailloirs, solins, contreforts | toutes | pierre taillée | dedans et dehors |
 | Toits, tuiles faîtières | toutes, dessous compris | tuile | dehors ; nef et bas-côtés pour le dessous |
 | Charpente | toutes | bois | nef et bas-côtés ; dehors pour les bouts des chevrons |
-| Vantaux ; ferrures, barlotières ; vitrages | toutes | bois ; fer ; verre, opaque | dehors et dedans |
+| Vantaux ; ferrures, barlotières ; vitrages | toutes | bois ; fer ; verre, translucide (RM-68) | dehors et dedans |
 
 La pile est ce qui reste du mur : ses joues sont en pierre taillée, ses deux nus en enduit, de part et d'autre des dosserets.
 
@@ -359,3 +359,4 @@ Prédictions de l'étude (§ 6.3) :
 - **2026-12-29** — Vantaux et vitrages, absents par défaut (journal de l'église).
 - **2026-12-29** — Course des vantaux mesurée contre les piles et les entraits ; joints des planches fermés (journal de l'église).
 - **2026-12-29** — Contrefiches des demi-fermes et tuiles faîtières, présentes par défaut (RB-35, RB-36 ; journal de l'église).
+- **2026-12-30** — Verre translucide (RM-68 ; journal de l'église).

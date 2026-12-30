@@ -134,12 +134,13 @@ in vec2 vUv;
 uniform vec3 uTint;
 uniform sampler2D uTex;
 uniform bool uUseTex;
+uniform float uOpacity;
 out vec4 fragColor;
 void main() {
   vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   float lambert = clamp(abs(dot(n, normalize(vec3(0.4, 0.6, 1.0)))), 0.0, 1.0);
   vec3 base = uUseTex ? texture(uTex, vUv).rgb : uTint;
-  fragColor = vec4(base * (0.25 + 0.75 * lambert), 1.0);
+  fragColor = vec4(base * (0.25 + 0.75 * lambert), uOpacity);
 }`;
 
 function compile(type, src) {
@@ -176,6 +177,7 @@ function initGL(offscreen) {
   uniforms.tint = gl.getUniformLocation(program, "uTint");
   uniforms.tex = gl.getUniformLocation(program, "uTex");
   uniforms.useTex = gl.getUniformLocation(program, "uUseTex");
+  uniforms.opacity = gl.getUniformLocation(program, "uOpacity");
 
   vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
@@ -195,6 +197,9 @@ function initGL(offscreen) {
   gl.uniform1i(uniforms.tex, 0);   // unite 0, posee une fois pour toutes
 
   gl.enable(gl.DEPTH_TEST);
+  // Melange des plages translucides (drawFrame) ; l'alpha du cadre n'est pas touche, le
+  // canvas reste opaque.
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
   gl.clearColor(0.09, 0.10, 0.12, 1.0);
   return gl.getParameter(gl.VERSION);
 }
@@ -283,6 +288,9 @@ function uploadCurrentMesh() {
 
   meshGroups = Array.isArray(view.groups) ? view.groups : [];
   meshMaterials = Array.isArray(view.materials) ? view.materials : [];
+  // Les plages translucides en dernier : elles se melangent a ce qui est deja dessine.
+  const translucent = (g) => meshMaterials[g.material]?.opacity < 1;
+  meshGroups = [...meshGroups.filter((g) => !translucent(g)), ...meshGroups.filter(translucent)];
   const sig = materialSignature(meshMaterials);
   if (sig !== meshTextureSig) {
     buildTextures(meshMaterials);
@@ -379,6 +387,7 @@ function drawFrame(tint) {
   gl.bindVertexArray(vao);
   gl.uniformMatrix4fv(uniforms.mvp, false, mvp(viewW / canvas.height, camYaw));
   const fallback = tint || [0.75, 0.78, 0.85];
+  gl.uniform1f(uniforms.opacity, 1);
 
   // UNE PASSE PAR PLAGE quand le maillage decrit ses materiaux -- c'est la meme
   // table que le chemin VBO d'OpenGL, un drawElements par materiau. Sans elle,
@@ -397,9 +406,19 @@ function drawFrame(tint) {
         gl.uniform3fv(uniforms.tint,
                       m && (m.kind === "color" || m.kind === "image") ? [m.r, m.g, m.b] : fallback);
       }
+      if (m?.opacity < 1) {
+        gl.uniform1f(uniforms.opacity, m.opacity);
+        gl.enable(gl.BLEND);
+        gl.depthMask(false);
+        // Un volume ferme : ses seules faces avant, sinon il se teinterait deux fois.
+        gl.enable(gl.CULL_FACE);
+      }
       // L'offset est en OCTETS, les indices en Uint32 : 4 octets par indice.
       gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.start * 4);
     }
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+    gl.depthMask(true);   // sans quoi l'effacement suivant laisserait la profondeur
   } else {
     gl.uniform1i(uniforms.useTex, 0);
     gl.uniform3fv(uniforms.tint, fallback);

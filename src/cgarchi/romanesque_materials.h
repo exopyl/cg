@@ -6,7 +6,8 @@
 //
 // Une matiere par face, donnee par le constructeur de la piece ; chacune devient
 // un materiau du maillage, une couleur unie ou une image ; le verre, le fer et le bronze
-// n'ont pas d'image. Teintes, attribution et images : registre RM-16 a RM-26, RM-34 et RM-55 de
+// n'ont pas d'image. Le verre seul est translucide, par l'alpha de sa couleur. Teintes, attribution et
+// images : registre RM-16 a RM-26, RM-34, RM-55 et RM-68 de
 // src/cgarchi/docs/romanesque_church_implementation.md.
 
 #include <array>

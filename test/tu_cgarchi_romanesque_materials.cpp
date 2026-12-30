@@ -139,6 +139,7 @@ TEST (TEST_cgarchi_romanesque_materials, each_matter_has_a_name_and_a_colour_of_
 		const std::unique_ptr<Material> material = palette.at (name) ();
 		const auto *colour = dynamic_cast<const MaterialColor *> (material.get ());
 		ASSERT_NE (colour, nullptr) << name;
+		EXPECT_FLOAT_EQ (colour->GetFloatAlpha (), matter == Matter::Glass ? 0.4f : 1.0f) << name;
 		colours.insert ({colour->GetFloatRed (), colour->GetFloatGreen (), colour->GetFloatBlue ()});
 		// Teintes du registre des matieres sans image, que rien d'autre ne montre.
 		const std::map<Matter, std::array<float, 3>> plain = {{Matter::Glass, {186, 205, 196}}, {Matter::Iron, {62, 60, 60}}, {Matter::Bronze, {134, 108, 58}}};

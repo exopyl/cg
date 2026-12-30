@@ -58,13 +58,15 @@ catalogues et leur sérialisation.
   `shape.romanesque.church`), petite église rurale à nef unique et abside semi-circulaire, dérivée de la grammaire
   embarquée `romanesque-church/v2` (`data/grammar_romanesque_church.grammar`, bibliothèque `roman`,
   `shape_grammar_roman.h`), en mètres ; trente-quatre réglages, ceux de la grammaire, dont la charpente de la nef, les tuiles faîtières et d'arêtier, le décor de pierre (corniches à modillons, bandeaux, encadrements des baies, chaînes d'angle), celui du portail (colonnettes, archivoltes, tympan), ses vantaux de bois, les vitrages et les cloches ; refus rendus comme ceux de la
-  tholos. Une matière par face (`romanesque_materials.h`), sauf au réglage `Materials` = `No`. Ses murs percés de baies en plein cintre, droits ou en demi-cylindre, sont des volumes fermés
+  tholos. Une matière par face (`romanesque_materials.h`), sauf au réglage `Materials` = `No` ; le verre est translucide, dans le GLB, dans l'OBJ (`d 0.4` du MTL) et dans `maker`, et opaque dans `sinaia`. Ses murs percés de baies en plein cintre, droits ou en demi-cylindre, sont des volumes fermés
   (`romanesque_wall.h`). Conventions, contrôles et limites : `docs/romanesque_church_implementation.md` ;
 - **basilique romane au catalogue** : « Romanesque Basilica » (`parameterized_romanesque_basilica.h`,
   `shape.romanesque.basilica`), nef à grandes arcades et fenêtres hautes, deux bas-côtés sous appentis, une abside, dérivée
   de la grammaire embarquée `romanesque-basilica/v2` (`data/grammar_romanesque_basilica.grammar`, même bibliothèque
   `roman`), en mètres ; trente-trois réglages, ceux de la grammaire, dont la charpente, les tuiles faîtières, et, absents par défaut, le même décor de pierre, hors celui du portail, les vantaux et les vitrages ; refus et matières comme ceux de l'église.
   Conventions, contrôles et limites : `docs/romanesque_basilica_implementation.md` ;
+- **export pour l'impression 3D** des deux formes romanes (`romanesque_print.h`, `romanesque_tile_relief.h`) : tuiles en géométrie, STL à
+  l'échelle ou GLB, sans toucher au maillage affiché ; `cgarchi-cli grammar` et `maker`. `docs/romanesque_print_relief.md` ;
 - **catalogues** : `GothicParametricShapes()`, `ClassicalParametricShapes()` et `RomanesqueParametricShapes()`. Une
   forme paramétrique gothique, classique ou romane s'ajoute à l'une de ces trois listes ; la réunion avec celle de `cgmesh` se lit chez le consommateur,
   `cggraph_nodes::CatalogShapes()` (`src/cggraph/nodes/shapes/shape_catalog.h`). Chaque entrée porte aussi son

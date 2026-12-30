@@ -78,7 +78,7 @@ export function createViewer({
         for (let i = 0; i < m.bytes.length; i += 997) sum = (sum + m.bytes[i]) | 0;
         parts.push(`i${m.name}:${m.bytes.length}:${sum}`);
       } else if (m.kind === "color") {
-        parts.push(`c${m.r.toFixed(4)},${m.g.toFixed(4)},${m.b.toFixed(4)}`);
+        parts.push(`c${m.r.toFixed(4)},${m.g.toFixed(4)},${m.b.toFixed(4)},${m.opacity ?? 1}`);
       } else {
         parts.push("n");
       }
@@ -146,6 +146,13 @@ export function createViewer({
         m.map = null;
         if (m.color) m.color.setRGB(desc.r, desc.g, desc.b);
         if (desc.kind === "image") loadImage(m, desc);
+        if (desc.opacity < 1) {
+          m.transparent = true;
+          m.opacity = desc.opacity;
+          m.depthWrite = false;   // ne cache pas ce qui est derriere
+          // Un volume ferme : ses seules faces avant, sinon il se teinterait deux fois.
+          m.side = THREE.FrontSide;
+        }
       } else {
         m.map = null;
       }

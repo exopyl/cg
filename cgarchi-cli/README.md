@@ -34,6 +34,11 @@ DLL qu'importe cgmesh (OpenNURBS, lib3mf, OCCT) sont copiées à côté.
 | `grammar <id\|fichier> [--param nom=valeur]... --glb <chemin.glb> [--view none\|element]` | Dérivation d'une grammaire `.grammar` (bibliothèques `temple`, `colonne`, `rose`, `tholos` et `roman`) en GLB millimétrique ; `<id>` : identifiant complet d'une grammaire embarquée, `doric-temple/v2`, `colonne-cinq-ordres/v2` (avec `--param sortie=maillage`), `rose-roue/v2` ou `rose-zones/v2` (avec `--param sortie=maillage`), `tholos/v2` (`--param type=periptere` pour le périptère, `--param materiaux=oui` pour un matériau nommé par matière), `romanesque-church/v2` (`--param clocher=mur\|tour\|aucun` ; un matériau nommé par matière, aucun avec `--param materiaux=non`, avec coordonnées de texture et images PNG avec `--param materiaux=textures`), ou `romanesque-basilica/v2` (mêmes matières et même `materiaux`) ; tout autre argument est un chemin de fichier : `tholos` ou `rose` seuls rendent « lecture impossible » |
 | `monument hephaistos\|ares\|parthenon --glb <chemin.glb> [--view <vue>] [--exterieur]` | Monument embarqué en GLB millimétrique, coloré par `<vue>` ; `--exterieur` omet la cella et ce qui en dépend ; `--out` est accepté pour `--glb` |
 
+Impression 3D, avec `grammar` : `--stl <chemin.stl>` écrit, en plus du GLB ou sans lui, un STL binaire en millimètres
+à l'échelle 1/`--print-scale` (100 par défaut) ; `--print-relief tuiles` donne aux toits des deux grammaires romanes la
+géométrie de leurs tuiles, pour un détail imprimé d'au moins `--min-detail` mm (0,2 par défaut). Options, cotes et limites :
+`src/cgarchi/docs/romanesque_print_relief.md`.
+
 Vues de `grammar` : `none` (défaut) laisse à la grammaire les matières de son
 propre paramètre `materiaux`, s'il y en a un ; `element` donne un matériau par
 classe rencontrée, nommé par sa clé, et une primitive du GLB par matériau :

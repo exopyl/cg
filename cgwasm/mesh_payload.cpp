@@ -7,7 +7,7 @@
 #include <memory>
 #include <string>
 
-#include <cgarchi/romanesque_materials.h>   // MatterPalette (teinte moyenne)
+#include <cgarchi/romanesque_materials.h>   // MatterPalette (teinte moyenne), MatterNamed (opacite)
 
 #include "../src/cgimg/image.h"
 #include "material.h"
@@ -129,6 +129,11 @@ emscripten::val DescribeMaterial (Material *mat)
 		m.set ("r", col->GetFloatRed ());
 		m.set ("g", col->GetFloatGreen ());
 		m.set ("b", col->GetFloatBlue ());
+		// Matieres romanes seulement : l'opacite d'une couleur de SVG (fill-opacity) reste
+		// sans effet a l'affichage.
+		const float alpha = col->GetFloatAlpha ();
+		if (alpha < 1.f && cgarchi::romanesque::MatterNamed (mat->GetName ()))
+			m.set ("opacity", alpha);
 		return m;
 	}
 

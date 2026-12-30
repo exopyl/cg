@@ -17,7 +17,7 @@ const REQUIRED_BINDINGS = [
   "createGothicFromJson", "exportGothicJson", "getParams", "setParam",
   "gothicReport", "lastGothicLoadReport",
   "setPrintConstraints", "printConstraints", "setPrintedWidthMm", "gothicPrintReport",
-  "regenerate", "exportObj", "exportGlb", "meshData", "destroyShape",
+  "regenerate", "exportObj", "exportGlb", "exportPrint", "meshData", "destroyShape",
   "meshDataCreased", "releaseMeshDataCreased", "shapeError", "shapeWarnings",
   "createImagePixelBlocks", "exportPixelBlocks",
   "createMicroarchFromJson", "microarchTubeReport", "microarchOrigin", "exportMicroarchObj", "exportMicroarchStl",

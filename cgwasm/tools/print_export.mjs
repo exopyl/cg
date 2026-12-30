@@ -1,0 +1,184 @@
+// Contrôle de l'export pour l'impression 3D des édifices romans (binding exportPrint).
+//
+//   - STL : taille du fichier, nombre de triangles, dimensions annoncées, toute arête parcourue
+//     autant de fois dans un sens que dans l'autre (surface fermée et orientée), volume signé
+//     positif (faces vers l'extérieur), normales écrites conformes à l'ordre des sommets ;
+//   - relief : plus de triangles que sans, mêmes dimensions ; échelle : dimensions au 1/N ;
+//     détail minimal : plus fin, plus de triangles ;
+//   - GLB : vraie grandeur, en mètres une fois lu, triangles du STL, matériaux et images du GLB
+//     ordinaire ;
+//   - refus : motif, aucun octet, aucune exception ;
+//   - exports ordinaires et maillage affiché inchangés après un export, mémoire rendue.
+//
+// Chaque détecteur est appliqué à un fichier altéré, qu'il doit refuser.
+
+const REFUSALS = [
+  // [libellé, format, relief, échelle, détail, motif attendu]
+  ["échelle nulle", "stl", true, 0, 0.2, /1000/],
+  ["échelle nulle sans relief", "stl", false, 0, 0.2, /1000/],
+  ["échelle non numérique", "glb", true, NaN, 0.2, /1000/],
+  ["échelle trop grande", "stl", true, 1001, 0.2, /1000/],
+  ["détail nul", "stl", true, 100, 0, /detail/],
+  ["détail non numérique", "stl", true, 100, NaN, /detail/],
+  ["détail plus large qu'une tuile", "stl", true, 1000, 0.2, /detail/],
+  ["format inconnu", "ply", true, 100, 0.2, /format/],
+];
+
+// Défauts d'un STL binaire, dimensions attendues en mm.
+export function stlFailures(label, bytes, triangles, extentMm) {
+  const n = bytes.length >= 84 ? new DataView(bytes.buffer, bytes.byteOffset).getUint32(80, true) : -1;
+  if (n < 1 || n !== triangles || bytes.length !== 84 + 50 * n)
+    return [`${label} : ${bytes.length} octets, ${n} triangles écrits, ${triangles} annoncés`];
+  const view = new DataView(bytes.buffer, bytes.byteOffset);
+  const failures = [], lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  const ids = new Map(), edges = new Map(), stride = 3 * n;
+  let volume = 0, turned = 0;
+  for (let t = 0; t < n; t++) {
+    const point = (i) => [0, 1, 2].map((k) => view.getFloat32(84 + 50 * t + 12 * i + 4 * k, true));
+    const normal = point(0), p = [point(1), point(2), point(3)];
+    const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    const minus = (u, v) => u.map((x, k) => x - v[k]);
+    const area = cross(minus(p[1], p[0]), minus(p[2], p[0])), size = Math.hypot(...area);
+    if (size > 1e-6 && !(dot(normal, area) > 0.99 * size)) turned++;
+    volume += dot(p[0], cross(p[1], p[2])) / 6;
+    const corner = p.map((p) => {
+      p.forEach((x, k) => { lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x); });
+      const key = p.map((x) => x + 0).join();
+      if (!ids.has(key)) ids.set(key, ids.size);
+      return ids.get(key);
+    });
+    for (let i = 0; i < 3; i++) {
+      const a = corner[i], b = corner[(i + 1) % 3];
+      const key = Math.min(a, b) * stride + Math.max(a, b);
+      edges.set(key, (edges.get(key) ?? 0) + (a < b ? 1 : -1));
+    }
+  }
+  const open = [...edges.values()].filter((c) => c !== 0).length;
+  if (open) failures.push(`${label} : ${open} arêtes ouvertes`);
+  if (!(volume > 0)) failures.push(`${label} : volume signé de ${volume} mm3, faces vers l'intérieur`);
+  if (turned) failures.push(`${label} : ${turned} normales contraires à l'ordre des sommets`);
+  const extent = hi.map((x, k) => x - lo[k]);
+  if (extentMm.length !== 3 || extent.some((x, k) => !(Math.abs(x - extentMm[k]) < 1e-3)))
+    failures.push(`${label} : dimensions ${extent}, annoncées ${extentMm}`);
+  return failures;
+}
+
+// Contenu d'un GLB lu : dimensions en mètres, triangles, matériaux employés et leurs images.
+function readGlb(bytes) {
+  const b = Buffer.from(bytes);
+  if (b.length < 20 || b.toString("latin1", 0, 4) !== "glTF") return null;
+  const g = JSON.parse(b.toString("utf8", 20, 20 + b.readUInt32LE(12)));
+  const primitives = g.meshes[0].primitives;
+  const boxes = primitives.map((p) => g.accessors[p.attributes.POSITION]);
+  const matter = (p) => {
+    const m = g.materials?.[p.material], texture = m?.pbrMetallicRoughness?.baseColorTexture;
+    const image = texture && g.images?.[g.textures?.[texture.index]?.source];
+    const size = (image && g.bufferViews[image.bufferView]?.byteLength) || 0;
+    return `${m?.name}:${size}${texture && p.attributes.TEXCOORD_0 === undefined ? ":sans UV" : ""}`;
+  };
+  return {
+    extent: [0, 1, 2].map((k) =>
+      (Math.max(...boxes.map((a) => a.max[k])) - Math.min(...boxes.map((a) => a.min[k]))) * g.nodes[0].scale[k]),
+    triangles: primitives.reduce((n, p) => n + g.accessors[p.indices].count / 3, 0),
+    matters: [...new Set(primitives.map(matter))].sort(),
+  };
+}
+
+const same = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
+
+function ordinary(Module, id) {
+  const obj = Module.exportObj(id, "x").bytes.slice(), glb = Module.exportGlb(id, "x").bytes.slice();
+  const d = Module.meshData(id);
+  const floats = (a) => new Uint8Array(a.slice().buffer);
+  return [obj, glb, floats(d.positions), floats(d.indices)];
+}
+
+export function printExportFailures(Module, name, tooWideApse) {
+  if (typeof Module.exportPrint !== "function") return [`${name} : binding exportPrint absent du module`];
+  const failures = [], id = Module.createShape(name);
+  Module.setParam(id, "Materials", 2);
+  const print = (...args) => {
+    try { return Module.exportPrint(id, "piece", ...args); } catch (e) { return { thrown: String(e), bytes: [], triangles: 0, extentMm: [] }; }
+  };
+  const refusal = (label, r, motif) => {
+    if (r.thrown || r.refused === undefined || !motif.test(r.refused) || r.bytes.length !== 0 || r.triangles !== 0)
+      failures.push(`${name}, ${label} : refus attendu, reçu ${r.thrown ?? r.refused ?? `${r.bytes.length} octets`}`);
+  };
+
+  const before = ordinary(Module, id);
+  print("ply", false, 100, 0.2);   // rend le tampon de l'export ordinaire, compté sinon dans la mémoire de départ
+  const used = Module.heapUsedBytes();
+  const tiled = print("stl", true, 100, 0.2), bare = print("stl", false, 100, 0.2), half = print("stl", false, 200, 0.2);
+  const glb = print("glb", true, 100, 0.2), coarse = print("stl", true, 100, 0.4);
+  for (const [label, r] of [["relief", tiled], ["détail de 0,4", coarse], ["sans relief", bare], ["1/200", half], ["GLB", glb]])
+    if (r.thrown || r.refused !== undefined) failures.push(`${name}, ${label} : ${r.thrown ?? r.refused}`);
+  if (failures.length) { Module.destroyShape(id); return failures; }
+
+  failures.push(...stlFailures(`${name}, STL`, tiled.bytes, tiled.triangles, tiled.extentMm));
+  failures.push(...stlFailures(`${name}, STL sans relief`, bare.bytes, bare.triangles, bare.extentMm));
+  if (bare.triangles !== before[3].length / 12) failures.push(`${name} : sans relief, ${bare.triangles} triangles, autres que ceux affichés`);
+  if (!(tiled.triangles > 2 * bare.triangles)) failures.push(`${name} : relief sans effet, ${tiled.triangles} triangles`);
+  if (!(tiled.triangles > coarse.triangles && coarse.triangles > bare.triangles))
+    failures.push(`${name} : détail minimal sans effet, ${tiled.triangles} triangles à 0,2 mm et ${coarse.triangles} à 0,4`);
+  const read = readGlb(glb.bytes), shown = readGlb(before[1]), metres = read?.extent;
+  if (glb.triangles !== tiled.triangles || read?.triangles !== tiled.triangles)
+    failures.push(`${name} : GLB de ${read?.triangles} triangles, ${glb.triangles} annoncés, STL de ${tiled.triangles}`);
+  if (!shown.matters.some((m) => /^tuile:[1-9]/.test(m))) failures.push(`${name} : GLB ordinaire sans image de tuile, comparaison sans objet`);
+  if (read?.matters.join() !== shown.matters.join())
+    failures.push(`${name} : matières du GLB « ${read?.matters} », affichées « ${shown.matters} »`);
+  for (let k = 0; k < 3; k++) {
+    if (!(Math.abs(tiled.extentMm[k] - bare.extentMm[k]) < 1e-2)) failures.push(`${name} : le relief change la dimension ${k}`);
+    if (!(Math.abs(2 * half.extentMm[k] - bare.extentMm[k]) < 1e-2)) failures.push(`${name} : dimension ${k} au 1/200`);
+    if (!metres || !(Math.abs(metres[k] * 10 - tiled.extentMm[k]) < 1e-2)) failures.push(`${name}, GLB : dimension ${k} de ${metres?.[k]} m`);
+  }
+
+  // Fichiers altérés : un triangle de moins, une dimension fausse, l'ordre des sommets ou une normale inversés.
+  const cut = tiled.bytes.slice(0, tiled.bytes.length - 50);
+  new DataView(cut.buffer).setUint32(80, tiled.triangles - 1, true);
+  if (stlFailures("", cut, tiled.triangles - 1, tiled.extentMm).length === 0) failures.push(`${name} : STL ouvert non détecté`);
+  if (stlFailures("", bare.bytes, bare.triangles, tiled.extentMm.map((x) => x * 1.01)).length === 0) failures.push(`${name} : dimension fausse non détectée`);
+
+  const altered = (change) => {
+    const bytes = bare.bytes.slice(), view = new DataView(bytes.buffer);
+    for (let o = 84; o < bytes.length; o += 50) change(bytes, view, o);
+    return stlFailures("", bytes, bare.triangles, bare.extentMm).join();
+  };
+  const flipped = altered((bytes, view, o) => {
+    const p = bytes.slice(o + 12, o + 24);
+    bytes.copyWithin(o + 12, o + 24, o + 36);
+    bytes.set(p, o + 24);
+    for (let k = 0; k < 12; k += 4) view.setFloat32(o + k, -view.getFloat32(o + k, true), true);
+  });
+  if (!/volume signé/.test(flipped)) failures.push(`${name} : faces retournées non détectées`);
+  const negated = altered((bytes, view, o) => {
+    for (let k = 0; k < 12; k += 4) view.setFloat32(o + k, -view.getFloat32(o + k, true), true);
+  });
+  if (!/normales contraires/.test(negated)) failures.push(`${name} : normales inversées non détectées`);
+
+  for (const [label, format, relief, scale, detail, motif] of REFUSALS) refusal(label, print(format, relief, scale, detail), motif);
+
+  const kept = Module.heapUsedBytes() - used;
+  if (kept > 1e4) failures.push(`${name} : ${kept} octets gardés après les exports`);
+  const after = ordinary(Module, id);
+  before.forEach((b, i) => { if (!same(b, after[i])) failures.push(`${name} : ${["OBJ", "GLB", "sommets", "faces"][i]} changé par l'export`); });
+
+  Module.setParam(id, "Apse diameter", tooWideApse);
+  Module.meshData(id);
+  const error = Module.shapeError(id);
+  if (error === "") failures.push(`${name} : abside trop large acceptée`);
+  refusal("abside trop large", print("stl", true, 100, 0.2), /contrainte/);
+  if (Module.shapeError(id) !== error) failures.push(`${name} : erreur de la forme changée par l'export`);
+  Module.destroyShape(id);
+  refusal("forme détruite", print("stl", true, 100, 0.2), /forme/);
+  return failures;
+}
+
+// Forme sans export pour l'impression.
+export function unprintableFailures(Module, name) {
+  if (typeof Module.exportPrint !== "function") return [`${name} : binding exportPrint absent du module`];
+  const id = Module.createShape(name);
+  const r = Module.exportPrint(id, "x", "stl", true, 100, 0.2);
+  Module.destroyShape(id);
+  return r.refused === undefined || r.bytes.length !== 0 ? [`${name} : export pour l'impression non refusé`] : [];
+}

@@ -19,6 +19,9 @@
 //   meshDataCreased(id, angle) -> vues typees : Regenerate(), sommets dedoubles aux
 //                                 aretes vives et normales (BuildCreaseSplitMesh)
 //   releaseMeshDataCreased()   -> rend au tas les tampons de meshDataCreased
+//   exportPrint(id, base, format, relief, scale, minDetail)
+//                              -> edifice roman pour l'impression 3D, STL ou GLB, tuiles en
+//                                 geometrie ; forme et maillage affiche inchanges
 //   heapSizeBytes()            -> taille du tas WebAssembly, en octets
 //   heapUsedBytes()            -> octets alloues dans le tas (mallinfo)
 //   destroyShape(id)           -> libere l'objet
@@ -63,7 +66,9 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <new>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -73,6 +78,8 @@
 #include <cgarchi/parameterized_romanesque_basilica.h> // ParameterizedRomanesqueBasilica (shapeError)
 #include <cgarchi/parameterized_romanesque_church.h>   // ParameterizedRomanesqueChurch (shapeError)
 #include <cgarchi/romanesque_materials.h>               // FlattenTexturedMatters (exportObj)
+#include <cgarchi/romanesque_print.h>                   // RomanesquePrintable, BuildPrintFile (exportPrint)
+#include <cgarchi/shape_grammar_core_language.h>        // GrammarError, CategoryId (exportPrint)
 #include <cgarchi/textures/romanesque_textures.h>       // UseRomanesqueTextures
 #include <cgarchi/parameterized_tholos.h>       // ParameterizedTholos (shapeError, regenerate)
 #include <cgarchi/parameterized_gothic_rose_base.h>  // ParameterizedGothicRoseBase (shapeWarnings, shapeError, gothicExportGuard)
@@ -764,6 +771,68 @@ emscripten::val exportGlb(int id, const std::string& base)
     }
     out.set("bytes", val(typed_memory_view(g_exportBytes.size(),
                                            (const unsigned char*)g_exportBytes.data())));
+    return out;
+}
+
+// Export d'un edifice roman pour l'impression 3D (cgarchi/romanesque_print.h), construit au clic
+// puis libere : { name, bytes, triangles, extentMm [, refused] }
+//   format    : "stl" (piece imprimee, en mm, au 1/scale) | "glb" (vraie grandeur, en metres)
+//   relief    : tuiles en geometrie, pour un detail imprime d'au moins minDetail mm
+//   bytes     : Uint8Array COPIE dans le tas JS ; vide si refuse
+//   extentMm  : dimensions de la piece imprimee au 1/scale, dans les deux formats
+//   refused   : motif, en francais. Aucune exception C++ n'en sort.
+// Lit les reglages de la forme sans la regenerer.
+emscripten::val exportPrint(int id, const std::string& base, const std::string& format, bool relief, double scale,
+                            double minDetail)
+{
+    using namespace emscripten;
+    // Le tampon du dernier export OBJ ou GLB est rendu avant la derivation.
+    std::string().swap(g_exportBytes);
+    val out = val::object();
+    std::string safe;
+    for (char c : base)
+        if (isalnum((unsigned char)c) || c == '-' || c == '_') safe += c;
+    if (safe.empty()) safe = "model";
+    out.set("name", safe);
+    out.set("triangles", 0);
+    out.set("extentMm", val::array());
+    val bytes = val::global("Uint8Array").new_(0);
+
+    std::string refused;
+    const auto* shape = dynamic_cast<const cgarchi::RomanesquePrintable*>(find(id));
+    if (!shape)
+        refused = "cette forme n'a pas d'export pour l'impression 3D";
+    else if (format != "stl" && format != "glb")
+        refused = "format inconnu : " + format;
+    else
+    {
+        try
+        {
+            cgarchi::PrintOptions options;
+            options.relief          = relief;
+            options.sizes.scale     = scale;
+            options.sizes.minDetail = minDetail;
+            const cgarchi::PrintFile file = cgarchi::BuildPrintFile(
+                *shape, format == "stl" ? cgarchi::PrintFormat::Stl : cgarchi::PrintFormat::Glb, options, safe);
+            val extent = val::array();
+            for (double x : file.extentMm) extent.call<void>("push", x);
+            bytes = val::global("Uint8Array").new_(file.bytes.size());
+            bytes.call<void>("set", val(typed_memory_view(file.bytes.size(), (const unsigned char*)file.bytes.data())));
+            out.set("extentMm", extent);
+            out.set("triangles", static_cast<double>(file.triangles));
+        }
+        catch (const cgarchi::shape_grammar::GrammarError& e)
+        {
+            refused = "réglages refusés, " + std::string(cgarchi::shape_grammar::CategoryId(e.Category())) + " (" +
+                      e.Subject() + ") : " + e.what();
+        }
+        catch (const std::bad_alloc&) { refused = "mémoire épuisée"; }
+        catch (const std::exception& e) { refused = e.what(); }
+        catch (...) { refused = "erreur inattendue"; }
+    }
+    if (!refused.empty())
+        out.set("refused", refused);
+    out.set("bytes", bytes);
     return out;
 }
 
@@ -1499,6 +1568,7 @@ EMSCRIPTEN_BINDINGS(maker)
     emscripten::function("graphMeshData",     &graphMeshData);
     emscripten::function("exportObj",         &exportObj);
     emscripten::function("exportGlb",         &exportGlb);
+    emscripten::function("exportPrint",       &exportPrint);
     emscripten::function("meshData",          &meshData);
     emscripten::function("meshDataCreased",   &meshDataCreased);
     emscripten::function("releaseMeshDataCreased", &releaseMeshDataCreased);

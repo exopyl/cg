@@ -184,13 +184,9 @@ void Basilica::Regenerate ()
 	auto mesh = std::make_unique<Mesh> ();
 	try
 	{
-		const sg::Instance instance = sg::Instantiate (sg::RomanesqueBasilicaGrammar (), RomanesqueBasilicaGrammarParameters (m_settings));
-		sg::MeshSink sink;
-		sg::Derive (instance, sink);
-		const std::vector<sg::MeshPart> parts = sink.Parts ();
-		sink.MoveInto (*mesh);
-		sg::ApplyRomanMaterials (instance, parts, *mesh);
-		m_pieces = parts.size ();
+		RomanesqueDerivation d = DeriveRomanesque (sg::RomanesqueBasilicaGrammar (), RomanesqueBasilicaGrammarParameters (m_settings));
+		m_pieces = d.pieces;
+		mesh = std::move (d.mesh);
 	}
 	catch (const sg::GrammarError &e)
 	{
@@ -209,6 +205,13 @@ void Basilica::Regenerate ()
 	}
 	m_pMesh = mesh.release ();
 	m_pMesh->ComputeNormals ();
+}
+
+RomanesqueDerivation Basilica::DeriveForPrint (const PrintOptions &options) const
+{
+	Settings settings = m_settings;
+	ClampRomanesqueBasilicaSettings (settings);
+	return DeriveRomanesque (shape_grammar::RomanesqueBasilicaGrammar (), RomanesqueBasilicaGrammarParameters (settings), options.relief ? &options.sizes : nullptr);
 }
 
 } // namespace cgarchi

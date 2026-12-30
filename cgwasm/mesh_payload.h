@@ -61,11 +61,15 @@ emscripten::val DescribeMaterial (Material *mat);
 // `groups` : [{ start, count, material }] -- des plages d'indices, a passer telles
 // quelles a geometry.addGroup (three) ou a drawElements (WebGL).
 // `materials` : une entree PAR PLAGE, dans le meme ordre, de la forme
-//   { kind: "texture", width, height, rgba } | { kind: "color", r, g, b } | { kind: "none" }
+//   { kind: "texture", width, height, rgba } | { kind: "color", r, g, b, opacity? } | { kind: "none" }
 //   | { kind: "image", mime, bytes, r, g, b }
 // avec `name`, le nom du materiau, s'il en a un.
 // `kind: "image"` : fichier PNG ou JPEG a decoder, qui se repete sur les UV (u a
 // droite, v vers le bas), et sa teinte moyenne, pour l'affichage qui ne le decode pas.
+// `opacity`, entre 0 et 1 exclus : matiere translucide, sur des volumes fermes tournes vers
+// le dehors ; absente : opaque. Seules les matieres romanes (cgarchi) la donnent. L'alpha
+// d'une couleur de SVG (fill-opacity, remplissage absent) n'est pas transmis : elle
+// s'affiche opaque.
 // `kind: "none"` designe une face sans materiau : au JS de lui donner sa couleur
 // par defaut, celle du selecteur.
 //

@@ -199,6 +199,7 @@ TEST (TEST_cgarchi_classical_plain_matters, names_and_tints_are_distinct_and_sha
 		const std::unique_ptr<Material> material = p.at (name) ();
 		const auto *colour = dynamic_cast<const MaterialColor *> (material.get ());
 		EXPECT_NE (colour, nullptr) << name;
+		EXPECT_TRUE (colour == nullptr || colour->GetFloatAlpha () == 1.f) << name;
 		const auto byte = [] (float c) { return static_cast<int> (std::lround (255.f * c)); };
 		return colour ? std::array<int, 3> {byte (colour->GetFloatRed ()), byte (colour->GetFloatGreen ()), byte (colour->GetFloatBlue ())} : std::array<int, 3> {};
 	};

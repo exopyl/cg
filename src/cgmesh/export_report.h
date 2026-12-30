@@ -46,4 +46,5 @@ struct ExportReport
 {
 	std::vector<ExportIssue> issues;   // chaque perte une seule fois
 	std::string error;                 // vide si l'export a reussi
+	bool outOfSpace = false;           // echec faute de memoire, ou au-dela de la taille d'un GLB
 };

@@ -14,6 +14,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <set>
@@ -24,6 +26,7 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
 #include <cgarchi/parameterized_romanesque_basilica.h>
 #include <cgarchi/parameterized_romanesque_church.h>
@@ -697,6 +700,51 @@ TEST (TEST_cgarchi_romanesque_uv, a_glb_embeds_the_six_images)
 	}
 	const std::string yes = GlbJson (MeshOf<Church> ({}, kYes));
 	EXPECT_EQ (Count (yes, "TEXCOORD_0") + Count (yes, "image/png"), 0u);
+}
+
+// Verre seul en BLEND, des deux facons de donner les matieres ; modele uni opaque.
+TEST (TEST_cgarchi_romanesque_uv, only_the_glass_is_translucent_in_a_glb)
+{
+	const ScopedImages images;
+	Basilica::Settings glazed;
+	glazed.glazing = 0;
+	for (const int setting : {kYes, kTextured, kNo})
+		for (const Mesh &mesh : {MeshOf<Church> ({}, setting), MeshOf<Basilica> (glazed, setting)})
+		{
+			unsigned glasses = 0;
+			const nlohmann::json glb = nlohmann::json::parse (GlbJson (mesh));
+			for (const nlohmann::json &material : glb.at ("materials"))
+			{
+				const bool glass = material.value ("name", "") == "verre";
+				glasses += glass;
+				EXPECT_EQ (material.value ("alphaMode", "OPAQUE"), glass ? "BLEND" : "OPAQUE") << material;
+				const nlohmann::json factor = material.at ("pbrMetallicRoughness").value ("baseColorFactor", nlohmann::json {1, 1, 1, 1});
+				EXPECT_NEAR (factor.at (3).get<double> (), glass ? 0.4 : 1.0, 1e-6) << material;
+			}
+			EXPECT_EQ (glasses, setting == kNo ? 0u : 1u);
+		}
+}
+
+// Le MTL d'un OBJ ecrit la meme opacite, `d`.
+TEST (TEST_cgarchi_romanesque_uv, only_the_glass_is_translucent_in_an_mtl)
+{
+	const std::string base = testing::TempDir () + "romanesque_glass";
+	ASSERT_EQ (MeshIO::export_obj (MeshOf<Church> ({}, kYes), (base + ".obj").c_str ()), 0);
+	std::map<std::string, double> opacity;
+	{
+		std::ifstream mtl (base + ".mtl");
+		std::string key, name;
+		while (mtl >> key)
+			if (key == "newmtl")
+				mtl >> name;
+			else if (key == "d")
+				mtl >> opacity[name];
+	}
+	std::remove ((base + ".obj").c_str ());
+	std::remove ((base + ".mtl").c_str ());
+	EXPECT_EQ (opacity.size (), rq::kMatters.size ());
+	for (const auto &[name, d] : opacity)
+		EXPECT_NEAR (d, name == "verre" ? 0.4 : 1.0, 1e-6) << name;
 }
 
 // Sans image enregistree : UV et couleurs unies de MatterPalette.

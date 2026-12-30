@@ -21,6 +21,8 @@ public:
 	static int load (Mesh& mesh, const char *filename);
 	static int save (const Mesh& mesh, const char *filename);
 	static int export_stl_binary (const Mesh& mesh, const char *filename);   // Binary STL (caller chooses format)
+	// Meme contenu en memoire ; `header`, 80 octets au plus, ouvre le fichier.
+	static std::string export_stl_bytes (const Mesh& mesh, const std::string& header);
 
 	// Wavefront OBJ : points d'entree PUBLICS, contrairement aux autres formats.
 	//
