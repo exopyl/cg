@@ -456,9 +456,9 @@ TEST (TEST_cgarchi_romanesque_materials, the_setting_gives_back_the_plain_model)
 	EXPECT_EQ (plain.size (), 1u);
 	EXPECT_EQ (plain.count (""), 1u);
 	// Nombre de faces du modele uni, par clocher.
-	const std::array<unsigned, 3> faces = {7114, 8044, 6854};   // sans parement partage, charpente, decor, vantaux, vitrages ni cloches
+	const std::array<unsigned, 3> faces = {7114, 8044, 6854};   // sans parement partage, charpente, tuiles faitieres, decor, vantaux, vitrages ni cloches
 	s.doorLeaves = 2;
-	s.glazing = s.bells = s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = s.portalColumns = s.tympanum = 1;
+	s.ridgeTiles = s.glazing = s.bells = s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = s.portalColumns = s.tympanum = 1;
 	for (int belfry = 0; belfry < 3; ++belfry)
 		for (const int framing : {0, 1})
 		{
@@ -472,7 +472,7 @@ TEST (TEST_cgarchi_romanesque_materials, the_setting_gives_back_the_plain_model)
 	// Sans charpente, vantaux, vitrages ni cloches, la table des materiaux ne porte ni bois, ni verre, ni fer, ni bronze.
 	s = {};
 	s.doorLeaves = 2;
-	s.glazing = s.bells = s.roofFraming = s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = s.portalColumns = s.tympanum = 1;
+	s.ridgeTiles = s.glazing = s.bells = s.roofFraming = s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = s.portalColumns = s.tympanum = 1;
 	church.SetSettings (s);
 	church.Regenerate ();
 	EXPECT_EQ (church.GetMesh ()->GetNFaces (), 7222u);

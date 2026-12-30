@@ -27,6 +27,7 @@ namespace cgarchi
 //   Wall thickness       epaisseur        0,5 .. 2 m    defaut 0,9
 //   Roof slope           pente            0,2 .. 1,2    defaut 0,4
 //   Roof framing         charpente        Yes (oui), No (non)
+//   Ridge tiles          faitieres        Yes (oui), No (non)
 //   Cornices             corniche         Yes (oui), No (non)
 //   String courses       bandeaux         Yes (oui), No (non)
 //   Opening surrounds    encadrements     Yes (oui), No (non)
@@ -58,6 +59,9 @@ namespace cgarchi
 // Roof framing = Yes : fermes, pannes et chevrons de bois sous les toits de la nef. No : rien
 // sous la couverture ; les autres pieces sont les memes, hors des corniches et des
 // contreforts qui les portent : la tablette touche les chevrons, ou la tuile sans eux.
+//
+// Ridge tiles = Yes : tuiles faitieres sur la nef et le clocher-mur, tuiles d'aretier et chapeau sur
+// le toit de la tour. No : aretes vives ; les autres pieces sont les memes.
 //
 // Cornices = Yes : tablette de pierre sur modillons sous l'egout de la nef et de
 // l'abside, et chaperon sur les rampants du clocher-mur. String courses = Yes :
@@ -125,6 +129,7 @@ public:
 		float belfryWidth        = 0.f;   // 0 : deduite des baies
 		int   segments           = 96;
 		int   roofFraming        = 0;     // 0 : oui, 1 : non
+		int   ridgeTiles         = 0;     // 0 : oui, 1 : non
 		int   cornices           = 0;     // 0 : oui, 1 : non
 		int   stringCourses      = 0;     // 0 : oui, 1 : non
 		int   openingSurrounds   = 0;     // 0 : oui, 1 : non

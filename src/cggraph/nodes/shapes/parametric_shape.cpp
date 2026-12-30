@@ -236,7 +236,9 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "moins de 1,9 m de passage. Door leaves : vantaux de bois ferres, ouverts "
 		  "vers l'interieur, omis s'ils n'ont pas la place de pivoter. Glazing : "
 		  "vitrages opaques et barlotieres. Bells : cloches de bronze et, dans la "
-		  "tour, leur plancher et leur beffroi, sans effet si Belfry = None" },
+		  "tour, leur plancher et leur beffroi, sans effet si Belfry = None. "
+		  "Ridge tiles : tuiles faitieres de la nef et du clocher-mur, tuiles "
+		  "d'aretier et chapeau de la tour" },
 		{ "shape.romanesque.basilica", "Basilique romane",
 		  SHAPE_CAVEAT_COMMON " Derivee de la grammaire embarquee "
 		  "romanesque-basilica/v2, en metres : nef a grandes arcades, deux "
@@ -249,7 +251,8 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "Opening surrounds et Quoins, a No par defaut : corniches a modillons, "
 		  "bandeaux, encadrements des fenetres et chaines d'angle de pierre ; Door "
 		  "leaves et Glazing, de meme a None et No : vantaux de bois ferres, "
-		  "vitrages opaques et barlotieres" }
+		  "vitrages opaques et barlotieres. Ridge tiles, a Yes par defaut : "
+		  "tuiles faitieres de la nef" }
 	};
 	return notes;
 }

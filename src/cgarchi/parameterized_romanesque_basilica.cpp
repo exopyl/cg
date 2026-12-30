@@ -39,7 +39,7 @@ const std::vector<std::string> kLeafChoices = {"Open", "Closed", "None"};
 constexpr const char *kLeafValues[] = {"ouverts", "fermes", "non"};
 constexpr int kLastLeaf = 2;
 
-// De meme pour `Cornices` et `corniche`, `String courses` et `bandeaux`, `Opening surrounds` et
+// De meme pour `Ridge tiles` et `faitieres`, `Cornices` et `corniche`, `String courses` et `bandeaux`, `Opening surrounds` et
 // `encadrements`, `Quoins` et `chaines`, `Glazing` et `vitrages`.
 const std::vector<std::string> kDecorChoices = {"Yes", "No"};
 constexpr const char *kDecorValues[] = {"oui", "non"};
@@ -102,6 +102,7 @@ void ClampRomanesqueBasilicaSettings (Basilica::Settings &s)
 		s.*r.field = std::clamp (s.*r.field, r.min, r.max);
 	s.materials = std::clamp (s.materials, 0, kLastMaterial);
 	s.roofFraming = std::clamp (s.roofFraming, 0, kLastFraming);
+	s.ridgeTiles = std::clamp (s.ridgeTiles, 0, kLastDecor);
 	s.cornices = std::clamp (s.cornices, 0, kLastDecor);
 	s.stringCourses = std::clamp (s.stringCourses, 0, kLastDecor);
 	s.openingSurrounds = std::clamp (s.openingSurrounds, 0, kLastDecor);
@@ -119,6 +120,7 @@ shape_grammar::GrammarParameters RomanesqueBasilicaGrammarParameters (const Basi
 		params[r.grammar] = std::to_string (s.*r.field);
 	params["materiaux"] = kMaterialValues[std::clamp (s.materials, 0, kLastMaterial)];
 	params["charpente"] = kFramingValues[std::clamp (s.roofFraming, 0, kLastFraming)];
+	params["faitieres"] = kDecorValues[std::clamp (s.ridgeTiles, 0, kLastDecor)];
 	params["corniche"] = kDecorValues[std::clamp (s.cornices, 0, kLastDecor)];
 	params["bandeaux"] = kDecorValues[std::clamp (s.stringCourses, 0, kLastDecor)];
 	params["encadrements"] = kDecorValues[std::clamp (s.openingSurrounds, 0, kLastDecor)];
@@ -152,6 +154,7 @@ std::vector<Parameter> Basilica::GetParameters ()
 		real ("Nave width"), real ("Aisle width"), real ("Bay length"), integer ("Bays"),
 		real ("Wall thickness"), real ("Nave wall height"), real ("Aisle wall height"), real ("Roof slope"),
 		Parameter::MakeEnum ("Roof framing", &s.roofFraming, kFramingChoices),
+		Parameter::MakeEnum ("Ridge tiles", &s.ridgeTiles, kDecorChoices),
 		Parameter::MakeEnum ("Cornices", &s.cornices, kDecorChoices),
 		Parameter::MakeEnum ("String courses", &s.stringCourses, kDecorChoices),
 		Parameter::MakeEnum ("Opening surrounds", &s.openingSurrounds, kDecorChoices),

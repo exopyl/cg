@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "romanesque_fitting_checks.h"
+#include "romanesque_ridge_checks.h"
 #include "romanesque_timber_checks.h"
 
 namespace romanesque_checks
@@ -124,12 +125,12 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 			parts.push_back ({&piece, first});
 			into (decor);
 		}
+		else if (IsRidgePiece (piece, from->matter) || (piece.terminal == "roman.prisme" && from->matter == Matter::Tile))
+			into (tiles);
 		else if (IsPortalPiece (piece.terminal))
 			into (decor);
 		else if (piece.terminal == kTimber)
 			into (timbers);
-		else if (piece.terminal == "roman.prisme" && from->matter == Matter::Tile)
-			into (tiles);
 		else
 		{
 			into (masonry);
@@ -609,9 +610,10 @@ inline PortalFaults PortalFaultsOf (const Model &m)
 {
 	// Seules comptent, pour des rayons verticaux, les faces a l'aplomb du portail.
 	std::array<double, 2> low {1e9, 1e9}, high {-1e9, -1e9};
-	for (const Piece &piece : m.pieces)
-		if (IsPortalPiece (piece.terminal))
-			for (const V3 &v : piece.v)
+	const auto isPortal = [&m] (std::size_t i) { return IsPortalPiece (m.pieces[i].terminal) && !IsRidgeCap (m.pieces[i], m.matters[i].front ()); };
+	for (std::size_t i = 0; i < m.pieces.size (); ++i)
+		if (isPortal (i))
+			for (const V3 &v : m.pieces[i].v)
 				for (std::size_t k = 0; k < 2; ++k)
 				{
 					low[k] = std::min (low[k], v[k] - 0.1);
@@ -633,10 +635,11 @@ inline PortalFaults PortalFaultsOf (const Model &m)
 	PortalFaults faults;
 	std::vector<V3> points;
 	std::size_t first = 0;
-	for (const Piece &piece : m.pieces)
+	for (std::size_t i = 0; i < m.pieces.size (); ++i)
 	{
+		const Piece &piece = m.pieces[i];
 		const std::size_t from = first, to = first += piece.f.size ();
-		if (!IsPortalPiece (piece.terminal))
+		if (!isPortal (i))
 			continue;
 		++faults.pieces;
 		const bool lintel = piece.terminal == kLintel, tympanum = piece.terminal == kTympanum;

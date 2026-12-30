@@ -13,7 +13,7 @@
 # facade, mur est, abside (mur, couronnement), dosserets et tailloirs, contreforts,
 # toit de la nef, appentis et solins (sud, nord), charpente (nef, bas-cote sud,
 # bas-cote nord), decor de pierre (corniches, bandeaux, encadrements des fenetres,
-# chaines d'angle), vantaux, vitrages.
+# chaines d'angle), tuiles faitieres, vantaux, vitrages.
 
 grammar romanesque-basilica/v2
 uses roman
@@ -42,6 +42,7 @@ param portail real 0.8..4 m = 2 "largeur du passage du portail ; hauteur double"
 param ressauts int 0..3 = 2 "ressauts du portail"
 param saillie real 0..1 m = 0.3 "saillie des contreforts, au moins 0,01 m ; 0 : aucun"
 param charpente enum { oui, non } = oui "charpente de la nef et des bas-cotes : fermes, pannes et chevrons ; non : rien sous la tuile"
+param faitieres enum { oui, non } = oui "tuiles faitieres sur la nef"
 param corniche enum { oui, non } = non "corniches a modillons sous l'egout de la nef, des bas-cotes et de l'abside"
 param bandeaux enum { oui, non } = non "bandeaux de pierre a l'appui des fenetres"
 param encadrements enum { oui, non } = non "encadrements de pierre taillee, jambages et arc a claveaux, autour des fenetres"
@@ -223,6 +224,21 @@ require not avecCharpente or horsFerme(appuiBasCote + hFenetre - demiJour, zEntr
 let tailloirEntreBois = naissance - hTailloir >= zEntraitBas + jeu - arrondi and naissance + jeu <= zAppui + sousPente(saillieBasCote, dArbaletrier) + arrondi
 require not avecCharpente or imposte == 0 or naissance + jeu <= zEntraitBas - hEntrait + arrondi or tailloirEntreBois : naissance "tailloirs trop pres des entraits des bas-cotes"
 require not avecCharpente or clef + jeu <= zAppui + piedMuraillere + arrondi : naissance "grandes arcades prises dans la muraillere des bas-cotes"
+
+# Contrefiche (RB-35) : du dessus de l'entrait, au ras du mur de nef, a l'arbaletrier, au tiers de la portee ; sa face
+# haute joint ces deux points. Distances comptees du nu du mur et du dessus de l'entrait. Un tailloir entre les bois l'en ecarte.
+let demiContrefiche = 0.09
+let hContrefiche = 0.16
+let yPiedContrefiche = if imposte > 0 and tailloirEntreBois then saillieBasCote + jeu else 0
+let courseContrefiche = max(basCote / 3, yPiedContrefiche + 0.2) - yPiedContrefiche
+let monteeContrefiche = (basCote - yPiedContrefiche - courseContrefiche) * pente
+let lContrefiche = norme(courseContrefiche, monteeContrefiche)
+# Point de la face a la distance e sous la face haute, a la fraction t de sa longueur : au bas, `tenon` dans l'entrait ;
+# en haut, `tenon` dans l'arbaletrier.
+let yContrefiche(e, t) = yPiedContrefiche + e * monteeContrefiche / lContrefiche + t * courseContrefiche
+let zContrefiche(e, t) = t * monteeContrefiche - e * courseContrefiche / lContrefiche
+let tPied(e) = (e * courseContrefiche / lContrefiche - tenon) / monteeContrefiche
+let tHaut(e) = ((basCote - yPiedContrefiche - e * monteeContrefiche / lContrefiche) * pente + tenon * secante + e * courseContrefiche / lContrefiche) / (monteeContrefiche + courseContrefiche * pente)
 
 # Dosserets : sous les entraits, qu'ils portent ; sans charpente, sous les toits.
 let zDosseretNef = if avecCharpente then zEntrait - hEntrait else hauteur - sousEgout
@@ -438,6 +454,15 @@ let panneauMax = 1                   # source [T] : au-dela, un montant de fer d
 # Un panneau plan, dans le mur courbe de l'abside : ses bords restent dans la part droite, a 0,03 m du dehors.
 let vitrageAbside = fenetresAbside > 0 and profondeurVerre - epBarre >= rAbsideExt - sqrt(rAbsideExt * rAbsideExt - (demiJour + priseBarre) * (demiJour + priseBarre)) + 0.03 - arrondi
 
+# Tuiles faitieres (RB-36) : rang de tuiles demi-rondes, jointives, sur l'arete des versants, bords releves aux deux bouts.
+let avecFaitieres = faitieres == "oui"
+let longueurFaitiere = 0.7           # source [T], Vezelay ; ajustee au faite
+let demiFaitiere = 0.15              # au corps
+let demiBord = 0.17                  # aux bouts
+let bordFaitiere = 0.05              # longueur du bord releve
+let nFaitieres(l) = max(1, round(l / longueurFaitiere))
+let pasFaitieres(l) = (l + joint) / nFaitieres(l)
+
 let marge = max(saillie + 0.2, 0.5)               # dalle au-dela des murs
 
 axiom Basilique
@@ -460,6 +485,7 @@ Basilique --> {
     Bandeaux
     Encadrements
     Chaines
+    Faitieres
     Vantaux
     Vitrages
 }
@@ -622,6 +648,22 @@ ToitNef --> roman.prisme("tuile") {
     fin = xExt + rive m
 }
 
+Faitieres : avecFaitieres --> RangFaitieres(-xExt - rive, xExt + rive, zFaite + tuile)
+
+# Rang d'ouest en est, de xa a xb, sur un faite dont le dessus est a zf ; `joint` de vide a chaque bout.
+RangFaitieres(xa: num, xb: num, zf: num) --> for k in 0 .. nFaitieres(xb - xa - 2 * joint) - 1 : Faitiere(xa + joint + k * pasFaitieres(xb - xa - 2 * joint), pasFaitieres(xb - xa - 2 * joint) - joint, zf)
+
+Faitiere(x: num, l: num, zf: num) --> roman.faitiere {
+    x0 = x m
+    y0 = 0 m
+    z0 = zf m
+    x1 = x + l m
+    y1 = 0 m
+    z1 = zf m
+    pans = pente ratio
+    profil = polygone u [0, bordFaitiere, l - bordFaitiere, l] h [demiBord, demiFaitiere, demiFaitiere, demiBord] m
+}
+
 # Appentis, en contact plan avec le mur de nef, et son solin, qui y penetre.
 let yEgout = yBExt + avantToit
 let zEgout = hauteurBasCote - avantToit * pente
@@ -686,7 +728,15 @@ Ferme(x: num) --> {
 DemiFerme(x: num, c: num) --> {
     Entrait(x, c * (yExt - encastrement), c * (yBInt + encastrement), zEntraitBas)
     Arbaletrier(x, c, yExt, zAppui, -encastrementArbaletrier, basCote + encastrementArbaletrier)
+    Contrefiche(x, c)
     for k in 1 .. nPannesBas : Chantignole(x, c, yExt, zAppui, tPanne(basCote, k, nPannesBas) + cotePanne / 2)
+}
+
+Contrefiche(x: num, c: num) : basCote * pente >= hLibreMin - arrondi --> roman.bois {
+    section = polygone u [c * (yExt + yContrefiche(hContrefiche, tPied(hContrefiche))), c * (yExt + yContrefiche(hContrefiche, tHaut(hContrefiche))), c * (yExt + yContrefiche(0, tHaut(0))), c * (yExt + yContrefiche(0, tPied(0)))] h [zEntraitBas + zContrefiche(hContrefiche, tPied(hContrefiche)), zEntraitBas + zContrefiche(hContrefiche, tHaut(hContrefiche)), zEntraitBas + zContrefiche(0, tHaut(0)), zEntraitBas + zContrefiche(0, tPied(0))] m
+    debut = x - demiContrefiche m
+    fin = x + demiContrefiche m
+    fil = polygone u [c * courseContrefiche] h [monteeContrefiche] ratio
 }
 
 # De la distance ya a la distance yb.

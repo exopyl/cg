@@ -30,6 +30,7 @@ namespace cgarchi
 //   Aisle wall height    hauteurBasCote   3 .. 14 m     defaut 6,4
 //   Roof slope           pente            0,2 .. 1,2    defaut 0,4
 //   Roof framing         charpente        Yes (oui), No (non)
+//   Ridge tiles          faitieres        Yes (oui), No (non)
 //   Cornices             corniche         Yes (oui), No (non) ; defaut No
 //   String courses       bandeaux         Yes (oui), No (non) ; defaut No
 //   Opening surrounds    encadrements     Yes (oui), No (non) ; defaut No
@@ -61,6 +62,9 @@ namespace cgarchi
 // sous la couverture ; les autres pieces sont les memes, hors des dosserets, qui
 // montent alors plus pres des toits, et des corniches avec les contreforts qui les portent :
 // la tablette touche les chevrons, ou la tuile sans eux.
+//
+// Ridge tiles = Yes : tuiles faitieres sur la nef, seul toit de la basilique a avoir un faite. No : arete
+// vive ; les autres pieces sont les memes.
 //
 // Cornices = Yes : tablette de pierre sur modillons sous l'egout de la nef, des
 // bas-cotes et de l'abside. String courses = Yes : bandeaux de pierre a l'appui des
@@ -120,6 +124,7 @@ public:
 		float buttressProjection = 0.3f;
 		int   segments           = 96;
 		int   roofFraming        = 0;     // 0 : oui, 1 : non
+		int   ridgeTiles         = 0;     // 0 : oui, 1 : non
 		int   cornices           = 1;     // 0 : oui, 1 : non
 		int   stringCourses      = 1;     // 0 : oui, 1 : non
 		int   openingSurrounds   = 1;     // 0 : oui, 1 : non

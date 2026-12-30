@@ -161,6 +161,15 @@
 //   roman.pyramide { centre m, demiCote m, pied m, bandeau m, pente ratio }
 //                         toit carre plein : bandeau vertical, puis quatre pans ;
 //                         tuile.
+//   roman.faitiere { x0 m, y0 m, z0 m, x1 m, y1 m, z1 m, pans ratio, profil polygone m[, onglet 1] }
+//                         tuile faitiere ou d'aretier, pleine, sur l'arete vive de deux pans, de
+//                         (x0, y0, z0) a (x1, y1, z1), non verticale. `pans` : descente des pans par metre,
+//                         dans le plan perpendiculaire a l'arete. `profil` : points (distance au premier
+//                         point le long de l'arete, demi-largeur), au moins deux ; six facettes en travers, sections homothetiques, dont
+//                         le pied et le dessous entrent dans les pans du huitieme de la demi-largeur. `onglet` = 1 :
+//                         le second bout est coupe d'aplomb, a l'aplomb des deux egouts perpendiculaires qui se rejoignent au
+//                         dernier point du profil, chacun a 45 degres de l'arete en plan ; 0 (defaut) :
+//                         bout droit. Tuile ; image : RidgeUv, l'axe d'un couvrant sur la crete, V du premier point au second.
 //   roman.sol { ouest m, est m, demiLargeur m, rayon m, centre m,
 //               tourOuest m, demiTour m, epaisseur m, segments 1 }
 //                         dalle d'un seul tenant, dessus a z = 0 : rectangle,

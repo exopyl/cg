@@ -41,6 +41,7 @@
 #include "romanesque_decor_checks.h"
 #include "romanesque_fitting_checks.h"
 #include "romanesque_fitting_measures.h"
+#include "romanesque_ridge_checks.h"
 #include "romanesque_timber_checks.h"
 
 namespace sg = cgarchi::shape_grammar;
@@ -224,6 +225,137 @@ bool TimberNearImpost (const Model &m)
 	return false;
 }
 
+// --- contrefiches des demi-fermes (RB-35) ---
+
+struct StrutFaults
+{
+	std::size_t ties = 0, struts = 0, tested = 0;
+	std::size_t wrong = 0;      // demi-fermes a contrefiche sans place, ou sans contrefiche malgre la place
+	std::size_t astray = 0;     // face haute ailleurs qu'entre l'angle de l'entrait et le tiers de l'arbaletrier
+	std::size_t bared = 0;      // points d'un about hors du bois qui le recoit, ou a moins de 0,045 m dedans
+	std::size_t crossed = 0;    // points dans une autre piece que ces deux bois et le mur sous le dessus de l'entrait
+	std::size_t tight = 0;      // a moins de 9 cm d'un tailloir, le long du mur
+
+	std::size_t Bad () const { return wrong + astray + bared + crossed + tight; }
+	std::string Text () const
+	{
+		return "contrefiches " + std::to_string (struts) + " pour " + std::to_string (ties) + " : place " + std::to_string (wrong) + ", trace " + std::to_string (astray) + ", about nu " +
+		       std::to_string (bared) + ", traverse " + std::to_string (crossed) + ", tailloir " + std::to_string (tight) + " ";
+	}
+};
+
+double WidthOf (const rc::Piece &p) { return p.terminal == rc::kTimber ? std::fabs (p.v.back ()[0] - p.v.front ()[0]) : 0.0; }
+
+// Chaque demi-ferme est retrouvee par son entrait, large de 0,25 m, hors de la nef ; son arbaletrier, large de 0,20 m, et sa
+// contrefiche, de 0,18 m, ont le meme axe et le meme cote.
+StrutFaults StrutFaultsOf (const Model &m)
+{
+	const Dims d (m);
+	StrutFaults faults;
+	std::vector<rc::Bounds> boxes;
+	std::vector<std::size_t> firsts;
+	for (std::size_t i = 0, first = 0; i < m.pieces.size (); first += m.pieces[i].f.size (), ++i)
+	{
+		boxes.push_back (rc::BoundsOf (m.pieces[i]));
+		firsts.push_back (first);
+	}
+	const auto facetsOf = [&] (std::size_t i) { return std::vector<Facet> (m.facets.begin () + static_cast<std::ptrdiff_t> (firsts[i]), m.facets.begin () + static_cast<std::ptrdiff_t> (firsts[i] + m.pieces[i].f.size ())); };
+	const auto within = [] (const rc::UpRay &ray, const rc::V3 &q) { return ray.From (q).winding > 0 && ray.From ({q[0] + 1e-4, q[1] + 2e-4, q[2]}).winding > 0; };
+	std::size_t claimed = 0;
+	for (std::size_t tie = 0; tie < m.pieces.size (); ++tie)
+	{
+		const double side = boxes[tie].lo[1] > 0.0 ? 1.0 : -1.0, x = (boxes[tie].lo[0] + boxes[tie].hi[0]) / 2.0;
+		if (std::fabs (WidthOf (m.pieces[tie]) - 0.25) > 1e-4 || boxes[tie].lo[1] * boxes[tie].hi[1] < 0.0)
+			continue;
+		++faults.ties;
+		std::size_t rafter = m.pieces.size (), strut = rafter;
+		for (std::size_t i = 0; i < m.pieces.size (); ++i)
+			if (std::fabs ((boxes[i].lo[0] + boxes[i].hi[0]) / 2.0 - x) < 1e-3 && boxes[i].lo[1] * side > 0.0 && boxes[i].lo[2] < d.lean)
+			{
+				const double width = WidthOf (m.pieces[i]);
+				rafter = std::fabs (width - 0.20) < 1e-4 ? i : rafter;
+				strut = std::fabs (width - 0.18) < 1e-4 ? i : strut;
+			}
+		if (rafter == m.pieces.size ())
+		{
+			++faults.wrong;
+			continue;
+		}
+		// Dessous de l'arbaletrier : du plus bas des sommets du bout haut au plus bas de tous.
+		rc::V3 head = m.pieces[rafter].v.front (), foot = head;
+		for (const rc::V3 &v : m.pieces[rafter].v)
+		{
+			foot = v[2] < foot[2] ? v : foot;
+			head = std::fabs (v[1]) < std::fabs (head[1]) - 1e-5 || (std::fabs (v[1]) < std::fabs (head[1]) + 1e-5 && v[2] < head[2]) ? v : head;
+		}
+		const double lean = (head[2] - foot[2]) / (std::fabs (foot[1]) - std::fabs (head[1])), top = boxes[tie].hi[2];
+		const auto under = [&] (double y) { return foot[2] + (std::fabs (foot[1]) - y) * lean; };
+		const bool room = under (d.yExt) - top > 0.6 - 1e-4;
+		if (strut == m.pieces.size ())
+		{
+			faults.wrong += room ? 1 : 0;
+			continue;
+		}
+		++faults.struts;
+		++claimed;
+		faults.wrong += under (d.yExt) - top > 0.6 - 2e-4 ? 0 : 1;
+		// Tailloir au-dessus de l'entrait : la contrefiche part au-dela.
+		double start = d.yExt;
+		rc::Bounds impost;
+		for (std::size_t i = 0; i < m.pieces.size (); ++i)
+			if (m.pieces[i].terminal == "roman.boite" && boxes[i].Meets (boxes[tie], 3.0) && boxes[i].lo[2] > top && boxes[i].hi[2] < d.lean && boxes[i].hi[1] * side > 0.0 &&
+			    boxes[i].lo[0] < x && boxes[i].hi[0] > x)
+			{
+				impost = boxes[i];
+				start = std::max (std::fabs (boxes[i].lo[1]), std::fabs (boxes[i].hi[1])) + 0.1;
+			}
+		const double span = d.yAisle - d.yExt, y1 = std::max (d.yExt + span / 3.0, start + 0.2), z1 = under (y1), length = std::hypot (y1 - start, z1 - top);
+		const rc::V3 out = {0.0, side * (z1 - top) / length, -(y1 - start) / length};   // de la face haute vers la basse
+		double nearest = 1e9, farthest = -1e9;
+		for (const rc::V3 &v : m.pieces[strut].v)
+		{
+			const double e = (std::fabs (v[1]) - start) * side * out[1] + (v[2] - top) * out[2];
+			nearest = std::min (nearest, e);
+			farthest = std::max (farthest, e);
+		}
+		faults.astray += std::fabs (nearest) < 2e-5 && std::fabs (farthest - 0.16) < 2e-5 ? 0 : 1;
+		std::vector<Facet> around;
+		for (std::size_t i = 0; i < m.pieces.size (); ++i)
+			if (i != tie && i != rafter && i != strut && boxes[i].Meets (boxes[strut], 0.0))
+				for (const Facet &f : facetsOf (i))
+					if (std::min ({f.p[0][0], f.p[1][0], f.p[2][0]}) < boxes[strut].hi[0] && std::max ({f.p[0][0], f.p[1][0], f.p[2][0]}) > boxes[strut].lo[0])
+						around.push_back (f);
+		const std::vector<Facet> tieFacets = facetsOf (tie), rafterFacets = facetsOf (rafter);
+		const rc::UpRay inOthers (around), inTie (tieFacets), inRafter (rafterFacets);
+		std::vector<rc::V3> points;
+		for (const Facet &f : facetsOf (strut))
+		{
+			points.clear ();
+			rc::FinePoints (f.p, f.n, 0.08, [] (const rc::V3 &, const rc::V3 &) { return true; }, points);
+			const rc::V3 way = {0.0, side * (y1 - start) / length, (z1 - top) / length};
+			const double along = rc::Dot (f.n, way);
+			const bool end = std::fabs (f.n[0]) < 0.5 && std::fabs (rc::Dot (f.n, out)) < 1.0 - 1e-5;
+			for (const rc::V3 &q : points)
+			{
+				++faults.tested;
+				// Bout pris de 0,05 m : encore dans le bois a 0,045 m en arriere.
+				const rc::V3 back = {q[0], q[1] - 0.045 * f.n[1], q[2] - 0.045 * f.n[2]};
+				const rc::UpRay &holder = along < 0.0 ? inTie : inRafter;
+				faults.bared += end && !(within (holder, q) && within (holder, back)) ? 1 : 0;
+				const rc::V3 in = {q[0] - 4e-3 * f.n[0], q[1] - 4e-3 * f.n[1], q[2] - 4e-3 * f.n[2]};
+				const bool inWall = std::fabs (in[1]) < d.yExt && in[2] < top;
+				faults.crossed += !inWall && !around.empty () && within (inOthers, in) ? 1 : 0;
+				faults.tight += impost.Holds ({q[0], q[1] - 0.09 * side, q[2]}) ? 1 : 0;
+			}
+		}
+	}
+	for (const rc::Piece &p : m.pieces)
+		faults.wrong += std::fabs (WidthOf (p) - 0.18) < 1e-4 ? 1 : 0;
+	faults.wrong -= std::min (faults.wrong, claimed);
+	faults.wrong += faults.struts % 2;   // des deux cotes, ou d'aucun
+	return faults;
+}
+
 enum class Where { Nave, Aisle, Apse, Outside };
 
 Where Locate (const Dims &d, const rc::V3 &q)
@@ -372,9 +504,10 @@ TEST (TEST_cgarchi_romanesque_basilica, the_new_wall_keys_name_their_refusals)
 TEST (TEST_cgarchi_romanesque_basilica, every_piece_is_closed)
 {
 	// 50 pieces de maconnerie et de couverture ; nef : 4 fermes de 9 pieces, faitage, 4 pannes,
-	// 104 chevrons ; par bas-cote : 4 demi-fermes de 4 pieces, muraillere, 2 pannes, 52 chevrons.
-	EXPECT_EQ (Derive ({{"charpente", "non"}}).size (), 50u);
-	EXPECT_EQ (Derive ({}).size (), 50u + 145 + 2 * 71);
+	// 104 chevrons ; par bas-cote : 4 demi-fermes de 5 pieces, muraillere, 2 pannes, 52 chevrons ;
+	// 40 tuiles faitieres.
+	EXPECT_EQ (Derive ({{"charpente", "non"}, {"faitieres", "non"}}).size (), 50u);
+	EXPECT_EQ (Derive ({}).size (), 50u + 145 + 2 * 75 + 40);
 	for (const sg::GrammarParameters &params : kSettings)
 	{
 		const std::vector<rc::Piece> pieces = Derive (params);
@@ -466,7 +599,7 @@ TEST (TEST_cgarchi_romanesque_basilica, the_default_dimensions_are_measured_on_t
 			all.hi[k] = std::max (all.hi[k], BoxOf (piece).hi[k]);
 		}
 	const std::vector<double> bounds = {all.lo[0], all.hi[0], all.lo[1], all.hi[1], all.lo[2], all.hi[2]};
-	const std::vector<double> expected = {-14.4, 18.8, -11.0, 11.0, -0.2, 15.36};
+	const std::vector<double> expected = {-14.4, 18.8, -11.0, 11.0, -0.2, 15.36 + 0.17 * 0.475};   // faitieres : 0,475 demi-largeur au-dessus du faite
 	for (std::size_t i = 0; i < expected.size (); ++i)
 		EXPECT_NEAR (bounds[i], expected[i], 1e-5) << i;
 
@@ -502,7 +635,7 @@ TEST (TEST_cgarchi_romanesque_basilica, the_default_dimensions_are_measured_on_t
 TEST (TEST_cgarchi_romanesque_basilica, the_default_roof_framing_is_measured_on_the_mesh)
 {
 	const std::vector<rc::Piece> p = Derive ({}), t = rc::Timbers (p);
-	ASSERT_EQ (t.size (), 145u + 2 * 71);
+	ASSERT_EQ (t.size (), 145u + 2 * 75);
 	const double s = std::sqrt (1.16), high = 13.36 - 0.52 * s, low = 6.76 - 0.52 * s;
 	for (std::size_t k = 0; k < 4; ++k)
 	{
@@ -513,9 +646,9 @@ TEST (TEST_cgarchi_romanesque_basilica, the_default_roof_framing_is_measured_on_
 		EXPECT_NEAR (beam.hi[2], 12.79994, 1e-5);
 		EXPECT_NEAR (beam.lo[2], high - 0.25, 1e-5);
 		// Bas-cotes : demi-fermes, du mur de nef au mur de bas-cote.
-		for (const std::size_t first : {std::size_t {145}, std::size_t {145 + 71}})
+		for (const std::size_t first : {std::size_t {145}, std::size_t {145 + 75}})
 		{
-			const Box half = BoxOf (t[first + 4 * k]), rafter = BoxOf (t[first + 4 * k + 1]);
+			const Box half = BoxOf (t[first + 5 * k]), rafter = BoxOf (t[first + 5 * k + 1]);
 			const bool south = first == 145;
 			EXPECT_NEAR (south ? -half.hi[1] : half.lo[1], 5.1, 1e-5);
 			EXPECT_NEAR (south ? -half.lo[1] : half.hi[1], 9.9, 1e-5);
@@ -535,13 +668,13 @@ TEST (TEST_cgarchi_romanesque_basilica, the_default_roof_framing_is_measured_on_
 	EXPECT_NEAR (BoxOf (bare[0]).hi[2], 12.8, 1e-5);
 	EXPECT_NEAR (BoxOf (bare[1]).hi[2], 8.44 - 0.06 - 0.2, 1e-5);
 	// Muraillere sud, puis deux pannes aux tiers des 4,2 m.
-	const Box plate = BoxOf (t[145 + 16]);
+	const Box plate = BoxOf (t[145 + 20]);
 	EXPECT_NEAR (plate.hi[1], -5.35, 1e-5);
 	EXPECT_NEAR (plate.lo[1], -5.55, 1e-5);
 	EXPECT_NEAR (plate.lo[2], 8.44 - 0.06 - 0.12 * s - 0.12, 1e-5);
 	for (const int k : {1, 2})
 	{
-		const Box purlin = BoxOf (t[145 + 16 + static_cast<std::size_t> (k)]);
+		const Box purlin = BoxOf (t[145 + 20 + static_cast<std::size_t> (k)]);
 		EXPECT_NEAR ((purlin.lo[1] + purlin.hi[1]) / 2.0, -5.4 - 1.4 * k, 1e-5);
 		EXPECT_NEAR (purlin.hi[0], 13.3, 1e-5);
 	}
@@ -558,11 +691,11 @@ TEST (TEST_cgarchi_romanesque_basilica, the_default_roof_framing_is_measured_on_
 	}
 	EXPECT_EQ (beams, 5u + 2 * 3);
 	// Chevrons du bas-cote sud : du mur de nef a 8 cm de l'egout.
-	const Box rafter = BoxOf (t[145 + 71 - 1]);
+	const Box rafter = BoxOf (t[145 + 75 - 1]);
 	EXPECT_NEAR (rafter.hi[1], -5.36, 1e-5);
 	EXPECT_NEAR (rafter.lo[1], -10.82, 1e-5);
 	// Bas-cote de moins de 3 m : une seule panne, une chantignole par demi-ferme.
-	EXPECT_EQ (rc::Timbers (Derive ({{"basCote", "2.9"}})).size (), 145u + 2 * (4 * 3 + 1 + 1 + 52));
+	EXPECT_EQ (rc::Timbers (Derive ({{"basCote", "2.9"}})).size (), 145u + 2 * (4 * 4 + 1 + 1 + 52));
 }
 
 // Aucun bois au-dessus d'un toit, dehors, dans une baie, ni dans la nef sous ses entraits.
@@ -597,11 +730,148 @@ TEST (TEST_cgarchi_romanesque_basilica, the_timbers_stay_under_the_roofs_and_out
 	EXPECT_GT (rc::FaultsOf (rc::WithTimbers (m, [] (rc::V3 p) { p[0] += 2.6; p[2] -= 1.0; return p; }), shell).bared, 10u);
 }
 
+// Contrefiche : de l'angle de l'entrait et du mur de nef au tiers de l'arbaletrier, prise dans l'un et dans l'autre.
+TEST (TEST_cgarchi_romanesque_basilica, every_half_truss_has_its_strut)
+{
+	std::vector<sg::GrammarParameters> cases = kSettings;
+	cases.push_back ({{"pente", "1.2"}, {"appuiHaut", "13"}, {"hauteur", "17"}});
+	cases.push_back ({{"pente", "1.2"}, {"appuiHaut", "18"}, {"hauteur", "25"}, {"basCote", "8"}});
+	cases.push_back ({{"pente", "0.2"}, {"appuiHaut", "8.6"}, {"basCote", "8"}});
+	cases.push_back ({{"pente", "0.2"}, {"appuiHaut", "8.2"}, {"basCote", "3"}});     // 0,6 m juste sous l'arbaletrier
+	cases.push_back ({{"basCote", "1.5"}, {"epaisseur", "0.5"}, {"ressauts", "0"}, {"fenetre", "0.5"}});
+	cases.push_back ({{"travee", "2.6"}, {"travees", "12"}, {"pile", "0.8"}, {"naissance", "5.4"}, {"ebrasement", "1.2"}, {"segments", "32"}});
+	cases.push_back ({{"vantaux", "ouverts"}, {"vitrages", "oui"}, {"corniche", "oui"}, {"bandeaux", "oui"}, {"encadrements", "oui"}, {"appuiBasCote", "3.2"}});
+	const sg::GrammarParameters between = {{"pente", "0.8"}, {"naissance", "6.9"}, {"travee", "6"}, {"appuiHaut", "11.1"}, {"hauteur", "14.1"}, {"ressauts", "1"}};   // tailloirs entre les bois
+	cases.push_back (between);
+	cases.push_back ({{"pente", "0.8"}, {"naissance", "6.9"}, {"travee", "6"}, {"appuiHaut", "11.1"}, {"hauteur", "14.1"}, {"ressauts", "1"}, {"imposte", "0"}});
+	// Tailloir qui prend plus du tiers de la portee : la course minimale de la contrefiche joue.
+	const sg::GrammarParameters stub = {{"pente", "0.55"}, {"basCote", "1.5"}, {"imposte", "0.08"}, {"dosseret", "0.5"}, {"naissance", "6.7"}, {"travee", "2"}, {"pile", "1"}, {"ressauts", "1"},
+	                                    {"appuiHaut", "8.9"}, {"hauteur", "12.3"}, {"fenetre", "0.3"}, {"travees", "3"}};
+	cases.push_back (stub);
+	for (const sg::GrammarParameters &params : cases)
+	{
+		const Model m = ModelOf (params);
+		const StrutFaults faults = StrutFaultsOf (m);
+		EXPECT_EQ (faults.Bad (), 0u) << faults.Text () << Text (params);
+		EXPECT_EQ (faults.ties, 2u * static_cast<unsigned> (m.values.at ("travees") - 0.5)) << Text (params);
+		EXPECT_EQ (faults.struts, faults.ties) << Text (params);
+	}
+	// Moins de 0,6 m entre l'entrait et l'arbaletrier : aucune, d'aucun cote.
+	for (const sg::GrammarParameters &params : std::vector<sg::GrammarParameters> {{{"pente", "0.2"}, {"appuiHaut", "8.2"}, {"basCote", "2.9"}}, {{"pente", "0.35"}, {"basCote", "1.6"}, {"fenetre", "0.5"}}})
+	{
+		const StrutFaults faults = StrutFaultsOf (ModelOf (params));
+		EXPECT_EQ (faults.struts, 0u) << Text (params);
+		EXPECT_EQ (faults.Bad (), 0u) << faults.Text () << Text (params);
+	}
+
+	// Cotes par defaut, au sud : 0,16 m x 0,18 m ; portee 4,2 m, 1,68 m du dessus de l'entrait a l'arbaletrier au nu du mur.
+	const std::vector<rc::Piece> t = rc::Timbers (Derive ({}));
+	const Box strut = BoxOf (t[145 + 2]);
+	const double top = 6.76 - 0.52 * std::sqrt (1.16);
+	EXPECT_NEAR (strut.hi[0] - strut.lo[0], 0.18, 1e-5);
+	EXPECT_NEAR (strut.lo[2], top - 0.05, 1e-5);                       // tenon dans l'entrait
+	EXPECT_NEAR (strut.hi[1], -5.4 + 0.05 * 1.4 / 1.12, 1e-5);         // 1,40 m vers le bas-cote pour 1,12 m de montee : 38,7 degres
+	EXPECT_EQ (Of (Derive ({}), rc::kTimber)[145 + 2].f.size (), 12u);
+
+	// Course minimale : la face haute va de 0,68 m du nu du mur, dessus de l'entrait, a 0,88 m, 0,341 m plus haut ; soit 0,395 m.
+	std::size_t stubs = 0;
+	const std::vector<rc::Piece> narrow = rc::Timbers (Derive (stub));
+	for (const rc::Piece &p : narrow)
+	{
+		if (std::fabs (WidthOf (p) - 0.18) > 1e-4)
+			continue;
+		++stubs;
+		// Dessus de l'entrait : le bout bas de la contrefiche y entre de 0,05 m.
+		const double entrait = BoxOf (p).lo[2] + 0.05;
+		std::size_t upper = 0, lower = 0;
+		for (const rc::V3 &v : p.v)
+		{
+			const double e = ((std::fabs (v[1]) - 5.4 - 0.68) * 0.341 - (v[2] - entrait) * 0.2) / std::hypot (0.2, 0.341);
+			upper += std::fabs (e) < 1e-5 ? 1 : 0;
+			lower += std::fabs (e - 0.16) < 1e-5 ? 1 : 0;
+		}
+		EXPECT_EQ (upper, 4u);
+		EXPECT_EQ (lower, 4u);
+	}
+	EXPECT_EQ (stubs, 4u);
+
+	// Le controle voit une contrefiche montee, glissee vers le bas-cote, vers le mur, ou d'une ferme a l'autre.
+	const auto moved = [] (const std::function<rc::V3 (rc::V3)> &move, const sg::GrammarParameters &params) {
+		Model m = ModelOf (params);
+		std::size_t first = 0;
+		for (rc::Piece &p : m.pieces)
+		{
+			const bool strut = std::fabs (WidthOf (p) - 0.18) < 1e-4;
+			for (std::size_t f = first; f < first + p.f.size () && strut; ++f)
+				for (rc::V3 &v : m.facets[f].p)
+					v = move (v);
+			for (rc::V3 &v : p.v)
+				v = strut ? move (v) : v;
+			first += p.f.size ();
+		}
+		return StrutFaultsOf (m);
+	};
+	EXPECT_EQ (moved ([] (rc::V3 p) { return p; }, {}).Bad (), 0u);
+	EXPECT_GT (moved ([] (rc::V3 p) { p[2] += 0.06; return p; }, {}).bared, 5u);
+	EXPECT_EQ (moved ([] (rc::V3 p) { p[2] += 0.001; return p; }, {}).astray, 8u);
+	EXPECT_GT (moved ([] (rc::V3 p) { p[1] -= std::copysign (0.4, p[1]); return p; }, {}).crossed, 20u);
+	EXPECT_GT (moved ([] (rc::V3 p) { p[0] += 2.6; return p; }, {}).wrong, 8u);
+	EXPECT_GT (moved ([] (rc::V3 p) { p[1] -= std::copysign (0.4, p[1]); return p; }, between).tight, 5u);
+	EXPECT_GT (moved ([] (rc::V3 p) { p[1] -= std::copysign (0.3, p[1]); return p; }, between).crossed, 5u);
+}
+
+// Tuiles faitieres de la nef, d'une rive a l'autre ; les appentis et le demi-cone de l'abside n'ont pas de faite.
+TEST (TEST_cgarchi_romanesque_basilica, the_ridge_tiles_cover_the_nave)
+{
+	std::vector<sg::GrammarParameters> cases = kSettings;
+	cases.push_back ({{"pente", "1.2"}, {"appuiHaut", "13"}, {"hauteur", "17"}});
+	cases.push_back ({{"travees", "2"}, {"travee", "2"}, {"pile", "0.7"}, {"dosseret", "0"}, {"saillie", "0"}, {"fenetre", "0.95"}, {"appuiBasCote", "3.2"}});
+	for (const sg::GrammarParameters &params : cases)
+	{
+		const Model m = ModelOf (params);
+		const rc::RidgeFaults faults = rc::RidgeFaultsOf (m);
+		EXPECT_EQ (faults.Bad (), 0u) << faults.Text () << Text (params);
+		EXPECT_EQ (faults.lines, 1u) << Text (params);
+		EXPECT_EQ (faults.hips + faults.caps, 0u) << Text (params);
+		// Les autres pieces ne dependent pas d'elles.
+		sg::GrammarParameters off = params;
+		off["faitieres"] = "non";
+		const std::vector<rc::Piece> without = Derive (off);
+		std::vector<rc::Piece> others = m.pieces;
+		others.erase (std::remove_if (others.begin (), others.end (), [] (const rc::Piece &p) { return p.terminal == rc::kRidge; }), others.end ());
+		ASSERT_EQ (others.size (), without.size ()) << Text (params);
+		for (std::size_t i = 0; i < others.size (); ++i)
+			EXPECT_TRUE (others[i].terminal == without[i].terminal && others[i].v == without[i].v && others[i].f == without[i].f) << i << " " << Text (params);
+	}
+	const std::vector<rc::Piece> tiles = Of (Derive ({}), rc::kRidge);
+	ASSERT_EQ (tiles.size (), 40u);
+	const double length = (28.3 - 0.03 - 39 * 0.015) / 40.0;
+	for (std::size_t k = 0; k < tiles.size (); ++k)
+	{
+		const rc::RidgeTile tile = rc::RidgeTileOf (tiles[k]);
+		const rc::Bounds &b = tile.whole;
+		EXPECT_NEAR (b.lo[0], -14.15 + 0.015 + static_cast<double> (k) * (length + 0.015), 1e-5) << k;
+		EXPECT_NEAR (b.hi[0] - b.lo[0], length, 1e-5);
+		EXPECT_NEAR (tile.Width (), 0.34, 1e-5);
+		EXPECT_NEAR (tile.BodyWidth (), 0.30, 1e-5);
+		EXPECT_NEAR (tile.LowLip (), 0.05, 1e-5);
+		EXPECT_NEAR (tile.HighLip (), 0.05, 1e-5);
+		EXPECT_NEAR (b.hi[2], 15.36 + 0.17 * 0.475, 1e-5);
+		EXPECT_NEAR (tile.body.hi[2], 15.36 + 0.15 * 0.475, 1e-5);
+		EXPECT_EQ (tiles[k].f.size (), 60u);
+	}
+	EXPECT_GT (rc::RidgeFaultsOf (ModelOf ({{"faitieres", "non"}})).bare, 28.0);
+	EXPECT_GT (rc::RidgeFaultsOf (rc::WithRidges (ModelOf ({}), [] (rc::V3 p) { p[2] += 0.04; return p; })).floating, 50u);
+}
+
 // Sans charpente : les memes pieces, hors du dessus des dosserets.
 TEST (TEST_cgarchi_romanesque_basilica, only_the_pilasters_depend_on_the_roof_framing)
 {
-	const std::vector<rc::Piece> with = Derive ({}), without = Derive ({{"charpente", "non"}});
+	std::vector<rc::Piece> with = Derive ({});
+	const std::vector<rc::Piece> without = Derive ({{"charpente", "non"}});
 	EXPECT_TRUE (rc::Timbers (without).empty ());
+	with.erase (std::remove_if (with.begin (), with.end (), [] (const rc::Piece &p) { return p.terminal == rc::kTimber; }), with.end ());
+	ASSERT_EQ (with.size (), without.size ());
 	std::size_t changed = 0;
 	for (std::size_t i = 0; i < without.size (); ++i)
 	{
@@ -1108,7 +1378,8 @@ TEST (TEST_cgarchi_romanesque_basilica, each_parameter_has_a_measured_effect)
 		{"ressauts", "1", [&] (const Pieces &p) { return BoxWhere (p[kWest], door).hi[1]; }, 1.44, 1.22},
 		{"saillie", "0.5", [&] (const Pieces &p) { return lo (Of (p, "roman.boite")[24], 1); }, -10.8, -11.0},
 		{"saillie", "0", blocks, 36, 24},
-		{"charpente", "non", [&] (const Pieces &p) { return static_cast<double> (rc::Timbers (p).size ()); }, 287, 0},
+		{"charpente", "non", [&] (const Pieces &p) { return static_cast<double> (rc::Timbers (p).size ()); }, 295, 0},
+		{"faitieres", "non", [&] (const Pieces &p) { return static_cast<double> (rc::DecorCount (p, rc::kRidge)); }, 40, 0},
 		{"corniche", "oui", [&] (const Pieces &p) { return static_cast<double> (rc::DecorCount (p, rc::kCorbel)); }, 0, 23},
 		{"bandeaux", "oui", [&] (const Pieces &p) { return static_cast<double> (rc::DecorCount (p, rc::kMoulding)); }, 0, 3 + 2 * 21 + 4},
 		{"encadrements", "oui", [&] (const Pieces &p) { return static_cast<double> (rc::DecorCount (p, rc::kJambStone)); }, 0, 280},
@@ -1421,6 +1692,7 @@ std::vector<DomainCase> DomainCases ()
 		s.quoins = i % 11 < 10 ? 0 : 1;
 		s.doorLeaves = i % 8 == 7 ? 2 : i % 3 == 2 ? 1 : 0;
 		s.glazing = i % 9 < 7 ? 0 : 1;
+		s.ridgeTiles = i % 14 == 13 ? 1 : 0;
 		cgarchi::ClampRomanesqueBasilicaSettings (s);
 		cases.push_back ({s, "tirage " + std::to_string (i)});
 	}
@@ -1438,7 +1710,7 @@ class RomanesqueBasilicaDomain : public testing::TestWithParam<std::size_t>
 
 TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_constraint)
 {
-	std::size_t meshes = 0, refusals = 0, framed = 0, decorated = 0, framings = 0, timberRefusals = 0, open = 0, omitted = 0, glazed = 0;
+	std::size_t meshes = 0, refusals = 0, framed = 0, decorated = 0, framings = 0, timberRefusals = 0, open = 0, omitted = 0, glazed = 0, tiled = 0, braced = 0, unbraced = 0;
 	std::map<std::string, std::size_t> motifs;
 	const auto judge = [&] (const Basilica::Settings &s, const std::string &what) {
 		const sg::GrammarParameters params = cgarchi::RomanesqueBasilicaGrammarParameters (s);
@@ -1449,9 +1721,9 @@ TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_c
 			EXPECT_EQ (r.category, "contrainte") << r.message << "\n" << what << " " << Text (params);
 			++refusals;
 			++motifs[r.subject];
-			// Ni le decor, ni les vantaux, ni les vitrages ne sont la cause d'un refus.
+			// Ni le decor, ni les tuiles faitieres, ni les vantaux, ni les vitrages ne sont la cause d'un refus.
 			sg::GrammarParameters bare = params;
-			bare["corniche"] = bare["bandeaux"] = bare["encadrements"] = bare["chaines"] = bare["vantaux"] = bare["vitrages"] = "non";
+			bare["corniche"] = bare["bandeaux"] = bare["encadrements"] = bare["chaines"] = bare["vantaux"] = bare["vitrages"] = bare["faitieres"] = "non";
 			EXPECT_EQ (RefusalOf (bare).message, r.message) << Text (params);
 			if (r.message.find ("d'une ferme") != std::string::npos || r.message.find ("demi-ferme") != std::string::npos ||
 			    r.message.find ("des entraits") != std::string::npos || r.message.find ("muraillere") != std::string::npos)
@@ -1468,6 +1740,20 @@ TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_c
 		EXPECT_LT (rc::CoplanarOverlap (full.pieces), 1e-2) << what << " " << Text (params);
 		const rc::FittingFaults fittings = rc::FittingFaultsOf (full);
 		EXPECT_EQ (fittings.Bad (), 0u) << fittings.Text () << "\n" << what << " " << Text (params);
+		if (s.ridgeTiles == 0)
+		{
+			const rc::RidgeFaults ridges = rc::RidgeFaultsOf (full);
+			EXPECT_EQ (ridges.Bad (), 0u) << ridges.Text () << "\n" << what << " " << Text (params);
+			EXPECT_EQ (ridges.lines, 1u) << what << " " << Text (params);
+			++tiled;
+		}
+		else
+			EXPECT_EQ (rc::RidgeCount (full), 0u) << what << " " << Text (params);
+		const StrutFaults struts = StrutFaultsOf (full);
+		EXPECT_EQ (struts.Bad (), 0u) << struts.Text () << "\n" << what << " " << Text (params);
+		EXPECT_EQ (struts.ties, s.roofFraming == 0 ? 2u * static_cast<unsigned> (s.bays - 1) : 0u) << what << " " << Text (params);
+		braced += struts.struts > 0 ? 1 : 0;
+		unbraced += struts.ties > 0 && struts.struts == 0 ? 1 : 0;
 		const Model m = rc::StructureOf (full);
 		const Rise rise = RiseOf (m);
 		EXPECT_LT (rise.walls, 1e-4) << what << " " << Text (params);
@@ -1518,7 +1804,9 @@ TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_c
 	std::printf ("balayage : %zu maillages, dont %zu avec charpente, %zu avec decor et %zu avec des encadrements, %zu refus, dont %zu de la charpente\n", meshes, framed, decorated, framings, refusals, timberRefusals);
 	for (const auto &[subject, count] : motifs)
 		std::printf ("  %s : %zu\n", subject.c_str (), count);
-	std::printf ("  vantaux ouverts %zu, omis %zu ; modeles vitres %zu\n", open, omitted, glazed);
+	std::printf ("  vantaux ouverts %zu, omis %zu ; modeles vitres %zu ; avec faitieres %zu ; avec contrefiches %zu, sans place pour elles %zu\n", open, omitted, glazed, tiled, braced, unbraced);
+	EXPECT_GT (tiled, 9u);
+	EXPECT_GT (braced, 9u);
 	EXPECT_GT (open, 5u);
 	EXPECT_GT (glazed, 9u);
 	EXPECT_GT (meshes, 14u);
@@ -1544,7 +1832,7 @@ TEST (TEST_cgarchi_romanesque_basilica, the_catalogue_entry_mirrors_the_grammar)
 	ASSERT_NE (basilica, nullptr);
 	EXPECT_EQ (basilica->GetName (), "Romanesque Basilica");
 	EXPECT_EQ (basilica->LastError (), "");
-	EXPECT_EQ (basilica->PieceCount (), 337u);
+	EXPECT_EQ (basilica->PieceCount (), 385u);
 
 	// Defauts de la forme : ceux de la grammaire, tous ecrits ; meme maillage.
 	const sg::Instance byDefault = sg::Instantiate (sg::RomanesqueBasilicaGrammar (), {});
@@ -1607,7 +1895,7 @@ TEST (TEST_cgarchi_romanesque_basilica, the_shape_applies_its_parameters_and_rep
 	basilica.SetSettings (s);
 	basilica.Regenerate ();
 	EXPECT_EQ (basilica.LastError (), "");
-	EXPECT_EQ (basilica.PieceCount (), 337u);
+	EXPECT_EQ (basilica.PieceCount (), 385u);
 
 	s.apseDiameter = std::numeric_limits<float>::quiet_NaN ();
 	s.segments = 1 << 20;

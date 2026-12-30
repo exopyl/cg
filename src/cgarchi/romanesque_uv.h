@@ -11,7 +11,8 @@
 //
 // Image vue de dehors de la piece : U vers la droite, V vers le bas (V = 0 en haut
 // de l'image, convention de cgmesh et de glTF), jamais en miroir. Sur une face
-// verticale V = -z ; sur une pente, V la descend et U est horizontal. Bois : TimberUv.
+// verticale V = -z ; sur une pente, V la descend et U est horizontal. Bois : TimberUv ; tuiles
+// faitieres : RidgeUv.
 //
 // Etirement : aucun sur un plan ; ailleurs, voir chaque surface. Registre RM-22 a
 // RM-26 de src/cgarchi/docs/romanesque_church_implementation.md.
@@ -112,7 +113,17 @@ struct DomeUv
 	double radius = 1.0;
 };
 
-using UvSurface = std::variant<PlaneUv, TimberUv, BayUv, CylinderUv, ConeUv, DomeUv>;
+// Facette d'une tuile courbee autour d'un axe : V suit l'axe, dans le plan de la facette, et U
+// vaut `girth` au point `point`, longueur developpee en travers de la tuile. Sans etirement.
+struct RidgeUv
+{
+	Point3 normal {0.0, 0.0, 1.0};   // unitaire, sortante
+	Point3 axis {1.0, 0.0, 0.0};     // unitaire, non parallele a la normale
+	Point3 point {};
+	double girth = 0.0;
+};
+
+using UvSurface = std::variant<PlaneUv, TimberUv, BayUv, CylinderUv, ConeUv, DomeUv, RidgeUv>;
 
 // Surface de chaque face d'une piece, dans l'ordre de ses faces.
 struct UvMap

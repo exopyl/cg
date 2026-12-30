@@ -25,7 +25,7 @@ const MATTERS = {
   pierre_taillee: "Pierre taillée : contreforts, portail et son tympan, arc, baies, corniches, bandeaux, chaînes d'angle",
   moellon: "Moellon : murs, dehors",
   enduit: "Enduit : murs et voûte, dedans",
-  tuile: "Tuile : toits",
+  tuile: "Tuile : toits, faîtières et arêtiers",
   dallage: "Dallage : sol",
   bois: "Bois : charpente de la nef, vantaux, moutons des cloches, plancher et beffroi de la tour",
   verre: "Verre : fenêtres",

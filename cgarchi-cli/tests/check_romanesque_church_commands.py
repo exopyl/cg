@@ -6,7 +6,7 @@
 `grammar romanesque-church/v2 --glb` rend `ok` pour les trois clochers, avec le
 nombre de pieces et de faces des defauts, et un GLB d'une primitive par matiere,
 materiaux nommes ; `materiaux=non` rend le modele uni, d'une seule primitive ; `materiaux=textures`, les memes faces
-avec des UV et un PNG par matiere qui a une image ; `corniche=non`, `bandeaux=non`, `encadrements=non`, `chaines=non`,
+avec des UV et un PNG par matiere qui a une image ; `faitieres=non` retire les tuiles faitieres et d'aretier ; `corniche=non`, `bandeaux=non`, `encadrements=non`, `chaines=non`,
 `colonnettes=non` et `tympan=non` retirent le decor, chacun le sien ; `vantaux=non`, `vitrages=non` et `cloches=non`, leurs
 pieces et leurs matieres ; `charpente=non` en plus les bois et leur matiere ; un refus de la grammaire rend sa
 categorie et son sujet (code 1), sans GLB. Les fichiers sont ecrits dans un
@@ -25,7 +25,9 @@ import tempfile
 
 GRAMMAR = "romanesque-church/v2"
 # clocher -> (pieces, faces) aux defauts (romanesque_church_implementation.md, par. 2).
-DEFAULTS = {"mur": (646, 24590), "tour": (796, 27858), "aucun": (515, 20076)}
+DEFAULTS = {"mur": (670, 26030), "tour": (852, 30262), "aucun": (538, 21456)}
+# De meme, sans tuiles faitieres, comme tous les comptes qui suivent, hors PLAIN.
+NO_RIDGES = {"mur": (646, 24590), "tour": (796, 27858), "aucun": (515, 20076)}
 # clocher -> (pieces, faces) sans vantaux, sans vitrages, sans cloches, sans aucun des trois.
 NO_DOORS = {"mur": (610, 23950), "tour": (760, 27218), "aucun": (479, 19436)}
 NO_GLAZING = {"mur": (622, 23198), "tour": (772, 26466), "aucun": (491, 18684)}
@@ -48,7 +50,7 @@ NO_DECOR = ("corniche=non", "bandeaux=non", "encadrements=non", "chaines=non", "
 # clocher -> (pieces, faces) sans decor ni charpente.
 BARE = {"mur": (19, 7222), "tour": (23, 8146), "aucun": (18, 6956)}
 # faces sans materiaux.
-PLAIN = {"mur": 24482, "tour": 27756, "aucun": 19974}
+PLAIN = {"mur": 25922, "tour": 30160, "aucun": 21354}
 MATTERS = ["bois", "dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
 
 
@@ -116,14 +118,15 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="cgarchi_cli_eglise_") as out:
         # Portail haut, sans fenetre : a 0,6 m des bois.
-        cases = [((), DEFAULTS["mur"]), (("portail=3", "fenetreFacade=non", *NO_DECOR, *NO_FITTINGS), (107, 8112))]
-        for extra, counts in [((), DEFAULTS), (("vantaux=non",), NO_DOORS), (("vitrages=non",), NO_GLAZING), (("cloches=non",), NO_BELLS)]:
-            cases += [(("clocher=" + b, *extra), n) for b, n in counts.items()]
+        cases = [((), DEFAULTS["mur"]), (("portail=3", "fenetreFacade=non", *NO_DECOR, *NO_FITTINGS, "faitieres=non"), (107, 8112))]
+        cases += [(("clocher=" + b,), n) for b, n in DEFAULTS.items()]
+        for extra, counts in [((), NO_RIDGES), (("vantaux=non",), NO_DOORS), (("vitrages=non",), NO_GLAZING), (("cloches=non",), NO_BELLS)]:
+            cases += [(("clocher=" + b, *extra, "faitieres=non"), n) for b, n in counts.items()]
         for extra, counts in [((), UNFURNISHED), (("corniche=non",), NO_CORNICES), (("bandeaux=non",), NO_COURSES),
                               (("encadrements=non",), NO_SURROUNDS), (("chaines=non",), NO_QUOINS),
                               (("colonnettes=non",), NO_COLUMNS), (("tympan=non",), NO_TYMPANUM),
                               (("encadrements=non", "chaines=non"), NO_DRESSINGS), (("colonnettes=non", "tympan=non"), NO_PORTAL), (NO_DECOR, UNDECORATED)]:
-            cases += [(("clocher=" + b, *extra, *NO_FITTINGS), n) for b, n in counts.items()]
+            cases += [(("clocher=" + b, *extra, *NO_FITTINGS, "faitieres=non"), n) for b, n in counts.items()]
         for i, (params, (pieces, faces)) in enumerate(cases):
             glb = os.path.join(out, "ok%d.glb" % i)
             code, j = run(exe, args.timeout, glb, params)
@@ -140,8 +143,8 @@ def main() -> int:
                   "code %s, %s, %s" % (code, j, textures(glb)))
         for belfry, (pieces, faces) in BARE.items():
             glb = os.path.join(out, "nue_%s.glb" % belfry)
-            code, j = run(exe, args.timeout, glb, ("clocher=" + belfry, "charpente=non", *NO_DECOR, *NO_FITTINGS))
-            check("%s clocher=%s charpente=non, sans decor, vantaux, vitrages ni cloches : %d pieces, %d faces, sans bois" % (GRAMMAR, belfry, pieces, faces),
+            code, j = run(exe, args.timeout, glb, ("clocher=" + belfry, "charpente=non", *NO_DECOR, *NO_FITTINGS, "faitieres=non"))
+            check("%s clocher=%s charpente=non, sans decor, faitieres, vantaux, vitrages ni cloches : %d pieces, %d faces, sans bois" % (GRAMMAR, belfry, pieces, faces),
                   code == 0 and j.get("pieces") == pieces and j.get("faces") == faces
                   and primitive_materials(glb) == [m for m in MATTERS if m != "bois"],
                   "code %s, %s, %s" % (code, j, primitive_materials(glb)))

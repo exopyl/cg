@@ -30,6 +30,7 @@ struct Choice
 };
 const std::vector<Choice> kFacadeWindows = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kRoofFramings = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kRidgeTiles = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kCornices = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kStringCourses = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kOpeningSurrounds = {{"Yes", "oui"}, {"No", "non"}};
@@ -114,6 +115,7 @@ void ClampRomanesqueChurchSettings (Church::Settings &s)
 	s.belfry       = std::clamp (s.belfry, 0, LastOf (kBelfries));
 	s.materials    = std::clamp (s.materials, 0, LastOf (kMaterials));
 	s.roofFraming  = std::clamp (s.roofFraming, 0, LastOf (kRoofFramings));
+	s.ridgeTiles   = std::clamp (s.ridgeTiles, 0, LastOf (kRidgeTiles));
 	s.cornices     = std::clamp (s.cornices, 0, LastOf (kCornices));
 	s.stringCourses = std::clamp (s.stringCourses, 0, LastOf (kStringCourses));
 	s.openingSurrounds = std::clamp (s.openingSurrounds, 0, LastOf (kOpeningSurrounds));
@@ -136,6 +138,7 @@ shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church
 	params["clocher"]       = GrammarChoice (kBelfries, s.belfry);
 	params["materiaux"]     = GrammarChoice (kMaterials, s.materials);
 	params["charpente"]     = GrammarChoice (kRoofFramings, s.roofFraming);
+	params["faitieres"]     = GrammarChoice (kRidgeTiles, s.ridgeTiles);
 	params["corniche"]      = GrammarChoice (kCornices, s.cornices);
 	params["bandeaux"]      = GrammarChoice (kStringCourses, s.stringCourses);
 	params["encadrements"]  = GrammarChoice (kOpeningSurrounds, s.openingSurrounds);
@@ -171,6 +174,7 @@ std::vector<Parameter> Church::GetParameters ()
 	return {
 		real ("Width"), real ("Length"), real ("Wall height"), integer ("Bays"), real ("Wall thickness"),
 		real ("Roof slope"), Parameter::MakeEnum ("Roof framing", &s.roofFraming, Labels (kRoofFramings)),
+		Parameter::MakeEnum ("Ridge tiles", &s.ridgeTiles, Labels (kRidgeTiles)),
 		Parameter::MakeEnum ("Cornices", &s.cornices, Labels (kCornices)),
 		Parameter::MakeEnum ("String courses", &s.stringCourses, Labels (kStringCourses)),
 		Parameter::MakeEnum ("Opening surrounds", &s.openingSurrounds, Labels (kOpeningSurrounds)),

@@ -34,17 +34,17 @@ Ordre des pièces : sol ; murs de nef sud et nord ; murs de bas-côté sud et no
 couronnement (cul-de-four et toit) ; piles libres, file sud puis file nord, d'ouest en est (dosseret vers la nef, dosseret
 vers le bas-côté, tailloir) ; contreforts, par paires sud-nord d'ouest
 en est ; toit de la nef ; appentis et solin sud ; appentis et solin nord ; charpente de la nef, dans l'ordre de l'église ;
-charpente du bas-côté sud, puis nord (demi-fermes d'ouest en est : entrait, arbalétrier, chantignoles ; muraillère, pannes,
+charpente du bas-côté sud, puis nord (demi-fermes d'ouest en est : entrait, arbalétrier, contrefiche, chantignoles ; muraillère, pannes,
 chevrons) ; décor : corniches de la nef, des bas-côtés et de l'abside, bandeaux de la nef, des bas-côtés et de l'abside,
-encadrements (fenêtres hautes, façade, bas-côtés, murs de bout, abside), chaînes de la nef et des bas-côtés ; vantaux sud et nord, leurs gonds ; vitrages, dans l'ordre des encadrements.
+encadrements (fenêtres hautes, façade, bas-côtés, murs de bout, abside), chaînes de la nef et des bas-côtés ; tuiles faîtières de la nef, d'ouest en est ; vantaux sud et nord, leurs gonds ; vitrages, dans l'ordre des encadrements.
 
-Aux défauts [M] : 337 pièces, 14 600 faces, 7 898 sommets (14 490 faces sans matériaux) ; encombrement
-x −14,40..18,80 ; y ± 11,00 ; z −0,20..15,36. La charpente en compte 287, de 12 faces : nef, 4 fermes de 9 pièces, faîtage, 4 pannes, 104 chevrons ;
-par bas-côté, 4 demi-fermes de 4 pièces, muraillère, 2 pannes, 52 chevrons. Décor, absent aux défauts : corniches, 206 pièces
-et 3 750 faces ; bandeaux, 50 et 1 074 ; les deux, 593 pièces et 19 424 faces en tout ;
-encadrements, 700 pièces et 10 752 faces ; chaînes, 40 et 800 ; les quatre, 1 079 pièces et 27 056 faces en tout, les fenêtres latérales des bas-côtés restant nues (RB-31) ;
-vantaux, absents aux défauts, 46 pièces et 864 faces ; vitrages, 112 et 3 920 ; les deux, 495 pièces et 19 384 faces en tout. `charpente = non` : 50 pièces, 11 156 faces,
-même encombrement. Nombre de pièces hors charpente : 14, plus 3 par pile libre (2 `(travees − 1)` piles) et
+Aux défauts [M] : 385 pièces, 17 096 faces, 9 242 sommets (16 986 faces sans matériaux) ; encombrement
+x −14,40..18,80 ; y ± 11,00 ; z −0,20..15,44. Tuiles faîtières : 40, de 60 faces ; `faitieres = non` : 345 pièces, 14 696 faces. La charpente compte 295 pièces, de 12 faces : nef, 4 fermes de 9 pièces, faîtage, 4 pannes, 104 chevrons ;
+par bas-côté, 4 demi-fermes de 5 pièces, muraillère, 2 pannes, 52 chevrons. Décor, absent aux défauts : corniches, 206 pièces
+et 3 750 faces ; bandeaux, 50 et 1 074 ; les deux, 641 pièces et 21 920 faces en tout ;
+encadrements, 700 pièces et 10 752 faces ; chaînes, 40 et 800 ; les quatre, 1 127 pièces et 29 552 faces en tout, les fenêtres latérales des bas-côtés restant nues (RB-31) ;
+vantaux, absents aux défauts, 46 pièces et 864 faces ; vitrages, 112 et 3 920 ; les deux, 543 pièces et 21 880 faces en tout. `charpente = non` : 90 pièces, 13 556 faces,
+même encombrement. Nombre de pièces hors charpente et faîtières : 14, plus 3 par pile libre (2 `(travees − 1)` piles) et
 2 par ligne de contreforts (`travees + 1` lignes) ; 2 de moins par pile sans dosseret, 1 de moins sans tailloir.
 
 ## 3. Plan et coupe cotés, valeurs par défaut
@@ -117,11 +117,13 @@ Numérotation propre à la basilique ; les règles communes à l'église gardent
 | RB-7 | Nef de 9 m, bas-côtés de 4,2 m dans œuvre ; murs de bas-côté de 6,4 m | FB : 9 (une demi-nef doublée), 4,3 et 6,7 ; R donne 6 m de haut |
 | RB-8 | Une abside en cul-de-four | R l. 201 [T], donnée comme probable ; nombre fixé par l'utilisateur |
 | RB-23 | Fermes de la nef et couverture : RM-27 et RM-28, entrait retroussé et deux pannes par versant compris ; comble à deux versants à entrait sur la nef, appentis sur les bas-côtés | Choisy II, p. 25 du PDF, fig. 3 [F] ; VLD III, CHARPENTE, p. 3-5 |
-| RB-24 | Demi-ferme d'appentis au droit de chaque pile : entrait et arbalétrier, du mur de nef au mur de bas-côté | Choisy II, fig. 3 [F]. La contrefiche oblique de cette figure n'est pas construite ; cotes : RM-28 à RM-31 |
+| RB-24 | Demi-ferme d'appentis au droit de chaque pile : entrait et arbalétrier, du mur de nef au mur de bas-côté | Choisy II, fig. 3 [F] ; contrefiche : RB-35 ; cotes : RM-28 à RM-31 |
 | RB-27 | Ni corniche ni bandeau aux défauts : les monuments romans des bords de l'Oise « ne présentent ni corniches ni bandeaux saillants » [T], et la Basse-Œuvre n'a au pignon que des croix et « quelques imbrications » [T]. Aucun texte lu ne décrit ses égouts ; ses « cordons de brique » [T] ne sont pas construits. Quand ils sont demandés, profils et cotes de l'église : RM-35 à RM-40 | VLD IV, CORNICHE, p. 323 ; VLD VII, PIGNON, p. 133 ; cordons : R, « Matériaux, appareil, décor » (VLD V, ÉGLISE, p. 163) |
 | RB-30 | Ni encadrement ni chaîne aux défauts : la Basse-Œuvre a des murs nus, et les jambages des Xe et XIe s. sont « dépourvus de toute décoration » [T]. Quand ils sont demandés, formes et cotes de l'église : RM-41 à RM-46. Les claveaux de pierre alternés de briques de la Basse-Œuvre [T] et [F] ne sont pas construits | VLD V, FENÊTRE, p. 371-372 ; VLD III, CLAVEAU, p. 252-253, fig. 2 |
 | RB-32 | Ni vantaux ni vitrages aux défauts, pour que l'édifice reste celui des lots précédents. Vantaux : RM-56 à RM-58, toujours cintrés, le portail n'ayant ni linteau ni tympan | Choisy II et VLD IX : RM-56 |
 | RB-33 | Vitrages : RM-59 et RM-63, absents aux défauts, ce que VLD V dit de la plupart des églises de la date de la Basse-Œuvre. **Écart :** les fenêtres hautes sont vitrées comme les basses, barlotières dehors, alors que « généralement les fenêtres hautes sont vitrées du dehors » | VLD V, FENÊTRE, p. 370, du VIIIe au XIe s., « les vitraux étaient une exception » ; p. 379 [T] |
+| RB-35 | Contrefiche oblique de chaque demi-ferme : du dessus de l'entrait, dans l'angle du mur de nef et sans corbeau, elle monte vers le bas-côté et porte sous l'arbalétrier, au tiers de la portée depuis ce mur | Choisy II, p. 7, fig. 3 [F] : basilique à cinq nefs des premiers siècles, non romane ; même tracé dans ses quatre demi-fermes, à 42 ou 43 degrés mesurés sur la gravure, tête à 0,33 à 0,36 de la portée. Le texte, p. 6-7, n'en parle pas. L'inclinaison suit ici la pente : 39 degrés aux défauts, 22 à 0,2, 67 à 1,2. **Sans source :** 0,16 × 0,18 m ; bouts pris de 0,05 m ; écartée de 0,10 m d'un tailloir placé entre les deux bois ; course horizontale de 0,20 m au moins ; omise des deux côtés si les bois sont à moins de 0,60 m l'un de l'autre, comptés au nu du mur même quand un tailloir en éloigne le pied. Dans un bas-côté étroit à fort tailloir, elle peut donc se réduire à un moignon : 0,40 m de face haute pour 0,16 m d'épaisseur, avec 1,5 m de bas-côté, 0,58 m de dosseret et de tailloir et une pente de 0,55. **Encore absents :** corbeaux sous les deux bouts des entraits des bas-côtés et de la nef, poinçon qui descend sous l'entrait de la nef, couronnement au-dessus du faîte, corbelets d'égout, pannes bien plus serrées (9 ou 10 par versant de bas-côté), doubles bas-côtés |
+| RB-36 | Tuiles faîtières : RM-64 et RM-66, sur la nef, seul faîte. Les appentis finissent contre le mur de nef, sous leur solin, et le demi-cône de l'abside contre le mur est | VLD V, FAÎTIÈRE, p. 360 [T] |
 
 ### 4.2 Conventions sans source
 
@@ -204,7 +206,7 @@ Matériaux et teintes de l'église (RM-16 à RM-21 et RM-34, `romanesque_materia
 | | mur est, anneau de 0,35 m autour de l'arc triomphal | enduit | abside, sur 0,25 m |
 | Abside, couronnement | comme l'église | | |
 | Dosserets, tailloirs, solins, contreforts | toutes | pierre taillée | dedans et dehors |
-| Toits | toutes, dessous compris | tuile | dehors ; nef et bas-côtés pour le dessous |
+| Toits, tuiles faîtières | toutes, dessous compris | tuile | dehors ; nef et bas-côtés pour le dessous |
 | Charpente | toutes | bois | nef et bas-côtés ; dehors pour les bouts des chevrons |
 | Vantaux ; ferrures, barlotières ; vitrages | toutes | bois ; fer ; verre, opaque | dehors et dedans |
 
@@ -253,7 +255,8 @@ Celles de l'église : `romanesque_church_implementation.md`, § 5.3, étirements
 | Door leaves | `vantaux` | `ouverts`, `fermes`, `non` ; ouverts, omis faute de place pour pivoter | `non` |
 | Glazing | `vitrages` | `oui`, `non` | `non` |
 | Buttress projection | `saillie` | 0 : aucun, ou 0,01 à 1 m | 0,3 |
-| Roof framing | `charpente` | `oui`, `non` | `oui` |
+| Roof framing | `charpente` | `oui`, `non` ; contrefiches comprises, omises faute de hauteur | `oui` |
+| Ridge tiles | `faitieres` | `oui`, `non` | `oui` |
 | Cornices | `corniche` | `oui`, `non` | `non` |
 | String courses | `bandeaux` | `oui`, `non` | `non` |
 | Opening surrounds | `encadrements` | `oui`, `non` | `non` |
@@ -269,15 +272,15 @@ puis `hauteur`. Aux défauts, `appuiHaut` peut descendre de 0,24 m et la pente m
 
 ## 8. Contrôles
 
-`test/tu_cgarchi_romanesque_basilica.cpp` (32 tests, dont le balayage en 8 parties), `cgarchi-cli/tests/check_romanesque_basilica_commands.py`
-(23 contrôles, hors CI), `test/tu_cgarchi_romanesque_uv.cpp` (avec l'église), `cgwasm/tools/check_module.mjs` (matières et refus de la forme dans `maker.wasm`, CI). Contrôles
+`test/tu_cgarchi_romanesque_basilica.cpp` (34 tests, dont le balayage en 8 parties), `cgarchi-cli/tests/check_romanesque_basilica_commands.py`
+(25 contrôles, hors CI), `test/tu_cgarchi_romanesque_uv.cpp` (avec l'église), `cgwasm/tools/check_module.mjs` (matières et refus de la forme dans `maker.wasm`, CI). Contrôles
 communs avec l'église : `test/romanesque_mesh_checks.h`, `test/romanesque_matter_checks.h`.
 
 - Mur à arcades : volume et aires de parement analytiques, avec et sans `sousToit` ; mêmes baies que `cloches` ; clés
   incomplètes ou impossibles refusées.
 - Fermeture de chaque pièce, aucune superposition coplanaire, symétrie nord-sud des sommets et des matières, rien au-dessus du
   dessous des toits ; douze jeux de réglages.
-- Cotes par défaut, une arcade ouverte jusqu'au sol et deux fenêtres par travée et par côté, effet de chacun des 32 réglages.
+- Cotes par défaut, une arcade ouverte jusqu'au sol et deux fenêtres par travée et par côté, effet de chacun des 33 réglages.
 - Matières vues, par un rayon vertical depuis des points espacés de 0,3 m au plus : pas de moellon dans la nef, les bas-côtés
   ni l'abside, pas d'enduit dehors ni sous le ciel ; limites entre enduit et moellon toujours cachées. Ces contrôles sont vus en
   échec sur un parement mal rangé et sur un modèle privé d'un appentis.
@@ -288,6 +291,11 @@ communs avec l'église : `test/romanesque_mesh_checks.h`, `test/romanesque_matte
   à grand portail et bas-côtés bas : 71 maillages, dont 17 aux chaînes de façade raccourcies [M].
 - Vantaux et vitrages : contrôles de l'église, sur tout le balayage, et cotes de quatre réglages, pour les trois poses ; ils n'ajoutent que leurs pièces ; leur course, contre les dosserets, les tailloirs et les entraits, est mesurée sur le maillage, dans le balayage et huit réglages. À `non`, les défauts : GLB identiques à
   l'octet à ceux d'avant [M].
+- Tuiles faîtières : contrôles de l'église, quatorze réglages et tout le balayage. Avec `charpente = non` et `faitieres = non` : GLB identiques à l'octet à ceux d'avant, 13 réglages ; avec la charpente, les
+  mêmes triangles, au bit près, plus douze par contrefiche [M].
+- Contrefiches, 21 jeux de réglages et tout le balayage : chaque demi-ferme est retrouvée sur le maillage, et la sienne jugée contre son entrait et son arbalétrier mesurés. Tracé, section, bouts pris
+  dans les deux bois ; par des points sur chaque face, dans aucune autre pièce, mur excepté sous le dessus de l'entrait ; absente si, et seulement si, il y a moins de 0,60 m au nu du mur entre
+  les deux bois, des deux côtés. Vu en échec sur une contrefiche montée, glissée, ou changée de ferme.
 - Un refus par contrainte (29), sujet et motif compris ; limites exactes de C1, C7, C8 et C14, cotes au dixième.
 - Balayage, en 8 parties indépendantes : bornes de chaque réglage, puis 1 500 tirages à graine fixe ; 203 maillages, dont 161 avec charpente, 195 avec décor et 167 avec des encadrements,
   tous fermés, 1 345 refus, tous des contraintes de la grammaire [M].
@@ -296,7 +304,8 @@ Aucun nombre de faces n'est figé dans les tests.
 
 ## 9. Limites
 
-- Charpente : mêmes limites que l'église, épaisseur des murs comprise ; tailloir réglé plus haut que les entraits : il reste contre la pile, sans dosseret sous lui ; demi-fermes sans la contrefiche oblique de Choisy (RB-24).
+- Charpente : mêmes limites que l'église, épaisseur des murs comprise ; tailloir réglé plus haut que les entraits : il reste contre la pile, sans dosseret sous lui. Demi-fermes : ce que la figure de Choisy montre encore et que le modèle n'a pas est en RB-35.
+- Tuiles faîtières : mêmes limites que l'église.
 - Pile sans chanfrein ; demi-piles des bouts sans dosseret, alors que FB montre une pile de bout cruciforme.
 - Un seul modèle de fenêtre, une seule épaisseur de mur, une seule pente.
 - Le mur nu entre arcades et fenêtres hautes, environ 3 m aux défauts, ne porte ni tribune ni bandeau : le décor est extérieur.
@@ -309,11 +318,11 @@ Aucun nombre de faces n'est figé dans les tests.
 
 ## 10. À reporter dans debt_cgarchi.md
 
-- conventions RB-9 à RB-22, RB-25, RB-26, RB-28, RB-29, RB-31 et RB-34 sans source, et RB-6, RB-7 lues sur une seule gravure : à confronter à un relevé de la Basse-Œuvre ;
+- conventions RB-9 à RB-22, RB-25, RB-26, RB-28, RB-29, RB-31 et RB-34 sans source, RB-35 en partie, et RB-6, RB-7 lues sur une seule gravure : à confronter à un relevé de la Basse-Œuvre ;
 - une centaine de lignes (estimation) de `let` et de `require` communes aux deux grammaires, faute d'inclusion dans le langage ;
 - enveloppes `ParameterizedRomanesqueChurch` et `ParameterizedRomanesqueBasilica` : bornage, écriture des paramètres et
   capture des refus écrits deux fois ;
-- demi-fermes sans contrefiche ; pile sans chanfrein ; un seul modèle de fenêtre (§ 9) ;
+- demi-fermes sans corbeaux sous les entraits (RB-35) ; pile sans chanfrein ; un seul modèle de fenêtre (§ 9) ;
 - `check_romanesque_basilica_commands.py` n'est lancé par aucun job de la CI, comme les autres `check_*.py` ;
 - tolérance de normale de 3 × 10⁻³ appliquée à toutes les faces, alors que 15 facettes sur 5 576 la demandent ;
 - refus affiché dans les pages de l'église et de la basilique : nom interne du réglage et chemin de la grammaire, à
@@ -349,3 +358,4 @@ Prédictions de l'étude (§ 6.3) :
 - **2026-12-29** — Chaînes de la façade écartées du portail (RB-31 ; journal de l'église).
 - **2026-12-29** — Vantaux et vitrages, absents par défaut (journal de l'église).
 - **2026-12-29** — Course des vantaux mesurée contre les piles et les entraits ; joints des planches fermés (journal de l'église).
+- **2026-12-29** — Contrefiches des demi-fermes et tuiles faîtières, présentes par défaut (RB-35, RB-36 ; journal de l'église).

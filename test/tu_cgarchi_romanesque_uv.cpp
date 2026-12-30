@@ -561,21 +561,63 @@ TEST (TEST_cgarchi_romanesque_uv, tile_channels_run_down_every_roof)
 		for (std::size_t f = 0; f < c.uv.size (); ++f)
 		{
 			const rc::Facet &facet = c.model.facets[f];
-			if (facet.matter != Matter::Tile || facet.n[2] < 0.05)
+			// Faitieres et aretiers : the_ridge_tiles_carry_the_image_along_the_ridge. Dessus du chapeau de la tour, plat.
+			if (facet.matter != Matter::Tile || facet.n[2] < 0.05 || facet.terminal == "roman.faitiere" || (facet.terminal == "roman.tournee" && facet.n[2] > 0.999))
 				continue;
 			const Jacobian j = GradientOf (facet, c.uv[f]);
 			const double run = std::hypot (facet.n[0], facet.n[1]);
 			ASSERT_GT (run, 0.05) << c.name;
 			const V3 down = {facet.n[0] / run * facet.n[2], facet.n[1] / run * facet.n[2], -run};
 			ASSERT_NEAR (rc::Dot (j.dv, down) / rc::Length (j.dv), 1.0, 1e-3) << c.name << ", " << facet.terminal;
-			ASSERT_NEAR (rc::Length (j.dv), 1.0, 1e-2) << c.name << ", " << facet.terminal;
+			ASSERT_NEAR (rc::Length (j.dv), 1.0, facet.terminal == "roman.tournee" ? 2e-2 : 1e-2) << c.name << ", " << facet.terminal;   // chapeau a seize facettes
 			const bool aisle = c.name.rfind ("basilique", 0) == 0 && facet.terminal == "roman.prisme" && std::fabs (facet.p[0][1]) > 5.6;
 			++roofs[facet.terminal + (aisle ? ", appentis" : "")];
-			if (facet.terminal != "roman.couronnement")
+			if (facet.terminal != "roman.couronnement" && facet.terminal != "roman.tournee")
 				ASSERT_NEAR (j.du[2], 0.0, 1e-3) << c.name << ", " << facet.terminal;
 		}
 	for (const char *roof : {"roman.prisme", "roman.prisme, appentis", "roman.pyramide", "roman.couronnement"})
 		EXPECT_GT (roofs[roof], 0u) << roof;
+}
+
+// Tuiles faitieres et d'aretier : les canaux de l'image suivent l'axe de la tuile, vers le bas sur un aretier, a
+// l'echelle ; l'axe d'un couvrant est sur la crete.
+TEST (TEST_cgarchi_romanesque_uv, the_ridge_tiles_carry_the_image_along_the_ridge)
+{
+	std::size_t level = 0, slanted = 0;
+	for (const Case &c : Cases ())
+	{
+		std::size_t first = 0;
+		for (const rc::Piece &piece : c.model.pieces)
+		{
+			const std::size_t from = first;
+			first += piece.f.size ();
+			if (piece.terminal != "roman.faitiere")
+				continue;
+			V3 axis = rc::Sub (piece.v[piece.v.size () - 8], piece.v[0]);
+			const double length = rc::Length (axis);
+			for (double &x : axis)
+				x /= length;
+			ASSERT_LT (axis[2], 1e-6) << c.name;
+			++(axis[2] < -1e-3 ? slanted : level);
+			for (std::size_t f = from; f < first; ++f)
+			{
+				const rc::Facet &facet = c.model.facets[f];
+				if (facet.n[2] < 0.05 || std::fabs (rc::Dot (facet.n, axis)) > 0.5)
+					continue;
+				const Jacobian j = GradientOf (facet, c.uv[f]);
+				ASSERT_NEAR (rc::Length (j.du), 1.0, 1e-2) << c.name;
+				ASSERT_NEAR (rc::Length (j.dv), 1.0, 1e-2) << c.name;
+				ASSERT_GT (rc::Dot (j.dv, axis), 0.85) << c.name;
+				// Sommet 4 de chaque coupe : la crete.
+				for (std::size_t k = 0; k < 3; ++k)
+					for (std::size_t s = 4; s < piece.v.size (); s += 8)
+						if (facet.p[k] == piece.v[s])
+							ASSERT_NEAR (c.uv[f][k][0], cgarchi::romanesque::kTileChannelMeters / 2.0, 6e-3) << c.name;
+			}
+		}
+	}
+	EXPECT_GT (level, 60u);
+	EXPECT_GT (slanted, 30u);
 }
 
 // Demi-cone : de part et d'autre d'une arete, l'image est continue, ou se reflete

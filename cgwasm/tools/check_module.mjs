@@ -148,11 +148,11 @@ for (const name of all) {
   Module.destroyShape(id);
 }
 
-// Décor de pierre, vantaux, vitrages, cloches : chaque réglage de `DECORS[name]` ajoute des faces, seul comme avec les
-// autres ; le décor de pierre ne change pas les matières, les autres ajoutent les leurs. `room` : réglages qui laissent de la place à tous, une pièce sans place étant omise.
+// Tuiles faîtières, décor de pierre, vantaux, vitrages, cloches : chaque réglage de `DECORS[name]` ajoute des faces, seul comme avec les
+// autres ; les faîtières et le décor de pierre ne changent pas les matières, les autres ajoutent les leurs. `room` : réglages qui laissent de la place à tous, une pièce sans place étant omise.
 // `HIDES[key]` : réglage à retirer pour compter les faces de `key`. Sans tympan, les vantaux sont cintrés et ont plus de
 // faces que sous un linteau.
-const DECOR_OF_BOTH = ["Cornices", "String courses", "Opening surrounds", "Quoins"];
+const DECOR_OF_BOTH = ["Ridge tiles", "Cornices", "String courses", "Opening surrounds", "Quoins"];
 const DECORS = { [CHURCH]: [...DECOR_OF_BOTH, "Portal columns", "Tympanum", "Door leaves", "Glazing", "Bells"], [BASILICA]: [...DECOR_OF_BOTH, "Door leaves", "Glazing"] };
 const OFF = { "Door leaves": 2 };   // 1 pour les autres
 const HIDES = { "Tympanum": "Door leaves" };

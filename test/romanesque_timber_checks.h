@@ -201,7 +201,9 @@ inline std::vector<std::size_t> Unsupported (const Model &m)
 	std::size_t at0 = 0;
 	for (const Piece &piece : m.pieces)
 	{
-		const bool carried = piece.terminal == kTimber && std::fabs (piece.v.back ()[0] - piece.v.front ()[0]) < 0.15;
+		// Une contrefiche, large de 0,18 m, soulage un arbaletrier sans lui tenir lieu d'appui.
+		const double width = std::fabs (piece.v.back ()[0] - piece.v.front ()[0]);
+		const bool carried = piece.terminal == kTimber && (width < 0.15 || std::fabs (width - 0.18) < 1e-4);
 		for (std::size_t f = at0; f < at0 + piece.f.size () && !carried; ++f)
 			if (m.facets[f].matter != Matter::Tile)
 				supports.push_back (m.facets[f]);

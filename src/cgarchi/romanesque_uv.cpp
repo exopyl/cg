@@ -159,6 +159,20 @@ Uv Develop (const DomeUv &s, const std::array<Point3, 3> &corners)
 	return uv;
 }
 
+Uv Develop (const RidgeUv &s, const std::array<Point3, 3> &corners)
+{
+	const double along = Dot (s.axis, s.normal);
+	Point3 down = {s.axis[0] - along * s.normal[0], s.axis[1] - along * s.normal[1], s.axis[2] - along * s.normal[2]};
+	const double length = std::sqrt (Dot (down, down));
+	for (double &c : down)
+		c /= length;
+	const Point3 right = Cross (s.normal, down);
+	Uv uv;
+	for (std::size_t k = 0; k < 3; ++k)
+		uv[k] = {s.girth + Dot (right, Minus (corners[k], s.point)), Dot (down, corners[k])};
+	return uv;
+}
+
 } // namespace
 
 std::vector<UvSurface> BayBands (const ArchedBay &bay, const Point3 &origin, const Point3 &across, const Point3 &inward)

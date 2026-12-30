@@ -11,7 +11,7 @@
 # couronnement), contreforts, toit, clocher, charpente (fermes d'ouest en est,
 # faitage, pannes, chevrons), decor de pierre (corniches, chaperon, bandeaux,
 # encadrements des baies, chaines d'angle), portail (colonnettes, impostes,
-# archivoltes, linteau, tympan), vantaux, vitrages, cloches (plancher et beffroi de la tour).
+# archivoltes, linteau, tympan), tuiles faitieres et d'aretier, vantaux, vitrages, cloches (plancher et beffroi de la tour).
 
 grammar romanesque-church/v2
 uses roman
@@ -38,6 +38,7 @@ param baies int 1..3 = 2 "baies de cloches, par face pour la tour ; sans effet s
 param baie real 0.3..2 m = 0.8 "largeur d'une baie de cloches ; sans effet si clocher = aucun"
 param largeurClocher real 0..12 m = 0 "largeur du clocher-mur ou cote de la tour ; 0 : deduite des baies ; sans effet si clocher = aucun"
 param charpente enum { oui, non } = oui "charpente de la nef : fermes, pannes et chevrons ; non : rien sous la tuile"
+param faitieres enum { oui, non } = oui "tuiles faitieres sur la nef et le clocher-mur ; tuiles d'aretier et chapeau sur la tour"
 param corniche enum { oui, non } = oui "corniches a modillons sous l'egout de la nef et de l'abside, chaperon sur les rampants du clocher-mur"
 param bandeaux enum { oui, non } = oui "bandeaux de pierre a l'appui des fenetres et des baies de cloches"
 param encadrements enum { oui, non } = oui "encadrements de pierre taillee, jambages et arc a claveaux, autour des fenetres et des baies de cloches"
@@ -482,6 +483,34 @@ let zPied = zSemelle + cBois
 let zChapeau = zCloches + 1.35 * baie                                     # dessus
 let zMoutonTour = zChapeau - 0.02
 
+# Tuiles faitieres (RM-64 a RM-67) : rang de tuiles demi-rondes, jointives, sur l'arete des versants, bords releves aux deux bouts.
+let avecFaitieres = faitieres == "oui"
+let longueurFaitiere = 0.7           # source [T], Vezelay ; ajustee au faite
+let demiFaitiere = 0.15              # au corps
+let demiBord = 0.17                  # aux bouts
+let bordFaitiere = 0.05              # longueur du bord releve
+let nFaitieres(l) = max(1, round(l / longueurFaitiere))
+let pasFaitieres(l) = (l + joint) / nFaitieres(l)
+# Tour : par arete, une tuile d'aretier par rang de tuiles des pans, chacune sur la tete de la suivante ; un chapeau
+# rond couvre les quatre premieres. Distances comptees du sommet, en plan : t le long d'une arete, r autour de l'axe.
+let demiAretier = 0.13               # au bout bas
+let demiAretierHaut = 0.1            # sous la tuile precedente
+let recouvrement = 0.06
+let rangTuiles = 1 / 3               # de l'image `tuile`, le long de la pente
+let demiPyramide = demiClocher + 0.3
+let penteArete = pente / sqrt(2)     # de l'arete
+let pansArete = penteArete / sqrt(1 + penteArete * penteArete)
+let tEgout = sqrt(2) * demiPyramide - joint
+let nAretiers = max(1, round(demiPyramide * secante / rangTuiles))
+let tAretier(k) = tEgout * k / nAretiers
+let tTete(k) = max(demiAretierHaut + 0.02, tAretier(k) - recouvrement)
+let longueurArete(t) = t * sqrt(1 + penteArete * penteArete)
+let zPyramide = zClocher + 0.15 + demiPyramide * pente
+let crete = max(0.875 - pansArete, 0.35)   # hauteur d'une tuile sur l'arete, en demi-largeurs : celle de roman.faitiere
+let rChapeau = 0.24
+let zBordChapeau = zPyramide - penteArete * rChapeau + crete * demiAretier + 0.02
+let zTeteChapeau = zPyramide + crete * demiAretierHaut + 0.08
+
 let marge = max(saillie + 0.2, 0.5)               # dalle au-dela des murs
 
 axiom Eglise
@@ -502,6 +531,7 @@ Eglise --> {
     Chaines
     Portail
     Tympan
+    Faitieres
     Vantaux
     Vitrages
     Cloches
@@ -704,6 +734,56 @@ Clocher : avecTour --> {
         bandeau = 0.15 m
         pente = pente ratio
     }
+}
+
+# Arrete comme le toit au revers du clocher-mur, ou au mur est de la tour.
+Faitieres : avecFaitieres --> {
+    RangFaitieres(if avecMur then -xInt else if avecTour then -xExt else -xExt - rive, xExt + rive, zToit)
+    FaitieresClocher
+}
+
+# Rang d'ouest en est, de xa a xb, sur un faite dont le dessus est a zf ; `joint` de vide a chaque bout.
+RangFaitieres(xa: num, xb: num, zf: num) --> for k in 0 .. nFaitieres(xb - xa - 2 * joint) - 1 : Faitiere(xa + joint + k * pasFaitieres(xb - xa - 2 * joint), pasFaitieres(xb - xa - 2 * joint) - joint, zf)
+
+Faitiere(x: num, l: num, zf: num) --> roman.faitiere {
+    x0 = x m
+    y0 = 0 m
+    z0 = zf m
+    x1 = x + l m
+    y1 = 0 m
+    z1 = zf m
+    pans = pente ratio
+    profil = polygone u [0, bordFaitiere, l - bordFaitiere, l] h [demiBord, demiFaitiere, demiFaitiere, demiBord] m
+}
+
+FaitieresClocher : avecMur --> RangFaitieres(-xExt - 0.15, -xInt + 0.15, zClocher + demiClocher * pente + 0.12)
+
+FaitieresClocher : avecTour --> {
+    Aretiers(-1, -1)
+    Aretiers(1, -1)
+    Aretiers(1, 1)
+    Aretiers(-1, 1)
+    roman.tournee("tuile") {
+        section = polygone u [0, rChapeau, rChapeau, 0.74 * rChapeau, 0.55 * rChapeau, 0] h [zPyramide - pente * rChapeau - 0.02, zPyramide - pente * rChapeau - 0.02, zBordChapeau, 0.35 * zBordChapeau + 0.65 * zTeteChapeau, zTeteChapeau, zTeteChapeau] m
+        x = xTour + demiClocher m
+        y = 0 m
+        segments = 16 1
+    }
+}
+
+# Arete vers l'angle (cx, cy), du sommet a l'egout ; le dernier bout, coupe d'aplomb des deux egouts.
+Aretiers(cx: num, cy: num) --> for k in 0 .. nAretiers - 1 : Aretier(cx / sqrt(2), cy / sqrt(2), tTete(k), tAretier(k + 1), if k == nAretiers - 1 then 1 else 0)
+
+Aretier(cx: num, cy: num, ta: num, tb: num, coupe: num) --> roman.faitiere {
+    x0 = xTour + demiClocher + cx * ta m
+    y0 = cy * ta m
+    z0 = zPyramide - penteArete * ta m
+    x1 = xTour + demiClocher + cx * tb m
+    y1 = cy * tb m
+    z1 = zPyramide - penteArete * tb m
+    pans = pansArete ratio
+    profil = polygone u [0, longueurArete(tb - ta)] h [demiAretierHaut, demiAretier] m
+    onglet = coupe 1
 }
 
 FlancTour(cote: str, y: num) --> roman.mur(cote, "moellon") {

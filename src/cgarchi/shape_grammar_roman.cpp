@@ -1283,6 +1283,104 @@ void DoPyramid (const TerminalCall &call, PieceOutput &out)
 	Uniform (out, *mesh, Matter::Tile, romanesque::PlanarUv (*mesh, normals));
 }
 
+// Tuile faitiere ou d'aretier, sur l'arete ou deux pans se rejoignent. En coupe, perpendiculairement a
+// l'arete, les pans descendent de `pans` par metre ; la section est la meme, a l'echelle de la demi-largeur w :
+// demi-ellipse a six facettes, de demi-axes w et max (w, w (pans + kSunk + kCrest)), dont le pied est a
+// kSunk w sous les pans, et dessous a cette meme distance d'eux. C'est un demi-cercle tant que son sommet
+// passe l'arete de kCrest w.
+constexpr unsigned kRidgeFacets = 6;
+constexpr double kSunk = 0.125, kCrest = 0.35;
+
+void DoRidgeTile (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const Point3 start = {Value (call, "x0"), Value (call, "y0"), Value (call, "z0")}, end = {Value (call, "x1"), Value (call, "y1"), Value (call, "z1")};
+	const double run = std::hypot (end[0] - start[0], end[1] - start[1]), drop = start[2] - end[2], length = std::hypot (run, drop);
+	if (!(run > 1e-3))
+		Refuse (call, "arete verticale ou nulle");
+	const double pans = Positive (call, "pans");
+	const std::vector<Point2> profile = Points (call, "profil");
+	if (profile.size () < 2)
+		Refuse (call, "profil : au moins deux points attendus");
+	for (std::size_t i = 0; i < profile.size (); ++i)
+		if (!(profile[i][1] > 0.0) || !(profile[i][0] >= 0.0) || !(profile[i][0] <= length + 1e-9) || (i > 0 && !(profile[i - 1][0] < profile[i][0])))
+			Refuse (call, "profil : distances croissantes le long de l'arete et demi-largeurs > 0 attendues");
+	const int mitre = Given (call, "onglet") ? Count (call, "onglet", 0, 1) : 0;
+
+	const Point3 axis = {(end[0] - start[0]) / length, (end[1] - start[1]) / length, -drop / length};
+	const Point3 up = {axis[0] * drop / run, axis[1] * drop / run, run / length};   // perpendiculaire a l'arete, dans son plan vertical
+	const Point3 across = {-axis[1] * length / run, axis[0] * length / run, 0.0};    // up x axis
+	const double steep = drop / run, secant = std::hypot (1.0, steep);
+	const double height = std::max (1.0, pans + kSunk + kCrest);
+	std::vector<Point2> unit = {{0.0, -kSunk}};
+	std::vector<double> girth = {0.0};   // developpee depuis le premier pied
+	for (unsigned i = 0; i <= kRidgeFacets; ++i)
+	{
+		const double angle = kPi * i / kRidgeFacets;
+		unit.push_back ({2 * i == kRidgeFacets ? 0.0 : std::cos (angle), height * std::sin (angle) - pans - kSunk});
+		girth.push_back (i == 0 ? 0.0 : girth.back () + std::hypot (unit[i + 1][0] - unit[i][0], unit[i + 1][1] - unit[i][1]));
+	}
+	Loft loft;
+	for (std::size_t j = 0; j < profile.size (); ++j)
+	{
+		std::vector<Point3> &ring = loft.rings.emplace_back ();
+		for (const Point2 &p : unit)
+		{
+			const double e = p[0] * profile[j][1], n = p[1] * profile[j][1];
+			// Onglet : le bout est dans les deux plans verticaux, a 45 degres de l'arete en plan, qui se croisent en `profil`.
+			const double s = profile[j][0] - (mitre == 1 && j + 1 == profile.size () ? std::fabs (e) * secant + n * steep : 0.0);
+			ring.push_back ({start[0] + axis[0] * s + across[0] * e + up[0] * n, start[1] + axis[1] * s + across[1] * e + up[1] * n,
+			                 start[2] + axis[2] * s + up[2] * n});
+		}
+	}
+	const unsigned corners = static_cast<unsigned> (unit.size ());
+	for (unsigned i = 1; i + 1 < corners; ++i)
+		loft.first.push_back ({0, i, i + 1});
+	loft.last = loft.first;
+	const std::unique_ptr<Mesh> mesh = LoftMesh (loft);
+
+	romanesque::UvMap uv;
+	const unsigned ends = 2 * (corners - 2);
+	for (unsigned f = 0; f < mesh->GetNFaces (); ++f)
+	{
+		std::array<Point3, 3> p;
+		for (unsigned k = 0; k < 3; ++k)
+		{
+			float v[3];
+			mesh->GetVertex (static_cast<unsigned> (mesh->GetFaceVertex (f, k)), v);
+			p[k] = {v[0], v[1], v[2]};
+		}
+		const Point3 a = {p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]}, b = {p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]};
+		Point3 normal = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+		const double size = std::sqrt (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+		if (!(size > 0.0))
+			Refuse (call, "tuile sans longueur");
+		for (double &c : normal)
+			c /= size;
+		const unsigned side = f < ends ? 0 : (f - ends) / 2 % corners, span = f < ends ? 0 : (f - ends) / 2 / corners;
+		uv.ofFace.push_back (f);
+		if (side == 0 || side + 1 == corners)   // about, dessous
+		{
+			uv.surfaces.emplace_back (romanesque::PlaneUv {normal});
+			continue;
+		}
+		// Axe d'un couvrant de l'image sur la ligne de crete ; U decroit du premier pied au second.
+		romanesque::RidgeUv facet;
+		facet.normal = normal;
+		facet.axis = axis;
+		for (const std::size_t j : {static_cast<std::size_t> (span), static_cast<std::size_t> (span) + 1})
+			for (const unsigned i : {side, side + 1})
+			{
+				for (std::size_t k = 0; k < 3; ++k)
+					facet.point[k] += loft.rings[j][i][k] / 4.0;
+				facet.girth += (girth.back () / 2.0 - girth[i]) * profile[j][1] / 4.0;
+			}
+		facet.girth += romanesque::kTileChannelMeters / 2.0;
+		uv.surfaces.emplace_back (facet);
+	}
+	Uniform (out, *mesh, Matter::Tile, std::move (uv));
+}
+
 // Ecart de demi-largeur sous lequel la dalle de la tour affleure celle de la nef ;
 // celui de la grammaire (`affleurement`).
 constexpr double kFlushSlack = 1e-3;   // m
@@ -1470,6 +1568,10 @@ LibraryDeclaration RomanLibrary ()
 	l.terminals.push_back (Terminal (
 	    "pyramide", {Key ("centre", "m"), Key ("demiCote", "m"), Key ("pied", "m"), Key ("bandeau", "m"), Key ("pente", "ratio")},
 	    DoPyramid));
+	l.terminals.push_back (Terminal ("faitiere",
+	                                 {Key ("x0", "m"), Key ("y0", "m"), Key ("z0", "m"), Key ("x1", "m"), Key ("y1", "m"), Key ("z1", "m"),
+	                                  Key ("pans", "ratio"), Key ("profil", "m", true, ArgumentForm::Polygon), Key ("onglet", "1", false)},
+	                                 DoRidgeTile));
 	l.terminals.push_back (Terminal ("sol",
 	                                 {Key ("ouest", "m"), Key ("est", "m"), Key ("demiLargeur", "m"), Key ("rayon", "m"),
 	                                  Key ("centre", "m"), Key ("tourOuest", "m"), Key ("demiTour", "m"), Key ("epaisseur", "m"),
