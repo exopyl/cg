@@ -11,31 +11,34 @@ Tuiles et pierres sont offertes par la CLI, par `BuildPrintFile` et par les page
 ## 1. Usage
 
     cgarchi-cli grammar romanesque-church/v2 --glb eglise.glb --stl eglise.stl \
-        --print-relief tout --print-scale 100 --min-detail 0.2
+        --3mf eglise.3mf --print-relief tout --print-scale 100 --min-detail 0.2
 
 | Option | Sens | Défaut |
 |---|---|---|
 | `--stl <chemin.stl>` | STL binaire de la pièce imprimée, en millimètres, à l'échelle `--print-scale` ; avec ou sans `--glb` | aucun |
-| `--print-scale N` | échelle 1/N, de 1 à 1000 ; demande `--stl` ou `--print-relief` | 100 |
-| `--print-relief tuiles\|pierres\|tout` | relief des tuiles, des pierres ou des deux, dans le GLB et dans le STL | aucun |
+| `--3mf <chemin.3mf>` | la même pièce que le STL, avec une couleur unie par matière et un objet par matière principale (§ 4) ; avec ou sans les deux autres | aucun |
+| `--print-scale N` | échelle 1/N, de 1 à 1000 ; demande `--stl`, `--3mf` ou `--print-relief` | 100 |
+| `--print-relief tuiles\|pierres\|tout` | relief des tuiles, des pierres ou des deux, dans tous les fichiers écrits | aucun |
 | `--min-detail d` | plus petit détail imprimé, en mm, de 0,01 à 2 ; demande `--print-relief` | 0,2 |
 
 Le GLB reste à la taille de l'édifice, en mètres. La réponse JSON donne sous `print_relief` les pans couverts, les coques,
 les triangles et le ressaut imprimé (`lap_mm`), avec `lap_bounded` si celui-ci est plus petit que le détail demandé. Avec des pierres,
 `print_relief.stones` donne les parements, les pierres posées, cachées (`hidden`) et les fragments omis (`dropped`), les triangles, la saillie et le
 joint imprimés (`relief_mm`, `joint_mm`), avec `relief_bounded` si la saillie est plus petite que le détail et `joint_widened` si les
-joints des moellons sont plus larges que ceux de l'image.
+joints des moellons sont plus larges que ceux de l'image. `3mf.matters` donne les matières du 3MF : clé, nom, triangles de cette couleur,
+pièces de l'objet et leurs triangles.
 
 Une option hors de ses bornes, non finie, donnée deux fois ou sans effet est refusée (code 2), sans fichier ; une grammaire sans
 toit de tuiles, ou sans mur de pierre, aussi (code 1).
 
 Dans `maker`, les pages `church.html` et `basilica.html` ont un groupe « Export pour impression 3D »
-(`maker/web/js/print_export.js`) : relief des tuiles, relief des pierres, tous deux cochés au départ, échelle, détail minimal, STL ou GLB. Avec des pierres, le
+(`maker/web/js/print_export.js`) : relief des tuiles, relief des pierres, tous deux cochés au départ, échelle, détail minimal, STL, GLB ou 3MF. Avec des pierres, le
 nom du fichier finit par `-pierres` ou `-tout`, et le compte rendu en donne le nombre, la saillie et les joints des moellons imprimés, avec un avertissement si la
 saillie est plus fine que le détail. Au-delà de D = 40 mm (PR-27), l'export est refusé tant que les pierres sont cochées. Le binding `exportPrint` de `cgwasm/wasm_api.cpp`
 passe par `BuildPrintFile` (`src/cgarchi/romanesque_print.h`), qui dérive la forme une seconde fois par `RomanesquePrintable::DeriveForPrint`, sans
 toucher au maillage affiché. Son argument `relief` vaut `aucun`, `tuiles`, `pierres` ou `tout`. Un refus revient avec son motif, sans fichier.
-La réponse rend le relief appliqué : une page qui ne l'y retrouve pas refuse le fichier, venu d'un module d'une autre version ; le module refuse un
+La réponse rend le relief appliqué : une page qui ne l'y retrouve pas refuse le fichier, venu d'un module d'une autre version ; de même si le module ne connaît pas un format
+qu'elle offre ; le module refuse un
 relief qui n'est pas un texte, venu d'une page d'une autre version. La dérivation et les mises à l'échelle sont celles de la
 CLI, hors matières : elle garde sa propre pose.
 
@@ -43,8 +46,8 @@ Le GLB d'impression est en mètres une fois lu. Le GLB ordinaire de ces pages po
 mille fois trop petit. Celui de la tholos a le même défaut ; le GLB du temple grec, dont le maillage est en millimètres, est juste.
 
 Un modèle qui ne tient pas en mémoire est refusé avec le moyen de l'alléger (`PrintTooLarge`) : basilique de 12 travées de 8 m, 512 segments,
-détail de 0,05 mm au 1/100, le STL passe et le GLB est refusé. Avec `tuiles`, 5,0 millions de triangles et 249 Mo ; avec `tout`, 6 529 508 triangles et
-326,5 Mo, un tas de 1,8 Go sous Node et de 2,1 Go sous Chrome, où la page est figée 17 s. Avec des pierres, le motif propose aussi de les retirer.
+détail de 0,05 mm au 1/100, le STL et le 3MF passent, le GLB est refusé. Avec `tuiles`, 5,0 millions de triangles et 249 Mo ; avec `tout`, 6 529 508 triangles et
+326,5 Mo (55,3 Mo en 3MF, 26 s sous Node au lieu de 14), un tas de 1,8 Go sous Node et de 2,1 Go sous Chrome, où la page est figée 17 s. Avec des pierres, le motif propose aussi de les retirer.
 
 ## 2. Construction des tuiles
 
@@ -80,7 +83,36 @@ détail de 0,05 mm au 1/100, le STL passe et le GLB est refusé. Avec `tuiles`, 
 
 Les tuiles sont posées d'abord. Une pièce `relief.pierres` par parement.
 
-## 4. Registre des conventions
+## 4. Fichier 3MF
+
+`cg3mf::export_bytes` (`src/cgmesh/mesh_io_3mf.h`) écrit le 3MF, sans rien savoir de l'architecture ; `BuildThreeMf`
+(`src/cgarchi/romanesque_print.h`) lui donne les matières et les pièces.
+
+- 3MF Core seul, sans extension ni texture, en millimètres. Une liste `basematerials` : une entrée par matière présente, avec son nom et sa
+  couleur unie, celle de `materiaux=oui`, y compris avec `textures`.
+- Un objet par matière principale. Un objet parent, sans propriété comme la norme l'exige, les réunit ; il est seul sur le plateau, posé par la
+  transformation de son `item` : z minimal nul, coordonnées positives. Les sommets sont ceux du STL.
+- **Une pièce close n'est jamais coupée.** Un mur porte le moellon dehors, l'enduit dedans et la pierre à ses baies : le découper par faces donnerait des
+  surfaces ouvertes. Il va entier dans l'objet de sa matière principale (PR-28) ; ses triangles d'une autre matière portent leur couleur.
+  Un trancheur qui ignore les couleurs au triangle montre donc le mur entier en moellon.
+- L'enduit n'a jamais d'objet : il n'est que peint, sur l'intérieur des murs et la voûte de l'abside. Aucun filament ne peut lui être donné par objet.
+- L'écrivain refuse une pièce ouverte ou mal orientée. `--3mf` est offert à toute grammaire, mais celle du temple dorique, faite de surfaces
+  ouvertes, est refusée ; celle de la tholos passe.
+- Avec `materiaux=non`, un seul objet, « Sans matière », gris.
+- XML comprimé au fil de l'écriture (`src/cgmesh/deflate.h`) : jamais entier en mémoire. Pas de Zip64 : au-delà de 4 Go, XML non comprimé compris, le
+  fichier est refusé, avec un motif qui nomme cette limite et non la mémoire.
+
+| 1/100, détail de 0,2 mm | Triangles | dont peints | XML | 3MF | STL | Durée, CLI, 3MF seul |
+|---|---|---|---|---|---|---|
+| Église, sans relief | 26 030 | 5 257 | 1,8 Mo | 0,22 Mo | 1,3 Mo | 0,09 s |
+| Église, `tout` | 361 568 | 5 257 | 25,9 Mo | 2,99 Mo | 18,1 Mo | 1,2 s |
+| Basilique, sans relief | 17 096 | 8 477 | 1,2 Mo | 0,15 Mo | 0,9 Mo | 0,06 s |
+| Basilique, `tout` | 1 257 160 | 8 477 | 92,8 Mo | 9,37 Mo | 62,9 Mo | 2,7 s |
+
+Dans `maker`, du clic au résultat affiché, Chrome sans fenêtre : église `tout` en 2,0 s, basilique `tout` en 4,0 s. Quatorze 3MF de la basilique `tout` à la suite, sous
+Node, laissent le tas à 349 Mo, comme autant de STL (718 Mo pour le GLB).
+
+## 5. Registre des conventions
 
 Aucune n'a de source. Hauteurs perpendiculaires au pan ou au mur, comptées du toit ou du mur lisse. D : détail minimal à l'échelle de l'édifice.
 
@@ -108,13 +140,17 @@ Aucune n'a de source. Hauteurs perpendiculaires au pan ou au mur, comptées du t
 | PR-20 | Fruit : dessus rentré de la moitié de la saillie ou du quart du joint, le plus petit des deux ; aucun si une arête s'y retournerait. Angles à pan coupé si 0,41 fois leur rayon atteint D |
 | PR-21 | Claveaux, piédroits et harpes : face avancée de la saillie plus 2 mm. Ils restent devant les pierres, de 18 à 22 mm |
 | PR-22 | Contour rentré de 2 mm à un bord libre. À l'abside, 2 mm aussi du mur coupé à la profondeur du dos des pierres : leur flanc suit le rayon, le jambage d'une baie son axe. Au bord d'une baie, la pierre recule alors de 30 mm fois la tangente de l'angle de ce bord, 13 mm pour une baie de 1,2 m dans une abside de 1,5 m de rayon. Contour prolongé de la saillie moins 2 mm à un angle saillant, sauf où une autre matière affleure |
-| PR-23 | Reçoivent des pierres : les faces verticales de moellon des murs, hors intérieur et tableaux (sauf avec `materiaux=non`, § 7) ; le mur et le couronnement de l'abside ; les boîtes de pierre taillée d'au moins 1 m de haut (contreforts, dosserets). Le reste, claveaux, corniches, bandeaux, linteau, portail, est lisse : chaque pièce est une pierre |
+| PR-23 | Reçoivent des pierres : les faces verticales de moellon des murs, hors intérieur et tableaux (sauf avec `materiaux=non`, § 8) ; le mur et le couronnement de l'abside ; les boîtes de pierre taillée d'au moins 1 m de haut (contreforts, dosserets). Le reste, claveaux, corniches, bandeaux, linteau, portail, est lisse : chaque pièce est une pierre |
 | PR-24 | Pierre omise si sa part visible, hors des bandes d'angle, disparaît à une érosion de 10 mm. Cache une pièce pleine à 5 mm du mur et à 4,5 mm au-delà de la saillie |
 | PR-25 | Fragment omis s'il ne contient pas un disque de diamètre D, 1 mm au moins ; pierre percée coupée d'aplomb, d'un joint, au milieu de son premier trou ; moellon refendu réuni si le dessus d'une moitié a moins de D de haut. Contour d'un fragment simplifié à 0,4 mm, et privé de ses languettes de moins de 2 mm de large s'il ne peut être construit avec elles |
 | PR-26 | Abside : arêtes prises parmi celles du mur, aussi espacées que possible sans que la flèche d'une facette passe 2 mm ; une facette du mur plus large est gardée, et sa flèche avec elle. Dernière facette de moins de 40 mm réunie à la précédente. Un sommet proche d'une arête y est ramené : à moins de 1 mm, ou du quart de D sous 4 mm, 0,25 mm au moins |
 | PR-27 | Refus au-delà de D = 40 mm : les joints y prennent le tiers du mur |
+| PR-28 | 3MF, matière principale d'une pièce : la tuile si elle en porte ; sinon celle de la plus grande aire, faces cachées comprises, l'enduit ne comptant que s'il est seul. Sans la première règle, le toit de l'abside irait à la tuile dans l'église (25,6 m² contre 25,5) et au moellon dans la basilique (44,9 contre 49,3), à cause de son lit et de ses bouts cachés. Sans la seconde, les murs de la nef de la basilique iraient à l'enduit (328,8 m² contre 179,2) |
+| PR-29 | 3MF, noms des matières : « Pierre taillée », « Moellon », « Enduit », « Tuile », « Dallage », « Bois », « Verre », « Fer », « Bronze » ; sans matériau, « Sans matière », gris 128 |
+| PR-30 | 3MF, ordre des objets : dallage, moellon, enduit, bois, tuile, pierre taillée, verre, fer, bronze, du corps aux détails. Hypothèse non vérifiée : là où des pièces se recouvrent, le trancheur garde la dernière |
+| PR-31 | 3MF, verre : opacité de sa couleur unie écrite dans `displaycolor` (`#BACDC466`) |
 
-## 5. Mesures
+## 6. Mesures
 
 Réglages par défaut, 1/100, détail de 0,2 mm, réponse et fichiers de `cgarchi-cli` (Release, MSVC), le 2026-12-30.
 
@@ -150,7 +186,7 @@ de 0,1 à 0,3 mm, il atteint 1,28 Go. Les STL sont ceux de la CLI (MSVC) à l'oc
 pierre y sont coupées par l'autre diagonale, sur les mêmes sommets. Les GLB `tuiles` aussi, à une douzaine de coordonnées de texture près, de
 1,5·10⁻¹⁴ au plus.
 
-## 6. Contrôles
+## 7. Contrôles
 
 `test/tu_cgarchi_romanesque_tile_relief.cpp` : coques fermées, orientées, sans triangle de moins de 10 µm de haut ; chaque morceau
 connexe pris d'un centimètre au moins dans le corps ; relief de −52 à +55 mm du pan de la coque, à 95 mm au plus de ses bords en plan ; pas à
@@ -170,6 +206,11 @@ Table et images : `tools/make_romanesque_textures.py --check`, hors CI.
 `cgwasm/tools/check_print_page.mjs` : fonctions pures de la page, dont le rejet de la réponse d'un module d'une autre version.
 `test/faults/tu_cgarchi_romanesque_print_faults.cpp` : manque de mémoire à chaque grande allocation, avec les pierres aussi.
 
+3MF : `test/tu_cgmesh_deflate.cpp` (relecture par zlib, découpage indifférent, empreintes figées, limites de l'archive),
+`test/tu_cgmesh_io_3mf_export.cpp` (document, refus, relecture par lib3mf), `the_*_3mf_*` de `tu_cgarchi_romanesque_print.cpp` (matières, triangles et
+dimensions du STL), `cgwasm/tools/three_mf.mjs` par le binding (clôture, orientation, couleurs, triangles du STL). Hors de la suite, lib3mf en mode strict :
+aucun avertissement, chaque objet clos et orienté.
+
 Deux exécutions donnent le même résultat sur une même plateforme. D'un compilateur à l'autre, pas toujours : avec les multiplications-additions fusionnées
 (GCC), environ 0,5 % des triangles changent.
 
@@ -181,8 +222,10 @@ de 0,1 mm³ que sans relief.
 Pour les tuiles, 180 églises tirées au hasard : aucune coque ouverte ni morceau flottant. Dans l'une, huit coques ont un triangle de moins de
 10 µm de haut (6 µm au plus mince) : rien ne borne cette hauteur en général.
 
-## 7. Limites
+## 8. Limites
 
+- 3MF : ouvert dans aucun trancheur. Restent à vérifier la prise en compte des couleurs au triangle, l'ordre des objets (PR-30) et la
+  proposition d'un filament par objet.
 - Coques et pièces se traversent sans être unies : le trancheur doit faire l'union. Les volumes imbriqués y sont admis d'ordinaire ;
   non vérifié ici.
 - Au 1/200 et à 0,2 mm, le ressaut et la saillie des pierres sont bornés : 0,15 mm et 0,155 mm imprimés. Au-delà de 1/300, le relief des tuiles est refusé à ce

@@ -25,18 +25,19 @@ struct MatterEntry
 	float         roughness;
 	bool          image;
 	unsigned char opacity = 255;   // alpha de la couleur unie
+	const char   *label = nullptr;
 };
 
 constexpr MatterEntry kEntries[] = {
-	{Matter::CutStone, "pierre_taillee", 214, 197, 160, 2.4, 0.85f, true},
-	{Matter::Rubble, "moellon", 166, 148, 124, 3.0, 0.95f, true},
-	{Matter::Plaster, "enduit", 243, 234, 210, 2.4, 0.9f, true},
-	{Matter::Tile, "tuile", 178, 94, 64, 2.0, 0.85f, true},
-	{Matter::Paving, "dallage", 156, 156, 152, 3.0, 0.8f, true},
-	{Matter::Timber, "bois", 140, 104, 68, 1.6, 0.85f, true},
-	{Matter::Glass, "verre", 186, 205, 196, 1.0, 0.2f, false, 102},
-	{Matter::Iron, "fer", 62, 60, 60, 1.0, 0.6f, false},
-	{Matter::Bronze, "bronze", 134, 108, 58, 1.0, 0.45f, false},
+	{Matter::CutStone, "pierre_taillee", 214, 197, 160, 2.4, 0.85f, true, 255, "Pierre taill\xC3\xA9" "e"},
+	{Matter::Rubble, "moellon", 166, 148, 124, 3.0, 0.95f, true, 255, "Moellon"},
+	{Matter::Plaster, "enduit", 243, 234, 210, 2.4, 0.9f, true, 255, "Enduit"},
+	{Matter::Tile, "tuile", 178, 94, 64, 2.0, 0.85f, true, 255, "Tuile"},
+	{Matter::Paving, "dallage", 156, 156, 152, 3.0, 0.8f, true, 255, "Dallage"},
+	{Matter::Timber, "bois", 140, 104, 68, 1.6, 0.85f, true, 255, "Bois"},
+	{Matter::Glass, "verre", 186, 205, 196, 1.0, 0.2f, false, 102, "Verre"},
+	{Matter::Iron, "fer", 62, 60, 60, 1.0, 0.6f, false, 255, "Fer"},
+	{Matter::Bronze, "bronze", 134, 108, 58, 1.0, 0.45f, false, 255, "Bronze"},
 };
 
 using EncodedImages = std::map<std::string, std::shared_ptr<const std::string>>;
@@ -66,6 +67,14 @@ const char *MatterName (Matter matter)
 	for (const MatterEntry &e : kEntries)
 		if (e.matter == matter)
 			return e.name;
+	throw std::invalid_argument ("matiere hors de l'enumeration");
+}
+
+const char *MatterLabel (Matter matter)
+{
+	for (const MatterEntry &e : kEntries)
+		if (e.matter == matter)
+			return e.label;
 	throw std::invalid_argument ("matiere hors de l'enumeration");
 }
 

@@ -36,6 +36,9 @@ constexpr std::array<Matter, 9> kMatters = {Matter::CutStone, Matter::Rubble, Ma
 // "fer", "bronze".
 const char *MatterName (Matter matter);
 
+// Nom a lire, en francais et en UTF-8 : "Pierre taillée".
+const char *MatterLabel (Matter matter);
+
 // Matiere de ce nom ; rien si aucune ne le porte.
 std::optional<Matter> MatterNamed (const std::string &name);
 

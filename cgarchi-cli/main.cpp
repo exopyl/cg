@@ -7,7 +7,7 @@
 //   cgarchi-cli defaults  [--order <ordre>] [--source <source>]
 //   cgarchi-cli data      orders [--source <source>] | hephaistos
 //   cgarchi-cli grammar   <id|fichier> [--param nom=valeur]... --glb <chemin.glb> [--view none|element]
-//                         [--stl <chemin.stl>] [--print-scale N] [--print-relief tuiles|pierres|tout [--min-detail mm]]
+//                         [--stl <chemin.stl>] [--3mf <chemin.3mf>] [--print-scale N] [--print-relief tuiles|pierres|tout [--min-detail mm]]
 //   cgarchi-cli monument  <nom> --glb <chemin.glb> [--view <vue>] [--exterieur]
 //   cgarchi-cli rose      svg <sortie.svg> [--grammar <id|fichier|->] [--preset <nom|fichier>] [--param nom=valeur]...
 //   cgarchi-cli rose      roughness [--grammar <id|fichier|->] [--preset <nom|fichier>] [--param nom=valeur]...
@@ -36,9 +36,10 @@
 // grammaire ses matieres. La legende de la vue sort sous `legend`, vide pour none.
 //
 // Impression 3D : `--stl` ecrit, en plus du GLB ou sans lui, un STL binaire en millimetres de la piece
-// imprimee, a l'echelle 1/`--print-scale` (100 par defaut). `--print-relief` donne aux toits de
+// imprimee, a l'echelle 1/`--print-scale` (100 par defaut). `--3mf` ecrit la meme piece avec une couleur par matiere et
+// un objet par matiere principale (BuildThreeMf). `--print-relief` donne aux toits de
 // `roman` la geometrie de leurs tuiles (`tuiles`, romanesque_tile_relief.h), a ses murs celle de leurs pierres
-// (`pierres`, romanesque_stone_relief.h), ou les deux (`tout`), dans les deux fichiers, pour cette echelle et
+// (`pierres`, romanesque_stone_relief.h), ou les deux (`tout`), dans tous les fichiers, pour cette echelle et
 // un detail minimal imprime de `--min-detail` mm (0.2 par defaut) ; une grammaire qui n'a rien a couvrir est refusee
 // (code 1). Sans ces options, le GLB est celui de la grammaire, a l'octet.
 //
@@ -188,7 +189,7 @@ constexpr const char *kUsage =
 	"                        [--source vignole|vitruve|serlio|palladio|scamozzi]\n"
 	"  cgarchi-cli data      orders [--source vignole|vitruve|serlio|palladio|scamozzi] | hephaistos\n"
 	"  cgarchi-cli grammar   <id|file> [--param name=value]... --glb <path.glb> [--view none|element]\n"
-	"                        [--stl <path.stl>] [--print-scale N] [--print-relief tuiles|pierres|tout [--min-detail mm]]\n"
+	"                        [--stl <path.stl>] [--3mf <path.3mf>] [--print-scale N] [--print-relief tuiles|pierres|tout [--min-detail mm]]\n"
 	"  cgarchi-cli monument  hephaistos|ares|parthenon --glb <path.glb> [--view <view>] [--exterieur]\n"
 	"  cgarchi-cli rose      svg <out.svg> [--grammar <id|file|->] [--preset <name|file>] [--param name=value]...\n"
 	"  cgarchi-cli rose      roughness [--grammar <id|file|->] [--preset <name|file>] [--param name=value]...\n";
@@ -287,11 +288,20 @@ std::string NarrowPathOf (const std::string &utf8)
 }
 
 // Ecrit `bytes` dans le fichier `path` (UTF-8) ; leve CliError 1 en echec.
+// Un fichier commence mais non fini est retire ; celui qui n'a pu etre ouvert est laisse.
 void WriteBytes (const std::string &path, const std::string &bytes)
 {
 	std::ofstream out (PathOf (path), std::ios::binary);
-	if (!out.write (bytes.data (), std::streamsize (bytes.size ())) || !out.flush ())
-		throw CliError {1, "ecriture impossible : " + path};
+	if (out && out.write (bytes.data (), std::streamsize (bytes.size ())) && out.flush ())
+		return;
+	if (out.is_open ())
+	{
+		out.close ();
+		std::error_code ignored;
+		if (std::filesystem::is_regular_file (PathOf (path), ignored))
+			std::filesystem::remove (PathOf (path), ignored);
+	}
+	throw CliError {1, "ecriture impossible : " + path};
 }
 
 std::string ReadText (const std::string &path)
@@ -572,6 +582,7 @@ GrammarView GrammarViewNamed (const std::string &name)
 struct PrintOptions
 {
 	std::string stl;                      // vide : pas de STL
+	std::string threeMf;                  // vide : pas de 3MF
 	std::string kind;                     // valeur de --print-relief ; vide : pas de relief
 	cgarchi::PrintOptions reliefs {false, false, {}};
 };
@@ -590,7 +601,7 @@ double NumberOption (const std::string &option, const std::string &text)
 // Lit une option d'impression, donnee une fois ; faux si `option` n'en est pas une.
 bool ParsePrintOption (const std::string &option, const std::string &value, std::vector<std::string> &given, PrintOptions &print)
 {
-	if (option != "--stl" && option != "--print-scale" && option != "--print-relief" && option != "--min-detail")
+	if (option != "--stl" && option != "--3mf" && option != "--print-scale" && option != "--print-relief" && option != "--min-detail")
 		return false;
 	if (std::find (given.begin (), given.end (), option) != given.end ())
 		throw CliError {2, option + " donne deux fois"};
@@ -600,6 +611,12 @@ bool ParsePrintOption (const std::string &option, const std::string &value, std:
 		if (Extension (value) != "stl")
 			throw CliError {2, "--stl : chemin .stl attendu : " + value};
 		print.stl = value;
+	}
+	else if (option == "--3mf")
+	{
+		if (Extension (value) != "3mf")
+			throw CliError {2, "--3mf : chemin .3mf attendu : " + value};
+		print.threeMf = value;
 	}
 	else if (option == "--print-relief")
 	{
@@ -620,8 +637,8 @@ void CheckPrintOptions (const std::vector<std::string> &given, const PrintOption
 	const auto has = [&given] (const char *option) { return std::find (given.begin (), given.end (), option) != given.end (); };
 	if (has ("--min-detail") && print.kind.empty ())
 		throw CliError {2, "--min-detail sans --print-relief"};
-	if (has ("--print-scale") && print.kind.empty () && print.stl.empty ())
-		throw CliError {2, "--print-scale sans --stl ni --print-relief"};
+	if (has ("--print-scale") && print.kind.empty () && print.stl.empty () && print.threeMf.empty ())
+		throw CliError {2, "--print-scale sans --stl, --3mf ni --print-relief"};
 	try
 	{
 		cgarchi::shape_grammar::CheckPrintScale (print.reliefs.sizes.scale);
@@ -644,7 +661,7 @@ void ParseGrammarOptions (const std::vector<std::string> &args, cgarchi::shape_g
 	for (std::size_t i = 3; i < args.size (); ++i)
 	{
 		const std::string &a = args[i];
-		if (a != "--param" && a != "--glb" && a != "--view" && a != "--stl" && a != "--print-scale" && a != "--print-relief" && a != "--min-detail")
+		if (a != "--param" && a != "--glb" && a != "--view" && a != "--stl" && a != "--3mf" && a != "--print-scale" && a != "--print-relief" && a != "--min-detail")
 			throw CliError {2, "argument inattendu : " + a};
 		if (i + 1 >= args.size ())
 			throw CliError {2, "valeur manquante pour " + a};
@@ -672,7 +689,7 @@ void ParseGrammarOptions (const std::vector<std::string> &args, cgarchi::shape_g
 		if (!params.emplace (v.substr (0, eq), v.substr (eq + 1)).second)
 			throw CliError {2, "--param : parametre '" + v.substr (0, eq) + "' donne deux fois"};
 	}
-	if (out.empty () && print.stl.empty ())
+	if (out.empty () && print.stl.empty () && print.threeMf.empty ())
 		throw CliError {2, "option requise : --glb"};
 	if (!out.empty () && Extension (out) != "glb")
 		throw CliError {2, "--glb : chemin .glb attendu : " + out};
@@ -787,7 +804,7 @@ int CmdGrammar (const std::vector<std::string> &args)
 		if (!out.empty ())
 			WriteMesh (BuildCreaseSplitMesh (mesh, kDefaultCreaseAngleDeg), out);
 
-		json j = MeshSummary (mesh, out.empty () ? print.stl : out);
+		json j = MeshSummary (mesh, !out.empty () ? out : !print.stl.empty () ? print.stl : print.threeMf);
 		const double scale = print.reliefs.sizes.scale;
 		if (!print.kind.empty ())
 			j["print_relief"] = {{"kind", print.kind}, {"min_detail_mm", print.reliefs.sizes.minDetail}, {"print_scale", scale}};
@@ -799,19 +816,40 @@ int CmdGrammar (const std::vector<std::string> &args)
 			                               {"joint_mm", stones->sizes.rubbleJoint * 1000.0 / scale}, {"joint_widened", stones->sizes.jointWidened},
 			                               {"panels", stones->panels}, {"stones", stones->stones}, {"hidden", stones->hidden},
 			                               {"dropped", stones->dropped}, {"triangles", stones->triangles}};
-		if (!print.stl.empty ())
+		if (!print.stl.empty () || !print.threeMf.empty ())
 		{
 			cgarchi::ScaleToPrint (mesh, scale);
-			try { WriteMesh (mesh, print.stl); }
+			bool stlWritten = false;
+			try
+			{
+				cgarchi::ThreeMfFile threeMf;
+				if (!print.threeMf.empty ())
+					threeMf = cgarchi::BuildThreeMf (mesh, cgarchi::PartsOf (sink.Parts ()), tree->id);
+				if (!print.stl.empty ())
+				{
+					WriteMesh (mesh, print.stl);
+					stlWritten = true;
+					j["stl"] = {{"out", print.stl}, {"print_scale", scale}, {"unit", "mm"}};
+				}
+				if (!print.threeMf.empty ())
+				{
+					json matters = json::array ();
+					for (const cgarchi::PrintMatter &m : threeMf.matters)
+						matters.push_back ({{"name", m.name}, {"label", m.label}, {"triangles", m.triangles}, {"pieces", m.pieces}, {"object_triangles", m.objectTriangles}});
+					j["3mf"] = {{"out", print.threeMf}, {"print_scale", scale}, {"unit", "mm"}, {"matters", matters}};
+					WriteBytes (print.threeMf, threeMf.bytes);   // en dernier : rien ne peut plus echouer apres
+				}
+			}
 			catch (...)
 			{
 				// Un refus ne laisse aucun fichier.
 				std::error_code ignored;
 				if (!out.empty ())
 					std::filesystem::remove (PathOf (out), ignored);
+				if (stlWritten)
+					std::filesystem::remove (PathOf (print.stl), ignored);
 				throw;
 			}
-			j["stl"] = {{"out", print.stl}, {"print_scale", scale}, {"unit", "mm"}};
 		}
 		j["ok"] = true;
 		j["unit"] = "mm";

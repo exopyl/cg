@@ -126,6 +126,14 @@ TEST(TEST_cgarchi_romanesque_print_faults, stones_too_many_say_how_to_lighten_th
     EveryFailureNamesTheRemedy(cgarchi::PrintFormat::Glb, "exporter en STL", wall, options);
 }
 
+TEST(TEST_cgarchi_romanesque_print_faults, a_3mf_too_large_says_how_to_lighten_it)
+{
+    cgarchi::PrintOptions options;
+    options.relief = false;
+    options.stones = true;
+    EveryFailureNamesTheRemedy(cgarchi::PrintFormat::ThreeMf, "3MF trop lourd", WallShape(), options);
+}
+
 // Le fichier precedent est intact, et rien d'autre n'est cree.
 TEST(TEST_cgmesh_stl_binary_faults, an_allocation_failure_is_an_ordinary_error)
 {

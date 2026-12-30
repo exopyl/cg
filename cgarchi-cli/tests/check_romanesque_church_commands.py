@@ -10,19 +10,23 @@ avec des UV et un PNG par matiere qui a une image ; `faitieres=non` retire les t
 `colonnettes=non` et `tympan=non` retirent le decor, chacun le sien ; `vantaux=non`, `vitrages=non` et `cloches=non`, leurs
 pieces et leurs matieres ; `charpente=non` en plus les bois et leur matiere ; un refus de la grammaire rend sa
 categorie et son sujet (code 1), sans GLB. Impression : `--stl` rend le modele en millimetres a l'echelle demandee, et
-`--print-relief tuiles` y ajoute les tuiles sans changer le GLB des autres commandes ; options refusees : code 2, sans fichier. Les fichiers sont ecrits dans un
+`--print-relief tuiles` y ajoute les tuiles sans changer le GLB des autres commandes ; `--3mf` rend la meme piece, une couleur par
+matiere et un objet par matiere principale ; options refusees : code 2, sans fichier. Les fichiers sont ecrits dans un
 repertoire temporaire supprime a la fin. Sortie : une ligne VERT/ROUGE par
 controle, puis le compte. Code de sortie : 0 si tout est vert, 1 sinon.
 Bibliotheque standard seule.
 """
 
 import argparse
+import ctypes
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 GRAMMAR = "romanesque-church/v2"
 # clocher -> (pieces, faces) aux defauts (romanesque_church_implementation.md, par. 2).
@@ -107,6 +111,18 @@ def stl_size(path: str) -> tuple[int, list[float]]:
     return count, [high[k] - low[k] for k in range(3)]
 
 
+def three_mf(path: str) -> tuple[dict[str, int], int, list[float]]:
+    """Triangles de chaque objet nomme d'un 3MF, nombre de pieces posees, et coin le plus bas de la piece posee."""
+    with zipfile.ZipFile(path) as z:
+        if z.testzip() is not None:
+            return {}, 0, []
+        xml = z.read("3D/3dmodel.model").decode("utf-8")
+    objects = {m[1]: m[2].count("<triangle ") for m in re.finditer(r'<object [^>]*name="([^"]*)"[^>]*>(.*?)</object>', xml, re.S) if "<mesh>" in m[2]}
+    items = re.findall(r'<item [^>]*transform="1 0 0 0 1 0 0 0 1 (\S+) (\S+) (\S+)"', xml)
+    vertices = re.findall(r'<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"', xml)
+    return objects, len(items), [min(float(v[k]) for v in vertices) + float(items[0][k]) for k in range(3)] if items else []
+
+
 def command(exe: str, timeout: float, *options: str) -> tuple[int, dict]:
     """`grammar` de l'eglise avec des options libres."""
     done = subprocess.run([exe, "grammar", GRAMMAR, *options], capture_output=True, timeout=timeout, check=False)
@@ -121,6 +137,20 @@ def primitive_materials(glb: str) -> list[str]:
         data = f.read()
     j = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]])
     return sorted(j["materials"][p["material"]].get("name", "") for m in j["meshes"] for p in m["primitives"])
+
+
+def interrupted_write(path: str, run):
+    """Rend run() pendant qu'un verrou interdit d'ecrire dans `path` au-dela de 64 Kio, sans interdire de le supprimer. Windows."""
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    # Lecture et ecriture, tout partage, creation.
+    handle = ctypes.c_void_p(kernel.CreateFileW(ctypes.c_wchar_p(path), 0xC0000000, 7, None, 2, 0x80, None))
+    try:
+        if not kernel.LockFile(handle, 1 << 16, 0, 1 << 30, 0):
+            raise OSError("verrou refuse : " + path)
+        return run()
+    finally:
+        kernel.CloseHandle(handle)
 
 
 def check_print(exe: str, args: argparse.Namespace, out: str, check) -> None:
@@ -151,13 +181,34 @@ def check_print(exe: str, args: argparse.Namespace, out: str, check) -> None:
     command(exe, args.timeout, "--glb", again, "--stl", smooth)
     with open(plain, "rb") as a, open(again, "rb") as b:
         check("%s : GLB inchange par --stl" % GRAMMAR, a.read() == b.read(), "octets differents")
+    packed, together = os.path.join(out, "piece.3mf"), os.path.join(out, "ensemble.glb")
+    code, j = command(exe, args.timeout, "--glb", together, "--stl", smooth, "--3mf", packed)
+    report = j.get("3mf", {})
+    objects, items, corner = three_mf(packed) if os.path.exists(packed) else ({}, 0, [])
+    found = {m["label"]: m["object_triangles"] for m in report.get("matters", []) if m["pieces"]}
+    check("%s --3mf : un objet par matiere principale, posee sur le plateau" % GRAMMAR,
+          code == 0 and items == 1 and corner == [0.0, 0.0, 0.0] and len(objects) == 8 and objects == found
+          and sum(objects.values()) == sum(m["triangles"] for m in report["matters"]) == stl_size(smooth)[0], "code %s, %s, %s" % (code, objects, report))
+    with open(plain, "rb") as a, open(together, "rb") as b:
+        check("%s : GLB inchange par --3mf" % GRAMMAR, a.read() == b.read(), "octets differents")
+    code, j = command(exe, args.timeout, "--param", "materiaux=non", "--3mf", packed)
+    check("%s materiaux=non --3mf : un seul objet" % GRAMMAR, code == 0 and [m["name"] for m in j["3mf"]["matters"]] == [""]
+          and three_mf(packed)[0] == {"Sans mati\u00e8re": PLAIN["mur"]}, "code %s, %s" % (code, j))
     for options in (("--print-relief", "briques"), ("--print-relief", "pierres", "--print-scale", "250"), ("--print-relief", "tout", "--print-scale", "250"), ("--print-scale", "100"), ("--min-detail", "0.2"), ("--print-relief", "tuiles", "--print-scale", "0"),
                     ("--print-relief", "tuiles", "--print-scale", "nan"), ("--print-relief", "tuiles", "--min-detail", "-1"),
                     ("--print-relief", "tuiles", "--min-detail", "0.2mm"), ("--print-relief", "tuiles", "--print-scale", "900"),
-                    ("--print-relief", "tuiles", "--print-relief", "tuiles"), ("--stl", "a.obj")):
+                    ("--print-relief", "tuiles", "--print-relief", "tuiles"), ("--stl", "a.obj"), ("--3mf", "a.stl"), ("--3mf", "a.3mf", "--3mf", "b.3mf")):
         glb = os.path.join(out, "refus_impression.glb")
         code, _ = command(exe, args.timeout, "--glb", glb, *options)
         check("%s %s : refus" % (GRAMMAR, " ".join(options)), code == 2 and not os.path.exists(glb), "code %s" % code)
+    glb = os.path.join(out, "3mf_impossible.glb")
+    code, _ = command(exe, args.timeout, "--glb", glb, "--stl", smooth, "--3mf", os.path.join(out, "absent", "z.3mf"))
+    check("%s --3mf dans un dossier absent : refus, ni GLB ni STL" % GRAMMAR, code == 1 and not os.path.exists(glb) and not os.path.exists(smooth), "code %s" % code)
+    if os.name == "nt":
+        glb, begun = os.path.join(out, "3mf_interrompu.glb"), os.path.join(out, "interrompu.3mf")
+        code, _ = interrupted_write(begun, lambda: command(exe, args.timeout, "--glb", glb, "--stl", smooth, "--3mf", begun))
+        left = [os.path.basename(f) for f in (glb, smooth, begun) if os.path.exists(f)]
+        check("%s --3mf interrompu en route : refus, aucun fichier" % GRAMMAR, code == 1 and not left, "code %s, restent %s" % (code, left))
     glb = os.path.join(out, "stl_impossible.glb")
     code, _ = command(exe, args.timeout, "--glb", glb, "--stl", os.path.join(out, "absent", "z.stl"))
     check("%s --stl dans un dossier absent : refus, aucun GLB" % GRAMMAR, code == 1 and not os.path.exists(glb), "code %s" % code)

@@ -1,12 +1,13 @@
 // Export d'un edifice roman pour l'impression 3D (cgarchi/romanesque_print.h).
 //
 //   la forme, son maillage affiche et son erreur ne changent pas ;
-//   le STL porte la piece en mm a l'echelle, le GLB l'edifice en vraie grandeur ;
+//   le STL porte la piece en mm a l'echelle, le GLB l'edifice en vraie grandeur, le 3MF la piece et ses matieres ;
 //   sans relief, la geometrie exportee est celle affichee ;
 //   refus : reglages, echelle, detail minimal, aucun toit de tuiles.
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -30,6 +31,9 @@
 
 #include "../src/cgmesh/mesh.h"
 #include "../src/cgmesh/mesh_io.h"
+#include "../src/cgmesh/vmeshes.h"
+#include "../src/cgmesh/vmeshes_io.h"
+#include "../src/cgmesh/zip_manager.h"
 
 namespace sg = cgarchi::shape_grammar;
 using cgarchi::BuildPrintFile;
@@ -161,6 +165,7 @@ void RefusesWithoutTouchingTheShape (float tooWideApse)
 			o.sizes.scale = scale;
 			EXPECT_THROW (BuildPrintFile (shape, PrintFormat::Stl, o, "x"), std::invalid_argument) << scale;
 			EXPECT_THROW (BuildPrintFile (shape, PrintFormat::Glb, o, "x"), std::invalid_argument) << scale;
+			EXPECT_THROW (BuildPrintFile (shape, PrintFormat::ThreeMf, o, "x"), std::invalid_argument) << scale;
 		}
 	for (const double detail : {0.0, 0.009, 2.1, 1.0, nan})   // 1 mm au 1/100 : plus que la demi-largeur d'un couvrant
 	{
@@ -219,6 +224,161 @@ TEST (TEST_cgarchi_romanesque_print, stones_are_exported_with_or_without_tiles)
 		EXPECT_THROW (BuildPrintFile (shape, PrintFormat::Stl, o, "x"), std::invalid_argument);
 	}
 	EXPECT_TRUE (before == StateOf (shape));
+}
+
+namespace
+{
+
+using Labels = std::vector<std::string>;
+
+// Le 3MF de `shape` : meme piece que le STL, une matiere par couleur, un objet par matiere principale.
+template <class Shape>
+void ExportsItsMatters (const Labels &objects, const Labels &painted)
+{
+	Shape shape;
+	auto settings = shape.GetSettings ();
+	settings.materials = 2;   // textures : les couleurs unies les remplacent
+	shape.SetSettings (settings);
+	shape.Regenerate ();
+	const auto before = StateOf (shape);
+	PrintOptions o;
+	o.stones = true;
+	const cgarchi::PrintFile stl = BuildPrintFile (shape, PrintFormat::Stl, o, "piece");
+	const cgarchi::PrintFile file = BuildPrintFile (shape, PrintFormat::ThreeMf, o, "piece");
+	EXPECT_TRUE (before == StateOf (shape));
+	EXPECT_TRUE (stl.matters.empty ());
+	EXPECT_EQ (file.triangles, stl.triangles);
+	EXPECT_EQ (file.extentMm, stl.extentMm);
+	EXPECT_EQ (file.bytes.substr (0, 4), std::string ("PK\x03\x04"));
+	EXPECT_LT (file.bytes.size () * 5, stl.bytes.size ());
+	Labels withObject, without;
+	std::size_t triangles = 0, inObjects = 0;
+	for (const cgarchi::PrintMatter &m : file.matters)
+	{
+		EXPECT_GT (m.triangles, 0u) << m.label;
+		EXPECT_EQ (m.pieces == 0, m.objectTriangles == 0) << m.label;
+		(m.pieces > 0 ? withObject : without).push_back (m.label);
+		triangles += m.triangles;
+		inObjects += m.objectTriangles;
+	}
+	EXPECT_EQ (withObject, objects);
+	EXPECT_EQ (without, painted);
+	EXPECT_EQ (triangles, stl.triangles);
+	EXPECT_EQ (inObjects, stl.triangles);
+
+#ifdef CG_HAS_LIB3MF
+	{
+		std::ofstream out ("tu_print.3mf", std::ios::binary);
+		out.write (file.bytes.data (), static_cast<std::streamsize> (file.bytes.size ()));
+	}
+	VMeshes read;
+	ASSERT_TRUE (VMeshesIO::load (read, "tu_print.3mf"));
+	std::remove ("tu_print.3mf");
+	ASSERT_EQ (read.GetMeshes ().size (), objects.size ());
+	std::size_t i = 0;
+	std::array<double, 3> lo {1e30, 1e30, 1e30}, hi {-1e30, -1e30, -1e30};
+	for (const cgarchi::PrintMatter &m : file.matters)
+		if (m.pieces > 0)
+		{
+			const Mesh &mesh = *read.GetMeshes ()[i++];
+			EXPECT_EQ (mesh.GetNFaces (), m.objectTriangles) << m.label;
+			for (std::size_t k = 0; k < mesh.GetVertices ().size (); ++k)
+			{
+				lo[k % 3] = std::min (lo[k % 3], double (mesh.GetVertices ()[k]));
+				hi[k % 3] = std::max (hi[k % 3], double (mesh.GetVertices ()[k]));
+			}
+		}
+	for (int k = 0; k < 3; ++k)
+	{
+		EXPECT_EQ (lo[k], 0.0);
+		EXPECT_NEAR (hi[k], stl.extentMm[k], 1e-4);
+	}
+#endif
+}
+
+} // namespace
+
+TEST (TEST_cgarchi_romanesque_print, the_church_3mf_has_an_object_per_matter)
+{
+	ExportsItsMatters<Church> ({"Dallage", "Moellon", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e", "Verre", "Fer", "Bronze"}, {"Enduit"});
+}
+TEST (TEST_cgarchi_romanesque_print, the_basilica_3mf_has_an_object_per_matter)
+{
+	ExportsItsMatters<Basilica> ({"Dallage", "Moellon", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e"}, {"Enduit"});
+}
+
+// Sans matieres : un seul objet, et la meme piece que le STL.
+TEST (TEST_cgarchi_romanesque_print, a_3mf_without_matters_has_one_object)
+{
+	Church shape;
+	Church::Settings s = shape.GetSettings ();
+	s.materials = 1;
+	shape.SetSettings (s);
+	const cgarchi::PrintFile file = BuildPrintFile (shape, PrintFormat::ThreeMf, {}, "x");
+	ASSERT_EQ (file.matters.size (), 1u);
+	EXPECT_EQ (file.matters[0].name, "");
+	EXPECT_EQ (file.matters[0].label, "Sans mati\xC3\xA8re");
+	EXPECT_EQ (file.matters[0].triangles, file.triangles);
+	EXPECT_EQ (file.matters[0].objectTriangles, file.triangles);
+	EXPECT_TRUE (file.bytes == BuildPrintFile (shape, PrintFormat::ThreeMf, {}, "x").bytes);
+}
+
+// Au-dela de 4 Go, le motif nomme la limite du format, et non la memoire.
+TEST (TEST_cgarchi_romanesque_print, a_3mf_beyond_the_format_says_so)
+{
+	struct Endless : cgarchi::RomanesquePrintable
+	{
+		cgarchi::RomanesqueDerivation DeriveForPrint (const PrintOptions &) const override { throw ZipManager::TooLarge ("archive"); }
+	};
+	PrintOptions o;
+	const std::string limit = "3MF de plus de 4 Go une fois decompresse, limite de ce format : ", remedy = "augmenter le detail minimal ou reduire les segments";
+	for (const bool stones : {false, true})
+	{
+		o.stones = stones;
+		try { BuildPrintFile (Endless (), PrintFormat::ThreeMf, o, "x"); ADD_FAILURE (); }
+		catch (const cgarchi::PrintTooLarge &e) { EXPECT_EQ (e.what (), limit + (stones ? "retirer le relief des pierres, " : "") + remedy); }
+	}
+}
+
+// PR-28 : la tuile l'emporte, puis la plus grande aire, l'enduit en dernier.
+TEST (TEST_cgarchi_romanesque_print, the_main_matter_of_a_piece)
+{
+	// Une boite de 1 x 1 x 10 m : deux bouts de 1 m2, quatre flancs de 10.
+	const auto tree = sg::LoadRomanGrammar ("grammar essai/v2\nuses roman\naxiom A\nA --> roman.boite(\"moellon\") {\nx0 = 0 m\nx1 = 1 m\ny0 = 0 m\ny1 = 1 m\nz0 = 0 m\nz1 = 10 m\n}\n", "essai");
+	const cgarchi::RomanesqueDerivation d = cgarchi::DeriveRomanesque (tree, {});
+	ASSERT_EQ (d.parts.size (), 1u);
+	Mesh &mesh = *d.mesh;
+	const std::map<std::string, std::pair<const char *, const char *>> cases = {
+		// objet attendu : (matiere des flancs, matiere des bouts)
+		{"Moellon", {"moellon", "bois"}}, {"Bois", {"enduit", "bois"}}, {"Tuile", {"moellon", "tuile"}}, {"Enduit", {"enduit", "enduit"}}};
+	const cgarchi::classical::MaterialPalette palette = cgarchi::romanesque::MatterPalette ();
+	unsigned id = 100;
+	for (const auto &[expected, matters] : cases)
+	{
+		std::map<std::string, unsigned> ids;
+		for (const std::string name : {matters.first, matters.second})
+			if (ids.count (name) == 0)
+			{
+				ids[name] = mesh.GetMaterialId (name) >= 0 ? static_cast<unsigned> (mesh.GetMaterialId (name)) : id++;
+				if (mesh.GetMaterialId (name) < 0)
+				{
+					std::unique_ptr<Material> material = palette.at (name) ();
+					material->SetName (name);
+					mesh.SetMaterial (ids[name], material.release ());
+				}
+			}
+		for (unsigned f = 0; f < mesh.GetNFaces (); ++f)
+		{
+			const auto z = [&] (unsigned k) { return mesh.GetVertices ()[3 * static_cast<std::size_t> (mesh.FaceAt (f)->GetVertex (k)) + 2]; };
+			mesh.SetFaceMaterialId (f, ids[z (0) == z (1) && z (1) == z (2) ? matters.second : matters.first]);
+		}
+		const cgarchi::ThreeMfFile file = cgarchi::BuildThreeMf (mesh, d.parts, "x");
+		Labels objects;
+		for (const cgarchi::PrintMatter &m : file.matters)
+			if (m.pieces > 0)
+				objects.push_back (m.label);
+		EXPECT_EQ (objects, Labels {expected}) << matters.first << ", bouts : " << matters.second;
+	}
 }
 
 TEST (TEST_cgarchi_romanesque_print, the_church_refuses_and_is_left_alone) { RefusesWithoutTouchingTheShape<Church> (5.9f); }

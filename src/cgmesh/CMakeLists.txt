@@ -83,10 +83,11 @@ if (EMSCRIPTEN)
         # Requiert contour_ops.cpp, declare plus bas.
         ${PROJECT_SOURCE_DIR}/print_validation.cpp
         ${PROJECT_SOURCE_DIR}/print_validation_json.cpp   # print-constraints/v1, print-report/v1 (nlohmann)
-        # Conteneur ZIP generique (entrees non compressees) : livre l'OBJ et son
-        # .mtl en un seul fichier, et servira au 3MF. Aucune dependance -- zlib
-        # n'est pas requis pour du "stored".
+        # Conteneur ZIP generique : livre l'OBJ et son .mtl en un seul fichier, et
+        # porte le 3MF. Aucune dependance : deflate.cpp comprime sans zlib.
         ${PROJECT_SOURCE_DIR}/zip_manager.cpp
+        ${PROJECT_SOURCE_DIR}/deflate.cpp
+        ${PROJECT_SOURCE_DIR}/mesh_io_3mf.cpp
         # Ecrivain GLB (glTF binaire) + l'unite qui porte l'implementation de
         # tinygltf. vmeshes_io.cpp, qui la portait, reste EXCLU d'ici : il tire le
         # lecteur 3DS, stb_image et windows.h. Sans tinygltf_impl.cpp, mesh_io_gltf

@@ -398,7 +398,7 @@ générique et n'a pas été réécrit, seulement déplacé.
 | `js/viewer.js` | o3dv, capture du mesh three.js, remplacement de géométrie **en place** |
 | `js/panel.js` | panneau piloté par `getParams`/`setParam` |
 | `js/exporters.js` | OBJ / GLB / STL |
-| `js/print_export.js` | export pour impression 3D des pages église et basilique, relief des tuiles et des pierres (binding `exportPrint`) ; fonctions pures contrôlées par `cgwasm/tools/check_print_page.mjs` |
+| `js/print_export.js` | export pour impression 3D des pages église et basilique, relief des tuiles et des pierres, STL, GLB ou 3MF (binding `exportPrint`) ; fonctions pures contrôlées par `cgwasm/tools/check_print_page.mjs` |
 | `js/shell.js` | injecte le chrome du panneau, possède la forme courante, coalescing rAF |
 | `js/pages/*.js` | ~40 lignes par page : ses seuls contrôles propres |
 

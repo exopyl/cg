@@ -35,7 +35,8 @@ DLL qu'importe cgmesh (OpenNURBS, lib3mf, OCCT) sont copiées à côté.
 | `monument hephaistos\|ares\|parthenon --glb <chemin.glb> [--view <vue>] [--exterieur]` | Monument embarqué en GLB millimétrique, coloré par `<vue>` ; `--exterieur` omet la cella et ce qui en dépend ; `--out` est accepté pour `--glb` |
 
 Impression 3D, avec `grammar` : `--stl <chemin.stl>` écrit, en plus du GLB ou sans lui, un STL binaire en millimètres
-à l'échelle 1/`--print-scale` (100 par défaut) ; `--print-relief` donne aux deux grammaires romanes la géométrie de leurs
+à l'échelle 1/`--print-scale` (100 par défaut), `--3mf <chemin.3mf>` la même pièce avec une couleur par matière et un objet par
+matière principale (l'enduit, seulement peint, n'en a pas ; pièces closes seulement : le temple dorique est refusé) ; `--print-relief` donne aux deux grammaires romanes la géométrie de leurs
 tuiles (`tuiles`), de leurs moellons et pierres de taille (`pierres`) ou des deux (`tout`), pour un détail imprimé d'au moins
 `--min-detail` mm (0,2 par défaut). Options, cotes et limites :
 `src/cgarchi/docs/romanesque_print_relief.md`.

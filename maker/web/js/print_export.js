@@ -8,7 +8,7 @@
 
 import { exportFailed, exportVerdict, safeName, saveBlob } from "./exporters.js";
 
-const TYPES = { stl: "model/stl", glb: "model/gltf-binary" };
+const TYPES = { stl: "model/stl", glb: "model/gltf-binary", "3mf": "model/3mf" };
 
 // Bornes de PrintReliefOptions (romanesque_print_relief.h).
 // `whole` : un point ou une virgule devant trois chiffres y serait pris pour un separateur de milliers.
@@ -39,7 +39,7 @@ export function readNumber(text, { label, min, max, unit, example, whole }) {
 // ni virgule decimale pour la console. Ceux des grammaires, qui citent le fichier et la ligne, restent tels quels.
 const ACCENTS = {
   Echelle: "Échelle", detail: "détail", reduire: "réduire", memoire: "mémoire", ecriture: "écriture", ecrire: "écrire",
-  matiere: "matière", acces: "accès",
+  matiere: "matière", acces: "accès", decompresse: "décompressé",
 };
 export function accented(motif) {
   if (motif.startsWith("réglages refusés")) return motif;
@@ -49,10 +49,10 @@ export function accented(motif) {
 // Valeur de `relief` du binding exportPrint.
 export const reliefKind = (tiles, stones) => (tiles ? (stones ? "tout" : "tuiles") : stones ? "pierres" : "aucun");
 
-// Le module rend le relief qu'il a applique. Un autre, ou aucun : il n'est pas du meme age que la page, et son
-// fichier, ou son motif, ne repond pas a la demande. Rend le motif, ou null.
-export function staleRelief(res, asked) {
-  if (res.relief === asked) return null;
+// Le module rend le relief qu'il a applique. Un autre, ou aucun, ou un format de la page qu'il ne connait pas : il n'est
+// pas du meme age qu'elle, et son fichier, ou son motif, ne repond pas a la demande. Rend le motif, ou null.
+export function staleModule(res, asked) {
+  if (res.relief === asked && !(res.refused ?? "").startsWith("format inconnu")) return null;
   return "le module WebAssembly n'est pas de la même version que cette page. " +
          "Rechargez avec Ctrl+Shift+R, ou relancez cgwasm\\build.ps1.";
 }
@@ -66,6 +66,15 @@ export function describeStones(stones) {
   const text = `${french(stones.count)} pierres, saillie de ${size(stones.reliefMm)} mm, joints des moellons de ${size(stones.jointMm)} mm` +
                (stones.jointWidened ? ", élargis au détail minimal" : "");
   return stones.reliefBounded ? `${text}. Attention : saillie plus fine que le détail minimal, les pierres risquent de ne pas s'imprimer` : text;
+}
+
+// Compte rendu des matieres d'un 3MF ; vide pour un autre format.
+export function describeMatters(matters) {
+  if (!matters) return "";
+  if (matters.length === 1 && matters[0].name === "") return "sans matières (Materials à No) : un seul objet, gris";
+  const list = matters.map((m) => `${m.label} ${french(m.triangles)}`).join(", ");
+  const painted = matters.filter((m) => m.pieces === 0).map((m) => m.label);
+  return `triangles par matière : ${list}` + (painted.length ? ` (sans objet propre : ${painted.join(", ")})` : "");
 }
 
 // Rend la main au navigateur le temps d'une image. Un onglet masque ne peint pas : le delai suffit.
@@ -90,11 +99,12 @@ export function mountPrintExport(ctx) {
     <div class="btnrow">
       <button id="printStlBtn">STL</button>
       <button id="printGlbBtn">GLB</button>
+      <button id="print3mfBtn">3MF</button>
     </div>
     <div id="printResult" class="stats" role="status"></div>
     <p class="hint-sm">Tuiles et pierres des murs deviennent de la géométrie, dans le fichier seulement. STL : pièce en
       millimètres, à l'échelle choisie. GLB : édifice en vraie grandeur, en mètres ; l'échelle n'y règle que la
-      finesse du relief. Détail minimal : le plus petit relief que l'imprimante rend.</p>
+      finesse du relief. 3MF : comme le STL, en couleurs unies ; chaque élément est rangé dans l'objet de sa matière principale, et l'enduit, seulement peint sur les murs, n'a pas d'objet à lui. Détail minimal : le plus petit relief que l'imprimante rend.</p>
     <p class="hint-sm">Aux petites échelles, vitrages et ferrures sont trop fins pour être imprimés :
       <code>Glazing</code> à <code>No</code> et <code>Door leaves</code> à <code>None</code> les retirent.
       Le modèle est fait de volumes qui se pénètrent : le logiciel d'impression doit les réunir.</p>`;
@@ -102,7 +112,7 @@ export function mountPrintExport(ctx) {
 
   const field = (id) => group.querySelector(id);
   const tiles = field("#printRelief"), stones = field("#printStones"), scale = field("#printScale"), detail = field("#printDetail");
-  const buttons = { stl: field("#printStlBtn"), glb: field("#printGlbBtn") };
+  const buttons = { stl: field("#printStlBtn"), glb: field("#printGlbBtn"), "3mf": field("#print3mfBtn") };
   const result = field("#printResult");
 
   const show = (text, isError = false) => {
@@ -149,7 +159,7 @@ export function mountPrintExport(ctx) {
     let res;
     try {
       res = ctx.Module.exportPrint(ctx.currentId(), base, format, relief, n, mm);
-      const stale = staleRelief(res, relief);
+      const stale = staleModule(res, relief);
       if (stale) res = { refused: stale };
     } catch (e) {
       res = exportFailed(e);
@@ -164,7 +174,8 @@ export function mountPrintExport(ctx) {
     saveBlob(new Blob([res.bytes], { type: TYPES[format] }), name);
     show(`${name} : ${french(res.triangles)} triangles · ${french(res.bytes.length / 1e6, 1)} Mo · ` +
          `imprimé au 1/${n.toLocaleString("fr-FR")} : ${res.extentMm.map((x) => french(x, 1)).join(" × ")} mm` +
-         (res.stones ? ` · ${describeStones(res.stones)}` : ""));
+         (res.stones ? ` · ${describeStones(res.stones)}` : "") +
+         (res.matters ? ` · ${describeMatters(res.matters)}` : ""));
   }
 
   for (const [format, button] of Object.entries(buttons))

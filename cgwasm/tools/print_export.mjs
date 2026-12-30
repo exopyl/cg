@@ -10,10 +10,13 @@
 //   - booléen à la place du mot, comme le donne une page d'une autre version : refus qui le dit, jamais un fichier ;
 //   - GLB : vraie grandeur, en mètres une fois lu, triangles du STL, matériaux et images du GLB
 //     ordinaire ;
+//   - 3MF : three_mf.mjs, triangles du STL, une matière par couleur ; sans matières, un seul objet ;
 //   - refus : motif, aucun octet, aucune exception ;
 //   - exports ordinaires et maillage affiché inchangés après un export, mémoire rendue.
 //
 // Chaque détecteur est appliqué à un fichier altéré, qu'il doit refuser.
+
+import { threeMfFailures } from "./three_mf.mjs";
 
 const REFUSALS = [
   // [libellé, format, relief, échelle, détail, motif attendu]
@@ -28,6 +31,8 @@ const REFUSALS = [
   ["détail nul, pierres", "stl", "pierres", 100, 0, /pierres.*detail/],
   ["joints de plus de 40 mm", "stl", "pierres", 100, 0.401, /^Relief des pierres : .*tiers des murs/],
   ["joints de plus de 40 mm, avec les tuiles", "glb", "tout", 300, 0.2, /^Relief des pierres : .*tiers des murs/],
+  ["échelle nulle, 3MF", "3mf", "tuiles", 0, 0.2, /1000/],
+  ["joints de plus de 40 mm, 3MF", "3mf", "tout", 300, 0.2, /^Relief des pierres : .*tiers des murs/],
   ["format inconnu", "ply", "tuiles", 100, 0.2, /format/],
   ["relief inconnu", "stl", "briques", 100, 0.2, /relief inconnu : « briques »/],
   ["relief vide", "stl", "", 100, 0.2, /relief inconnu/],
@@ -167,6 +172,23 @@ export function printExportFailures(Module, name, tooWideApse) {
     if (!(Math.abs(2 * half.extentMm[k] - bare.extentMm[k]) < 1e-2)) failures.push(`${name} : dimension ${k} au 1/200`);
     if (!metres || !(Math.abs(metres[k] * 10 - tiled.extentMm[k]) < 1e-2)) failures.push(`${name}, GLB : dimension ${k} de ${metres?.[k]} m`);
   }
+
+  const packed = print("3mf", "tout", 100, 0.2), plainPacked = print("3mf", "aucun", 100, 0.2);
+  for (const [label, r, stl, soup] of [["3MF tout", packed, both, null], ["3MF sans relief", plainPacked, bare, bare.bytes]]) {
+    if (r.thrown || r.refused !== undefined) { failures.push(`${name}, ${label} : ${r.thrown ?? r.refused}`); continue; }
+    if (r.triangles !== stl.triangles || r.extentMm.join() !== stl.extentMm.join()) failures.push(`${name}, ${label} : autre pièce que le STL`);
+    failures.push(...threeMfFailures(`${name}, ${label}`, r.bytes, r, soup));
+    if (!(r.bytes.length < stl.bytes.length / 5)) failures.push(`${name}, ${label} : ${r.bytes.length} octets, mal comprimé`);
+    // Matières du GLB, une couleur chacune.
+    const names = r.matters.map((m) => m.name).sort().join();
+    if (names !== shown.matters.map((m) => m.split(":")[0]).sort().join()) failures.push(`${name}, ${label} : matières ${names}`);
+  }
+  if (both.matters !== undefined || bothGlb.matters !== undefined) failures.push(`${name} : matières annoncées hors du 3MF`);
+  Module.setParam(id, "Materials", 1);
+  const grey = print("3mf", "aucun", 100, 0.2);
+  if (grey.matters?.length !== 1 || grey.matters[0].name !== "") failures.push(`${name}, 3MF sans matières : ${JSON.stringify(grey.matters)}`);
+  else failures.push(...threeMfFailures(`${name}, 3MF sans matières`, grey.bytes, grey, null));
+  Module.setParam(id, "Materials", 2);
 
   // Fichiers altérés : un triangle de moins, une dimension fausse, l'ordre des sommets ou une normale inversés.
   const cut = tiled.bytes.slice(0, tiled.bytes.length - 50);

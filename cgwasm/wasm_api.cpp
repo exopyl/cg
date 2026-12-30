@@ -20,7 +20,7 @@
 //                                 aretes vives et normales (BuildCreaseSplitMesh)
 //   releaseMeshDataCreased()   -> rend au tas les tampons de meshDataCreased
 //   exportPrint(id, base, format, relief, scale, minDetail)
-//                              -> edifice roman pour l'impression 3D, STL ou GLB, tuiles et pierres
+//                              -> edifice roman pour l'impression 3D, STL, GLB ou 3MF, tuiles et pierres
 //                                 en geometrie ; forme et maillage affiche inchanges
 //   heapSizeBytes()            -> taille du tas WebAssembly, en octets
 //   heapUsedBytes()            -> octets alloues dans le tas (mallinfo)
@@ -775,15 +775,17 @@ emscripten::val exportGlb(int id, const std::string& base)
 }
 
 // Export d'un edifice roman pour l'impression 3D (cgarchi/romanesque_print.h), construit au clic
-// puis libere : { name, bytes, triangles, extentMm [, relief] [, stones] [, refused] }
+// puis libere : { name, bytes, triangles, extentMm [, relief] [, stones] [, matters] [, refused] }
 //   format    : "stl" (piece imprimee, en mm, au 1/scale) | "glb" (vraie grandeur, en metres)
+//               | "3mf" (comme le STL, une couleur par matiere)
 //   relief    : "aucun" | "tuiles" | "pierres" | "tout", mis en geometrie pour un detail imprime d'au moins
 //               minDetail mm. La reponse rend la valeur appliquee, meme sur un refus ; elle manque si la valeur est
 //               inconnue. La page y reconnait un module d'un autre age qu'elle ; une valeur qui n'est pas un texte vient
 //               d'une page d'un autre age que le module, et est refusee.
 //   stones    : { count, reliefMm, reliefBounded, jointMm, jointWidened }, cotes imprimees (StoneReliefSizes)
+//   matters   : 3mf seul, [{ name, label, triangles, pieces, objectTriangles }] (PrintMatter), dans l'ordre du fichier
 //   bytes     : Uint8Array COPIE dans le tas JS ; vide si refuse
-//   extentMm  : dimensions de la piece imprimee au 1/scale, dans les deux formats
+//   extentMm  : dimensions de la piece imprimee au 1/scale, dans tous les formats
 //   refused   : motif, en francais. Aucune exception C++ n'en sort.
 // Lit les reglages de la forme sans la regenerer.
 emscripten::val exportPrint(int id, const std::string& base, const std::string& format, const emscripten::val& kind,
@@ -816,7 +818,7 @@ emscripten::val exportPrint(int id, const std::string& base, const std::string& 
     const auto* shape = dynamic_cast<const cgarchi::RomanesquePrintable*>(find(id));
     if (!shape)
         refused = "cette forme n'a pas d'export pour l'impression 3D";
-    else if (format != "stl" && format != "glb")
+    else if (format != "stl" && format != "glb" && format != "3mf")
         refused = "format inconnu : " + format;
     else if (!worded)
         refused = "cette page n'est pas de la même version que le module WebAssembly. Rechargez avec Ctrl+Shift+R";
@@ -827,7 +829,8 @@ emscripten::val exportPrint(int id, const std::string& base, const std::string& 
         try
         {
             const cgarchi::PrintFile file = cgarchi::BuildPrintFile(
-                *shape, format == "stl" ? cgarchi::PrintFormat::Stl : cgarchi::PrintFormat::Glb, options, safe);
+                *shape, format == "stl" ? cgarchi::PrintFormat::Stl : format == "glb" ? cgarchi::PrintFormat::Glb : cgarchi::PrintFormat::ThreeMf,
+                options, safe);
             val extent = val::array();
             for (double x : file.extentMm) extent.call<void>("push", x);
             bytes = val::global("Uint8Array").new_(file.bytes.size());
@@ -844,6 +847,21 @@ emscripten::val exportPrint(int id, const std::string& base, const std::string& 
                 stones.set("jointMm", sizes.rubbleJoint * 1000.0 / scale);
                 stones.set("jointWidened", sizes.jointWidened);
                 out.set("stones", stones);
+            }
+            if (!file.matters.empty())
+            {
+                val matters = val::array();
+                for (const cgarchi::PrintMatter& m : file.matters)
+                {
+                    val matter = val::object();
+                    matter.set("name", m.name);
+                    matter.set("label", m.label);
+                    matter.set("triangles", static_cast<double>(m.triangles));
+                    matter.set("pieces", static_cast<double>(m.pieces));
+                    matter.set("objectTriangles", static_cast<double>(m.objectTriangles));
+                    matters.call<void>("push", matter);
+                }
+                out.set("matters", matters);
             }
         }
         catch (const cgarchi::shape_grammar::GrammarError& e)
