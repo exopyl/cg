@@ -185,6 +185,18 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "que sur une zone exterieure Offset, Outer floor que sur Arc. Une tete "
 		  "trilobee trop etroite retombe sur le plein cintre, des ecoincons trop "
 		  "petits restent aveugles (FeatureDropped, Warnings ())" },
+		{ "shape.gothic.church", "Eglise gothique",
+		  SHAPE_CAVEAT_COMMON " Derivee de la grammaire embarquee gothic-church/v2, "
+		  "en metres : nef et bas-cotes voutes d'ogives, arcs-boutants, abside a cinq "
+		  "pans, charpentes, sans transept ni tours. Les hauteurs sont des parts de la "
+		  "largeur ou de la hauteur de la nef. Le produit des bornes admet des "
+		  "combinaisons que la grammaire refuse (voute du bas-cote plus haute que le "
+		  "sol du triforium, triforium trop bas pour son arcature, culees plus "
+		  "longues que les contreforts) : la generation rend alors un maillage VIDE "
+		  "(LastError), pas une exception. Pieces fermees qui se penetrent, sans "
+		  "union ; 108 832 faces par defaut, 208 384 a neuf travees et 64 segments. "
+		  "Glazing : vitrages et barlotieres, a No par defaut. Lancets : une fenetre "
+		  "trop etroite en garde moins, ou aucune" },
 		{ "shape.classical.column", "Colonne classique (Vignole)",
 		  SHAPE_CAVEAT_COMMON " Les donnees des cinq ordres sont embarquees ; une "
 		  "generation en echec rend un maillage VIDE (LastError), pas une "

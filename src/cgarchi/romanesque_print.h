@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -38,6 +39,7 @@ struct RomanesqueDerivation
 	std::vector<cg3mf::Part> parts;   // une par piece
 	std::optional<shape_grammar::TileReliefReport>  relief;
 	std::optional<shape_grammar::StoneReliefReport> stones;
+	std::vector<std::string> notes;   // ce que l'export pour l'impression a retire ou change, une phrase par ecart
 };
 
 struct PrintOptions
@@ -48,9 +50,9 @@ struct PrintOptions
 };
 
 // Derive `grammar` (de pieces a etiquette RomanPiece : bibliotheques `roman` et `gothique`), pose ses materiaux et, si `print` n'est pas nul, les reliefs qu'il
-// demande. Leve GrammarError ; std::invalid_argument si un relief est refuse ou n'a rien a couvrir.
+// demande. `inspect` voit les pieces, reliefs compris, avant leur maillage. Leve GrammarError ; std::invalid_argument si un relief est refuse ou n'a rien a couvrir.
 RomanesqueDerivation DeriveRomanesque (const std::shared_ptr<const shape_grammar::GrammarTree> &grammar, const shape_grammar::GrammarParameters &params,
-                                       const PrintOptions *print = nullptr);
+                                       const PrintOptions *print = nullptr, const std::function<void (const shape_grammar::MeshSink &)> &inspect = {});
 
 // Remplace les pieces de `sink` par les memes avec les reliefs que demande `print`, les tuiles d'abord ; `relief` et `stones` de
 // `into` en recoivent le compte. Leve comme DeriveRomanesque.
@@ -92,6 +94,7 @@ struct PrintFile
 	std::optional<shape_grammar::TileReliefReport>  relief;
 	std::optional<shape_grammar::StoneReliefReport> stones;
 	std::vector<PrintMatter> matters;   // 3MF seul
+	std::vector<std::string> notes;     // de RomanesqueDerivation
 };
 
 // Le modele ne tient pas dans la memoire disponible, ou dans le format ; what () dit comment l'alleger.

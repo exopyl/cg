@@ -65,9 +65,9 @@ catalogues et leur sérialisation.
   de la grammaire embarquée `romanesque-basilica/v2` (`data/grammar_romanesque_basilica.grammar`, même bibliothèque
   `roman`), en mètres ; trente-trois réglages, ceux de la grammaire, dont la charpente, les tuiles faîtières, et, absents par défaut, le même décor de pierre, hors celui du portail, les vantaux et les vitrages ; refus et matières comme ceux de l'église.
   Conventions, contrôles et limites : `docs/romanesque_basilica_implementation.md` ;
-- **église gothique**, gros œuvre seul et hors catalogue : grammaire embarquée `gothic-church/v2` (`data/grammar_gothic_church.grammar`,
+- **église gothique au catalogue** : « Gothic Church » (`parameterized_gothic_church.h`, `shape.gothic.church`), gros œuvre, supports, triforium, voûtes d'ogives, remplages et charpentes : grammaire embarquée `gothic-church/v2` (`data/grammar_gothic_church.grammar`,
   bibliothèques `roman` et `gothique`, `shape_grammar_gothic.h`), en mètres ; nef à grandes arcades, bas-côtés sous appentis, abside à cinq pans,
-  arcs-boutants, toits d'ardoise ; vingt réglages, refus motivés. Arc brisé et dalle percée : `gothic_arc.h`, `gothic_plate.h`. Se dérive par `cgarchi-cli grammar`.
+  piles cantonnées, faisceaux de colonnettes, voûtes de la nef, des bas-côtés et de l'abside, arcature du triforium, arcs-boutants, toits d'ardoise, fenêtres à deux ou quatre lancettes et œil rond, vitrages en option, charpentes de la nef, de l'abside et des bas-côtés (`charpente=non` les retire) ; vingt-trois réglages, refus motivés. Arc brisé, dalle percée, supports, voûtes et remplages : `gothic_arc.h`, `gothic_plate.h`, `gothic_support.h`, `gothic_vault.h`, `gothic_tracery.h`. Se dérive aussi par `cgarchi-cli grammar`. Pièce imprimée : `gothic_church_print.h` retire vitrages et charpente, épaissit les voûtains et le toit de la nef, et annonce chaque écart.
   Plan, conventions, contrôles et limites : `docs/gothic_church_plan.md` ;
 - **export pour l'impression 3D** des deux formes romanes (`romanesque_print.h`, `romanesque_tile_relief.h`, `romanesque_stone_relief.h`) : tuiles et pierres en géométrie, STL ou 3MF (une couleur
   par matière) à l'échelle, ou GLB, sans toucher au maillage affiché ; `cgarchi-cli grammar` et `maker`. `docs/romanesque_print_relief.md` ;

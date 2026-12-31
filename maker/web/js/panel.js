@@ -9,7 +9,9 @@
 
 // Peuple `paramsEl` avec les widgets de l'objet `objId`. `onChange` est appele
 // apres chaque ecriture ; c'est au shell d'y planifier le re-rendu.
-export function buildPanel(Module, paramsEl, objId, onChange) {
+// `labels` : identifiant -> { label, choices, section }, textes affiches a la place de ceux du module ; `section` titre le groupe
+// que ce parametre ouvre. Un identifiant absent garde les siens.
+export function buildPanel(Module, paramsEl, objId, onChange, labels = {}) {
   paramsEl.innerHTML = "";
   const params = JSON.parse(Module.getParams(objId));
 
@@ -26,7 +28,15 @@ export function buildPanel(Module, paramsEl, objId, onChange) {
     for (const r of refreshers) r(cur);
   };
 
-  for (const p of params) {
+  for (const raw of params) {
+    const { label = raw.name, choices = raw.choices, section } = labels[raw.id] ?? {};
+    const p = { ...raw, name: label, choices };
+    if (section) {
+      const title = document.createElement("div");
+      title.className = "lbl param-section";
+      title.textContent = section;
+      paramsEl.appendChild(title);
+    }
     paramsEl.appendChild(buildParamWidget(Module, objId, p, onChange, refreshers, refresh));
   }
 }

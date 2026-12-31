@@ -75,6 +75,7 @@
 #include "parameterized_shapes.h"   // IParameterized + formes a ressource
 #include <cgarchi/parameterized_classical.h>   // ParameterizedClassicalColumn, ParameterizedClassicalColonnade (shapeWarnings, shapeError)
 #include <cgarchi/parameterized_greek_temple.h> // ParameterizedGreekTemple (shapeWarnings, shapeError, regenerate)
+#include <cgarchi/parameterized_gothic_church.h>        // ParameterizedGothicChurch (shapeError, regenerate)
 #include <cgarchi/parameterized_romanesque_basilica.h> // ParameterizedRomanesqueBasilica (shapeError)
 #include <cgarchi/parameterized_romanesque_church.h>   // ParameterizedRomanesqueChurch (shapeError)
 #include <cgarchi/romanesque_materials.h>               // FlattenTexturedMatters (exportObj)
@@ -330,10 +331,10 @@ std::string shapeWarnings(int id)
 
 // Message d'echec de la derniere generation de la forme `id` ("" si elle a reussi,
 // ou si la forme ne rend pas d'erreur) : Classical Column, Classical Colonnade,
-// Greek Temple, Tholos, Romanesque Church, Romanesque Basilica, Gothic Rose Window et Gothic Rose Zones capturent l'echec de
+// Greek Temple, Tholos, Romanesque Church, Romanesque Basilica, Gothic Church, Gothic Rose Window et Gothic Rose Zones capturent l'echec de
 // construction et rendent un maillage vide ; ce message en nomme la cause (combinaison
 // absente des donnees de la source, bloc en lacune, refus de la grammaire de la
-// tholos, de l'eglise ou de la basilique, combinaison hors du domaine faisable de la rose).
+// tholos, d'une eglise ou de la basilique, combinaison hors du domaine faisable de la rose).
 std::string shapeError(int id)
 {
     IParameterized* obj = find(id);
@@ -349,6 +350,8 @@ std::string shapeError(int id)
         return church->LastError();
     if (const auto* basilica = dynamic_cast<const cgarchi::ParameterizedRomanesqueBasilica*>(obj))
         return basilica->LastError();
+    if (const auto* gothic = dynamic_cast<const cgarchi::ParameterizedGothicChurch*>(obj))
+        return gothic->LastError();
     if (const auto* rose = dynamic_cast<const cgarchi::ParameterizedGothicRoseBase*>(obj))
         return rose->LastError();
     return std::string();
@@ -774,8 +777,8 @@ emscripten::val exportGlb(int id, const std::string& base)
     return out;
 }
 
-// Export d'un edifice roman pour l'impression 3D (cgarchi/romanesque_print.h), construit au clic
-// puis libere : { name, bytes, triangles, extentMm [, relief] [, stones] [, matters] [, refused] }
+// Export d'un edifice roman ou de l'eglise gothique pour l'impression 3D (cgarchi/romanesque_print.h), construit au clic
+// puis libere : { name, bytes, triangles, extentMm [, relief] [, stones] [, matters] [, notes] [, refused] }
 //   format    : "stl" (piece imprimee, en mm, au 1/scale) | "glb" (vraie grandeur, en metres)
 //               | "3mf" (comme le STL, une couleur par matiere)
 //   relief    : "aucun" | "tuiles" | "pierres" | "tout", mis en geometrie pour un detail imprime d'au moins
@@ -784,6 +787,7 @@ emscripten::val exportGlb(int id, const std::string& base)
 //               d'une page d'un autre age que le module, et est refusee.
 //   stones    : { count, reliefMm, reliefBounded, jointMm, jointWidened }, cotes imprimees (StoneReliefSizes)
 //   matters   : 3mf seul, [{ name, label, triangles, pieces, objectTriangles }] (PrintMatter), dans l'ordre du fichier
+//   notes     : ce que l'export a retire ou change, une phrase par ecart (PrintFile::notes) ; absent s'il n'y en a pas
 //   bytes     : Uint8Array COPIE dans le tas JS ; vide si refuse
 //   extentMm  : dimensions de la piece imprimee au 1/scale, dans tous les formats
 //   refused   : motif, en francais. Aucune exception C++ n'en sort.
@@ -847,6 +851,12 @@ emscripten::val exportPrint(int id, const std::string& base, const std::string& 
                 stones.set("jointMm", sizes.rubbleJoint * 1000.0 / scale);
                 stones.set("jointWidened", sizes.jointWidened);
                 out.set("stones", stones);
+            }
+            if (!file.notes.empty())
+            {
+                val notes = val::array();
+                for (const std::string& note : file.notes) notes.call<void>("push", note);
+                out.set("notes", notes);
             }
             if (!file.matters.empty())
             {
@@ -1251,10 +1261,12 @@ std::string regenerate(int id)
     // porterait le tas au-dela de 1 Gio ; le shell affiche alors par meshData, qui
     // regenere. Temple grec : meme regle, l'Hephaisteion complet depasse le million
     // et demi de faces. Tholos : meme regle, 422 304 faces aux defauts, plus d'un
-    // million et demi a 1024 segments. Aucun des trois n'est construit ici.
+    // million et demi a 1024 segments. Eglise gothique : meme regle, 108 832 faces aux
+    // defauts. Aucun des quatre n'est construit ici.
     if (dynamic_cast<cgarchi::ParameterizedGothicMicroarchitecture*>(obj)) return std::string();
     if (dynamic_cast<cgarchi::ParameterizedGreekTemple*>(obj)) return std::string();
     if (dynamic_cast<cgarchi::ParameterizedTholos*>(obj)) return std::string();
+    if (dynamic_cast<cgarchi::ParameterizedGothicChurch*>(obj)) return std::string();
     obj->Regenerate();
     Mesh* m = meshOf(obj);
     return m ? MeshIO::export_obj_bytes(*m, "model") : std::string();
@@ -1284,7 +1296,7 @@ static std::vector<float>        g_col;
 //
 // Aucun sommet n'est partage entre deux materiaux differents dans les maillages
 // produits par ExtrudedMeshBuilder (blocs de sommets disjoints par Append), donc
-// une couleur par sommet est exacte, sans duplication. Romanesque Church, Romanesque Basilica et Tholos
+// une couleur par sommet est exacte, sans duplication. Romanesque Church, Romanesque Basilica, Gothic Church et Tholos
 // en partagent : leurs matieres se lisent par meshDataCreased, dont les groupes sont
 // exacts.
 bool fillVertexColors(Mesh* m, std::vector<float>& out)

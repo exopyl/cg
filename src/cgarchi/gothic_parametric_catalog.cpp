@@ -3,6 +3,7 @@
 #include <memory>
 
 #include <cgarchi/parameterized_gothic.h>
+#include <cgarchi/parameterized_gothic_church.h>
 #include <cgarchi/parameterized_gothic_rose.h>
 #include <cgarchi/parameterized_gothic_rose_zones.h>
 
@@ -28,7 +29,8 @@ const std::vector<ParametricShapeEntry> &GothicParametricShapes ()
 		{ "shape.gothic.window", "Gothic Window", kCategory, &Make<ParameterizedGothicWindow> },
 		{ "shape.gothic.block", "Gothic Block", kCategory, &Make<ParameterizedGothicBlock> },
 		{ "shape.gothic.rose_window", "Gothic Rose Window", kCategory, &Make<ParameterizedGothicRose> },
-		{ "shape.gothic.rose_zones", "Gothic Rose Zones", kCategory, &Make<ParameterizedGothicRoseZones> }
+		{ "shape.gothic.rose_zones", "Gothic Rose Zones", kCategory, &Make<ParameterizedGothicRoseZones> },
+		{ "shape.gothic.church", "Gothic Church", kCategory, &Make<ParameterizedGothicChurch> }
 	};
 	return entries;
 }

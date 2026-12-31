@@ -29,7 +29,9 @@ const PLACEHOLDER_OBJ = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
 //   creaseAngle : en degres ; affiche avec des sommets dedoubles aux aretes plus
 //                 vives que cet angle (meshDataCreased), unie ou a materiaux ; sans
 //                 lui, meshData et des normales lissees
-export async function createShell({ title, subtitle, view = null, creaseAngle = null }) {
+//   labels      : textes du panneau, par identifiant de parametre (buildPanel)
+//   frenchRefusal : motif de shapeError -> phrase affichee quand un export est refuse
+export async function createShell({ title, subtitle, view = null, creaseAngle = null, labels = {}, frenchRefusal = (motif) => motif }) {
   const panel = el("panel");
   const pageControls = el("pageControls");
 
@@ -245,13 +247,13 @@ export async function createShell({ title, subtitle, view = null, creaseAngle = 
   // Verdict de la garde d'export (OBJ, GLB, STL) : banniere sur refus, maillage
   // non strict ou defaut d'impression ; sinon banniere effacee et etat de
   // l'impression dans la ligne d'etat (reportExportVerdict).
-  // Une forme dont la derniere generation a echoue (shapeError) n'est pas exportee :
-  // son maillage est vide.
+  // Une forme dont la generation echoue (shapeError) n'est pas exportee : l'export
+  // regenere, puis rend ce motif en refus.
   const withVerdict = (fn) => () => {
     if (currentId < 0) return;
-    const error = typeof Module.shapeError === "function" ? Module.shapeError(currentId) : "";
-    if (error) { bnr.report(`Export refusé — ${error}`); return; }
-    reportExportVerdict(bnr, fn(Module, currentId, filenameInput.value), setStatus);
+    const verdict = fn(Module, currentId, filenameInput.value);
+    if (verdict && verdict.refused !== undefined) verdict.refused = frenchRefusal(verdict.refused);
+    reportExportVerdict(bnr, verdict, setStatus);
   };
   el("downloadObjBtn").addEventListener("click", withVerdict(downloadObj));
   el("downloadGlbBtn").addEventListener("click", withVerdict(downloadGlb));
@@ -268,13 +270,24 @@ export async function createShell({ title, subtitle, view = null, creaseAngle = 
   // aux valeurs demandees : la version precedente rendait d'abord les valeurs par
   // defaut puis re-declenchait un chargement o3dv par-dessus, et le recadrage
   // camera du second chargement partait de la geometrie du premier.
+  //
+  // Les valeurs hors bornes sont ramenees a la borne une fois toutes ecrites : les
+  // bornes d'un parametre peuvent dependre d'un autre.
   function applyQueryParams(id) {
     const qs = new URLSearchParams(location.search);
     if (![...qs.keys()].length) return;
     const ids = new Set(JSON.parse(Module.getParams(id)).map((p) => p.id));
+    const written = new Set();
     for (const [k, v] of qs.entries()) {
       if (k === "shape" || !ids.has(k)) continue;
       Module.setParam(id, k, Number(v));
+      written.add(k);
+    }
+    for (const p of JSON.parse(Module.getParams(id))) {
+      const [min, max] = p.type === "enum" ? [0, p.choices.length - 1] : [p.min, p.max];
+      if (!written.has(p.id) || typeof p.value !== "number" || !(min <= max)) continue;
+      const value = Math.min(Math.max(p.value, min), max);
+      if (value !== p.value) Module.setParam(id, p.id, value);
     }
   }
 
@@ -307,7 +320,7 @@ export async function createShell({ title, subtitle, view = null, creaseAngle = 
       currentId = id;
       filenameInput.value = name;
       if (deepLink) applyQueryParams(id);
-      buildPanel(Module, paramsEl, id, scheduleUpdate);
+      buildPanel(Module, paramsEl, id, scheduleUpdate, labels);
       for (const b of exportBtns) b.disabled = false;
       applyShape(id, bootstrap);
     },

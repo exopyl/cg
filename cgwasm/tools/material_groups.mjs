@@ -71,14 +71,21 @@ export function romanMatters(name, { framing = true, doors = false, glazing = fa
     ...(glazing ? ["verre", "fer"] : []), ...(bells ? ["bois", "bronze", "fer"] : [])])];
 }
 
+export const GOTHIC_CHURCH = "Gothic Church";
+
+// Église gothique, dans l'ordre de première rencontre : les vitrages, puis la charpente, viennent en dernier.
+export const gothicMatters = ({ glazing = false, framing = true } = {}) =>
+  ["dallage", "moellon", "pierre_taillee", "ardoise", "enduit", ...(glazing ? ["verre", "fer"] : []), ...(framing ? ["bois"] : [])];
+
 // Aux défauts de chaque forme.
 export const ROMAN_MATTERS = {
   [CHURCH]: romanMatters(CHURCH, { doors: true, glazing: true, bells: true }),
   [BASILICA]: romanMatters(BASILICA),
+  [GOTHIC_CHURCH]: gothicMatters(),
 };
 
 // Matières sans image : une couleur unie, même dans un modèle texturé.
-const PLAIN_MATTERS = ["verre", "fer", "bronze"];
+const PLAIN_MATTERS = ["verre", "fer", "bronze", "ardoise"];
 
 // Église et basilique : le groupe `dallage` contient exactement les triangles qui ne dépassent
 // pas le sol (z = 0) ; ceux de `tuile` et de `bois` sont au-dessus de 3 m, hors du bois des vantaux, à moins
@@ -256,6 +263,7 @@ function selfTest() {
     ["église, bois à hauteur d'homme", romanMatterFailures("", stack([0, 2, 9], ["dallage", "bois", "tuile"])), 1],
     ["église, vantail", romanMatterFailures("", stack([0, 0.2, 9, 0.3], ["dallage", "bois", "tuile", "fer"])), 0],
     ["église, bois bas sans ferrure proche", romanMatterFailures("", stack([0, 0.2, 9, 3.3], ["dallage", "bois", "tuile", "fer"])), 1],
+    ["matières de l'église gothique vitrée, sans charpente", gothicMatters({ glazing: true, framing: false }).slice(3).join() === "ardoise,enduit,verre,fer" ? [] : ["ordre"], 0],
     ["matières de l'église", ROMAN_MATTERS[CHURCH].slice(5).join() === "bois,fer,verre,bronze" ? [] : ["ordre"], 0],
     ["matières de la basilique, vitrages seuls, sans charpente", romanMatters(BASILICA, { framing: false, glazing: true }).slice(5).join() === "verre,fer" ? [] : ["ordre"], 0],
     ["église texturée", romanTextureFailures("", textured, true), 0],

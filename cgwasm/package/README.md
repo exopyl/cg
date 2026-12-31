@@ -59,10 +59,10 @@ maker.destroyShape(id);
 `{ start, count, material }` : une plage d'`indices`, `material` indexant `materials`. Les plages sont contiguës et
 couvrent tous les indices. `materials[i]` porte `name`, vide si le matériau n'a pas de nom, et la couleur, comme pour
 `graphMeshData` (`maker.d.ts`). Les deux tableaux sont vides pour une forme sans matériau, et pour « Romanesque Church »,
-« Romanesque Basilica », « Tholos » et « Greek Temple » au réglage `Materials` = `1` (`No`), qui est le défaut des deux dernières.
+« Romanesque Basilica », « Gothic Church », « Tholos » et « Greek Temple » au réglage `Materials` = `1` (`No`), qui est le défaut des deux dernières.
 
-L'église et la basilique ont un troisième réglage, `Materials` = `2` (`Textured`) : `uvs` porte alors deux composantes par
-sommet, et chaque matériau est de genre `image`, un PNG à répéter (`mime`, `bytes`) et sa teinte moyenne. `uvs` est vide
+Les deux églises et la basilique ont un troisième réglage, `Materials` = `2` (`Textured`) : `uvs` porte alors deux composantes par
+sommet, et chaque matériau, hors verre, fer, bronze et ardoise, est de genre `image`, un PNG à répéter (`mime`, `bytes`) et sa teinte moyenne. `uvs` est vide
 autrement ; c'est une vue, à copier comme `positions`.
 
 `maker.wasm` est cherché à côté de `maker.js` ; `locateFile` permet de le servir d'ailleurs.

@@ -238,6 +238,63 @@ export function printExportFailures(Module, name, tooWideApse) {
   return failures;
 }
 
+// Église gothique : pièce imprimée au 1/100 et au 1/200, relue ; ce que l'export retire ou épaissit est annoncé, et les
+// exports ordinaires gardent le modèle affiché. Un voûtain épaissi qui ne tient plus sous le triforium est refusé avec sa cause.
+export function gothicPrintFailures(Module, name) {
+  const failures = [], id = Module.createShape(name);
+  for (const [key, value] of [["Materials", 2], ["Glazing", 0], ["Bays", 3]]) if (!Module.setParam(id, key, value)) failures.push(`${name} : réglage absent, ${key}`);
+  const print = (format, relief, scale) => {
+    try { return Module.exportPrint(id, "piece", format, relief, scale, 0.2); } catch (e) { return { thrown: String(e), bytes: [], triangles: 0, extentMm: [] }; }
+  };
+  const before = ordinary(Module, id), shown = readGlb(before[1]);
+  const named = (matters) => matters.map((m) => m.split(":")[0]).sort().join();
+  if (named(shown.matters) !== "ardoise,bois,dallage,enduit,fer,moellon,pierre_taillee,verre") failures.push(`${name} : matières affichées ${named(shown.matters)}`);
+  const STONES = "ardoise,dallage,enduit,moellon,pierre_taillee", extents = {};
+  for (const [scale, matters, notes] of [
+    [100, STONES, [/^vitrages et barlotieres retires/, /^charpente retiree a toute echelle/]],
+    [200, STONES, [/^vitrages et barlotieres retires/, /^charpente retiree a toute echelle/, /^voutains epaissis de 0\.12 a 0\.16 m/,
+      /^toit de la nef epaissi par-dessous de 0\.132 a 0\.16 m/, /^voutains de 0\.\d+ mm au plus mince/]],
+  ]) {
+    const label = `${name}, 1/${scale}`, stl = print("stl", "aucun", scale), glb = print("glb", "aucun", scale), packed = print("3mf", "aucun", scale);
+    const bad = [stl, glb, packed].map((r) => r.thrown ?? r.refused).filter((r) => r !== undefined);
+    if (bad.length) { failures.push(`${label} : ${bad.join(" ; ")}`); continue; }
+    failures.push(...stlFailures(`${label}, STL`, stl.bytes, stl.triangles, stl.extentMm));
+    failures.push(...threeMfFailures(`${label}, 3MF`, packed.bytes, packed, stl.bytes));
+    const read = readGlb(glb.bytes);
+    if (named(read.matters) !== matters) failures.push(`${label}, GLB : matières ${named(read.matters)}`);
+    if (packed.matters.map((m) => m.name).sort().join() !== matters) failures.push(`${label}, 3MF : matières ${packed.matters.map((m) => m.name)}`);
+    if (read.triangles !== stl.triangles || packed.triangles !== stl.triangles) failures.push(`${label} : ${stl.triangles}, ${read.triangles} et ${packed.triangles} triangles`);
+    if (read.extent.some((x, k) => !(Math.abs((x * 1000) / scale - stl.extentMm[k]) < 1e-2))) failures.push(`${label}, GLB : ${read.extent} m`);
+    for (const r of [stl, glb, packed])
+      if (r.notes?.length !== notes.length || notes.some((n, i) => !n.test(r.notes[i]))) failures.push(`${label} : écarts annoncés ${JSON.stringify(r.notes)}`);
+    extents[scale] = stl.extentMm;
+  }
+  if (extents[100] && extents[200] && extents[100].some((x, k) => !(Math.abs(x - 2 * extents[200][k]) < 1e-2))) failures.push(`${name} : dimensions au 1/200`);
+  Module.setParam(id, "Glazing", 1);
+  Module.setParam(id, "Roof framing", 1);
+  if (print("stl", "aucun", 100).notes !== undefined) failures.push(`${name} : écart annoncé sans raison au 1/100`);
+  Module.setParam(id, "Glazing", 0);
+  Module.setParam(id, "Roof framing", 0);
+  for (const relief of ["tuiles", "pierres", "tout"]) {
+    const r = print("stl", relief, 100);
+    if (r.refused === undefined || r.bytes.length !== 0) failures.push(`${name} : relief « ${relief} » accepté`);
+  }
+  Module.meshData(id);
+  ordinary(Module, id).forEach((b, i) => { if (!same(b, before[i])) failures.push(`${name} : ${["OBJ", "GLB", "sommets", "faces"][i]} changé par l'export`); });
+
+  Module.setParam(id, "Web thickness", 0.1);
+  Module.setParam(id, "Triforium floor level", 0.4715);
+  const tight = print("stl", "aucun", 200);
+  if (Module.meshData(id).nf === 0 || !/contrainte \(triforium\).*une fois les voutains epaissis de 0\.1 a 0\.16 m/.test(tight.refused ?? "") || tight.bytes.length !== 0)
+    failures.push(`${name} : voûtain épaissi trop haut, reçu ${tight.refused ?? `${tight.bytes.length} octets`}`);
+  Module.setParam(id, "Triforium floor level", 0.45);
+  const empty = Module.meshData(id).nf, error = Module.shapeError(id);
+  if (empty !== 0 || !error.startsWith("contrainte (triforium)")) failures.push(`${name} : refus attendu, ${empty} faces, « ${error} »`);
+  if (!/contrainte \(triforium\)/.test(print("3mf", "aucun", 100).refused ?? "")) failures.push(`${name} : export d'un modèle refusé`);
+  Module.destroyShape(id);
+  return failures;
+}
+
 // Forme sans export pour l'impression.
 export function unprintableFailures(Module, name) {
   if (typeof Module.exportPrint !== "function") return [`${name} : binding exportPrint absent du module`];

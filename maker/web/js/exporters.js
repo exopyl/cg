@@ -44,6 +44,13 @@ export function saveBlob(blob, name) {
 // Les octets arrivent en vue typee sur le tas WASM, valide seulement jusqu'au
 // prochain appel : la copie est obligatoire, pas une precaution.
 //
+// Motif d'une forme dont la generation echoue (shapeError), en refus ; null sinon. L'export
+// regenere : se lit apres lui.
+function ungenerated(Module, id) {
+  const error = typeof Module.shapeError === "function" ? Module.shapeError(id) : "";
+  return error ? { refused: error } : null;
+}
+
 // Rend le verdict de la garde d'export d'une fenetre gothique (exportVerdict).
 // Un binding en exception n'a rien produit : refus, motif rendu (exportFailed).
 export function downloadObj(Module, id, base) {
@@ -53,6 +60,8 @@ export function downloadObj(Module, id, base) {
   } catch (e) {
     return exportFailed(e);
   }
+  const failed = ungenerated(Module, id);
+  if (failed) return failed;
   const bytes = new Uint8Array(res.bytes);   // copie hors du tas WASM
   if (bytes.length)
     saveBlob(new Blob([bytes], { type: "application/zip" }), res.name + ".zip");
@@ -133,6 +142,8 @@ export function downloadGlb(Module, id, base) {
   } catch (e) {
     return exportFailed(e);
   }
+  const failed = ungenerated(Module, id);
+  if (failed) return failed;
   const bytes = new Uint8Array(res.bytes);   // copie hors du tas WASM
   if (bytes.length)
     saveBlob(new Blob([bytes], { type: "model/gltf-binary" }), res.name + ".glb");
@@ -164,6 +175,8 @@ export function downloadStl(Module, id, base) {
   }
   if (verdict && verdict.refused !== undefined) return verdict;
   const d = Module.meshData(id);
+  const failed = ungenerated(Module, id);
+  if (failed) return failed;
   const positions = new Float32Array(d.positions); // copie hors du tas WASM
   const indices = new Uint32Array(d.indices);
   saveBlob(new Blob([buildStl(positions, indices)], { type: "model/stl" }),

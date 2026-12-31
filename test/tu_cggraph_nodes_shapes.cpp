@@ -159,14 +159,14 @@ TEST (TEST_cggraph_nodes_shapes, the_generic_adapter_covers_the_shape_catalogue_
 		EXPECT_EQ (bound.count (shape.id), 1u) << "forme sans noeud : " << shape.id;
 	}
 
-	EXPECT_EQ (CatalogShapes ().size (), 35u);
-	EXPECT_EQ (ShapeBindings ().size (), 34u);
+	EXPECT_EQ (CatalogShapes ().size (), 36u);
+	EXPECT_EQ (ShapeBindings ().size (), 35u);
 }
 
 TEST (TEST_cggraph_nodes_shapes, the_shape_catalogue_joins_cgmesh_gothic_classical_then_romanesque_in_order)
 {
-	// 25 formes dans cgmesh, 4 formes gothiques, 4 formes classiques, 2 formes
-	// romanes, 35 dans la reunion : celles de cgmesh d'abord, dans leur ordre,
+	// 25 formes dans cgmesh, 5 formes gothiques, 4 formes classiques, 2 formes
+	// romanes, 36 dans la reunion : celles de cgmesh d'abord, dans leur ordre,
 	// puis les gothiques dans le leur, puis les classiques, puis les romanes.
 	const std::vector<ParametricShapeEntry> &generic = ParametricShapes ();
 	const std::vector<ParametricShapeEntry> &gothic  = cgarchi::GothicParametricShapes ();
@@ -174,10 +174,10 @@ TEST (TEST_cggraph_nodes_shapes, the_shape_catalogue_joins_cgmesh_gothic_classic
 	const std::vector<ParametricShapeEntry> &roman   = cgarchi::RomanesqueParametricShapes ();
 	const std::vector<ParametricShapeEntry> &all     = CatalogShapes ();
 	ASSERT_EQ (generic.size (), 25u);
-	ASSERT_EQ (gothic.size (), 4u);
+	ASSERT_EQ (gothic.size (), 5u);
 	ASSERT_EQ (classic.size (), 4u);
 	ASSERT_EQ (roman.size (), 2u);
-	ASSERT_EQ (all.size (), 35u);
+	ASSERT_EQ (all.size (), 36u);
 	for (std::size_t i = 0; i < generic.size (); ++i)
 		EXPECT_STREQ (all[i].name, generic[i].name) << i;
 	for (std::size_t i = 0; i < gothic.size (); ++i)
@@ -190,6 +190,7 @@ TEST (TEST_cggraph_nodes_shapes, the_shape_catalogue_joins_cgmesh_gothic_classic
 	EXPECT_STREQ (gothic[1].name, "Gothic Block");
 	EXPECT_STREQ (gothic[2].name, "Gothic Rose Window");
 	EXPECT_STREQ (gothic[3].name, "Gothic Rose Zones");
+	EXPECT_STREQ (gothic[4].name, "Gothic Church");
 	EXPECT_STREQ (classic[0].name, "Classical Column");
 	EXPECT_STREQ (classic[1].name, "Classical Colonnade");
 	EXPECT_STREQ (classic[2].name, "Greek Temple");

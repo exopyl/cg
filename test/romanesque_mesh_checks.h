@@ -88,14 +88,14 @@ inline std::string Defect (const Piece &p, double minAltitude = 1e-5)
 	return p.f.empty () ? "vide" : "";
 }
 
-// Aire commune a deux triangles d'un meme plan de normale unitaire `n`, nulle si leurs boites sont a plus de
+// Polygone convexe commun a deux triangles d'un meme plan de normale unitaire `n`, vide si leurs boites sont a plus de
 // 1 mm l'une de l'autre : des plans confondus a `planeSlack` pres ont des boites disjointes.
-inline double OverlapArea (const std::array<V3, 3> &a, const std::array<V3, 3> &b, const V3 &n)
+inline std::vector<V3> CommonPolygon (const std::array<V3, 3> &a, const std::array<V3, 3> &b, const V3 &n)
 {
 	for (std::size_t k = 0; k < 3; ++k)
 		if (std::max ({a[0][k], a[1][k], a[2][k]}) + 1e-3 < std::min ({b[0][k], b[1][k], b[2][k]}) ||
 		    std::max ({b[0][k], b[1][k], b[2][k]}) + 1e-3 < std::min ({a[0][k], a[1][k], a[2][k]}))
-			return 0.0;
+			return {};
 	std::vector<V3> poly (a.begin (), a.end ());
 	for (int k = 0; k < 3 && !poly.empty (); ++k)
 	{
@@ -115,6 +115,13 @@ inline double OverlapArea (const std::array<V3, 3> &a, const std::array<V3, 3> &
 		}
 		poly = cut;
 	}
+	return poly;
+}
+
+// Son aire.
+inline double OverlapArea (const std::array<V3, 3> &a, const std::array<V3, 3> &b, const V3 &n)
+{
+	const std::vector<V3> poly = CommonPolygon (a, b, n);
 	double area = 0.0;
 	for (std::size_t i = 1; i + 1 < poly.size (); ++i)
 		area += Dot (n, Cross (Sub (poly[i], poly[0]), Sub (poly[i + 1], poly[0]))) / 2.0;

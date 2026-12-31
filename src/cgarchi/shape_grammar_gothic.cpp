@@ -15,6 +15,9 @@
 #include <cgarchi/classical_mesh.h>
 #include <cgarchi/gothic_arc.h>
 #include <cgarchi/gothic_plate.h>
+#include <cgarchi/gothic_support.h>
+#include <cgarchi/gothic_tracery.h>
+#include <cgarchi/gothic_vault.h>
 #include <cgarchi/shape_grammar_roman.h>
 
 #include "mesh.h"
@@ -204,6 +207,13 @@ void DoPlate (const TerminalCall &call, PieceOutput &out)
 				return gothic::PointedBay (bays[i][0], bays[i][1], half, arches[i][1], radius, BayArchSegments (half, radius, segments));
 			}));
 	}
+	if (Group (call, {"renfoncements", "largeurRenfoncement", "hauteurRenfoncement", "profondeurRenfoncement"}))
+	{
+		const double half = Positive (call, "largeurRenfoncement") / 2.0, height = Positive (call, "hauteurRenfoncement");
+		plate.recessDepth = Positive (call, "profondeurRenfoncement");
+		for (const Point2 &r : Points (call, "renfoncements"))
+			plate.recesses.push_back ({{r[0] - half, r[1]}, {r[0] + half, r[1]}, {r[0] + half, r[1] + height}, {r[0] - half, r[1] + height}});
+	}
 	const Matter matter = MatterArgument (call, 1);
 	EmitPlate (call, out, plate, place, matter, Matter::CutStone);
 }
@@ -272,6 +282,91 @@ void DoFlyer (const TerminalCall &call, PieceOutput &out)
 	EmitPlate (call, out, plate, [=] (double u, double z, double w) { return Point3 {axis + w, origin + sense * u, z}; }, matter, matter);
 }
 
+Point3 UnitNormal (const Point3 &p, const Point3 &q, const Point3 &r)
+{
+	const Point3 a = {q[0] - p[0], q[1] - p[1], q[2] - p[2]}, b = {r[0] - p[0], r[1] - p[1], r[2] - p[2]};
+	const Point3 n = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+	const double l = std::sqrt (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+	return {n[0] / l, n[1] / l, n[2] / l};
+}
+
+// Piece a facettes planes, chacune developpee dans son plan.
+void EmitFacets (PieceOutput &out, const std::vector<Point3> &points, const std::vector<std::array<unsigned, 3>> &triangles, Matter matter)
+{
+	romanesque::UvMap uv;
+	for (const std::array<unsigned, 3> &t : triangles)
+	{
+		uv.ofFace.push_back (static_cast<unsigned> (uv.surfaces.size ()));
+		uv.surfaces.emplace_back (romanesque::PlaneUv {UnitNormal (points[t[0]], points[t[1]], points[t[2]])});
+	}
+	out.Piece (*classical::MakeTriangleMesh (points, triangles), RomanPiece {FaceMatters (triangles.size (), matter), std::move (uv)});
+}
+
+void DoPier (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	gothic::PierSettings p;
+	p.x = Value (call, "x");
+	p.y = Value (call, "y");
+	p.core = Value (call, "noyau");
+	p.column = Value (call, "colonne");
+	p.half = Value (call, "demiPile");
+	p.west = Value (call, "ouest");
+	p.east = Value (call, "est");
+	p.ground = Value (call, "sol");
+	p.socle = Value (call, "socle");
+	p.slope = Value (call, "glacis");
+	p.plinth = Value (call, "plinthe");
+	p.socleOffset = Value (call, "debordSocle");
+	p.plinthOffset = Value (call, "debordPlinthe");
+	p.base = Value (call, "base");
+	p.spread = Value (call, "empattement");
+	p.bell = Value (call, "corbeille");
+	p.abacus = Value (call, "tailloir");
+	p.springing = Value (call, "naissance");
+	p.abacusHalf = Value (call, "demiTailloir");
+	p.chamfer = Value (call, "biseau");
+	const Matter matter = MatterArgument (call, 0);
+	for (const gothic::Solid &s : Geometry (call, [&] { return gothic::CompoundPier (p); }))
+		EmitFacets (out, s.points, s.triangles, matter);
+}
+
+constexpr double kSeat = 0.05;   // m : prise des colonnettes et du dosseret dans leur appui et sous le tailloir
+
+void DoBundle (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const double x = Value (call, "x"), y = Value (call, "y"), azimuth = Value (call, "azimut") * (kPi / 180.0);
+	const double radius = Positive (call, "rayon"), spread = Positive (call, "empattement"), flare = Positive (call, "evasement");
+	const double half = Positive (call, "demiTable"), back = Value (call, "fond"), front = Value (call, "avant"), chamfer = Positive (call, "biseau");
+	const double foot = Value (call, "pied"), base = Value (call, "base"), bell = Value (call, "corbeille"), abacus = Value (call, "tailloir");
+	const double springing = Value (call, "naissance"), c = std::cos (azimuth), s = std::sin (azimuth);
+	const Matter matter = MatterArgument (call, 0);
+	const auto place = [=] (double u, double along, double z) { return Point3 {x + along * c - u * s, y + along * s + u * c, z}; };
+	const auto emit = [&] (gothic::Solid solid) {
+		for (Point3 &p : solid.points)
+			p = place (p[1], p[0], p[2]);
+		EmitFacets (out, solid.points, solid.triangles, matter);
+	};
+	if (!(abacus + kSeat < springing) || !(foot < base) || !(abacus + chamfer < springing))
+		Refuse (call, "pied < base < corbeille < tailloir < naissance attendu");
+	gothic::PiercedPlate backing;
+	backing.outer = Points (call, "dosseret");
+	backing.depth0 = foot - kSeat;
+	backing.depth1 = abacus + kSeat;
+	EmitPlate (call, out, backing, [&] (double u, double along, double z) { return place (u, along, z); }, matter, matter);
+	for (const Point2 &axis : Points (call, "colonnettes"))
+		emit (Geometry (call, [&] {
+			return gothic::Shaft (axis[1], axis[0], {{radius + spread, foot - kSeat}, {radius, base}, {radius, bell}, {radius + flare, abacus + kSeat}});
+		}));
+	emit (Geometry (call, [&] { return gothic::Table (back, half, {{front - chamfer, abacus}, {front, abacus + chamfer}, {front, springing}}); }));
+	if (Given (call, "sol"))
+		emit (Geometry (call, [&] { return gothic::Table (back, half, {{front, Value (call, "sol")}, {front, foot - chamfer}, {front - chamfer, foot}}); }));
+	if (Given (call, "bagues"))
+		for (const Point2 &ring : Points (call, "bagues"))
+			emit (Geometry (call, [&] { return gothic::Table (back, half, {{front - chamfer, ring[0] - ring[1]}, {front - chamfer, ring[0]}}); }));
+}
+
 void DoHip (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -297,18 +392,185 @@ void DoHip (const TerminalCall &call, PieceOutput &out)
 		triangles.push_back ({a, a + 8, b + 8});
 		triangles.push_back ({a, b + 8, b});
 	}
-	romanesque::UvMap uv;
-	for (const std::array<unsigned, 3> &t : triangles)
+	EmitFacets (out, points, triangles, MatterArgument (call, 0));
+}
+
+// Cotes communes aux deux terminaux de voute.
+gothic::VaultBay VaultCommon (const TerminalCall &call)
+{
+	gothic::VaultBay bay;
+	bay.springing = Value (call, "naissance");
+	bay.rise = Positive (call, "fleche");
+	bay.raise = Given (call, "relevement") ? Value (call, "relevement") : 0.0;
+	bay.transverse = {Positive (call, "largeurDoubleau"), Positive (call, "hauteurDoubleau")};
+	bay.diagonal = {Positive (call, "largeurOgive"), Positive (call, "hauteurOgive")};
+	bay.wall = {bay.diagonal.width / 2.0, bay.diagonal.depth / 2.0};
+	bay.doming = Positive (call, "bombement");
+	bay.thickness = Positive (call, "epaisseur");
+	bay.keyRadius = Positive (call, "rayonClef");
+	bay.embedment = Positive (call, "priseRive");
+	bay.seat = Given (call, "demiTable") ? Positive (call, "demiTable") : 0.0;
+	bay.courses = Segments (call) / 4;
+	const double steps = Positive (call, "pas");
+	if (steps > kMaxSegments)
+		Refuse (call, "trop de pas");
+	bay.steps = static_cast<int> (steps);
+	return bay;
+}
+
+// Nervures, sommiers et clef de la premiere matiere, intrados des voutains de la deuxieme, leur dos de la troisieme.
+void EmitVault (const TerminalCall &call, PieceOutput &out, const gothic::VaultBay &bay)
+{
+	const Matter ribs = MatterArgument (call, 0), soffit = MatterArgument (call, 1), back = MatterArgument (call, 2);
+	for (gothic::VaultPiece &piece : Geometry (call, [&] { return gothic::BuildVault (bay); }))
 	{
-		const Point3 &p = points[t[0]], &q = points[t[1]], &r = points[t[2]];
-		const Point3 a = {q[0] - p[0], q[1] - p[1], q[2] - p[2]}, b = {r[0] - p[0], r[1] - p[1], r[2] - p[2]};
-		const Point3 n = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
-		const double l = std::sqrt (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-		uv.ofFace.push_back (static_cast<unsigned> (uv.surfaces.size ()));
-		uv.surfaces.emplace_back (romanesque::PlaneUv {{n[0] / l, n[1] / l, n[2] / l}});
+		if (piece.role != gothic::VaultRole::Web)
+		{
+			EmitFacets (out, piece.solid.points, piece.solid.triangles, ribs);
+			continue;
+		}
+		FaceMatters matters (piece.solid.triangles.size (), back);
+		std::fill_n (matters.begin (), piece.intrados, soffit);
+		out.Piece (*classical::MakeTriangleMesh (piece.solid.points, piece.solid.triangles), RomanPiece {std::move (matters), std::move (piece.uv), {}, {}, piece.intrados});
 	}
-	const Matter matter = MatterArgument (call, 0);
-	out.Piece (*classical::MakeTriangleMesh (points, triangles), RomanPiece {FaceMatters (triangles.size (), matter), std::move (uv)});
+}
+
+void DoVault (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	gothic::VaultBay bay = VaultCommon (call);
+	bay.feet = Points (call, "pieds");
+	const std::vector<Point2> keys = Points (call, "clef"), edges = Points (call, "rives");
+	const NamedValue &rises = call.named.at ("fleches");
+	const std::size_t n = bay.feet.size ();
+	if (keys.size () != 1 || edges.size () != 2 * n || rises.values.size () != n || rises.kinds.size () != n)
+		Refuse (call, "une clef, et pour chaque cote deux pieds de rive, une fleche et un genre attendus");
+	bay.key = keys.front ();
+	for (std::size_t i = 0; i < n; ++i)
+	{
+		const std::string &kind = rises.kinds[i];
+		if (kind != "formeret" && kind != "doubleau" && kind != "voisin")
+			Refuse (call, "genre de cote \"" + kind + "\" inconnu (formeret, doubleau, voisin)");
+		bay.sides.push_back ({edges[2 * i], edges[2 * i + 1], rises.values[i], bay.raise + bay.rise - rises.values[i],
+		                      kind == "formeret" ? gothic::VaultSideKind::Wall : kind == "doubleau" ? gothic::VaultSideKind::Transverse : gothic::VaultSideKind::Neighbour});
+	}
+	EmitVault (call, out, bay);
+}
+
+void DoApseVault (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	gothic::VaultBay bay = VaultCommon (call);
+	const double centre = Value (call, "centre"), apothem = Positive (call, "rive"), foot = Positive (call, "pied"), line = Value (call, "ligne");
+	const double half = Positive (call, "portee") / 2.0, rise = Positive (call, "flecheFormeret"), raise = bay.raise + bay.rise - rise;
+	const double span = Positive (call, "porteeDoubleau") / 2.0;
+	bay.key = {centre, 0.0};
+	for (int i = 0; i < 6; ++i)
+	{
+		const double a = (-112.5 + 45.0 * i) * (kPi / 180.0);
+		bay.feet.push_back ({centre + foot * std::cos (a), foot * std::sin (a)});
+	}
+	for (int i = 0; i < 5; ++i)
+	{
+		const double a = (-90.0 + 45.0 * i) * (kPi / 180.0), c = std::cos (a), s = std::sin (a);
+		const auto at = [&] (double u) { return Point2 {centre + apothem * c - u * s, apothem * s + u * c}; };
+		bay.sides.push_back ({at (-half), at (half), rise, raise, gothic::VaultSideKind::Wall});
+	}
+	bay.sides.push_back ({{line, span}, {line, -span}, bay.rise, bay.raise, gothic::VaultSideKind::Transverse});
+	EmitVault (call, out, bay);
+}
+
+// Fenetre a arc equilateral et face d'un mur, communes a `remplage` et a `vitrage`.
+gothic::Window WindowOf (const TerminalCall &call)
+{
+	const std::string &face = call.positional.at (0).string;
+	if (face == "plan" || face == "rayon")
+		Refuse (call, "face \"" + face + "\" : une fenetre est dans un mur (nord, sud, est, ouest, pan)");
+	return {Value (call, "axe"), Value (call, "appui"), Value (call, "naissance"), Positive (call, "largeur")};
+}
+
+void DoTracery (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const gothic::Window window = WindowOf (call);
+	const gothic::PlatePlace place = PlaceOf (call, call.positional.at (0).string);
+	const Matter matter = MatterArgument (call, 1);
+	const gothic::TracerySections sections {{Positive (call, "meneau"), Positive (call, "profondeurMeneau")},
+	                                        {Positive (call, "meneauSecond"), Positive (call, "profondeurSecond")}, Positive (call, "prise")};
+	const double lights = Value (call, "lancettes");
+	if (lights != 2.0 && lights != 4.0)
+		Refuse (call, "lancettes = " + std::to_string (lights) + " (2 ou 4)");
+	const int segments = Segments (call);
+	for (const gothic::PiercedPlate &plate : Geometry (call, [&] { return gothic::Tracery (window, sections, static_cast<int> (lights), segments); }))
+		EmitPlate (call, out, plate, place, matter, matter);
+}
+
+void DoGlazing (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const gothic::Window window = WindowOf (call);
+	const gothic::PlatePlace place = PlaceOf (call, call.positional.at (0).string);
+	const Matter glass = MatterArgument (call, 1), iron = MatterArgument (call, 2);
+	const double sense = Value (call, "sens");
+	if (sense != 1.0 && sense != -1.0)
+		Refuse (call, "sens ni -1 ni 1");
+	const gothic::GlazingParts parts {Positive (call, "epaisseur"), Positive (call, "prise"), Positive (call, "hauteurBarre"), Positive (call, "epaisseurBarre"),
+	                                  Positive (call, "priseBarre"), Positive (call, "pasBarres"), sense > 0.0};
+	const int segments = Segments (call);
+	const std::vector<gothic::PiercedPlate> plates = Geometry (call, [&] { return gothic::Glazing (window, parts, segments); });
+	for (std::size_t i = 0; i < plates.size (); ++i)
+		EmitPlate (call, out, plates[i], place, i == 0 ? glass : iron, i == 0 ? glass : iron);
+}
+
+void DoTimber (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const gothic::PlatePlace place = PlaceOf (call, call.positional.at (0).string);
+	gothic::PiercedPlate plate;
+	plate.depth1 = Positive (call, "epaisseur");
+	plate.outer = Points (call, "contour");
+	if (Given (call, "contourInterieur"))
+		plate.inner = Points (call, "contourInterieur");
+	Point2 along = {1.0, 0.0};
+	if (Given (call, "fil"))
+	{
+		const std::vector<Point2> direction = Points (call, "fil");
+		const double length = direction.size () == 1 ? std::hypot (direction[0][0], direction[0][1]) : 0.0;
+		if (!(length > 0.0) || !std::isfinite (length))
+			Refuse (call, "fil : une seule direction non nulle attendue");
+		along = {direction[0][0] / length, direction[0][1] / length};
+	}
+	std::unique_ptr<Mesh> mesh;
+	try
+	{
+		mesh = gothic::PiercedPlateMesh (plate, place, nullptr, nullptr);
+	}
+	catch (const std::exception &e)
+	{
+		Refuse (call, e.what ());
+	}
+	Point2 middle = {0.0, 0.0};
+	for (const Point2 &p : plate.outer)
+		middle = {middle[0] + p[0] / static_cast<double> (plate.outer.size ()), middle[1] + p[1] / static_cast<double> (plate.outer.size ())};
+	const Point3 origin = place (0.0, 0.0, 0.0), tip = place (along[0], along[1], 0.0), centre = place (middle[0], middle[1], 0.0);
+	const Point3 grain = {tip[0] - origin[0], tip[1] - origin[1], tip[2] - origin[2]};
+	// Multiples irrationnels du centre : deux pieces paralleles ne montrent pas le meme dessin.
+	const Point2 shift = {centre[0] * 1.6180339887 + centre[1] * 2.2360679775 + centre[2] * 3.3166247904,
+	                      centre[0] * 0.4142135624 + centre[1] * 1.7320508076 + centre[2] * 2.6457513111};
+	romanesque::UvMap uv;
+	for (unsigned f = 0; f < mesh->GetNFaces (); ++f)
+	{
+		std::array<Point3, 3> p;
+		for (unsigned k = 0; k < 3; ++k)
+		{
+			float v[3];
+			mesh->GetVertex (static_cast<unsigned> (mesh->GetFaceVertex (f, k)), v);
+			p[k] = {v[0], v[1], v[2]};
+		}
+		uv.ofFace.push_back (f);
+		uv.surfaces.emplace_back (romanesque::TimberUv {UnitNormal (p[0], p[1], p[2]), grain, shift});
+	}
+	out.Piece (*mesh, RomanPiece {FaceMatters (mesh->GetNFaces (), Matter::Timber), std::move (uv)});
 }
 
 NamedParameter Key (const char *key, const char *unit, bool required = true, ArgumentForm form = ArgumentForm::Expr)
@@ -337,7 +599,9 @@ LibraryDeclaration GothicLibrary ()
 	                                 {Key ("position", "m"), Key ("epaisseur", "m"), Key ("contour", "m", true, kPolygon), Key ("segments", "1"),
 	                                  Key ("contourInterieur", "m", false, kPolygon), Key ("baies", "m", false, kPolygon), Key ("arcs", "m", false, kPolygon),
 	                                  Key ("brisure", "ratio", false), Key ("arcades", "m", false, kPolygon), Key ("ouvertureArcade", "m", false),
-	                                  Key ("rayonArcade", "m", false), Key ("centre", "m", false), Key ("azimut", "deg", false)},
+	                                  Key ("rayonArcade", "m", false), Key ("centre", "m", false), Key ("azimut", "deg", false),
+	                                  Key ("renfoncements", "m", false, kPolygon), Key ("largeurRenfoncement", "m", false),
+	                                  Key ("hauteurRenfoncement", "m", false), Key ("profondeurRenfoncement", "m", false)},
 	                                 DoPlate));
 	l.terminals.push_back (Terminal ("rouleau", 2,
 	                                 {Key ("position", "m"), Key ("epaisseur", "m"), Key ("axe", "m"), Key ("pied", "m"), Key ("naissance", "m"),
@@ -352,6 +616,54 @@ LibraryDeclaration GothicLibrary ()
 	                                 {Key ("ouest", "m"), Key ("centre", "m"), Key ("demiLargeur", "m"), Key ("egout", "m"), Key ("pente", "ratio"),
 	                                  Key ("epaisseur", "m")},
 	                                 DoHip));
+	l.terminals.push_back (Terminal ("pile", 1,
+	                                 {Key ("x", "m"), Key ("y", "m"), Key ("noyau", "m"), Key ("colonne", "m"), Key ("demiPile", "m"), Key ("ouest", "m"),
+	                                  Key ("est", "m"), Key ("sol", "m"), Key ("socle", "m"), Key ("glacis", "m"), Key ("plinthe", "m"), Key ("debordSocle", "m"),
+	                                  Key ("debordPlinthe", "m"), Key ("base", "m"), Key ("empattement", "m"), Key ("corbeille", "m"), Key ("tailloir", "m"),
+	                                  Key ("naissance", "m"), Key ("demiTailloir", "m"), Key ("biseau", "m")},
+	                                 DoPier));
+	l.terminals.push_back (Terminal ("faisceau", 1,
+	                                 {Key ("x", "m"), Key ("y", "m"), Key ("azimut", "deg"), Key ("dosseret", "m", true, kPolygon),
+	                                  Key ("colonnettes", "m", true, kPolygon), Key ("rayon", "m"), Key ("empattement", "m"), Key ("evasement", "m"),
+	                                  Key ("demiTable", "m"), Key ("fond", "m"), Key ("avant", "m"), Key ("biseau", "m"), Key ("pied", "m"), Key ("base", "m"),
+	                                  Key ("corbeille", "m"), Key ("tailloir", "m"), Key ("naissance", "m"), Key ("sol", "m", false),
+	                                  Key ("bagues", "m", false, kPolygon)},
+	                                 DoBundle));
+	const auto vault = [] (const char *name, std::vector<NamedParameter> own, PiecesFunction pieces) {
+		for (const char *key : {"naissance", "fleche", "largeurDoubleau", "hauteurDoubleau", "largeurOgive", "hauteurOgive", "bombement", "epaisseur", "rayonClef", "priseRive"})
+			own.push_back (Key (key, "m"));
+		own.push_back (Key ("relevement", "m", false));
+		own.push_back (Key ("demiTable", "m", false));
+		own.push_back (Key ("pas", "1"));
+		own.push_back (Key ("segments", "1"));
+		return Terminal (name, 3, std::move (own), std::move (pieces));
+	};
+	l.terminals.push_back (vault ("voute",
+	                              {Key ("pieds", "m", true, kPolygon), Key ("clef", "m", true, kPolygon), Key ("rives", "m", true, kPolygon),
+	                               Key ("fleches", "m", true, ArgumentForm::Series)},
+	                              DoVault));
+	l.terminals.push_back (vault ("voute_abside",
+	                              {Key ("centre", "m"), Key ("rive", "m"), Key ("pied", "m"), Key ("portee", "m"), Key ("flecheFormeret", "m"),
+	                               Key ("ligne", "m"), Key ("porteeDoubleau", "m")},
+	                              DoApseVault));
+	const auto window = [] (const char *name, std::size_t positional, std::initializer_list<const char *> own, PiecesFunction pieces) {
+		std::vector<NamedParameter> named;
+		for (const char *key : {"position", "axe", "appui", "naissance", "largeur", "prise"})
+			named.push_back (Key (key, "m"));
+		for (const char *key : own)
+			named.push_back (Key (key, "m"));
+		named.push_back (Key (positional == 2 ? "lancettes" : "sens", "1"));
+		named.push_back (Key ("segments", "1"));
+		named.push_back (Key ("centre", "m", false));
+		named.push_back (Key ("azimut", "deg", false));
+		return Terminal (name, positional, std::move (named), std::move (pieces));
+	};
+	l.terminals.push_back (window ("remplage", 2, {"meneau", "profondeurMeneau", "meneauSecond", "profondeurSecond"}, DoTracery));
+	l.terminals.push_back (window ("vitrage", 3, {"epaisseur", "hauteurBarre", "epaisseurBarre", "priseBarre", "pasBarres"}, DoGlazing));
+	l.terminals.push_back (Terminal ("bois", 1,
+	                                 {Key ("position", "m"), Key ("epaisseur", "m"), Key ("contour", "m", true, kPolygon), Key ("contourInterieur", "m", false, kPolygon),
+	                                  Key ("fil", "ratio", false, kPolygon), Key ("centre", "m", false), Key ("azimut", "deg", false)},
+	                                 DoTimber));
 	return l;
 }
 

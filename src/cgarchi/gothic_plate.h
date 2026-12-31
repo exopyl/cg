@@ -11,12 +11,15 @@
 // Les deux faces peuvent avoir des contours differents, de memes nombres de sommets :
 // le sommet i de l'un est relie au sommet i de l'autre (coupe d'onglet, lit en pente).
 //
+// Un renfoncement borgne s'ouvre dans la face w = depth1 et s'arrete a un fond parallele. Ses contacts ne sont juges
+// que sur cette face : devant un trou dont les deux contours different, l'ecart est a la charge de l'appelant.
+//
 // Le maillage est ferme et oriente vers l'exterieur, sans operation booleenne 3D :
 // deux faces triangulees sur leurs seuls sommets, et une bande par contour.
 //
 // Refus (std::invalid_argument) : cote non finie, contour non simple, trou hors du
-// contour, trous qui se touchent, sur l'une ou l'autre face (moins de
-// romanesque::kMinGap). std::runtime_error si une face ne se triangule pas.
+// contour, trous ou renfoncements qui se touchent, sur l'une ou l'autre face (moins de
+// romanesque::kMinGap), renfoncement qui traverse la dalle. std::runtime_error si une face ne se triangule pas.
 
 #include <functional>
 #include <memory>
@@ -40,12 +43,14 @@ struct PiercedPlate
 	std::vector<std::vector<Point2>> holes;
 	std::vector<std::vector<Point2>> innerHoles;   // vide : `holes`
 	double                           depth0 = 0.0, depth1 = 0.0;
+	std::vector<std::vector<Point2>> recesses;     // dans la face w = depth1
+	double                           recessDepth = 0.0;   // compte de cette face
 };
 
 // (u, z, w) -> point du repere de l'edifice ; isometrie, directe ou non.
 using PlatePlace = std::function<Point3 (double, double, double)>;
 
-// Roles, un par face : Outer (w = depth0), Inner (w = depth1), Bay (bord d'un trou),
+// Roles, un par face : Outer (w = depth0), Inner (w = depth1, et fond d'un renfoncement), Bay (bord d'un trou ou d'un renfoncement),
 // Edge (bord du contour). UV : plan de chaque face ; le long d'un bord courbe, l'image se deroule de son
 // point le plus bas vers le plus haut, sans rupture entre deux facettes.
 std::unique_ptr<Mesh> PiercedPlateMesh (const PiercedPlate &plate, const PlatePlace &place, std::vector<romanesque::WallFace> *roles,

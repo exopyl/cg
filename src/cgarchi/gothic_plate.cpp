@@ -243,15 +243,20 @@ std::unique_ptr<Mesh> PiercedPlateMesh (const PiercedPlate &plate, const PlatePl
 	faces[0].insert (faces[0].begin (), plate.outer);
 	faces[1] = plate.innerHoles.empty () ? plate.holes : plate.innerHoles;
 	faces[1].insert (faces[1].begin (), plate.inner.empty () ? plate.outer : plate.inner);
-	const bool same = plate.inner.empty () && plate.innerHoles.empty ();
+	const bool same = plate.inner.empty () && plate.innerHoles.empty () && plate.recesses.empty ();
 	if (faces[0].size () != faces[1].size ())
 		Refuse ("nombres de baies differents d'une face a l'autre");
 	for (std::size_t c = 0; c < faces[0].size (); ++c)
 		if (faces[0][c].size () != faces[1][c].size ())
 			Refuse ("nombres de sommets differents d'une face a l'autre");
+	const std::size_t through = faces[0].size ();   // contour et trous ; les renfoncements suivent, sur la face 1 seule
+	const double depth = plate.depth1 - plate.depth0, floor = plate.depth1 - std::copysign (plate.recessDepth, depth);
+	if (!plate.recesses.empty () && !(plate.recessDepth >= kMinGap && plate.recessDepth <= std::fabs (depth) - kMinGap))
+		Refuse ("renfoncement nul, ou qui traverse la dalle");
+	faces[1].insert (faces[1].end (), plate.recesses.begin (), plate.recesses.end ());
 	for (const std::vector<Loop> &loops : faces)
 		RequireFace (loops);
-	for (std::size_t c = 0; c < faces[0].size (); ++c)
+	for (std::size_t c = 0; c < through; ++c)
 		if ((Area (faces[0][c]) > 0.0) != (Area (faces[1][c]) > 0.0))
 			Refuse ("contours de sens opposes d'une face a l'autre");
 	for (std::vector<Loop> &loops : faces)
@@ -266,7 +271,13 @@ std::unique_ptr<Mesh> PiercedPlateMesh (const PiercedPlate &plate, const PlatePl
 		for (const Loop &loop : faces[side])
 			for (const Point2 &p : loop)
 				points.push_back (place (p[0], p[1], side == 0 ? plate.depth0 : plate.depth1));
-	const unsigned n = static_cast<unsigned> (points.size () / 2);
+	unsigned n = 0;   // sommets de la face 0
+	for (const Loop &loop : faces[0])
+		n += static_cast<unsigned> (loop.size ());
+	const unsigned rims = 2 * n, floors = static_cast<unsigned> (points.size ());
+	for (std::size_t c = through; c < faces[1].size (); ++c)
+		for (const Point2 &p : faces[1][c])
+			points.push_back (place (p[0], p[1], floor));
 
 	// Triangles comme si (u, z, w) etait direct et w croissant de la face 0 a la face 1.
 	const std::vector<Triangle> front = Triangulate (faces[0]), back = same ? front : Triangulate (faces[1]);
@@ -277,6 +288,15 @@ std::unique_ptr<Mesh> PiercedPlateMesh (const PiercedPlate &plate, const PlatePl
 	role.assign (triangles.size (), WallFace::Outer);
 	for (const Triangle &t : back)
 		triangles.push_back ({t[0] + n, t[1] + n, t[2] + n});
+	unsigned at = floors;
+	for (std::size_t c = through; c < faces[1].size (); ++c)
+	{
+		// Le bord d'un trou est a rebours ; le fond se triangule dans le sens direct.
+		const unsigned m = static_cast<unsigned> (faces[1][c].size ());
+		for (const Triangle &t : Triangulate ({Loop (faces[1][c].rbegin (), faces[1][c].rend ())}))
+			triangles.push_back ({at + m - 1 - t[0], at + m - 1 - t[1], at + m - 1 - t[2]});
+		at += m;
+	}
 	role.resize (triangles.size (), WallFace::Inner);
 	struct Band
 	{
@@ -286,21 +306,28 @@ std::unique_ptr<Mesh> PiercedPlateMesh (const PiercedPlate &plate, const PlatePl
 		Point2   ends;
 	};
 	std::vector<Band> bands;   // une par triangle de bande
-	unsigned base = 0;
-	for (std::size_t c = 0; c < faces[0].size (); ++c)
-	{
-		const unsigned m = static_cast<unsigned> (faces[0][c].size ());
-		const Unrolled unrolled = Unroll (faces[0][c]);
+	// Du bord de rang `from` au bord en regard, `across` rangs plus loin, dans le sens de w croissant.
+	const auto addBands = [&] (const Loop &loop, unsigned from, unsigned across, WallFace face) {
+		const unsigned m = static_cast<unsigned> (loop.size ());
+		const Unrolled unrolled = Unroll (loop);
 		for (unsigned i = 0; i < m; ++i)
 		{
-			const unsigned a = base + i, b = base + (i + 1) % m;
-			triangles.push_back ({a, b, b + n});
-			triangles.push_back ({a, b + n, a + n});
+			const unsigned a = from + i, b = from + (i + 1) % m;
+			triangles.push_back ({a, b, b + across});
+			triangles.push_back ({a, b + across, a + across});
 			bands.insert (bands.end (), 2, Band {unrolled.curved[i], a, b, unrolled.ends[i]});
 		}
-		base += m;
-		role.resize (triangles.size (), c == 0 ? WallFace::Edge : WallFace::Bay);
+		role.resize (triangles.size (), face);
+	};
+	unsigned base = 0;
+	for (std::size_t c = 0; c < through; ++c)
+	{
+		addBands (faces[0][c], base, n, c == 0 ? WallFace::Edge : WallFace::Bay);
+		base += static_cast<unsigned> (faces[0][c].size ());
 	}
+	// Du fond au bord : le fond suit les bords dans `points`, l'ecart de rang est donc negatif, modulo 2^32.
+	for (std::size_t c = through, first = 0; c < faces[1].size (); first += faces[1][c].size (), ++c)
+		addBands (faces[1][c], floors + static_cast<unsigned> (first), rims - floors, WallFace::Bay);
 	double volume = 0.0;
 	for (const Triangle &t : triangles)
 		volume += Dot (Minus (points[t[0]], points[0]), Vector (Minus (points[t[1]], points[0]), Minus (points[t[2]], points[0])));

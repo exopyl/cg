@@ -435,9 +435,14 @@ leur défaut : leurs pages l'appliquent à l'ouverture (`INITIAL`). Église et b
 `Romanesque Basilica` (`parameterized_romanesque_basilica.h`, grammaire `romanesque-basilica/v2` ;
 `src/cgarchi/docs/romanesque_basilica_implementation.md`), servie par `basilica.html`.
 
-Pages servies par `index.html` : **quatorze** générateurs — formes paramétriques, fenêtre gothique,
-rosace gothique (`rose.html`, partage de la catégorie `"gothic"` : `js/gothic_catalog.js`), cinq ordres, temple grec (`temple.html`), tholos (`tholos.html`), église romane (`church.html`), basilique romane (`basilica.html`), micro architecture, image to puzzle, blocs pixelisés, extrusion SVG, texte 3D, et le
-graphe nodal (seul à charger son module dans un Web Worker). Douze partagent `js/shell.js` ;
+`"gothic"` contient depuis le 2026-12-31 `Gothic Church` (`parameterized_gothic_church.h`, grammaire `gothic-church/v2` ;
+`src/cgarchi/docs/gothic_church_plan.md`), servie par `church_gothic.html`. Ses libellés français, ses deux modèles et les
+motifs accentués sont dans `js/gothic_church.js`, contrôlés contre le module par `cgwasm/tools/check_gothic_church_page.mjs`.
+Son groupe d'impression n'a pas de relief ; `exportPrint` rend ses écarts dans `notes`, que la page affiche.
+
+Pages servies par `index.html` : **quinze** générateurs — formes paramétriques, fenêtre gothique,
+rosace gothique (`rose.html`, partage de la catégorie `"gothic"` : `js/gothic_catalog.js`), cinq ordres, temple grec (`temple.html`), tholos (`tholos.html`), église romane (`church.html`), basilique romane (`basilica.html`), église gothique (`church_gothic.html`), micro architecture, image to puzzle, blocs pixelisés, extrusion SVG, texte 3D, et le
+graphe nodal (seul à charger son module dans un Web Worker). Treize partagent `js/shell.js` ;
 l'extrusion SVG est un gabarit (`js/template.js`).
 
 ### 15.4 Deep-link
@@ -449,6 +454,7 @@ Les query strings de capture automatisée sont conservées : `?shape=Torus` sur 
 `?Monument=2&Interior=0` sur `temple.html` (de même ; la page ouvre sur `Interior=1&Materials=0`),
 `?Belfry=1&Bays=5&Materials=1` sur `church.html` (de même),
 `?Bays=7&Nave%20width=10&Materials=1` sur `basilica.html` (de même),
+`?modele=elance&Bays=5&Glazing=0` sur `church_gothic.html` (`modele` : `courant` ou `elance`, appliqué avant les paramètres),
 `?shape=Classical%20Column&Order=3` sur `orders.html` (un paramètre ENUM se donne par son indice :
 `Order` 0 à 4 = toscan, dorique, ionique, corinthien, composite). Les paramètres sont
 maintenant appliqués **avant** le premier rendu (`setShape(..., {deepLink:true})`), au lieu de

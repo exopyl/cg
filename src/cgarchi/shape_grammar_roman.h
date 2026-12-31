@@ -214,6 +214,7 @@ struct RomanPiece
 	// Un par sommet d'une pierre plaquee a un mur (claveau, piedroit, harpe) ; vide pour les autres. Direction dans laquelle
 	// le relief d'impression avance le sommet, par metre ; nulle au dos.
 	std::vector<romanesque::Point3>   lift {};
+	std::size_t                       soffit = 0;   // voutain : ses premieres faces, vues d'en bas ; autant les suivent, celles du dos
 };
 
 // Declaration de la bibliotheque `roman`.

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Église gothique — maker</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <aside class="panel" id="panel">
+    <div id="pageControls">
+      <section class="group">
+        <label class="lbl" for="model">Modèle</label>
+        <select id="model">
+          <option value="courant">Courant : hauteur 2 × largeur</option>
+          <option value="elance">Élancé : hauteur 2,5 × largeur</option>
+          <option value="personnalise" disabled>Personnalisé</option>
+        </select>
+      </section>
+      <section class="group">
+        <div class="btnrow" id="views">
+          <button data-view="west">Façade</button>
+          <button data-view="east">Chevet</button>
+          <button data-view="south">Côté sud</button>
+        </div>
+      </section>
+      <section class="group legend" id="legend" hidden></section>
+      <section class="group">
+        <p class="hint-sm">Église gothique en mètres, sans copier un édifice précis : nef et bas-côtés voûtés
+          d'ogives, grandes arcades, triforium aveugle, fenêtres hautes à remplages, arcs-boutants, abside à cinq pans,
+          charpentes. Ni transept, ni tours, ni déambulatoire. L'intérieur est construit.</p>
+        <p class="hint-sm">Les longueurs du plan sont en largeurs de nef, les niveaux en hauteurs de nef : changer la
+          largeur garde les proportions. Les têtes de l'arc-boutant vont de la naissance de la voûte (0) à sa clef (1).</p>
+        <p class="hint-sm">Choisir un modèle remet les proportions à leurs valeurs ; le nombre de travées, les fenêtres, la
+          charpente, la finesse et les matières restent.</p>
+        <p class="hint-sm">Une combinaison impossible, comme une voûte de bas-côté plus haute que le triforium, est
+          refusée : le message en donne la raison et nomme le réglage.</p>
+        <p class="hint-sm">Les textures sont à l'échelle réelle ; l'ardoise, le verre et le fer sont en couleurs
+          unies. L'export GLB embarque les images, l'OBJ écrit des couleurs unies.</p>
+      </section>
+    </div>
+  </aside>
+
+  <main id="viewer" class="viewer">
+    <div id="viewerHint" class="hint">Chargement du module…</div>
+  </main>
+
+  <script type="module" src="./js/pages/church_gothic.js"></script>
+</body>
+</html>

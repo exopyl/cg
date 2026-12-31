@@ -11,9 +11,9 @@
 // figee sur son message d'attente ("rien ne se passe").
 export function createBanner(bannerEl, setStatus) {
   // Avertissement d'environnement pose au demarrage (o3dv absent, module WASM
-  // obsolete) : il reste valable toute la session, donc clear() ne doit PAS
-  // l'effacer au premier import reussi.
-  let sticky = false;
+  // obsolete) : il reste valable toute la session, donc clear() y revient au lieu
+  // de vider la banniere.
+  let sealed = null;
 
   return {
     report(msg, err) {
@@ -28,12 +28,15 @@ export function createBanner(bannerEl, setStatus) {
       bannerEl.innerHTML = html;
     },
     clear() {
-      if (sticky) return;
+      if (sealed !== null) {
+        bannerEl.innerHTML = sealed;
+        return;
+      }
       bannerEl.hidden = true;
       bannerEl.textContent = "";
     },
     // A appeler une fois l'amorcage termine : fige l'etat courant de la banniere.
-    seal() { sticky = !bannerEl.hidden; },
+    seal() { sealed = bannerEl.hidden ? null : bannerEl.innerHTML; },
   };
 }
 

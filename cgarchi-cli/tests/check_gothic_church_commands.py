@@ -5,9 +5,10 @@
 
 `grammar gothic-church/v2` ecrit en un appel un GLB, un STL et un 3MF, avec le nombre de
 pieces attendu, une primitive par matiere et l'encombrement connu, aux defauts et pour la nef
-elancee ; `materiaux=non` rend le modele uni ; un refus de la grammaire rend sa categorie et
+elancee ; `charpente=non` retire le bois et lui seul ; `lancettes` change le compte des remplages, `vitrages=oui` ajoute verre et fer ; `materiaux=non` rend le modele uni ; un refus de la grammaire rend sa categorie et
 son sujet (code 1), comme un relief demande a l'export (code 1), et `--view element` est refusee
-(code 2), sans fichier. Le nombre de faces n'est pas compare a une valeur ecrite ici. Les
+(code 2), sans fichier. Le STL et le 3MF sont la piece imprimee : sans vitrages ni charpente, voutains et toit de la nef
+epaissis au 1/200, chaque ecart sous `print.notes` ; le GLB garde le modele demande. Le nombre de faces n'est pas compare a une valeur ecrite ici. Les
 fichiers sont ecrits dans un repertoire temporaire supprime a la fin. Sortie : une ligne
 VERT/ROUGE par controle, puis le compte. Code de sortie : 0 si tout est vert, 1 sinon.
 Bibliotheque standard seule.
@@ -23,19 +24,45 @@ import tempfile
 import zipfile
 
 GRAMMAR = "gothic-church/v2"
-MATTERS = ["ardoise", "dallage", "moellon", "pierre_taillee"]
-LABELS = ["Ardoise", "Dallage", "Moellon", "Pierre taillée"]
+MATTERS = ["ardoise", "bois", "dallage", "enduit", "moellon", "pierre_taillee"]
+STONES = ["Ardoise", "Dallage", "Enduit", "Moellon", "Pierre taillée"]   # de la piece imprimee
 SLENDER = ("elancement=2.5", "travee=0.583", "basCote=0.583", "chapiteau=0.25", "triforium=0.42", "teteArc=0.31", "teteRampant=0.51")
-# parametres -> pieces : par travee 2 rouleaux ; par ligne, travees + 1, de chaque cote une culee, un
-# arc-boutant et une pile haute ; 27 hors files (sol, 2 murs de nef, 4 murs de bas-cote, facade, 3 pans,
-# 8 pieces d'angle, 5 corniches, 3 toits).
-PIECES = {(): 27 + 14 + 48, SLENDER: 27 + 14 + 48, ("travees=3",): 27 + 6 + 24, ("travees=9", "segments=64"): 27 + 18 + 60}
+
+
+def timbers_of(bays: int, rafters: int = 10) -> int:
+    """Pieces de la charpente pour `bays` travees de 6 a 7,2 m, a deux faux entraits ; `rafters` : chevrons d'un appentis par travee."""
+    trusses = 2 * bays
+    nave = (trusses + 1 + 4 * trusses + 3) * 10 + 11 + 2 * trusses   # fermes et chevrons-fermes, sablieres et sous-faite, croix
+    hip = 5 * 5 + 10 * 3 + 5   # demi-fermes, chevrons, enrayure
+    aisle = bays * (6 + 2 + rafters) + 1 - 2   # demi-fermes, cours de rive, chevrons, panne ; deux chevrons pris dans les murs de bout
+    return nave + hip + 2 * aisle
+
+
+def pieces_of(bays: int) -> int:
+    """Nombre de pieces pour `bays` travees, sans la charpente."""
+    lines = bays + 1
+    works = 27 + 2 * bays + 6 * lines   # sol, murs, facade, abside, corniches, toits ; rouleaux ; culees, arcs-boutants, piles hautes
+    piers = 2 * (7 * (lines - 2) + 6 * 2)   # base, noyau, 4 colonnes, tailloir ; une colonne de moins aux deux bouts
+    shafts = 2 * 7 * lines + 2 * 6 * bays + 4 * 6   # faisceaux de la nef, des bas-cotes, de l'abside
+    courses = 2 * bays + 10 + 9 + 2 + 2 + 4 * lines   # arcatures, bandeaux, larmiers, corniches, filets, colliers
+    vaults = 16 * 3 * bays + 25   # nervures, voutains, sommiers et clef : une travee de nef ou de bas-cote ; l'abside
+    tracery = 3 * (2 * bays + 6) + 2 * bays + 9   # quatre lancettes, un ordre puis un par grande lancette : nef, abside, facade ; deux lancettes : bas-cotes, leurs bouts, abside
+    return works + piers + shafts + courses + vaults + tracery
+
+
+# parametres -> pieces.
+PIECES = {(): pieces_of(7) + timbers_of(7), SLENDER: pieces_of(7) + timbers_of(7, 12), ("travees=3",): pieces_of(3) + timbers_of(3),
+          ("travees=9", "segments=64"): pieces_of(9) + timbers_of(9),
+          ("lancettes=2",): pieces_of(7) + timbers_of(7) - 2 * 20,   # 20 fenetres hautes, un ordre au lieu de deux
+          ("lancettes=4",): pieces_of(7) + timbers_of(7) + 2 * 19}   # 19 fenetres basses, deux ordres ; les 4 des bouts, trop etroites, en gardent un
+GLAZING = 43 + 366   # un panneau par fenetre, et leurs barlotieres, aux defauts
 # Encombrement, en metres : du bord ouest des toits a celui du sol de l'abside, en travers du sol, du
 # dessous du sol au faite de la toiture.
 BOUNDS = {(): ([-1.4, -15.0, -0.4], [53.064, 15.0, 36.81])}
 # parametres refuses -> sujet.
 REFUSALS = {("triforium=0.45",): "triforium", ("largeur=10.179", "brisure=0.98"): "chapiteau", ("appui=0.62",): "appui",
-            ("teteRampant=0.65",): "teteRampant", ("culee=0.7",): "contrefort"}
+            ("teteRampant=0.65",): "teteRampant", ("culee=0.7",): "contrefort", ("elancement=1.5",): "chapiteau", ("triforium=0.57",): "appui", ("arase=1.03",): "arase",
+            ("lancettes=3",): "lancettes"}
 
 
 def run(exe: str, timeout: float, params: tuple[str, ...], files: dict[str, str], extra: tuple[str, ...] = ()) -> tuple[int, dict]:
@@ -104,7 +131,7 @@ def main() -> int:
 
         for i, (params, pieces) in enumerate(PIECES.items()):
             files = paths("ok%d" % i)
-            code, j = run(exe, args.timeout, params, files, ("--print-scale", "200"))
+            code, j = run(exe, args.timeout, params, files, ("--print-scale", "100"))
             doc = document(files["glb"])
             check("%s %s : %d pieces, %d matieres" % (GRAMMAR, " ".join(params), pieces, len(MATTERS)),
                   code == 0 and j.get("ok") is True and j.get("grammar") == GRAMMAR and j.get("pieces") == pieces
@@ -117,13 +144,14 @@ def main() -> int:
             if params in BOUNDS:
                 check("%s : encombrement" % GRAMMAR, all(abs(a - b) < 2e-3 for a, b in zip(low + high, BOUNDS[params][0] + BOUNDS[params][1])), (low, high))
             count, extent = stl_extent(files["stl"])
-            check("%s %s : STL au 1/200, memes triangles" % (GRAMMAR, " ".join(params)),
-                  count == j.get("faces") and all(abs(e - 5 * (b - a)) < 2e-3 for e, a, b in zip(extent, low, high)), (count, extent))
+            check("%s %s : STL au 1/100, piece annoncee" % (GRAMMAR, " ".join(params)),
+                  count == j["print"]["faces"] < j.get("faces") and len(j["print"]["notes"]) == 1 and j["print"]["notes"][0].startswith("charpente retiree a toute echelle")
+                  and all(abs(e - 10 * (b - a)) < 2e-3 for e, a, b in zip(extent, low, high)), (count, extent))
             with zipfile.ZipFile(files["3mf"]) as z:
                 model = z.read("3D/3dmodel.model").decode("utf-8")
             labels = sorted(m["label"] for m in j["3mf"]["matters"])
             check("%s %s : 3MF, une couleur et un objet par matiere" % (GRAMMAR, " ".join(params)),
-                  labels == LABELS and model.count("<object ") >= len(LABELS) and all(label in model for label in LABELS), labels)
+                  labels == STONES and model.count("<object ") >= len(STONES) and all(label in model for label in STONES), labels)
 
         files = {"glb": os.path.join(out, "uni.glb")}
         code, j = run(exe, args.timeout, ("materiaux=non",), files)
@@ -131,6 +159,38 @@ def main() -> int:
         check("%s materiaux=non : une primitive sans matiere" % GRAMMAR,
               code == 0 and j.get("pieces") == PIECES[()] and len(primitives(document(files["glb"]))) == 1 and not set(names) & set(MATTERS),
               "code %s, %s" % (code, names))
+
+        files = paths("sans_charpente")
+        code, j = run(exe, args.timeout, ("charpente=non",), files)
+        names = primitive_materials(document(files["glb"]))
+        without = [m for m in MATTERS if m != "bois"]
+        check("%s charpente=non : %d pieces, sans bois" % (GRAMMAR, pieces_of(7)),
+              code == 0 and j.get("pieces") == pieces_of(7) and names == without and sorted(m["label"] for m in j["3mf"]["matters"]) == STONES and j["print"]["notes"] == []
+              and written(files) == ["glb", "stl", "3mf"], "code %s, %s pieces, %s" % (code, j.get("pieces"), names))
+
+        files = paths("vitre")
+        code, j = run(exe, args.timeout, ("vitrages=oui",), files)
+        names = primitive_materials(document(files["glb"]))
+        check("%s vitrages=oui : %d pieces, verre et fer en plus" % (GRAMMAR, PIECES[()] + GLAZING),
+              code == 0 and j.get("pieces") == PIECES[()] + GLAZING and names == sorted(MATTERS + ["fer", "verre"])
+              and sorted(m["label"] for m in j["3mf"]["matters"]) == STONES and j["print"]["pieces"] == pieces_of(7)
+              and len(j["print"]["notes"]) == 2 and "vitrages et barlotieres retires" in j["print"]["notes"][0] and written(files) == ["glb", "stl", "3mf"],
+              "code %s, %s pieces, %s, %s" % (code, j.get("pieces"), names, j.get("print")))
+
+        files = paths("petit")
+        code, j = run(exe, args.timeout, (), files, ("--print-scale", "200"))
+        names, notes = primitive_materials(document(files["glb"])), j.get("print", {}).get("notes", [])
+        count, extent = stl_extent(files["stl"]) if os.path.exists(files["stl"]) else (-1, [])
+        size = [5 * (b - a) for a, b in zip(*BOUNDS[()])]
+        check("%s au 1/200 : voutains et toit epaissis, GLB entier" % GRAMMAR,
+              code == 0 and j["pieces"] == PIECES[()] and names == MATTERS and j["print"]["pieces"] == pieces_of(7) and count == j["print"]["faces"] < j["faces"]
+              and "Bois" not in [m["label"] for m in j["3mf"]["matters"]] and [n.split(" ")[0] for n in notes] == ["charpente", "voutains", "toit", "voutains"]
+              and notes[3].endswith("mm au plus mince, entre deux facettes")
+              and all(abs(e - s) < 2e-2 for e, s in zip(extent, size)), "code %s, %s, %s triangles, %s" % (code, notes, count, extent))
+        files = paths("epais")
+        code, j = run(exe, args.timeout, ("voutain=0.1", "triforium=0.4715"), files, ("--print-scale", "200"))
+        check("%s au 1/200, voutain qui ne tient plus : refuse avec sa cause" % GRAMMAR,
+              code == 1 and j.get("subject") == "triforium" and "une fois les voutains epaissis" in j.get("error", "") and not written(files), "code %s, %s" % (code, j.get("error")))
 
         for i, (params, subject) in enumerate(REFUSALS.items()):
             files = paths("refus%d" % i)

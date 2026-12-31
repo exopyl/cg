@@ -116,6 +116,8 @@ body {
 /* Legende des materiaux d'un modele : pastille et libelle. */
 .group[hidden] { display: none; }
 .legend { margin: 10px 0; }
+.param-section { margin: 14px 0 6px; }
+#model { margin: 6px 0 4px; }
 .legend-row { display: flex; align-items: center; gap: 8px; font-size: 11px; line-height: 1.4; }
 .legend-chip { flex: none; width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--muted); }
 

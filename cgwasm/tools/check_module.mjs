@@ -14,6 +14,7 @@
 //     matières nommées, aucune à `Materials` = `No`, avec chacun des clochers, avec et sans décor, UV et
 //     images à `Textured` seulement, et OBJ en couleurs unies avec perte déclarée ;
 //     de même pour la basilique, avec le refus d'une abside plus large que la nef ;
+//     pour l'église gothique, avec et sans vitrages ni charpente ;
 //     pour la tholos (types, toitures, piédestaux) et le temple grec (trois
 //     monuments sans intérieur), aucune par défaut, celles attendues à `Yes`,
 //     sur les triangles du modèle uni ;
@@ -21,7 +22,7 @@
 //     (graphMeshView) : le verre entre 0 et 1 exclus, toute autre matière opaque, dont
 //     les couleurs d'un SVG à remplissage à demi transparent ou absent ;
 //   - l'export pour l'impression 3D de l'église et de la basilique : STL fermé, dimensions, refus,
-//     exports ordinaires inchangés (print_export.mjs) ;
+//     exports ordinaires inchangés (print_export.mjs) ; de l'église gothique : STL, GLB et 3MF relus, écarts annoncés ;
 //   - le module n'écrit aucune ligne sur stderr pendant ces opérations ;
 //   - le détecteur de stderr est lui-même vu fonctionner (contrôle positif).
 //
@@ -37,11 +38,11 @@ import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { inflateRawSync } from "node:zlib";
 import {
-  BASILICA, CHURCH, ROMAN_MATTERS, romanMatters, romanMatterFailures, romanTextureFailures, flattenedObjFailures, materialGroupFailures, opacityFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
+  BASILICA, CHURCH, GOTHIC_CHURCH, gothicMatters, ROMAN_MATTERS, romanMatters, romanMatterFailures, romanTextureFailures, flattenedObjFailures, materialGroupFailures, opacityFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
   THOLOS, tholosMatterFailures, tholosMatters,
 } from "./material_groups.mjs";
 import { paramIdFailures } from "./param_ids.mjs";
-import { printExportFailures, unprintableFailures } from "./print_export.mjs";
+import { gothicPrintFailures, printExportFailures, unprintableFailures } from "./print_export.mjs";
 
 function usage(message) {
   process.stderr.write(`${message}\n`);
@@ -249,6 +250,23 @@ if (all.includes(BASILICA)) {
   failures.push(`forme absente du catalogue : ${BASILICA}`);
 }
 
+if (all.includes(GOTHIC_CHURCH)) {
+  const id = Module.createShape(GOTHIC_CHURCH);
+  if (Module.regenerate(id) !== "") failures.push(`${GOTHIC_CHURCH} : OBJ texte rendu`);
+  for (const materials of [2, 1, 0])
+    for (const [glazing, framing] of materials === 0 ? [[0, 0], [1, 1], [0, 1]] : [[0, 0]]) {
+      const label = `${GOTHIC_CHURCH}, Materials=${materials}, Glazing=${glazing}, Roof framing=${framing}`;
+      for (const [key, value] of [["Materials", materials], ["Glazing", glazing], ["Roof framing", framing]])
+        if (!Module.setParam(id, key, value)) failures.push(`${label} : réglage absent, ${key}`);
+      const mesh = copy(Module.meshData(id)), creased = creasedOf(id);
+      failures.push(...materialGroupFailures(label, mesh, creased, materials === 1 ? [] : gothicMatters({ glazing: glazing === 0, framing: framing === 0 })));
+      failures.push(...romanTextureFailures(label, creased, materials === 2));
+    }
+  Module.destroyShape(id);
+} else {
+  failures.push(`forme absente du catalogue : ${GOTHIC_CHURCH}`);
+}
+
 // MTL d'une archive OBJ (en-têtes locaux du zip), "" s'il manque.
 function mtlOf(zip) {
   const b = Buffer.from(zip);
@@ -264,7 +282,7 @@ function mtlOf(zip) {
 
 // Export OBJ des matières texturées, par la forme puis par un graphe ; une forme sans image ne
 // déclare pas de perte.
-for (const [name, type] of [[CHURCH, "shape.romanesque.church"], [BASILICA, "shape.romanesque.basilica"]]) {
+for (const [name, type] of [[CHURCH, "shape.romanesque.church"], [BASILICA, "shape.romanesque.basilica"], [GOTHIC_CHURCH, "shape.gothic.church"]]) {
   if (!all.includes(name)) continue;
   const id = Module.createShape(name);
   Module.setParam(id, "Materials", 0);
@@ -282,13 +300,14 @@ for (const [name, type] of [[CHURCH, "shape.romanesque.church"], [BASILICA, "sha
   if (!seen.some((m) => m.name === "verre")) failures.push(`${name}, graphe : pas de verre`);
   checkOpacity(`${name}, graphe, opacité`, seen);
   const byGraph = Module.graphExportObjZip(0, "x");
-  failures.push(...flattenedObjFailures(`${name}, OBJ du graphe`, byGraph.loss, mtlOf(byGraph.bytes.slice()), ROMAN_MATTERS[name]));
+  failures.push(...flattenedObjFailures(`${name}, OBJ du graphe`, byGraph.loss, mtlOf(byGraph.bytes.slice()), name === GOTHIC_CHURCH ? gothicMatters({ glazing: true }) : ROMAN_MATTERS[name]));
   Module.graphReset();
 }
 
 // Export pour l'impression 3D ; l'abside donnée est plus large que la nef ne l'admet.
 if (all.includes(CHURCH)) failures.push(...printExportFailures(Module, CHURCH, 5.9));
 if (all.includes(BASILICA)) failures.push(...printExportFailures(Module, BASILICA, 9));
+if (all.includes(GOTHIC_CHURCH)) failures.push(...gothicPrintFailures(Module, GOTHIC_CHURCH));
 if (all.includes(THOLOS)) failures.push(...unprintableFailures(Module, THOLOS));
 
 // SVG en couleurs : un remplissage à demi transparent, et un trait sans remplissage qui en prend

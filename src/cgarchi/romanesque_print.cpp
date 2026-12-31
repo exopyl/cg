@@ -58,6 +58,7 @@ PrintFile WritePrintFile (const RomanesquePrintable &shape, PrintFormat format, 
 	PrintFile file;
 	file.relief = d.relief;
 	file.stones = d.stones;
+	file.notes = d.notes;
 	file.triangles = d.mesh->GetNFaces ();
 	if (format == PrintFormat::Glb)
 	{
@@ -128,7 +129,8 @@ void AddPrintReliefs (sg::MeshSink &sink, const PrintOptions &print, RomanesqueD
 	}
 }
 
-RomanesqueDerivation DeriveRomanesque (const std::shared_ptr<const sg::GrammarTree> &grammar, const sg::GrammarParameters &params, const PrintOptions *print)
+RomanesqueDerivation DeriveRomanesque (const std::shared_ptr<const sg::GrammarTree> &grammar, const sg::GrammarParameters &params, const PrintOptions *print,
+                                       const std::function<void (const sg::MeshSink &)> &inspect)
 {
 	const sg::Instance instance = sg::Instantiate (grammar, params);
 	sg::MeshSink sink;
@@ -136,6 +138,8 @@ RomanesqueDerivation DeriveRomanesque (const std::shared_ptr<const sg::GrammarTr
 	RomanesqueDerivation d;
 	if (print)
 		AddPrintReliefs (sink, *print, d);
+	if (inspect)
+		inspect (sink);
 	d.pieces = sink.Parts ().size ();
 	d.mesh = std::make_unique<Mesh> ();
 	const std::vector<sg::MeshPart> parts = sink.Parts ();

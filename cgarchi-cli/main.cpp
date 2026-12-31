@@ -42,6 +42,8 @@
 // (`pierres`, romanesque_stone_relief.h), ou les deux (`tout`), dans tous les fichiers, pour cette echelle et
 // un detail minimal imprime de `--min-detail` mm (0.2 par defaut) ; une grammaire qui n'a rien a couvrir est refusee
 // (code 1), comme le relief des pierres sur une piece de `gothique`. Sans ces options, le GLB est celui de la grammaire, a l'octet.
+// Pour gothic-church/v2, `--stl` et `--3mf` suivent DeriveGothicChurchForPrint (gothic_church_print.h) : chaque ecart avec les
+// reglages demandes est sous `print.notes`, et le GLB garde ces reglages.
 //
 // `monument` ecrit en GLB millimetrique, a aretes vives, les parties completes
 // d'un document embarque (BuildMonumentMesh) : hephaistos, ares ou parthenon ;
@@ -120,6 +122,7 @@
 #include <cgarchi/gothic_rose_drawings.h>
 #include <cgarchi/parameterized_classical.h>
 #include <cgarchi/parameterized_classical_json.h>
+#include <cgarchi/gothic_church_print.h>
 #include <cgarchi/romanesque_print.h>
 #include <cgarchi/romanesque_stone_relief.h>
 #include <cgarchi/romanesque_tile_relief.h>
@@ -804,6 +807,18 @@ int CmdGrammar (const std::vector<std::string> &args)
 		else
 			ApplyGrammarMatters (instance, sink.Parts (), mesh);
 		cgarchi::ScaleToMillimeters (mesh);
+
+		// Piece imprimee de l'eglise gothique embarquee : ses reglages dependent de l'echelle (gothic_church_print.h). Le GLB garde ceux demandes.
+		std::optional<cgarchi::RomanesqueDerivation> printed;
+		const bool planned = which == sg::GothicChurchGrammar ()->id && (!print.stl.empty () || !print.threeMf.empty ());
+		if (planned)
+		{
+			cgarchi::PrintOptions bare = print.reliefs;
+			bare.relief = bare.stones = false;
+			printed = cgarchi::DeriveGothicChurchForPrint (params, bare);
+			cgarchi::ScaleToMillimeters (*printed->mesh);
+		}
+		Mesh &piece = printed ? *printed->mesh : mesh;
 		if (!out.empty ())
 			WriteMesh (BuildCreaseSplitMesh (mesh, kDefaultCreaseAngleDeg), out);
 
@@ -819,18 +834,20 @@ int CmdGrammar (const std::vector<std::string> &args)
 			                               {"joint_mm", stones->sizes.rubbleJoint * 1000.0 / scale}, {"joint_widened", stones->sizes.jointWidened},
 			                               {"panels", stones->panels}, {"stones", stones->stones}, {"hidden", stones->hidden},
 			                               {"dropped", stones->dropped}, {"triangles", stones->triangles}};
+		if (planned)
+			j["print"] = {{"faces", piece.GetNFaces ()}, {"pieces", printed->pieces}, {"notes", printed->notes}};
 		if (!print.stl.empty () || !print.threeMf.empty ())
 		{
-			cgarchi::ScaleToPrint (mesh, scale);
+			cgarchi::ScaleToPrint (piece, scale);
 			bool stlWritten = false;
 			try
 			{
 				cgarchi::ThreeMfFile threeMf;
 				if (!print.threeMf.empty ())
-					threeMf = cgarchi::BuildThreeMf (mesh, cgarchi::PartsOf (sink.Parts ()), tree->id);
+					threeMf = cgarchi::BuildThreeMf (piece, printed ? printed->parts : cgarchi::PartsOf (sink.Parts ()), tree->id);
 				if (!print.stl.empty ())
 				{
-					WriteMesh (mesh, print.stl);
+					WriteMesh (piece, print.stl);
 					stlWritten = true;
 					j["stl"] = {{"out", print.stl}, {"print_scale", scale}, {"unit", "mm"}};
 				}

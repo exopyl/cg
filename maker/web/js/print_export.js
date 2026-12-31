@@ -1,5 +1,5 @@
 // ===========================================================================
-//  Groupe « Export pour impression 3D » des edifices romans : eglise, basilique.
+//  Groupe « Export pour impression 3D » des edifices : eglise et basilique romanes, eglise gothique.
 // ===========================================================================
 //  Le module derive la forme une seconde fois, tuiles et pierres en geometrie (binding
 //  exportPrint) : le maillage affiche n'est pas touche. Le calcul bloque la page ;
@@ -83,8 +83,21 @@ const painted = () => new Promise((done) => {
   setTimeout(done, 300);
 });
 
+const ROMAN_HELP = `
+    <p class="hint-sm">Tuiles et pierres des murs deviennent de la géométrie, dans le fichier seulement. STL : pièce en
+      millimètres, à l'échelle choisie. GLB : édifice en vraie grandeur, en mètres ; l'échelle n'y règle que la
+      finesse du relief. 3MF : comme le STL, en couleurs unies ; chaque élément est rangé dans l'objet de sa matière principale, et l'enduit, seulement peint sur les murs, n'a pas d'objet à lui. Détail minimal : le plus petit relief que l'imprimante rend.</p>
+    <p class="hint-sm">Aux petites échelles, vitrages et ferrures sont trop fins pour être imprimés :
+      <code>Glazing</code> à <code>No</code> et <code>Door leaves</code> à <code>None</code> les retirent.
+      Le modèle est fait de volumes qui se pénètrent : le logiciel d'impression doit les réunir.</p>`;
+
 // Monte le groupe sous les exports ordinaires. Ne monte rien si le module ne porte pas le binding.
-export function mountPrintExport(ctx) {
+//
+//   reliefs       : faux pour une forme sans relief de tuiles ni de pierres ; ni cases, ni detail minimal
+//   help          : texte sous les boutons
+//   frenchNote    : ecart annonce par l'export (`notes`) -> phrase affichee
+//   frenchRefusal : motif de refus d'une grammaire -> phrase affichee
+export function mountPrintExport(ctx, { reliefs = true, help = ROMAN_HELP, frenchNote = (note) => note, frenchRefusal = (motif) => motif } = {}) {
   if (typeof ctx.Module.exportPrint !== "function") return;
 
   const group = document.createElement("section");
@@ -102,28 +115,31 @@ export function mountPrintExport(ctx) {
       <button id="print3mfBtn">3MF</button>
     </div>
     <div id="printResult" class="stats" role="status"></div>
-    <p class="hint-sm">Tuiles et pierres des murs deviennent de la géométrie, dans le fichier seulement. STL : pièce en
-      millimètres, à l'échelle choisie. GLB : édifice en vraie grandeur, en mètres ; l'échelle n'y règle que la
-      finesse du relief. 3MF : comme le STL, en couleurs unies ; chaque élément est rangé dans l'objet de sa matière principale, et l'enduit, seulement peint sur les murs, n'a pas d'objet à lui. Détail minimal : le plus petit relief que l'imprimante rend.</p>
-    <p class="hint-sm">Aux petites échelles, vitrages et ferrures sont trop fins pour être imprimés :
-      <code>Glazing</code> à <code>No</code> et <code>Door leaves</code> à <code>None</code> les retirent.
-      Le modèle est fait de volumes qui se pénètrent : le logiciel d'impression doit les réunir.</p>`;
+    <div id="printNotes" class="stats" role="status"></div>${help}`;
   ctx.footerExtras.append(group);
 
   const field = (id) => group.querySelector(id);
   const tiles = field("#printRelief"), stones = field("#printStones"), scale = field("#printScale"), detail = field("#printDetail");
   const buttons = { stl: field("#printStlBtn"), glb: field("#printGlbBtn"), "3mf": field("#print3mfBtn") };
-  const result = field("#printResult");
+  const result = field("#printResult"), notes = field("#printNotes");
+  if (!reliefs) {
+    for (const box of [tiles, stones]) box.checked = false;
+    for (const input of [tiles, stones, detail]) input.closest(".ctrlrow").remove();
+  }
 
-  const show = (text, isError = false) => {
+  const show = (text, isError = false, changes = []) => {
+    notes.replaceChildren(...changes.map((note) => Object.assign(document.createElement("div"), { textContent: `• ${frenchNote(note)}` })));
     result.className = isError ? "banner" : "stats";
     result.textContent = text;
-    result.scrollIntoView({ block: "nearest" });
+    if (text) result.scrollIntoView({ block: "nearest" });
   };
   const setBusy = (busy) => { for (const b of Object.values(buttons)) b.disabled = busy; };
 
   // Case dont parle le motif affiche, s'il vient du module ; ou le message porte sur une saisie.
   let aboutRelief = null, aboutFields = false;
+
+  // Sans relief a cocher, un refus ne vient que des reglages de la forme : il tombe quand elle est regeneree.
+  if (!reliefs) ctx.onShapeShown(() => { if (result.className === "banner" && !aboutFields) show(""); });
 
   // Etat des champs, marque sur ceux qui sont fautifs : { values } ou { errors }.
   function readFields() {
@@ -167,7 +183,7 @@ export function mountPrintExport(ctx) {
     const verdict = exportVerdict(res);
     if (verdict && verdict.refused !== undefined) {
       aboutRelief = verdict.refused.startsWith("Relief des tuiles") ? tiles : verdict.refused.startsWith("Relief des pierres") ? stones : null;
-      show(`Export refusé — ${accented(verdict.refused)}`, true);
+      show(`Export refusé — ${frenchRefusal(accented(verdict.refused))}`, true);
       return;
     }
     const name = safeName(base, `.${format}`);
@@ -175,7 +191,7 @@ export function mountPrintExport(ctx) {
     show(`${name} : ${french(res.triangles)} triangles · ${french(res.bytes.length / 1e6, 1)} Mo · ` +
          `imprimé au 1/${n.toLocaleString("fr-FR")} : ${res.extentMm.map((x) => french(x, 1)).join(" × ")} mm` +
          (res.stones ? ` · ${describeStones(res.stones)}` : "") +
-         (res.matters ? ` · ${describeMatters(res.matters)}` : ""));
+         (res.matters ? ` · ${describeMatters(res.matters)}` : ""), false, res.notes);
   }
 
   for (const [format, button] of Object.entries(buttons))
