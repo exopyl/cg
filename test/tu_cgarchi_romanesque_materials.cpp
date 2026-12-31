@@ -123,6 +123,15 @@ std::map<std::string, double> AreasByName (const Mesh &mesh)
 	return areas;
 }
 
+// Celles qu'un edifice roman peut porter : toutes, sauf l'ardoise de l'eglise gothique.
+const std::vector<Matter> kRomanesque = [] {
+	std::vector<Matter> matters;
+	for (const Matter matter : cgarchi::romanesque::kMatters)
+		if (matter != Matter::Slate)
+			matters.push_back (matter);
+	return matters;
+}();
+
 } // namespace
 
 TEST (TEST_cgarchi_romanesque_materials, each_matter_has_a_name_and_a_colour_of_its_own)
@@ -142,7 +151,8 @@ TEST (TEST_cgarchi_romanesque_materials, each_matter_has_a_name_and_a_colour_of_
 		EXPECT_FLOAT_EQ (colour->GetFloatAlpha (), matter == Matter::Glass ? 0.4f : 1.0f) << name;
 		colours.insert ({colour->GetFloatRed (), colour->GetFloatGreen (), colour->GetFloatBlue ()});
 		// Teintes du registre des matieres sans image, que rien d'autre ne montre.
-		const std::map<Matter, std::array<float, 3>> plain = {{Matter::Glass, {186, 205, 196}}, {Matter::Iron, {62, 60, 60}}, {Matter::Bronze, {134, 108, 58}}};
+		const std::map<Matter, std::array<float, 3>> plain = {{Matter::Glass, {186, 205, 196}}, {Matter::Iron, {62, 60, 60}}, {Matter::Bronze, {134, 108, 58}},
+		                                                     {Matter::Slate, {88, 98, 112}}};
 		ASSERT_EQ (plain.count (matter) == 0, cgarchi::romanesque::MatterHasImage (matter)) << name;
 		if (const auto tint = plain.find (matter); tint != plain.end ())
 		{
@@ -238,7 +248,7 @@ TEST (TEST_cgarchi_romanesque_materials, every_matter_covers_some_area)
 	for (const sg::GrammarParameters &params : Cases ())
 	{
 		const std::map<Matter, double> areas = Areas (ModelOf (params));
-		for (const Matter matter : cgarchi::romanesque::kMatters)
+		for (const Matter matter : kRomanesque)
 		{
 			const double area = areas.count (matter) ? areas.at (matter) : 0.0;
 			if (matter == Matter::Bronze && params.at ("clocher") == "aucun")
@@ -431,7 +441,7 @@ TEST (TEST_cgarchi_romanesque_materials, the_shape_and_its_creased_copy_carry_th
 		ASSERT_EQ (creased.GetNFaces (), m.facets.size ());
 		for (const Mesh *copy : {&mesh, &creased})
 		{
-			EXPECT_EQ (copy->GetNMaterials (), cgarchi::romanesque::kMatters.size () - (belfry == 2 ? 1 : 0));   // sans cloche, pas de bronze
+			EXPECT_EQ (copy->GetNMaterials (), kRomanesque.size () - (belfry == 2 ? 1 : 0));   // sans cloche, pas de bronze
 			std::size_t wrong = 0;
 			for (unsigned f = 0; f < copy->GetNFaces (); ++f)
 			{
@@ -478,9 +488,9 @@ TEST (TEST_cgarchi_romanesque_materials, the_setting_gives_back_the_plain_model)
 	church.Regenerate ();
 	EXPECT_EQ (church.GetMesh ()->GetNFaces (), 7222u);
 	const std::map<std::string, double> bare = AreasByName (*church.GetMesh ());
-	EXPECT_EQ (bare.size (), cgarchi::romanesque::kMatters.size () - 4);
+	EXPECT_EQ (bare.size (), kRomanesque.size () - 4);
 	EXPECT_EQ (bare.count ("bois") + bare.count ("verre") + bare.count ("fer") + bare.count ("bronze"), 0u);
-	EXPECT_EQ (church.GetMesh ()->GetNMaterials (), cgarchi::romanesque::kMatters.size () - 4);
+	EXPECT_EQ (church.GetMesh ()->GetNMaterials (), kRomanesque.size () - 4);
 }
 
 // Un GLB porte un materiau et une primitive par matiere, sous son nom.
@@ -502,9 +512,9 @@ TEST (TEST_cgarchi_romanesque_materials, a_glb_names_every_matter)
 	};
 	Church church;
 	const std::string json = jsonOf (*church.GetMesh ());
-	for (const Matter matter : cgarchi::romanesque::kMatters)
+	for (const Matter matter : kRomanesque)
 		EXPECT_EQ (count (json, std::string ("\"name\":\"") + cgarchi::romanesque::MatterName (matter) + "\""), 1u);
-	EXPECT_EQ (count (json, "\"indices\":"), cgarchi::romanesque::kMatters.size ());
+	EXPECT_EQ (count (json, "\"indices\":"), kRomanesque.size ());
 
 	Church::Settings s;
 	s.materials = 1;

@@ -27,9 +27,10 @@ namespace
 {
 
 // Objets d'un 3MF, le corps d'abord. PR-30.
-constexpr std::array<romanesque::Matter, 9> kBodyFirst = {
+constexpr std::array<romanesque::Matter, 10> kBodyFirst = {
 	romanesque::Matter::Paving, romanesque::Matter::Rubble, romanesque::Matter::Plaster, romanesque::Matter::Timber, romanesque::Matter::Tile,
-	romanesque::Matter::CutStone, romanesque::Matter::Glass, romanesque::Matter::Iron, romanesque::Matter::Bronze};
+	romanesque::Matter::CutStone, romanesque::Matter::Glass, romanesque::Matter::Iron, romanesque::Matter::Bronze,
+	romanesque::Matter::Slate};
 
 std::array<double, 3> ExtentOf (const Mesh &mesh)
 {
@@ -103,7 +104,12 @@ void AddPrintReliefs (sg::MeshSink &sink, const PrintOptions &print, RomanesqueD
 {
 	// Un refus des pierres precede la pose des tuiles.
 	if (print.stones)
+	{
+		for (const sg::MeshPart &part : sink.Parts ())
+			if (part.terminal.rfind ("gothique.", 0) == 0)
+				throw std::invalid_argument ("Relief des pierres : non pose sur les murs gothiques");
 		sg::SizeStoneRelief (print.sizes);
+	}
 	if (print.relief)
 	{
 		sg::MeshSink detailed;

@@ -725,6 +725,16 @@ TEST (TEST_cgarchi_romanesque_uv, only_the_glass_is_translucent_in_a_glb)
 		}
 }
 
+// Noms des matieres que l'eglise porte aux defauts : toutes, sauf l'ardoise de l'eglise gothique.
+std::set<std::string> RomanesqueNames ()
+{
+	std::set<std::string> names;
+	for (const Matter matter : rq::kMatters)
+		if (matter != Matter::Slate)
+			names.insert (rq::MatterName (matter));
+	return names;
+}
+
 // Le MTL d'un OBJ ecrit la meme opacite, `d`.
 TEST (TEST_cgarchi_romanesque_uv, only_the_glass_is_translucent_in_an_mtl)
 {
@@ -742,9 +752,13 @@ TEST (TEST_cgarchi_romanesque_uv, only_the_glass_is_translucent_in_an_mtl)
 	}
 	std::remove ((base + ".obj").c_str ());
 	std::remove ((base + ".mtl").c_str ());
-	EXPECT_EQ (opacity.size (), rq::kMatters.size ());
+	std::set<std::string> names;
 	for (const auto &[name, d] : opacity)
+	{
+		names.insert (name);
 		EXPECT_NEAR (d, name == "verre" ? 0.4 : 1.0, 1e-6) << name;
+	}
+	EXPECT_EQ (names, RomanesqueNames ());
 }
 
 // Sans image enregistree : UV et couleurs unies de MatterPalette.
@@ -753,9 +767,14 @@ TEST (TEST_cgarchi_romanesque_uv, without_images_the_colours_stay_plain)
 	ASSERT_FALSE (rq::HasMatterImages ());
 	const Mesh mesh = MeshOf<Church> ({}, kTextured);
 	EXPECT_GT (mesh.GetNTextureCoordinates (), 0u);
-	ASSERT_EQ (mesh.GetNMaterials (), rq::kMatters.size ());
+	ASSERT_EQ (mesh.GetNMaterials (), RomanesqueNames ().size ());
+	std::set<std::string> names;
 	for (unsigned id = 0; id < mesh.GetNMaterials (); ++id)
+	{
 		EXPECT_NE (dynamic_cast<const MaterialColor *> (mesh.GetMaterial (id)), nullptr);
+		names.insert (mesh.GetMaterial (id)->GetName ());
+	}
+	EXPECT_EQ (names, RomanesqueNames ());
 }
 
 TEST (TEST_cgarchi_romanesque_uv, a_missing_or_unreadable_image_is_refused)

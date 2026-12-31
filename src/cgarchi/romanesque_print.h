@@ -47,7 +47,7 @@ struct PrintOptions
 	shape_grammar::PrintReliefOptions sizes;   // l'echelle est aussi celle du STL ; `minDetail` est sans effet sans relief
 };
 
-// Derive `grammar` (de la bibliotheque `roman`), pose ses materiaux et, si `print` n'est pas nul, les reliefs qu'il
+// Derive `grammar` (de pieces a etiquette RomanPiece : bibliotheques `roman` et `gothique`), pose ses materiaux et, si `print` n'est pas nul, les reliefs qu'il
 // demande. Leve GrammarError ; std::invalid_argument si un relief est refuse ou n'a rien a couvrir.
 RomanesqueDerivation DeriveRomanesque (const std::shared_ptr<const shape_grammar::GrammarTree> &grammar, const shape_grammar::GrammarParameters &params,
                                        const PrintOptions *print = nullptr);

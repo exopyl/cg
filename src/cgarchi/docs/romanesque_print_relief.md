@@ -29,7 +29,7 @@ joints des moellons sont plus larges que ceux de l'image. `3mf.matters` donne le
 pièces de l'objet et leurs triangles.
 
 Une option hors de ses bornes, non finie, donnée deux fois ou sans effet est refusée (code 2), sans fichier ; une grammaire sans
-toit de tuiles, ou sans mur de pierre, aussi (code 1).
+toit de tuiles, ou sans mur de pierre, aussi (code 1), comme le relief des pierres sur l'église gothique (« non posé sur les murs gothiques »).
 
 Dans `maker`, les pages `church.html` et `basilica.html` ont un groupe « Export pour impression 3D »
 (`maker/web/js/print_export.js`) : relief des tuiles, relief des pierres, tous deux cochés au départ, échelle, détail minimal, STL, GLB ou 3MF. Avec des pierres, le
@@ -146,8 +146,8 @@ Aucune n'a de source. Hauteurs perpendiculaires au pan ou au mur, comptées du t
 | PR-26 | Abside : arêtes prises parmi celles du mur, aussi espacées que possible sans que la flèche d'une facette passe 2 mm ; une facette du mur plus large est gardée, et sa flèche avec elle. Dernière facette de moins de 40 mm réunie à la précédente. Un sommet proche d'une arête y est ramené : à moins de 1 mm, ou du quart de D sous 4 mm, 0,25 mm au moins |
 | PR-27 | Refus au-delà de D = 40 mm : les joints y prennent le tiers du mur |
 | PR-28 | 3MF, matière principale d'une pièce : la tuile si elle en porte ; sinon celle de la plus grande aire, faces cachées comprises, l'enduit ne comptant que s'il est seul. Sans la première règle, le toit de l'abside irait à la tuile dans l'église (25,6 m² contre 25,5) et au moellon dans la basilique (44,9 contre 49,3), à cause de son lit et de ses bouts cachés. Sans la seconde, les murs de la nef de la basilique iraient à l'enduit (328,8 m² contre 179,2) |
-| PR-29 | 3MF, noms des matières : « Pierre taillée », « Moellon », « Enduit », « Tuile », « Dallage », « Bois », « Verre », « Fer », « Bronze » ; sans matériau, « Sans matière », gris 128 |
-| PR-30 | 3MF, ordre des objets : dallage, moellon, enduit, bois, tuile, pierre taillée, verre, fer, bronze, du corps aux détails. Hypothèse non vérifiée : là où des pièces se recouvrent, le trancheur garde la dernière |
+| PR-29 | 3MF, noms des matières : « Pierre taillée », « Moellon », « Enduit », « Tuile », « Dallage », « Bois », « Verre », « Fer », « Bronze », « Ardoise » ; sans matériau, « Sans matière », gris 128 |
+| PR-30 | 3MF, ordre des objets : dallage, moellon, enduit, bois, tuile, pierre taillée, verre, fer, bronze, ardoise, du corps aux détails. Hypothèse non vérifiée : là où des pièces se recouvrent, le trancheur garde la dernière |
 | PR-31 | 3MF, verre : opacité de sa couleur unie écrite dans `displaycolor` (`#BACDC466`) |
 
 ## 6. Mesures

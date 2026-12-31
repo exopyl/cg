@@ -5,10 +5,11 @@
 // ============================================================================
 //
 // Une matiere par face, donnee par le constructeur de la piece ; chacune devient
-// un materiau du maillage, une couleur unie ou une image ; le verre, le fer et le bronze
-// n'ont pas d'image. Le verre seul est translucide, par l'alpha de sa couleur. Teintes, attribution et
+// un materiau du maillage, une couleur unie ou une image ; le verre, le fer, le bronze et
+// l'ardoise n'ont pas d'image. L'ardoise couvre l'eglise gothique ; aucun edifice roman ne la
+// demande. Le verre seul est translucide, par l'alpha de sa couleur. Teintes, attribution et
 // images : registre RM-16 a RM-26, RM-34, RM-55 et RM-68 de
-// src/cgarchi/docs/romanesque_church_implementation.md.
+// src/cgarchi/docs/romanesque_church_implementation.md ; ardoise : GE-21 de gothic_church_plan.md.
 
 #include <array>
 #include <map>
@@ -25,15 +26,16 @@ namespace cgarchi
 namespace romanesque
 {
 
-enum class Matter : unsigned char { CutStone, Rubble, Plaster, Tile, Paving, Timber, Glass, Iron, Bronze };
+enum class Matter : unsigned char { CutStone, Rubble, Plaster, Tile, Paving, Timber, Glass, Iron, Bronze, Slate };
 
-constexpr std::array<Matter, 9> kMatters = {Matter::CutStone, Matter::Rubble, Matter::Plaster,
-                                            Matter::Tile, Matter::Paving, Matter::Timber,
-                                            Matter::Glass, Matter::Iron, Matter::Bronze};
+constexpr std::array<Matter, 10> kMatters = {Matter::CutStone, Matter::Rubble, Matter::Plaster,
+                                             Matter::Tile, Matter::Paving, Matter::Timber,
+                                             Matter::Glass, Matter::Iron, Matter::Bronze,
+                                             Matter::Slate};
 
 // Nom du materiau, en ASCII sans espace (les noms d'un .mtl n'en admettent pas) :
 // "pierre_taillee", "moellon", "enduit", "tuile", "dallage", "bois", "verre",
-// "fer", "bronze".
+// "fer", "bronze", "ardoise".
 const char *MatterName (Matter matter);
 
 // Nom a lire, en francais et en UTF-8 : "Pierre taillée".

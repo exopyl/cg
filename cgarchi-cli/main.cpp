@@ -14,11 +14,11 @@
 //
 // `grammar` derive une grammaire .grammar des bibliotheques `temple`
 // (shape_grammar_temple.h), `colonne` (shape_grammar_column.h), `rose`
-// (shape_grammar_rose.h), `tholos` (shape_grammar_tholos.h) et `roman`
-// (shape_grammar_roman.h) : `<id>` egal a
+// (shape_grammar_rose.h), `tholos` (shape_grammar_tholos.h), `roman`
+// (shape_grammar_roman.h) et `gothique` (shape_grammar_gothic.h) : `<id>` egal a
 // l'identifiant d'une grammaire embarquee (doric-temple/v2,
 // colonne-cinq-ordres/v2, rose-roue/v2, rose-zones/v2, tholos/v2,
-// romanesque-church/v2, romanesque-basilica/v2) la choisit, sinon l'argument est le chemin d'un fichier. Les parametres absents
+// romanesque-church/v2, romanesque-basilica/v2, gothic-church/v2) la choisit, sinon l'argument est le chemin d'un fichier. Les parametres absents
 // prennent leur valeur par defaut ; les grammaires de colonne et de rose
 // n'emettent de pieces qu'avec `--param sortie=maillage`. Une grammaire qui
 // declare `uses rose` est derivee avec un RoseDerivationContext, close par
@@ -31,8 +31,8 @@
 // (BuildCreaseSplitMesh) : un refus n'ecrit aucun fichier. `--view element`
 // donne un materiau par classe d'element rencontree, nomme par sa cle
 // (shape_grammar_element_view.h : temple, colonne et rose), a la place des
-// matieres de la grammaire ; une piece sans classe, comme toutes celles de tholos
-// et de roman, est refusee (code 2) et nommee ; `--view none` (defaut) laisse a la
+// matieres de la grammaire ; une piece sans classe, comme toutes celles de tholos,
+// de roman et de gothique, est refusee (code 2) et nommee ; `--view none` (defaut) laisse a la
 // grammaire ses matieres. La legende de la vue sort sous `legend`, vide pour none.
 //
 // Impression 3D : `--stl` ecrit, en plus du GLB ou sans lui, un STL binaire en millimetres de la piece
@@ -41,7 +41,7 @@
 // `roman` la geometrie de leurs tuiles (`tuiles`, romanesque_tile_relief.h), a ses murs celle de leurs pierres
 // (`pierres`, romanesque_stone_relief.h), ou les deux (`tout`), dans tous les fichiers, pour cette echelle et
 // un detail minimal imprime de `--min-detail` mm (0.2 par defaut) ; une grammaire qui n'a rien a couvrir est refusee
-// (code 1). Sans ces options, le GLB est celui de la grammaire, a l'octet.
+// (code 1), comme le relief des pierres sur une piece de `gothique`. Sans ces options, le GLB est celui de la grammaire, a l'octet.
 //
 // `monument` ecrit en GLB millimetrique, a aretes vives, les parties completes
 // d'un document embarque (BuildMonumentMesh) : hephaistos, ares ou parthenon ;
@@ -131,6 +131,7 @@
 #include <cgarchi/shape_grammar_rose.h>
 #include <cgarchi/shape_grammar_rose_preset.h>
 #include <cgarchi/shape_grammar_temple.h>
+#include <cgarchi/shape_grammar_gothic.h>
 #include <cgarchi/shape_grammar_roman.h>
 #include <cgarchi/shape_grammar_tholos.h>
 #include <cgarchi/textures/romanesque_textures.h>
@@ -749,6 +750,7 @@ int CmdGrammar (const std::vector<std::string> &args)
 	registry->Add (sg::RoseLibrary ());
 	registry->Add (sg::TholosLibrary ());
 	registry->Add (sg::RomanLibrary ());
+	registry->Add (sg::GothicLibrary ());
 	try
 	{
 		std::shared_ptr<const sg::GrammarTree> tree;
@@ -759,7 +761,8 @@ int CmdGrammar (const std::vector<std::string> &args)
 		      sg::LoadGrammar (sg::RoseZonesGrammarText (), "embedded:grammar_rose_zones.grammar", registry),
 		      sg::LoadGrammar (sg::TholosGrammarText (), "embedded:grammar_tholos.grammar", registry),
 		      sg::LoadGrammar (sg::RomanesqueChurchGrammarText (), "embedded:grammar_romanesque_church.grammar", registry),
-		      sg::LoadGrammar (sg::RomanesqueBasilicaGrammarText (), "embedded:grammar_romanesque_basilica.grammar", registry)})
+		      sg::LoadGrammar (sg::RomanesqueBasilicaGrammarText (), "embedded:grammar_romanesque_basilica.grammar", registry),
+		      sg::LoadGrammar (sg::GothicChurchGrammarText (), "embedded:grammar_gothic_church.grammar", registry)})
 			if (which == embedded->id)
 				tree = embedded;
 		if (!tree)

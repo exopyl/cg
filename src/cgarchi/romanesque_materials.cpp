@@ -38,6 +38,7 @@ constexpr MatterEntry kEntries[] = {
 	{Matter::Glass, "verre", 186, 205, 196, 1.0, 0.2f, false, 102, "Verre"},
 	{Matter::Iron, "fer", 62, 60, 60, 1.0, 0.6f, false, 255, "Fer"},
 	{Matter::Bronze, "bronze", 134, 108, 58, 1.0, 0.45f, false, 255, "Bronze"},
+	{Matter::Slate, "ardoise", 88, 98, 112, 1.0, 0.7f, false, 255, "Ardoise"},
 };
 
 using EncodedImages = std::map<std::string, std::shared_ptr<const std::string>>;

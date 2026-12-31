@@ -65,6 +65,10 @@ catalogues et leur sérialisation.
   de la grammaire embarquée `romanesque-basilica/v2` (`data/grammar_romanesque_basilica.grammar`, même bibliothèque
   `roman`), en mètres ; trente-trois réglages, ceux de la grammaire, dont la charpente, les tuiles faîtières, et, absents par défaut, le même décor de pierre, hors celui du portail, les vantaux et les vitrages ; refus et matières comme ceux de l'église.
   Conventions, contrôles et limites : `docs/romanesque_basilica_implementation.md` ;
+- **église gothique**, gros œuvre seul et hors catalogue : grammaire embarquée `gothic-church/v2` (`data/grammar_gothic_church.grammar`,
+  bibliothèques `roman` et `gothique`, `shape_grammar_gothic.h`), en mètres ; nef à grandes arcades, bas-côtés sous appentis, abside à cinq pans,
+  arcs-boutants, toits d'ardoise ; vingt réglages, refus motivés. Arc brisé et dalle percée : `gothic_arc.h`, `gothic_plate.h`. Se dérive par `cgarchi-cli grammar`.
+  Plan, conventions, contrôles et limites : `docs/gothic_church_plan.md` ;
 - **export pour l'impression 3D** des deux formes romanes (`romanesque_print.h`, `romanesque_tile_relief.h`, `romanesque_stone_relief.h`) : tuiles et pierres en géométrie, STL ou 3MF (une couleur
   par matière) à l'échelle, ou GLB, sans toucher au maillage affiché ; `cgarchi-cli grammar` et `maker`. `docs/romanesque_print_relief.md` ;
 - **catalogues** : `GothicParametricShapes()`, `ClassicalParametricShapes()` et `RomanesqueParametricShapes()`. Une
@@ -141,7 +145,7 @@ ils ne changent pas. Un paramètre ajouté s'insère sans déplacer les autres l
 |---|---|---|
 | interne | `cgmesh`, lien `PUBLIC` (`CMakeLists.txt:56`), donc `cgimg` et `cgmath` | toujours |
 | tierce | nlohmann/json, Clipper2, threads : reçus de `cgmesh`, non déclarés ici (`CMakeLists.txt:52-55`) | toujours |
-| génération | `embed_file.cmake` produit `classical_orders_data_<source>.cpp` depuis chaque `data/<source>_cinq_ordres.json`, et le texte des grammaires `.grammar` depuis `data/grammar_doric_temple.grammar`, `data/grammar_column_orders.grammar`, `data/grammar_rose_wheel.grammar`, `data/grammar_rose_zones.grammar`, `data/grammar_tholos.grammar` et `data/grammar_romanesque_church.grammar` | toujours |
+| génération | `embed_file.cmake` produit `classical_orders_data_<source>.cpp` depuis chaque `data/<source>_cinq_ordres.json`, et le texte des grammaires `.grammar` depuis `data/grammar_doric_temple.grammar`, `data/grammar_column_orders.grammar`, `data/grammar_rose_wheel.grammar`, `data/grammar_rose_zones.grammar`, `data/grammar_tholos.grammar`, `data/grammar_romanesque_church.grammar`, `data/grammar_romanesque_basilica.grammar` et `data/grammar_gothic_church.grammar` | toujours |
 
 Aucune option `ENABLE_*` ne touche ce module. Les en-têtes de `cgarchi` s'incluent par `<cgarchi/x.h>` ; ceux de
 `cgmesh`, par leur nom seul (`CMakeLists.txt:35-38, 48-50`).
