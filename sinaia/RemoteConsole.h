@@ -28,7 +28,9 @@ public:
     // Bind on 127.0.0.1:port. No-op if already running.
     void Start(unsigned short port, MyFrame* frame);
 
-    // Close the listener and join the worker. Safe to call multiple times.
+    // Close the listener, drop the client and join the worker. Commands waiting
+    // for the main thread are abandoned. Call it on the main thread, before the
+    // frame given to Start() is destroyed. Safe to call multiple times.
     void Stop();
 
     bool IsRunning() const { return m_console.IsRunning(); }

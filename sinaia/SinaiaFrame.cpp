@@ -43,6 +43,7 @@
 #include "icons.h"
 #include "SupportedFormats.h"
 #include "ExportFormats.h"
+#include "SwatchIndex.h"
 #include "../src/cgmesh/mesh_io.h"
 
 #include "SinaiaFrame.h"
@@ -51,6 +52,8 @@
 #include "ViewPage.h"
 #include "wxOpenGLCanvas.h"
 #include "ModelFileLoader.h"
+#include "RemoteConsole.h"
+#include "../src/cgmesh/io_path_guard.h"
 //#include "DrawingArea.h"
 #include "SettingsPanel.h"
 #include "SettingsDialog.h"
@@ -78,6 +81,14 @@ const int kMatIconFolder = 0;
 const int kMatIconFile   = 1;
 const int kMatIconCount  = 2;   // nombre d'icones fixes, avant les pastilles
 
+// Texte rendu par cgmesh : message, nom de maillage, de materiau ou de texture. cgmesh
+// garde les noms tels que le fichier les ecrit, donc en Windows-1252 pour un fichier
+// ancien, et wxString rend une chaine VIDE si un seul octet est invalide en UTF-8.
+wxString TextOfUtf8 (const std::string& text)
+{
+    return wxString::FromUTF8 (io_guard::utf8Text (text));
+}
+
 // Pastille de couleur pour l'arbre des materiaux : un carre plein de la couleur
 // du materiau, cerne d'un liseré, sur le fond du controle.
 //
@@ -85,18 +96,11 @@ const int kMatIconCount  = 2;   // nombre d'icones fixes, avant les pastilles
 // (frequent -- le blanc est la couleur par defaut d'un fond quantifie) se
 // confondrait avec le fond de l'arbre et la pastille disparaitrait.
 //
-// `bg` est la couleur de fond du wxTreeCtrl, pour que le pourtour de la pastille
+// `bg` est la couleur de fond de l'arbre, pour que le pourtour de la pastille
 // se fonde dans le controle plutot que de dessiner un carre blanc en theme sombre.
-wxBitmap MakeColorSwatch (float r, float g, float b, const wxColour& bg)
+wxBitmap MakeColorSwatch (const sinaia::SwatchColor& color, const wxColour& bg)
 {
-    auto to8 = [](float v) -> unsigned char
-    {
-        // Les composantes viennent de Material en 0..1, mais rien ne le garantit
-        // (un MTL mal forme peut porter n'importe quoi) : on borne.
-        const int i = (int)(v * 255.f + 0.5f);
-        return (unsigned char)(i < 0 ? 0 : (i > 255 ? 255 : i));
-    };
-    const wxColour fill (to8(r), to8(g), to8(b));
+    const wxColour fill (color.r, color.g, color.b);
 
     wxBitmap bmp (16, 16);
     wxMemoryDC dc (bmp);
@@ -1161,6 +1165,8 @@ MyFrame::MyFrame(wxWindow* parent,
 
 MyFrame::~MyFrame()
 {
+    // Les commandes de la console lisent cette fenetre et ses vues.
+    RemoteConsole::Get().Stop();
     m_explorerSync.reset();
     m_thumbnails.reset();
     m_mgr.UnInit();
@@ -2763,12 +2769,13 @@ void MyFrame::UpdatePropertiesGrid()
     char n[64];
     if (m_hierarchyMeshes)
     {
+        const wxWindowUpdateLocker noRepaint(m_hierarchyMeshes);
         m_hierarchyMeshes->DeleteAllItems();
 
         wxTreeItemId root = m_hierarchyMeshes->AddRoot(wxT("Meshes"), 0);
         for (auto& mesh : pObject->GetMeshes())
         {
-            wxTreeItemId currentItem = m_hierarchyMeshes->AppendItem(root, wxString(mesh->GetName ()), 0);
+            wxTreeItemId currentItem = m_hierarchyMeshes->AppendItem(root, TextOfUtf8(mesh->GetName ()), 0);
             sprintf(n, "%d vertices\n", mesh->GetNVertices ());
             m_hierarchyMeshes->AppendItem(currentItem, wxString(n), 1);
             sprintf(n, "%d faces\n", mesh->GetNFaces ());
@@ -2780,6 +2787,7 @@ void MyFrame::UpdatePropertiesGrid()
 
     if (m_hierarchyMaterials)
     {
+        const wxWindowUpdateLocker noRepaint(m_hierarchyMaterials);
         m_hierarchyMaterials->DeleteAllItems();
 
         // Purge les pastilles de la construction precedente, en gardant les deux
@@ -2792,14 +2800,19 @@ void MyFrame::UpdatePropertiesGrid()
             while (matIcons->GetImageCount() > kMatIconCount)
                 matIcons->Remove(matIcons->GetImageCount() - 1);
 
-        // Ajoute une pastille a la liste d'images et renvoie son indice, ou
-        // kMatIconFile si la liste est indisponible.
+        // Indice de la pastille de cette couleur, ou kMatIconFile si la liste est
+        // indisponible. Une image PAR COULEUR, pas par ligne : wxImageList::Add
+        // recopie la liste, et un modele peut compter des milliers de maillages
+        // qui se partagent quelques materiaux.
+        sinaia::SwatchIndex swatches;
         auto swatch = [&](float r, float g, float b) -> int
         {
             if (!matIcons)
                 return kMatIconFile;
-            return matIcons->Add(MakeColorSwatch(r, g, b,
-                                                 m_hierarchyMaterials->GetBackgroundColour()));
+            return swatches.IndexOf(sinaia::ToSwatchColor(r, g, b), [&](const sinaia::SwatchColor& c)
+            {
+                return matIcons->Add(MakeColorSwatch(c, m_hierarchyMaterials->GetBackgroundColour()));
+            });
         };
 
         wxTreeItemId root = m_hierarchyMaterials->AddRoot(wxT("Materials"), kMatIconFolder);
@@ -2808,13 +2821,13 @@ void MyFrame::UpdatePropertiesGrid()
         {
             if (mesh->GetNMaterials() > 0)
             {
-                wxTreeItemId meshItem = m_hierarchyMaterials->AppendItem(root, wxString(mesh->GetName ()), kMatIconFolder);
+                wxTreeItemId meshItem = m_hierarchyMaterials->AppendItem(root, TextOfUtf8(mesh->GetName ()), kMatIconFolder);
                 for (unsigned int i = 0; i < mesh->GetNMaterials(); i++)
                 {
                     Material* mat = mesh->GetMaterial(i);
                     if (mat)
                     {
-                        wxString matName = mat->GetName().empty() ? wxString::Format("Material %u", i) : wxString(mat->GetName());
+                        wxString matName = mat->GetName().empty() ? wxString::Format("Material %u", i) : TextOfUtf8(mat->GetName());
                         wxTreeItemId matItem = m_hierarchyMaterials->AppendItem(meshItem, matName, kMatIconFile);
                         
                         // Add some details based on type
@@ -2839,7 +2852,7 @@ void MyFrame::UpdatePropertiesGrid()
                             {
                                 // Icone FICHIER conservee : une texture designe bien un fichier, pas une couleur.
                                 m_hierarchyMaterials->AppendItem(matItem,
-                                    wxString::Format("Texture: %s", mt->GetFilename()), kMatIconFile);
+                                    wxString::Format("Texture: %s", TextOfUtf8(mt->GetFilename())), kMatIconFile);
 
                                 // Etat du decodage. Un nom present sans image veut dire
                                 // fichier introuvable ou format non gere : sans cette
@@ -2859,7 +2872,7 @@ void MyFrame::UpdatePropertiesGrid()
                                 if (!mt->GetReflectionFilename().empty())
                                 {
                                     m_hierarchyMaterials->AppendItem(matItem,
-                                        wxString::Format("  Reflection: %s", mt->GetReflectionFilename()),
+                                        wxString::Format("  Reflection: %s", TextOfUtf8(mt->GetReflectionFilename())),
                                         kMatIconFile);
                                     Img* refl = mt->GetReflectionImage();
                                     m_hierarchyMaterials->AppendItem(matItem,
@@ -2961,7 +2974,7 @@ void MyFrame::UpdatePropertiesGrid()
                                     m_hierarchyMaterials->AppendItem(matItem,
                                         wxString::Format("  %s map: %s  (UV%u)",
                                                          kPbrSlotNames[s],
-                                                         wxString(ref.name),
+                                                         TextOfUtf8(ref.name),
                                                          (unsigned)ref.uvSet),
                                         kMatIconFile);
                                 }
@@ -3013,18 +3026,6 @@ VMeshes* MyFrame::TargetMeshesOrLog(MyGLCanvas* canvas, const wxString& operatio
 void MyFrame::OnSave(wxCommandEvent& WXUNUSED(event))
 {
 	*m_pWndLogging << _T("OnSave\n");
-}
-
-namespace
-{
-// Texte rendu par cgmesh. FromUTF8 rend une chaine VIDE si un seul octet est
-// invalide, par exemple un nom coupe au milieu d'un caractere : le texte passe
-// alors octet par octet plutot que de disparaitre.
-wxString TextOfUtf8(const std::string& text)
-{
-	const wxString decoded = wxString::FromUTF8(text);
-	return decoded.empty() && !text.empty() ? wxString::From8BitData(text.data(), text.size()) : decoded;
-}
 }
 
 void MyFrame::OnSaveAs(wxCommandEvent& WXUNUSED(event))
@@ -4067,9 +4068,14 @@ wxGrid* MyFrame::CreateGrid()
     return grid;
 }
 
-wxTreeCtrl* MyFrame::CreateHierarchyMeshesTreeCtrl()
+// Arbres des maillages et des materiaux : wxGenericTreeCtrl et non wxTreeCtrl. Ils ont
+// une ligne par maillage, soit des dizaines de milliers pour un modele assemble piece
+// par piece, et le controle natif de Windows est QUADRATIQUE a l'insertion comme a la
+// suppression : a 20 000 maillages, chaque reconstruction bloque l'interface plus de
+// vingt secondes, contre quelques dizaines de millisecondes ici.
+wxGenericTreeCtrl* MyFrame::CreateHierarchyMeshesTreeCtrl()
 {
-    wxTreeCtrl* tree = new wxTreeCtrl(this, wxID_ANY,
+    wxGenericTreeCtrl* tree = new wxGenericTreeCtrl(this, wxID_ANY,
                                       wxPoint(0,0), wxSize(160,250),
                                       wxTR_DEFAULT_STYLE | wxNO_BORDER);
 
@@ -4081,9 +4087,9 @@ wxTreeCtrl* MyFrame::CreateHierarchyMeshesTreeCtrl()
     return tree;
 }
 
-wxTreeCtrl* MyFrame::CreateHierarchyMaterialsTreeCtrl()
+wxGenericTreeCtrl* MyFrame::CreateHierarchyMaterialsTreeCtrl()
 {
-    wxTreeCtrl* tree = new wxTreeCtrl(this, wxID_ANY,
+    wxGenericTreeCtrl* tree = new wxGenericTreeCtrl(this, wxID_ANY,
                                       wxPoint(0,0), wxSize(160,250),
                                       wxTR_DEFAULT_STYLE | wxNO_BORDER);
 

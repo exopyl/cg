@@ -41,13 +41,17 @@ namespace {
 
 // ----- main-thread marshaling -----------------------------------------------
 
+// Closed by RemoteConsole::Stop, which joins the worker from the main thread.
+sinaia::CallGate g_mainCalls;
+
 // Runs `fn` on the main wx thread and blocks the calling (worker) thread
 // until it returns. Template so we can return whatever type `fn` returns. An
-// exception thrown by `fn` is rethrown here (see DispatchOrError).
+// exception thrown by `fn`, or CallGate::Closed, is rethrown here (see
+// DispatchOrError).
 template <typename Fn>
 auto callOnMain(Fn&& fn) -> decltype(fn())
 {
-    return sinaia::CallAndWait([](auto&& task) { wxTheApp->CallAfter(task); }, std::forward<Fn>(fn));
+    return g_mainCalls.Call([](auto&& task) { wxTheApp->CallAfter(task); }, std::forward<Fn>(fn));
 }
 
 std::string trim(const std::string& s)
@@ -131,7 +135,7 @@ std::string cmdMesh(MyFrame* frame, int n)
     if (!m) return "ERR mesh slot empty\n";
 
     std::ostringstream os;
-    os << "name \"" << m->GetName () << "\"\n";
+    os << "name \"" << io_guard::utf8Text(m->GetName ()) << "\"\n";
     os << "vertices " << m->GetNVertices() << "\n";
     os << "faces " << m->GetNFaces() << "\n";
     os << "materials " << m->GetNMaterials() << "\n";
@@ -231,7 +235,7 @@ std::string cmdMaterial(MyFrame* frame, int n, int matId)
     if (!mat) return "ERR material slot empty\n";
 
     std::ostringstream os;
-    os << "name \"" << mat->GetName() << "\"\n";
+    os << "name \"" << io_guard::utf8Text(mat->GetName()) << "\"\n";
     const MaterialType t = mat->GetType();
     const char* tname = "MATERIAL_NONE";
     if (t == MATERIAL_COLOR)     tname = "MATERIAL_COLOR";
@@ -289,7 +293,7 @@ std::string cmdMaterial(MyFrame* frame, int n, int matId)
                 continue;
             const cgpbr::TextureRef& ref = pbr->GetMap(slot);
             std::snprintf(buf, sizeof(buf), "map %s \"%s\" %s uv%u\n",
-                          kSlotNames[s], ref.name.c_str(),
+                          kSlotNames[s], io_guard::utf8Text(ref.name).c_str(),
                           (ref.colorSpace == cgpbr::ColorSpace::srgb) ? "sRGB" : "linear",
                           (unsigned)ref.uvSet);
             os << buf;
@@ -2908,6 +2912,7 @@ void RemoteConsole::Start(unsigned short port, MyFrame* frame)
     if (m_console.IsRunning())
         return;
     m_frame = frame;
+    g_mainCalls.Open();
     MyFrame* capturedFrame = frame;
     m_console.Start(port,
                     "sinaia remote console 1.0 \xE2\x80\x94 type 'help'\n",
@@ -2918,5 +2923,6 @@ void RemoteConsole::Start(unsigned short port, MyFrame* frame)
 
 void RemoteConsole::Stop()
 {
+    g_mainCalls.Close();
     m_console.Stop();
 }

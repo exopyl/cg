@@ -9,6 +9,8 @@
 #include "wx/listbase.h"
 #include "wx/bitmap.h"
 #include "wx/weakref.h"
+#include <wx/treectrl.h>
+#include <wx/generic/treectlg.h>
 #include "ShortcutsDialog.h"
 
 #include <map>
@@ -655,11 +657,11 @@ private:
     void RefreshModelAt(int index);          // recharge le Model depuis son fichier
     void SelectModelRow(int index);          // clic ligne : sélectionne -> Model information
 
-    wxTreeCtrl* CreateHierarchyMeshesTreeCtrl();
-    wxTreeCtrl* m_hierarchyMeshes = nullptr;
+    wxGenericTreeCtrl* CreateHierarchyMeshesTreeCtrl();
+    wxGenericTreeCtrl* m_hierarchyMeshes = nullptr;
 
-    wxTreeCtrl* CreateHierarchyMaterialsTreeCtrl();
-    wxTreeCtrl* m_hierarchyMaterials = nullptr;
+    wxGenericTreeCtrl* CreateHierarchyMaterialsTreeCtrl();
+    wxGenericTreeCtrl* m_hierarchyMaterials = nullptr;
 
 	// "Information" dock: Properties / Meshes / Materials grouped as tabs.
 	wxAuiNotebook* m_pInfoNotebook = nullptr;

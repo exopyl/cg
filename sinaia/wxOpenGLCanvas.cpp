@@ -8,6 +8,7 @@
 #include "../src/cgmesh/bounding_box.h"
 #include "../src/cgmesh/cgmesh.h"
 #include "../src/cgmesh/export_report.h"
+#include "../src/cgmesh/io_path_guard.h"
 #include "../src/cgmesh/mesh_data_manager.h"
 
 #include "wxOpenGLCanvas.h"
@@ -2799,7 +2800,7 @@ long MyGLCanvas::SplitModelComponents(Model* mdl, std::size_t maxParts, wxString
 			{
 				error = wxString::Format(_T("mesh \"%s\" has %u connected components (limit %zu)")
 				                         _T(" -- unwelded triangles? Run Merge vertices first."),
-				                         wxString::FromUTF8(mesh->GetName().c_str()), n, maxParts);
+				                         wxString::FromUTF8(io_guard::utf8Text(mesh->GetName())), n, maxParts);
 				return -1;
 			}
 			if (n > 1)
