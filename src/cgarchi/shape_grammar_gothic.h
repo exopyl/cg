@@ -81,7 +81,7 @@
 //                         (contre un mur, trace dans le plan de rive, a priseRive derriere le nu), `doubleau`, ou `voisin` (doubleau
 //                         construit par la travee voisine). Tous les arcs culminent a naissance + relevement +
 //                         fleche ; chacun est releve d'aplomb de ce qui manque a sa fleche. bombement : fleche de la plus
-//                         longue ligne de clef. epaisseur : des voutains, vers le haut. demiTable : demi-largeur
+//                         longue ligne de clef, 0 admis. epaisseur : des voutains, vers le haut. demiTable : demi-largeur
 //                         du tailloir ou les pieds sont resserres. pas : d'un rang, de la rive a l'ogive ; un demi-arc a
 //                         segments / 4 + 1 parties, dont deux dans le sommier. Un formeret a la moitie des cotes d'une ogive.
 //                         Pieces : doubleaux et formerets, ogives, voutains, sommiers, clef.

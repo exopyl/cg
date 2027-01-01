@@ -276,7 +276,7 @@ TEST (TEST_cgarchi_gothic_carpentry, the_setting_removes_the_timbers_alone)
 		EXPECT_TRUE (a.v == b.v && a.f == b.f) << i;
 	}
 	EXPECT_LE (ModelOf ().facets.size (), 110000u);   // budget, aux defauts
-	EXPECT_EQ (ModelOf ({{"charpente", "non"}}).facets.size (), 95764u);
+	EXPECT_EQ (ModelOf ({{"charpente", "non"}}).facets.size (), 96264u);
 }
 
 // Bas-cote dont le premier chevron passe a 0,5 mm du plan d'une joue de culee.

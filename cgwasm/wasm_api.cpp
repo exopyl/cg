@@ -1264,7 +1264,7 @@ std::string regenerate(int id)
     // porterait le tas au-dela de 1 Gio ; le shell affiche alors par meshData, qui
     // regenere. Temple grec : meme regle, l'Hephaisteion complet depasse le million
     // et demi de faces. Tholos : meme regle, 422 304 faces aux defauts, plus d'un
-    // million et demi a 1024 segments. Eglise gothique : meme regle, 108 832 faces aux
+    // million et demi a 1024 segments. Eglise gothique : meme regle, 109 332 faces aux
     // defauts. Aucun des quatre n'est construit ici.
     if (dynamic_cast<cgarchi::ParameterizedGothicMicroarchitecture*>(obj)) return std::string();
     if (dynamic_cast<cgarchi::ParameterizedGreekTemple*>(obj)) return std::string();

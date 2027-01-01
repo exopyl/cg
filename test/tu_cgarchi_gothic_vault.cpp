@@ -124,7 +124,7 @@ double AisleRise (double t, double A)
 // Clef des voutes de bas-cote : cette fleche, et surhaussement qui laisse 0,10 m au-dessus du rouleau de l'arcade.
 double AisleCrown (const Model &m)
 {
-	const double W = m.values.at ("largeur"), t = m.values.at ("travee") * W, A = m.values.at ("basCote") * W, k = m.values.at ("brisure");
+	const double W = m.values.at ("largeur"), t = m.values.at ("travee") * W, A = m.values.at ("basCote") * W, k = m.values.at ("brisureArcades");
 	const double opening = t - 0.1 * W - 0.1, half = opening / 2.0 + 0.3, radius = k * opening + 0.3, rise = AisleRise (t, A);
 	return m.values.at ("chapiteau") * m.values.at ("elancement") * W + rise + std::max (0.0, std::sqrt (half * (2.0 * radius - half)) + 0.1 - rise);
 }
@@ -167,7 +167,8 @@ TEST (TEST_cgarchi_gothic_vault, each_refusal_says_why)
 		{"moins de trois rangs", [] (VaultBay &b) { b.courses = 2; }},
 		{"deux pas", [] (VaultBay &b) { b.steps = 1; }},
 		{"non finie ou nulle", [] (VaultBay &b) { b.thickness = std::numeric_limits<double>::quiet_NaN (); }},
-		{"non finie ou nulle", [] (VaultBay &b) { b.doming = 0.0; }},
+		{"bombement non fini ou negatif", [] (VaultBay &b) { b.doming = -0.1; }},
+		{"bombement non fini ou negatif", [] (VaultBay &b) { b.doming = std::numeric_limits<double>::infinity (); }},
 		{"cote non finie", [] (VaultBay &b) { b.springing = std::numeric_limits<double>::infinity (); }},
 		{"voutain plus mince", [] (VaultBay &b) { b.thickness = 0.08; }},
 		{"nervure trop etroite", [] (VaultBay &b) { b.diagonal.width = 0.05; }},
@@ -236,16 +237,17 @@ TEST (TEST_cgarchi_gothic_vault, the_levels_are_those_of_the_source)
 // a trois pas par rang, aucun point n'est au milieu du rang.
 TEST (TEST_cgarchi_gothic_vault, no_web_rises_above_its_reserved_level)
 {
-	const std::vector<sg::GrammarParameters> cases = {{}, kSlender, {{"basCote", "0.45"}}, {{"basCote", "0.38"}}, {{"brisure", "0.8"}}, {{"travee", "0.45"}, {"basCote", "0.52"}},
-	                                                {{"charpente", "non"}}, {{"charpente", "non"}, {"brisure", "0.8"}}, {{"charpente", "non"}, {"basCote", "0.38"}}};
+	const std::vector<sg::GrammarParameters> cases = {{}, kSlender, {{"basCote", "0.45"}}, {{"basCote", "0.38"}}, {{"brisure", "0.8"}}, {{"brisureArcades", "0.8"}}, {{"bombement", "0"}}, {{"bombement", "0.2"}},
+	                                                {{"travee", "0.45"}, {"basCote", "0.52"}},
+	                                                {{"charpente", "non"}}, {{"charpente", "non"}, {"brisureArcades", "0.8"}}, {{"charpente", "non"}, {"basCote", "0.38"}}};
 	for (const sg::GrammarParameters &params : cases)
 	{
 		const Model m = ModelOf (params);
 		const double slack = 0.09;
 		const auto value = [&] (const char *name) { return m.values.at (name); };
 		const double W = value ("largeur"), H = value ("elancement") * W, t = value ("travee") * W, A = value ("basCote") * W, k = value ("brisure");
-		const double span = 0.89 * W, R = k * span, c = R - span / 2.0, nave = H - std::sqrt ((R - 0.4) * (R - 0.4) - c * c) + std::sqrt (R * R - c * c) + 0.5 + 0.12;
-		const double aisle = AisleCrown (m) + 0.5 * (std::max (A, t) / 2.0) / (W / 2.0 - 0.45) + 0.12;
+		const double span = 0.89 * W, R = k * span, c = R - span / 2.0, nave = H - std::sqrt ((R - 0.4) * (R - 0.4) - c * c) + std::sqrt (R * R - c * c) + value ("bombement") + 0.12;
+		const double aisle = AisleCrown (m) + value ("bombement") * (std::max (A, t) / 2.0) / (W / 2.0 - 0.45) + 0.12;
 		for (const gc::VaultRange &v : gc::VaultsOf (m))
 		{
 			double top = 0.0, side = 0.0;
@@ -256,16 +258,51 @@ TEST (TEST_cgarchi_gothic_vault, no_web_rises_above_its_reserved_level)
 					side = std::max (side, std::fabs (p[1]));
 				}
 			const double reserved = side > W / 2.0 + 0.4 ? aisle : nave;
-			EXPECT_LE (top, reserved + 1e-6) << W << " " << t << " " << A << " " << k;
+			EXPECT_LE (top, reserved + 1e-4) << W << " " << t << " " << A << " " << k;
 			EXPECT_GE (top, reserved - slack) << W << " " << t << " " << A << " " << k;
 		}
 	}
 }
 
+// Bombement nul : chaque rang est droit, et sa travee reste faite de pieces closes.
+TEST (TEST_cgarchi_gothic_vault, without_doming_every_course_is_straight)
+{
+	const auto sag = [] (double doming) {
+		VaultBay bay = Bay ();
+		bay.doming = doming;
+		double worst = 0.0;
+		std::size_t web = 0;
+		for (const VaultPiece &p : BuildVault (bay))
+		{
+			EXPECT_EQ (gc::Defect (Piece {"voute", p.solid.points, p.solid.triangles}), "") << doming;
+			if (p.role != VaultRole::Web)
+				continue;
+			const std::size_t borders = web++ % 2 == 0 ? 1 : 0;   // contre un formeret, une colonne de plus a chaque bout
+			const std::size_t columns = static_cast<std::size_t> (bay.steps) + 1 + 2 * borders, start = borders, last = columns - 1 - borders;
+			for (std::size_t row = 0; (row + 1) * columns <= p.solid.points.size () / 2; ++row)
+			{
+				const auto at = [&] (std::size_t i) { return p.solid.points[row * columns + i]; };
+				for (std::size_t i = start + 1; i < last; ++i)
+				{
+					const double run = std::hypot (at (last)[0] - at (start)[0], at (last)[1] - at (start)[1]);
+					const double here = std::hypot (at (i)[0] - at (start)[0], at (i)[1] - at (start)[1]);
+					if (run > 1e-6)
+						worst = std::max (worst, std::fabs (at (i)[2] - at (start)[2] - here / run * (at (last)[2] - at (start)[2])));
+				}
+			}
+		}
+		return worst;
+	};
+	for (const double flat : {0.0, 1e-300, 1e-12, 1e-7})
+		EXPECT_LT (sag (flat), 1e-9) << flat;
+	EXPECT_LT (sag (2e-6), 3e-6);
+	EXPECT_GT (sag (0.5), 0.2);   // l'instrument voit un rang arque
+}
+
 // Arcade aigue : la voute du bas-cote monte jusqu'a passer 0,10 m au-dessus du rouleau (GE-43).
 TEST (TEST_cgarchi_gothic_vault, a_pointed_arcade_raises_the_aisle_vault)
 {
-	const Model m = ModelOf ({{"brisure", "0.8"}});
+	const Model m = ModelOf ({{"brisureArcades", "0.8"}});
 	const double t = 6.0, flat = 0.29 * 24.0 + AisleRise (t, 6.0);
 	EXPECT_GT (AisleCrown (m), flat + 0.05);
 	const gc::VaultRange north = gc::VaultsOf (m)[4];

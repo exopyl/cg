@@ -1,6 +1,6 @@
 // ===========================================================================
 //  Page « Église gothique » : derivee de la grammaire gothic-church/v2 embarquee
-//  dans le module. Une seule forme, donc pas de liste ; deux modeles de depart.
+//  dans le module. Une seule forme, donc pas de liste ; quatre modeles de depart.
 // ===========================================================================
 
 import { createShell, runPage } from "../shell.js";

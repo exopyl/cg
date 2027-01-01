@@ -57,7 +57,7 @@ inline std::vector<Bay> WindowsOf (const Model &m)
 	const int bays = static_cast<int> (v ("travees")), asked = static_cast<int> (v ("lancettes"));
 	const double equilateral = std::sqrt (3.0) / 2.0, tangent = std::sqrt (2.0) - 1.0, pan = 0.89 * W * tangent, X = bays * t, centre = X + W / 2.0 * tangent;
 	const double sd = 0.89 * W, R = v ("brisure") * sd, c = R - sd / 2.0, hExt = std::sqrt (R * R - c * c), S = H - std::sqrt ((R - 0.4) * (R - 0.4) - c * c);
-	const double upper = v ("appui") * H + 0.35, lower = 0.15 * H, spring = v ("chapiteau") * H + 0.35;
+	const double upper = v ("appui") * H + v ("glacis"), lower = 0.15 * H, spring = v ("chapiteau") * H + 0.35;
 	const double high = std::min (0.89 * t - 0.4, t - 1.02), low = std::min ({3.0, 0.5 * t, t - 1.7}), end = std::min ({2.8, 0.5 * A, A - 2.0});
 	std::vector<Bay> windows;
 	const auto add = [&] (const std::string &name, const V3 &at, const V3 &out, double width, double springing, double thickness, bool isHigh) {

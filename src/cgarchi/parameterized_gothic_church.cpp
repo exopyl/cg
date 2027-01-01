@@ -38,17 +38,20 @@ const std::vector<Church::FloatRange> &Church::FloatRanges ()
 		{"Bay length ratio", "travee", &S::bayLength, 0.39f, 0.59f},
 		{"Aisle width ratio", "basCote", &S::aisleWidth, 0.37f, 0.59f},
 		{"Arch pointedness", "brisure", &S::pointedness, 0.667f, 1.f},
+		{"Arcade pointedness", "brisureArcades", &S::arcadePointedness, 0.667f, 1.f},
 		{"Arcade springing level", "chapiteau", &S::arcadeSpringing, 0.24f, 0.33f},
 		{"Triforium floor level", "triforium", &S::triforiumFloor, 0.42f, 0.57f},
 		{"Clerestory sill level", "appui", &S::clerestorySill, 0.59f, 0.68f},
+		{"Clerestory sill slope height", "glacis", &S::sillSlope, 1.2f, 1.7f},
 		{"Nave wall top level", "arase", &S::wallTop, 1.03f, 1.12f},
 		{"Aisle wall thickness", "murBasCote", &S::aisleWallThickness, 1.f, 1.3f},
-		{"Buttress projection", "contrefort", &S::buttressProjection, 1.4f, 2.f},
-		{"Flyer soffit level", "teteArc", &S::flyerSoffit, 0.3f, 0.55f},
-		{"Flyer top level", "teteRampant", &S::flyerTop, 0.5f, 0.88f},
-		{"Flyer slope", "rampant", &S::flyerSlope, 0.51f, 0.7f},
+		{"Buttress projection", "contrefort", &S::buttressProjection, 1.4f, 3.f},
+		{"Flyer soffit level", "teteArc", &S::flyerSoffit, 0.25f, 0.8f},
+		{"Flyer top level", "teteRampant", &S::flyerTop, 0.5f, 1.05f},
+		{"Flyer slope", "rampant", &S::flyerSlope, 0.5f, 0.71f},
 		{"Flyer pier ratio", "culee", &S::flyerPier, 0.45f, 0.95f},
 		{"Roof slope", "comble", &S::roofSlope, 1.19f, 2.15f},
+		{"Web rise", "bombement", &S::webRise, 0.f, 0.5f},
 		{"Web thickness", "voutain", &S::webThickness, 0.1f, 0.2f},
 	};
 	return ranges;
@@ -122,9 +125,10 @@ std::vector<Parameter> Church::GetParameters ()
 				parameters.push_back (Parameter::MakeEnum (r.name, &(m_settings.*r.field), r.choices));
 	};
 	for (const char *name : {"Nave width", "Nave height ratio", "Bays", "Bay length ratio", "Aisle width ratio", "Arch pointedness",
-	                         "Arcade springing level", "Triforium floor level", "Clerestory sill level", "Nave wall top level", "Lancets", "Glazing",
+	                         "Arcade pointedness", "Arcade springing level", "Triforium floor level", "Clerestory sill level", "Nave wall top level",
+	                         "Clerestory sill slope height", "Lancets", "Glazing",
 	                         "Aisle wall thickness", "Buttress projection", "Flyer soffit level", "Flyer top level", "Flyer slope", "Flyer pier ratio",
-	                         "Roof slope", "Roof framing", "Web thickness", "Segments", "Materials"})
+	                         "Roof slope", "Roof framing", "Web rise", "Web thickness", "Segments", "Materials"})
 		add (name);
 	return parameters;
 }

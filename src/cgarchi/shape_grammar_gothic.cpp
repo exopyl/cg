@@ -405,7 +405,7 @@ gothic::VaultBay VaultCommon (const TerminalCall &call)
 	bay.transverse = {Positive (call, "largeurDoubleau"), Positive (call, "hauteurDoubleau")};
 	bay.diagonal = {Positive (call, "largeurOgive"), Positive (call, "hauteurOgive")};
 	bay.wall = {bay.diagonal.width / 2.0, bay.diagonal.depth / 2.0};
-	bay.doming = Positive (call, "bombement");
+	bay.doming = Value (call, "bombement");
 	bay.thickness = Positive (call, "epaisseur");
 	bay.keyRadius = Positive (call, "rayonClef");
 	bay.embedment = Positive (call, "priseRive");

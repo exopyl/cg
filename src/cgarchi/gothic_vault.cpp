@@ -225,12 +225,17 @@ Point3 KeyShoulder (const HalfWeb &first, const HalfWeb &second, double springin
 	return {key[0] + aside[0], key[1] + aside[1], z};
 }
 
+constexpr double kFlatDoming = 1e-6;   // m : en dessous, rangs droits
+
+// Cercle commun des rangs ; rayon infini : rangs droits.
 struct Doming
 {
-	double radius = 0.0;
+	double radius = HUGE_VAL;
 
 	double At (double chord, double u) const
 	{
+		if (!std::isfinite (radius))
+			return 0.0;
 		const double x = chord * (u - 0.5);
 		return std::sqrt (radius * radius - x * x) - std::sqrt (radius * radius - chord * chord / 4.0);
 	}
@@ -622,10 +627,12 @@ void Check (const VaultBay &bay)
 		Refuse ("moins de trois rangs, ou de deux pas");
 	if (bay.courses > kMostParts || bay.steps > kMostParts)
 		Refuse ("trop de rangs ou de pas");
-	for (const double v : {bay.rise, bay.diagonal.width, bay.diagonal.depth, bay.transverse.width, bay.transverse.depth, bay.wall.width, bay.wall.depth, bay.doming,
+	for (const double v : {bay.rise, bay.diagonal.width, bay.diagonal.depth, bay.transverse.width, bay.transverse.depth, bay.wall.width, bay.wall.depth,
 	                       bay.thickness, bay.keyRadius, bay.embedment})
 		if (!std::isfinite (v) || !(v > 0.0))
 			Refuse ("cote non finie ou nulle");
+	if (!std::isfinite (bay.doming) || bay.doming < 0.0)
+		Refuse ("bombement non fini ou negatif");
 	if (!(bay.thickness > kBackGrip))
 		Refuse ("voutain plus mince que la prise des nervures");
 	if (!(bay.diagonal.width > kInset) || !(bay.transverse.width > 2.0 * kInset))
@@ -731,7 +738,7 @@ std::vector<VaultPiece> BuildVault (const VaultBay &bay)
 	}
 	if (!(bay.doming < longest / 2.0))
 		Refuse ("bombement de plus d'un demi-cercle");
-	const Doming doming {(longest * longest / 4.0 + bay.doming * bay.doming) / (2.0 * bay.doming)};
+	const Doming doming {bay.doming > kFlatDoming ? (longest * longest / 4.0 + bay.doming * bay.doming) / (2.0 * bay.doming) : HUGE_VAL};
 
 	std::vector<VaultPiece> pieces;
 	for (std::size_t i = 0; i < n; ++i)

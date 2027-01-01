@@ -43,6 +43,14 @@ using gc::V3;
 const sg::GrammarParameters kSlender = {{"elancement", "2.5"}, {"travee", "0.583"}, {"basCote", "0.583"}, {"chapiteau", "0.25"},
                                         {"triforium", "0.42"}, {"teteArc", "0.31"}, {"teteRampant", "0.51"}};
 
+// Prereglages des sources (gothic_church_plan.md, par. 4) : arc-boutant haut a Soissons, bas a Longpont.
+const sg::GrammarParameters kSoissons = {{"largeur", "12.5"}, {"elancement", "2.368"}, {"travee", "0.5"}, {"basCote", "0.455"}, {"brisureArcades", "0.78"},
+                                         {"chapiteau", "0.3"}, {"triforium", "0.455"}, {"appui", "0.605"}, {"glacis", "1.7"}, {"arase", "1.065"},
+                                         {"teteArc", "0.59"}, {"teteRampant", "0.94"}, {"rampant", "0.7"}};
+const sg::GrammarParameters kLongpont = {{"largeur", "13.4"}, {"elancement", "2.0075"}, {"travee", "0.445"}, {"basCote", "0.5"}, {"brisureArcades", "0.93"},
+                                         {"chapiteau", "0.32"}, {"triforium", "0.485"}, {"arase", "1.035"}, {"teteArc", "0.29"}, {"teteRampant", "0.55"},
+                                         {"rampant", "0.51"}, {"contrefort", "3"}, {"culee", "0.648"}, {"bombement", "0"}};
+
 Model ModelOf (const sg::GrammarParameters &params = {})
 {
 	return gc::ModelOf (sg::GothicChurchGrammar (), params);
@@ -65,8 +73,11 @@ struct Ranks
 	std::size_t Aisle (std::size_t side) const { return 3 + 2 * n + 2 * side; }
 	std::size_t AisleEnd (std::size_t side) const { return Aisle (side) + 1; }
 	std::size_t Front () const { return 7 + 2 * n; }
-	std::size_t Apse (std::size_t i) const { return Front () + 1 + i; }
-	std::size_t Pier (std::size_t line, std::size_t side) const { return Front () + 17 + 6 * line + 3 * side; }
+	// Facade : le mur, puis trois tablettes. Corniche : trois assises par mur de nef et par pan, apres les huit pieces des aretes.
+	std::size_t Coping (std::size_t i) const { return Front () + 1 + i; }
+	std::size_t Apse (std::size_t i) const { return Front () + 4 + i; }
+	std::size_t Cornice (std::size_t side, std::size_t course) const { return Front () + 15 + 3 * side + course; }
+	std::size_t Pier (std::size_t line, std::size_t side) const { return Front () + 30 + 6 * line + 3 * side; }
 	std::size_t Flyer (std::size_t line, std::size_t side) const { return Pier (line, side) + 1; }
 	std::size_t LeanTo (std::size_t side) const { return Pier (n + 1, 0) + side; }
 	std::size_t Roof () const { return LeanTo (2); }
@@ -85,7 +96,9 @@ struct Ranks
 	// Seize pieces par travee de nef et de bas-cote, vingt-cinq pour l'abside.
 	std::size_t Windows () const { return Vaults () + 16 * 3 * n + 25; }
 	// Trois dalles par fenetre a quatre lancettes, nef, abside et facade ; une par fenetre a deux, bas-cotes, leurs bouts et abside. Sans la charpente.
-	std::size_t Count () const { return Windows () + 3 * (2 * n + 6) + 2 * n + 9; }
+	// Puis les appuis en pente des fenetres hautes, nef (sud, nord) et abside.
+	std::size_t Sill (std::size_t i) const { return Count () - 2 * n - 5 + i; }
+	std::size_t Count () const { return Windows () + 3 * (2 * n + 6) + 2 * n + 9 + 2 * n + 5; }
 };
 
 // Nombre de pieces de la charpente.
@@ -128,7 +141,7 @@ bool Near (double a, double b) { return std::fabs (a - b) < 1e-3; }
 // Niveaux de la source : `t0`, par. 0.6 du README de l'architecture gothique, recopie.
 struct Source
 {
-	double W = 12.0, HW = 2.0, tW = 0.5, AW = 0.5, k = 2.0 / 3.0, chap = 0.29, trif = 0.48, appui = 0.66, arase = 1.09, ri = 0.5, rr = 0.85;
+	double W = 12.0, HW = 2.0, tW = 0.5, AW = 0.5, k = 2.0 / 3.0, arcades = 2.0 / 3.0, chap = 0.29, trif = 0.48, appui = 0.66, arase = 1.09, ri = 0.5, rr = 0.85;
 	int    travees = 7;
 	double rampantSlope = std::tan (32.0 * 3.14159265358979323846 / 180.0), roofSlope = std::tan (58.0 * 3.14159265358979323846 / 180.0);
 
@@ -140,7 +153,7 @@ struct Source
 		return {{"naissance de la voute", S},
 		        {"naissance du formeret", S + hExt - std::sqrt (3.0) / 2.0 * sf},
 		        {"chapiteau", chap * H},
-		        {"sommet des arcades", chap * H + p * std::sqrt (k - 0.25)},
+		        {"sommet des arcades", chap * H + p * std::sqrt (arcades - 0.25)},
 		        {"sol du triforium", trif * H},
 		        {"appui", appui * H},
 		        {"rayon de l'arc-boutant", Ra},
@@ -155,7 +168,7 @@ struct Source
 	}
 };
 
-// Les memes, releves sur le maillage. Le solin de 0,30 m sous l'appui et l'appui de 0,35 m sont ceux de GE-2.
+// Les memes, releves sur le maillage. Le solin de 0,30 m sous l'appui et la baie a 0,20 m au-dessus sont ceux de GE-2 et de GE-72.
 std::map<std::string, double> Measured (const Model &m, const Source &s)
 {
 	const Ranks at {static_cast<std::size_t> (s.travees)};
@@ -168,7 +181,7 @@ std::map<std::string, double> Measured (const Model &m, const Source &s)
 	const double window = std::min (0.89 * t - 0.4, t - 1.02) / 2.0;
 	const auto atWindow = [&] (const V3 &v) { return Near (v[0], 1.5 * t + window) && v[2] > s.appui * s.HW * s.W; };
 	z["naissance du formeret"] = Highest (nave, 2, atWindow);
-	z["appui"] = Lowest (nave, 2, atWindow) - 0.35;
+	z["appui"] = Lowest (nave, 2, atWindow) - 0.2;
 	z["chapiteau"] = Highest (m.pieces.at (at.Abacus (1, 1)), 2, any);
 	z["sommet des arcades"] = Lowest (ring, 2, [&] (const V3 &v) { return Near (v[0], 1.5 * t); });
 	z["arase"] = Highest (nave, 2, any);
@@ -273,7 +286,7 @@ double Protrusion (const Model &m)
 	// Compte depuis la fin : un chapiteau a la hauteur de l'appui retire des bagues.
 	const auto fitting = [] (const Piece &p) { return p.terminal == "gothique.remplage" || p.terminal == "gothique.vitrage" || gc::IsTimber (p); };
 	const std::size_t fittings = static_cast<std::size_t> (std::count_if (m.pieces.begin (), m.pieces.end (), fitting));
-	const std::size_t end = m.pieces.size () - fittings - (Ranks {n}.Windows () - Ranks {n}.Courses () - 10);
+	const std::size_t end = m.pieces.size () - fittings - (2 * n + 5) - (Ranks {n}.Windows () - Ranks {n}.Courses () - 10);
 	for (std::size_t i = Ranks {n}.Compound (0, 0); i < end; ++i)
 		for (const V3 &v : m.pieces.at (i).v)
 			excess = std::max (excess, walls.Excess (v));
@@ -294,8 +307,12 @@ TEST (TEST_cgarchi_gothic_church, the_levels_are_those_of_the_source)
 	std::size_t moved = 0;
 	for (const auto &[name, value] : plain)
 		moved += std::fabs (changed.at (name) - value) > 0.01 ? 1 : 0;
-	EXPECT_EQ (moved, 7u);   // voute, formeret, arcades, et quatre cotes de l'arc-boutant
+	EXPECT_EQ (moved, 6u);   // voute, formeret, et quatre cotes de l'arc-boutant ; pas les arcades
 	ExpectLevels (ModelOf ({{"brisure", "0.8"}}), sharp);
+	Source pointed;
+	pointed.arcades = 0.78;
+	EXPECT_GT (pointed.Levels ().at ("sommet des arcades"), Source {}.Levels ().at ("sommet des arcades") + 0.3);
+	ExpectLevels (ModelOf ({{"brisureArcades", "0.78"}}), pointed);
 }
 
 TEST (TEST_cgarchi_gothic_church, every_piece_is_a_closed_and_oriented_volume)
@@ -495,7 +512,7 @@ TEST (TEST_cgarchi_gothic_church, every_opening_is_free)
 		};
 		const double high = std::min (0.89 * t - 0.4, t - 1.02) / 2, low = std::min (3.0, 0.5 * t) / 2, end = std::min (2.8, 0.5 * A) / 2;
 		const double zCapital = s.Levels ().at ("naissance de la voute");
-		const double zHigh = s.appui * H + 1.0, zLow = 0.15 * H + 0.5, opening = (t - 0.1 * W - 0.1) / 2;
+		const double zHigh = s.appui * H + 1.2 + 0.4, zLow = 0.15 * H + 0.5, opening = (t - 0.1 * W - 0.1) / 2;
 		for (const double c : {-1.0, 1.0})
 		{
 			for (int k = 0; k < 7; ++k)
@@ -568,9 +585,9 @@ TEST (TEST_cgarchi_gothic_church, each_refusal_names_its_setting_and_has_an_admi
 	};
 	const std::vector<Case> cases = {
 		{{{"triforium", "0.47"}}, "triforium", "voute du bas-cote plus haute que le sol du triforium", {{"triforium", "0.472"}}},
-		{{{"largeur", "10.179"}, {"brisure", "0.98"}}, "chapiteau", "grandes arcades plus hautes que le sol du triforium", {{"brisure", "0.8"}}},
+		{{{"largeur", "10.179"}, {"brisureArcades", "0.98"}}, "chapiteau", "grandes arcades plus hautes que le sol du triforium", {{"brisureArcades", "0.8"}}},
 		// Une arcade un peu moins aigue passe, mais la voute surhaussee qui la couvre touche encore le triforium.
-		{{{"largeur", "10.179"}, {"brisure", "0.97"}}, "triforium", "voute du bas-cote plus haute que le sol du triforium", {{"brisure", "0.8"}}},
+		{{{"largeur", "10.179"}, {"brisureArcades", "0.97"}}, "triforium", "voute du bas-cote plus haute que le sol du triforium", {{"brisureArcades", "0.8"}}},
 		{{{"appui", "0.62"}}, "appui", "triforium trop bas pour son arcature", {{"appui", "0.622"}}},
 		{{{"largeur", "14.26"}, {"appui", "0.603"}}, "appui", "toit du bas-cote trop plat", {{"appui", "0.605"}}},
 		{{{"elancement", "2.889"}, {"triforium", "0.456"}}, "appui", "toit du bas-cote trop raide", {{"triforium", "0.458"}}},
@@ -582,6 +599,10 @@ TEST (TEST_cgarchi_gothic_church, each_refusal_names_its_setting_and_has_an_admi
 		 {{"arase", "1.07"}}},
 		{{{"largeur", "8.6"}, {"elancement", "2.5"}, {"travee", "0.4"}, {"appui", "0.65"}}, "travee", "travee trop etroite pour son arcature",
 		 {{"travee", "0.41"}}},
+		{With (kLongpont, {{"arase", "1.03"}}), "arase", "corniche plus basse que le sommet des fenetres hautes", {{"arase", "1.035"}}},
+		{{{"elancement", "1.9"}, {"travee", "0.59"}, {"basCote", "0.45"}, {"brisure", "1"}, {"chapiteau", "0.24"}, {"triforium", "0.51"}, {"appui", "0.68"},
+		  {"arase", "1.12"}, {"glacis", "1.7"}}, "appui", "fenetres hautes sans hauteur sous la voute", {{"glacis", "1.2"}}},
+		{With (kLongpont, {{"teteArc", "0.7"}, {"teteRampant", "1.05"}}), "teteRampant", "arc-boutant plus haut que la corniche", {{"teteRampant", "1"}}},
 		{{{"lancettes", "3"}}, "lancettes", "nombre de lancettes autre que 2 et 4", {{"lancettes", "2"}}},
 	};
 	const auto tree = sg::GothicChurchGrammar ();
@@ -597,32 +618,295 @@ TEST (TEST_cgarchi_gothic_church, each_refusal_names_its_setting_and_has_an_admi
 		EXPECT_FALSE (neighbour) << c.motif << " -> " << neighbour->motif;
 		motifs.insert (c.motif);
 	}
-	// Deux conditions ne peuvent pas ceder dans les domaines des reglages : elles cedent dans une grammaire aux domaines elargis.
-	const auto widened = [] (const std::string &from, const std::string &to) {
-		std::string text (sg::GothicChurchGrammarText ());
-		const std::size_t at = text.find (from);
-		EXPECT_NE (at, std::string::npos) << from;
-		return LoadGothic (text.replace (at, from.size (), to));
-	};
-	const auto sills = widened ("param appui real 0.59..0.68", "param appui real 0.59..0.9");
-	const sg::GrammarParameters tall = {{"travee", "0.59"}, {"basCote", "0.59"}, {"triforium", "0.51"}};
-	const std::optional<Refusal> blind = RefusalOf (sills, With (tall, {{"appui", "0.78"}}));
-	ASSERT_TRUE (blind);
-	EXPECT_NE (blind->motif.find ("fenetres hautes sans hauteur sous la voute"), std::string::npos) << blind->motif;
-	EXPECT_EQ (blind->subject, "appui");
-	EXPECT_FALSE (RefusalOf (sills, With (tall, {{"appui", "0.68"}})));
-	const auto heads = widened ("param teteRampant real 0.5..0.88", "param teteRampant real 0.5..1.5");
-	const std::optional<Refusal> high = RefusalOf (heads, {{"teteRampant", "1.25"}});
-	ASSERT_TRUE (high);
-	EXPECT_NE (high->motif.find ("arc-boutant plus haut que la corniche"), std::string::npos) << high->motif;
-	EXPECT_EQ (high->subject, "teteRampant");
-	EXPECT_FALSE (RefusalOf (heads, {{"teteRampant", "1.15"}}));
 	// Aucune contrainte de la grammaire n'est sans jeu d'essai.
 	const std::string text (sg::GothicChurchGrammarText ());
 	std::size_t requires_ = 0;
 	for (std::size_t at = text.find ("\nrequire "); at != std::string::npos; at = text.find ("\nrequire ", at + 1))
 		++requires_;
-	EXPECT_EQ (requires_, motifs.size () + 2);
+	EXPECT_EQ (requires_, motifs.size ());
+}
+
+// Appui des fenetres hautes : 1,2 a 1,7 m entre le triforium et le vitrage, en pente des deux cotes, avec un larmier devant le mur.
+TEST (TEST_cgarchi_gothic_church, the_clerestory_sills_slope_to_a_drip)
+{
+	const auto any = [] (const V3 &) { return true; };
+	for (const sg::GrammarParameters &params : {sg::GrammarParameters {}, sg::GrammarParameters {{"glacis", "1.7"}}, kSoissons, kLongpont})
+	{
+		const Model m = ModelOf (params);
+		const double W = m.values.at ("largeur"), H = W * m.values.at ("elancement"), t = W * m.values.at ("travee"), axis = W / 2.0, glacis = m.values.at ("glacis");
+		const double sill = m.values.at ("appui") * H, tangent = std::sqrt (2.0) - 1.0, centre = 7.0 * t + axis * tangent;
+		const Model bare = [&] { Model b = m; b.facets = gc::WithoutGlazing (m); return b; } ();
+		for (std::size_t i = 0; i < 19; ++i)
+		{
+			const double angle = i < 7 ? -90.0 : i < 14 ? 90.0 : -90.0 + 45.0 * static_cast<double> (i - 14), a = angle * 3.14159265358979323846 / 180.0;
+			const V3 n = {std::cos (a), std::sin (a), 0.0}, origin = {i < 14 ? (static_cast<double> (i % 7) + 0.5) * t : centre, 0.0, 0.0};
+			const auto out = [&] (const V3 &v) { return (v[0] - origin[0]) * n[0] + v[1] * n[1]; };
+			const Piece &p = m.pieces.at (Ranks {7}.Sill (i));
+			EXPECT_NEAR (Highest (p, 2, any), sill + glacis, 1e-3) << i;   // le vitrage s'y pose
+			const double height = Highest (p, 2, any) - sill;
+			EXPECT_GE (height, 1.2 - 1e-3) << i;
+			EXPECT_LE (height, 1.7 + 1e-3) << i;
+			double ridge = 0.0, drip = 0.0, inner = 1e9, dripTop = 0.0, innerTop = 0.0;
+			for (const V3 &v : p.v)
+			{
+				drip = std::max (drip, out (v));
+				inner = std::min (inner, out (v));
+				if (v[2] > sill + glacis - 1e-3)
+					ridge = std::max (ridge, std::fabs (out (v) - axis));
+			}
+			for (const V3 &v : p.v)
+				if (out (v) > drip - 1e-3)
+					dripTop = std::max (dripTop, v[2]);
+			for (const V3 &v : p.v)
+				if (out (v) < inner + 1e-3)
+					innerTop = std::max (innerTop, v[2]);
+			EXPECT_NEAR (ridge, 0.05, 1e-3) << i;                       // arete sous le verre, au milieu du mur
+			EXPECT_NEAR (drip, axis + 0.5 + 0.12, 1e-3) << i;           // larmier devant le nu du mur
+			EXPECT_GT (inner, axis - 0.5) << i;                         // rien ne sort du mur vers la nef
+			EXPECT_LT (dripTop, sill + 0.3) << i;
+			// Pentes des deux cotes, de l'arete a leur pied : plus de 50 degres.
+			EXPECT_GT ((sill + height - dripTop) / (drip - axis - ridge), 1.2) << i;
+			EXPECT_GT ((sill + height - innerTop) / (axis - ridge - inner), 1.2) << i;
+			// L'appui ferme la baie sous le vitrage.
+			const auto ray = [&] (double z) {
+				const double shift = 0.3;
+				const V3 u = {-n[1], n[0], 0.0};
+				const auto at = [&] (double d) { return V3 {origin[0] + n[0] * d + u[0] * shift, n[1] * d + u[1] * shift, z}; };
+				return gc::Free (bare.facets, at (axis + 0.7), at (axis - 0.55));
+			};
+			EXPECT_TRUE (ray (sill + glacis + 0.05)) << i;
+			EXPECT_FALSE (ray (sill + glacis - 0.05)) << i;
+			EXPECT_FALSE (ray (sill + 0.25)) << i;
+		}
+	}
+}
+
+// Chapiteau d'une pile, tailloir compris : 0,95 a 1,25 diametre du fut ; tailloir : 0,2 a 0,3 de cette hauteur.
+TEST (TEST_cgarchi_gothic_church, the_pier_capitals_follow_their_shafts)
+{
+	const auto any = [] (const V3 &) { return true; };
+	const auto expect = [&] (const Model &m, bool good) {
+		const Ranks at {3};
+		for (std::size_t line = 1; line <= 2; ++line)
+		{
+			const Piece &core = m.pieces.at (at.Compound (line, 1) + 1), &abacus = m.pieces.at (at.Abacus (line, 1));
+			const double top = Highest (abacus, 2, any), foot = Lowest (core, 2, any), middle = (top + foot) / 2.0;
+			// Le fut finit au premier rang de sommets de la moitie haute : sa section y est encore celle du fut.
+			const double bell = Lowest (core, 2, [&] (const V3 &v) { return v[2] > middle; });
+			const double x = static_cast<double> (line) * m.values.at ("travee") * m.values.at ("largeur"), y = m.values.at ("largeur") / 2.0;
+			double shaft = 0.0;
+			for (const V3 &v : core.v)
+				if (std::fabs (v[2] - bell) < 1e-3)
+					shaft = std::max (shaft, std::hypot (v[0] - x, v[1] - y));
+			const double capital = (top - bell) / (2.0 * shaft), slab = (top - Lowest (abacus, 2, any)) / (top - bell);
+			EXPECT_EQ (capital >= 0.95 && capital <= 1.25, good) << capital;
+			if (good)
+			{
+				EXPECT_GE (slab, 0.2);
+				EXPECT_LE (slab, 0.3);
+			}
+		}
+	};
+	for (const char *width : {"8.4", "12", "14.7"})
+		expect (ModelOf ({{"travees", "3"}, {"largeur", width}, {"chapiteau", "0.25"}, {"triforium", "0.472"}, {"appui", "0.68"}}), true);
+	expect (gc::ModelOf (Altered ("let hChapiteauPile = 1.1 * 2 * noyau", "let hChapiteauPile = 1.5 * 2 * noyau"), {{"travees", "3"}}), false);
+}
+
+// Corniche de la nef et de l'abside : une frise en gorge, puis un larmier plus saillant ; la frise cede la place aux fenetres hautes.
+TEST (TEST_cgarchi_gothic_church, the_cornice_has_two_courses)
+{
+	for (const auto &[params, full] : {std::pair (sg::GrammarParameters {}, true), {kSoissons, true}, {kLongpont, false}})
+	{
+		const Model m = ModelOf (params);
+		const double W = m.values.at ("largeur"), face = W / 2.0 + 0.5, t = W * m.values.at ("travee"), centre = 7.0 * t + W / 2.0 * (std::sqrt (2.0) - 1.0);
+		for (std::size_t side = 0; side < 5; ++side)   // sud, nord, trois pans
+		{
+			const double angle = (side == 0 ? -90.0 : side == 1 ? 90.0 : -45.0 + 45.0 * static_cast<double> (side - 2)) * 3.14159265358979323846 / 180.0;
+			const double cx = side < 2 ? 0.0 : centre;
+			std::array<double, 3> out {}, low {}, high {};
+			double back = 1e9, backLow = 0.0;   // dos de la deuxieme assise
+			for (std::size_t course = 0; course < 3; ++course)
+			{
+				const Piece &p = m.pieces.at (Ranks {7}.Cornice (side, course));
+				for (const V3 &v : p.v)
+					out[course] = std::max (out[course], (v[0] - cx) * std::cos (angle) + v[1] * std::sin (angle) - face);
+				const auto front = [&] (const V3 &v) { return (v[0] - cx) * std::cos (angle) + v[1] * std::sin (angle) - face > out[course] - 1e-3; };
+				if (course == 1)
+				{
+					const auto depth = [&] (const V3 &v) { return (v[0] - cx) * std::cos (angle) + v[1] * std::sin (angle) - face; };
+					for (const V3 &v : p.v)
+						back = std::min (back, depth (v));
+					backLow = Lowest (p, 2, [&] (const V3 &v) { return depth (v) < back + 1e-3; });
+				}
+				low[course] = Lowest (p, 2, front);
+				high[course] = Highest (p, 2, front);
+			}
+			EXPECT_NEAR (out[0], 0.07, 1e-3) << side;
+			EXPECT_NEAR (out[1], 0.20, 1e-3) << side;
+			EXPECT_NEAR (out[2], 0.33, 1e-3) << side;
+			EXPECT_GT (high[1], low[2]) << side;                      // les assises se touchent
+			// Dessous de la deuxieme assise, a l'aplomb du parement de la premiere : celle-ci y commence et monte dans elle.
+			const double joint = low[1] - (low[1] - backLow) * (out[1] - out[0]) / (out[1] - back);
+			EXPECT_NEAR (low[0], joint, 0.01) << side;
+			EXPECT_GT (high[0], joint + 0.05) << side;
+			EXPECT_NEAR (high[2] - low[2], 0.22, 1e-3) << side;       // listel vertical du larmier
+			const double frieze = (low[2] - low[0]) / (1.0 - 0.205 / 0.44);   // du bas de la gorge au larmier
+			if (full)
+				EXPECT_NEAR (frieze, 0.44, 0.02) << side;
+			else
+			{
+				EXPECT_LT (frieze, 0.3) << side;
+				EXPECT_GT (frieze, 0.2) << side;
+			}
+		}
+	}
+}
+
+// Rien de la corniche ne descend dans les fenetres hautes : sous leur clef, la baie est libre depuis le dehors jusqu'a 11,5 cm du nu.
+TEST (TEST_cgarchi_gothic_church, the_cornice_stays_above_the_clerestory)
+{
+	for (const sg::GrammarParameters &params : {sg::GrammarParameters {}, kSoissons, kLongpont, sg::GrammarParameters {{"arase", "1.05"}}, sg::GrammarParameters {{"arase", "1.048"}},
+	                                            With (kLongpont, {{"arase", "1.0341"}})})
+	{
+		const Model m = ModelOf (With (params, {{"travees", "3"}}));
+		const Ranks at {3};
+		const double W = m.values.at ("largeur"), t = W * m.values.at ("travee"), face = W / 2.0 + 0.5, tangent = std::sqrt (2.0) - 1.0, centre = 3.0 * t + W / 2.0 * tangent;
+		for (std::size_t i = 0; i < 9; ++i)   // trois travees de chaque cote, trois pans
+		{
+			const bool nave = i < 6;
+			const double angle = (nave ? (i < 3 ? -90.0 : 90.0) : -45.0 + 45.0 * static_cast<double> (i - 6)) * 3.14159265358979323846 / 180.0;
+			const V3 n = {std::cos (angle), std::sin (angle), 0.0}, u = {-n[1], n[0], 0.0};
+			const double x = nave ? (static_cast<double> (i % 3) + 0.5) * t : centre;
+			// Clef de la baie, sur le mur : plus haut sommet au droit de l'axe, sous la corniche.
+			const Piece &wall = m.pieces.at (nave ? at.Nave (i / 3) : at.Apse (i - 6));
+			double key = 0.0;
+			for (const V3 &v : wall.v)
+				if (std::fabs ((v[0] - x) * u[0] + v[1] * u[1]) < 1e-3 && (v[0] - x) * n[0] + v[1] * n[1] > face - 1e-3)
+					key = std::max (key, v[2]);
+			// Chaque assise entre dans le mur : aucun joint ouvert a son dos.
+			for (std::size_t course = 0; nave ? i % 3 == 0 && course < 3 : course < 3; ++course)
+			{
+				double back = 1e9;
+				for (const V3 &v : m.pieces.at (at.Cornice (nave ? i / 3 : i - 4, course)).v)
+					back = std::min (back, (v[0] - (nave ? 0.0 : centre)) * n[0] + v[1] * n[1] - face);
+				EXPECT_LT (back, -0.002) << i << " " << course;
+			}
+			ASSERT_GT (key, m.values.at ("appui") * m.values.at ("elancement") * W + 3.0) << i;
+			for (const double depth : {0.01, 0.05, 0.09, 0.115})
+			{
+				const auto point = [&] (double d) { return V3 {x + n[0] * d + u[0] * 0.0007, n[1] * d + u[1] * 0.0007, key - 0.004}; };
+				EXPECT_TRUE (gc::Free (m.facets, point (face + 0.6), point (face - depth))) << W << " " << m.values.at ("arase") << " " << i << " " << depth;
+			}
+		}
+		EXPECT_LT (gc::OverlapsOf (m).visible, 1e-4) << W;
+		const gc::Union u = gc::UnionOf (m.facets, 0.05);
+		EXPECT_EQ (u.solids, 1u) << W;
+		EXPECT_EQ (u.negative, 0u) << W;
+	}
+}
+
+// L'arc-boutant le plus haut du domaine bute encore dans la pile haute, sans la depasser.
+TEST (TEST_cgarchi_gothic_church, the_high_piers_rise_above_the_flyers)
+{
+	const sg::GrammarParameters steep = {{"largeur", "8.497"}, {"elancement", "2.761"}, {"travee", "0.559"}, {"basCote", "0.442"}, {"brisure", "0.885"}, {"brisureArcades", "0.872"},
+	                                     {"chapiteau", "0.311"}, {"triforium", "0.481"}, {"appui", "0.663"}, {"glacis", "1.571"}, {"arase", "1.032"}, {"murBasCote", "1.207"},
+	                                     {"contrefort", "2.696"}, {"teteArc", "0.479"}, {"teteRampant", "1.0"}, {"rampant", "0.692"}, {"culee", "0.707"}, {"comble", "1.19"}, {"bombement", "0.045"}};
+	for (const sg::GrammarParameters &params : {sg::GrammarParameters {}, kSoissons, kLongpont, steep, With (kLongpont, {{"teteArc", "0.7"}, {"teteRampant", "1"}})})
+	{
+		const Model m = ModelOf (With (params, {{"travees", "3"}}));
+		const double front = m.values.at ("largeur") / 2.0 + 0.9;
+		const auto outside = [&] (const V3 &v) { return std::fabs (std::fabs (v[1]) - front) < 1e-3; };
+		for (std::size_t line = 0; line <= 3; ++line)
+			for (std::size_t side = 0; side < 2; ++side)
+			{
+				const Piece &flyer = m.pieces.at (Ranks {3}.Flyer (line, side)), &pier = m.pieces.at (Ranks {3}.Flyer (line, side) + 1);
+				// Nu du dehors de la pile ; l'arc-boutant y entre de 0,10 m en montant encore.
+				double head = 0.0;
+				for (const V3 &v : flyer.v)
+					head = std::max (head, v[2]);
+				const double top = Highest (pier, 2, outside), crest = Highest (pier, 2, [] (const V3 &) { return true; });
+				EXPECT_GT (top, head - 0.1 * m.values.at ("rampant") + 0.03) << line << " " << side;
+				EXPECT_GT (top + (crest - top) * 0.1 / 0.48, head) << line << " " << side;
+			}
+		EXPECT_LT (gc::OverlapsOf (m).visible, 1e-4);
+	}
+}
+
+// Facade : le pignon et les rampants des bas-cotes depassent les couvertures, sous une tablette qui recouvre mur et toit.
+TEST (TEST_cgarchi_gothic_church, the_west_gable_rises_above_the_roofs)
+{
+	// Niveau du dessus de l'edifice, a la verticale du point (x, y).
+	const auto top = [] (const Model &m, double x, double y) {
+		double low = 0.0, high = 80.0;
+		for (int i = 0; i < 40; ++i)
+		{
+			const double z = (low + high) / 2.0;
+			(gc::Free (m.facets, {x, y, 80.0}, {x, y, z}) ? high : low) = z;
+		}
+		return high;
+	};
+	for (const sg::GrammarParameters &params : {sg::GrammarParameters {}, kSlender, kSoissons, sg::GrammarParameters {{"comble", "2.15"}}, sg::GrammarParameters {{"comble", "1.19"}}})
+	{
+		const Model m = ModelOf (With (params, {{"travees", "3"}}));
+		const double W = m.values.at ("largeur"), yExt = W / 2.0 + 0.5, out = W / 2.0 + W * m.values.at ("basCote") + 1.0;
+		for (const double c : {-1.0, 1.0})
+			for (const double y : {0.013, 0.31 * W, yExt + 0.2, yExt + 0.9, W / 2.0 + 0.3 * W, out - 0.2})
+			{
+				// Devant et derriere la premiere culee, qui couvre la facade entre x = -0,6 et 0,6.
+				const double roof = top (m, 1.3, c * y), stone = top (m, -0.93, c * y);
+				EXPECT_GT (stone, roof + 0.1) << y;
+				EXPECT_LT (stone, roof + 0.5) << y;
+				if (y < yExt)
+					EXPECT_NEAR (top (m, 0.05, c * y), stone, 1e-3) << y;   // la tablette couvre le joint du mur et du toit
+			}
+		// Tablettes : en saillie sur le nu de la facade, et pierre d'arret a lit horizontal.
+		for (std::size_t i = 0; i < 3; ++i)
+		{
+			const Piece &p = m.pieces.at (Ranks {3}.Coping (i));
+			const auto any = [] (const V3 &) { return true; };
+			EXPECT_LT (Lowest (p, 0, any), Lowest (m.pieces.at (Ranks {3}.Front ()), 0, any) - 0.05) << i;
+			const double foot = Lowest (p, 2, any);
+			std::size_t level = 0;
+			for (const V3 &v : p.v)
+				level += v[2] < foot + 1e-6 ? 1 : 0;
+			EXPECT_EQ (level, i == 0 ? 8u : 4u) << i;
+			// Elle descend de 0,15 m au moins sous le bas de la tablette : sa face du dehors est plus haute que la coupe d'aplomb de celle-ci.
+			double outer = 0.0, top = 0.0;
+			for (const V3 &v : p.v)
+				outer = std::max (outer, std::fabs (v[1]));
+			for (const V3 &v : p.v)
+				if (std::fabs (v[1]) > outer - 1e-3)
+					top = std::max (top, v[2]);
+			const double H = W * m.values.at ("elancement"), rise = (m.values.at ("appui") - m.values.at ("triforium")) * H - 0.3;
+			const double slope = i == 0 ? m.values.at ("comble") : rise / (out - yExt);
+			EXPECT_GT (top - foot, 0.22 * std::hypot (1.0, slope) + 0.15) << i;
+		}
+	}
+}
+
+// Les deux edifices des sources, l'un a arc-boutant haut, l'autre a arc-boutant bas.
+TEST (TEST_cgarchi_gothic_church, the_source_churches_are_sound)
+{
+	for (const sg::GrammarParameters &params : {kSoissons, kLongpont})
+	{
+		const Model m = ModelOf (With (params, {{"travees", "3"}, {"vitrages", "oui"}}));
+		for (const Piece &p : m.pieces)
+			EXPECT_EQ (gc::Defect (p), "") << p.terminal;
+		EXPECT_LT (Protrusion (m), -0.005);
+		EXPECT_EQ (gc::WindowFault (m, 0.1), "");
+		EXPECT_EQ (gc::RibGaps (m, 0.1).open, 0u);
+		EXPECT_EQ (gc::LooseEnds (m).open, 0u);
+		EXPECT_EQ (gc::RiveGaps (m, 0.1).open, 0u);
+		EXPECT_EQ (gc::Folded (m, 0.03), "");
+		const gc::Overlaps planes = gc::OverlapsOf (m);
+		EXPECT_LT (planes.visible, 1e-4) << planes.terminals << " en " << planes.where[0] << " " << planes.where[1] << " " << planes.where[2];
+		const gc::CarpentryFaults carpentry = gc::CarpentryOf (m, 0.1);
+		EXPECT_TRUE (carpentry.None ()) << carpentry.Text ();
+		const gc::Union u = gc::UnionOf (ModelOf (With (params, {{"travees", "3"}})).facets, 0.05);
+		EXPECT_EQ (u.solids, 1u);
+		EXPECT_EQ (u.negative, 0u);
+		EXPECT_TRUE (u.voids.empty () || u.voids.front () <= 1e-3) << u.voids.front ();
+	}
 }
 
 // Tirage dans tout le domaine des reglages : un edifice clos, ou un refus de contrainte motive.
@@ -636,8 +920,9 @@ TEST (TEST_cgarchi_gothic_church, a_random_setting_builds_or_says_why_not)
 	const std::vector<Range> ranges = {
 		{"largeur", 8.4, 14.7, 9.4, 14.7},      {"elancement", 1.5, 2.9, 1.95, 2.5}, {"travee", 0.39, 0.59, 0.42, 0.55},     {"basCote", 0.37, 0.59, 0.42, 0.55},
 		{"brisure", 0.667, 1.0, 0.667, 0.9},    {"chapiteau", 0.24, 0.33, 0.25, 0.28}, {"triforium", 0.42, 0.57, 0.47, 0.5},  {"appui", 0.59, 0.68, 0.65, 0.68},
-		{"arase", 1.03, 1.12, 1.08, 1.12},      {"murBasCote", 1.0, 1.3, 1.0, 1.3},   {"contrefort", 1.4, 2.0, 1.6, 2.0},     {"teteArc", 0.3, 0.55, 0.4, 0.55},
-		{"teteRampant", 0.5, 0.88, 0.8, 0.88},  {"rampant", 0.51, 0.7, 0.51, 0.7},    {"culee", 0.45, 0.95, 0.45, 0.6},       {"comble", 1.19, 2.15, 1.19, 2.15},
+		{"arase", 1.03, 1.12, 1.08, 1.12},      {"murBasCote", 1.0, 1.3, 1.0, 1.3},   {"contrefort", 1.4, 3.0, 1.6, 3.0},     {"teteArc", 0.25, 0.8, 0.4, 0.55},
+		{"brisureArcades", 0.667, 1.0, 0.667, 0.8}, {"glacis", 1.2, 1.7, 1.2, 1.7}, {"bombement", 0.0, 0.5, 0.0, 0.5},
+		{"teteRampant", 0.5, 1.05, 0.8, 0.9},   {"rampant", 0.5, 0.71, 0.5, 0.71},    {"culee", 0.45, 0.95, 0.45, 0.6},       {"comble", 1.19, 2.15, 1.19, 2.15},
 		{"voutain", 0.1, 0.2, 0.1, 0.2}};
 	std::mt19937 engine (20261230u);
 	const auto draw = [&engine] (double low, double high) { return low + (high - low) * (static_cast<double> (engine ()) / 4294967296.0); };

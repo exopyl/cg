@@ -91,8 +91,8 @@ TEST (TEST_cgarchi_gothic_church_shape, the_catalogue_entry_mirrors_the_grammar)
 	auto *church = dynamic_cast<Church *> (made.get ());
 	ASSERT_NE (church, nullptr);
 	EXPECT_EQ (church->LastError (), "");
-	EXPECT_EQ (church->PieceCount (), 2019u);
-	EXPECT_EQ (church->GetMesh ()->GetNFaces (), 108832u);
+	EXPECT_EQ (church->PieceCount (), 2051u);
+	EXPECT_EQ (church->GetMesh ()->GetNFaces (), 109332u);
 
 	const sg::Instance byDefault = sg::Instantiate (sg::GothicChurchGrammar (), {});
 	EXPECT_EQ (cgarchi::GothicChurchGrammarParameters (Church::Settings ()), byDefault.parameters);

@@ -73,7 +73,7 @@ struct VaultBay
 	double                     springing = 0.0;
 	double                     rise = 0.0, raise = 0.0;   // des ogives
 	RibSize                    diagonal, transverse, wall;
-	double                     doming = 0.0;      // fleche de la plus longue ligne de clef
+	double                     doming = 0.0;      // fleche de la plus longue ligne de clef ; 0 : rangs droits
 	double                     thickness = 0.0;   // des voutains, vers le haut
 	double                     keyRadius = 0.0;
 	double                     embedment = 0.0;   // des rives, derriere le nu des murs

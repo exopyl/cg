@@ -14,10 +14,12 @@ export const LABELS = {
   "Bays":                   { grammar: "travees", label: "Nombre de travées" },
   "Bay length ratio":       { grammar: "travee", label: "Longueur d'une travée (× largeur)" },
   "Aisle width ratio":      { grammar: "basCote", label: "Largeur d'un bas-côté (× largeur)" },
-  "Arch pointedness":       { grammar: "brisure", label: "Brisure des arcs (1 : équilatéral)", section: "Élévation" },
+  "Arch pointedness":       { grammar: "brisure", label: "Brisure des voûtes (1 : équilatéral)", section: "Élévation" },
+  "Arcade pointedness":     { grammar: "brisureArcades", label: "Brisure des grandes arcades (1 : équilatéral)" },
   "Arcade springing level": { grammar: "chapiteau", label: "Chapiteaux des grandes arcades (× hauteur)" },
   "Triforium floor level":  { grammar: "triforium", label: "Sol du triforium (× hauteur)" },
   "Clerestory sill level":  { grammar: "appui", label: "Appui des fenêtres hautes (× hauteur)" },
+  "Clerestory sill slope height": { grammar: "glacis", label: "Appui en pente des fenêtres hautes (m)" },
   "Nave wall top level":    { grammar: "arase", label: "Haut des murs de la nef (× hauteur)" },
   "Lancets":                { grammar: "lancettes", label: "Lancettes des fenêtres", choices: ["Selon la largeur", "Deux", "Quatre"], section: "Fenêtres" },
   "Glazing":                { grammar: "vitrages", label: "Vitrages et barlotières", choices: ["Oui", "Non"] },
@@ -29,6 +31,7 @@ export const LABELS = {
   "Flyer pier ratio":       { grammar: "culee", label: "Épaisseur des culées (× portée de l'arc)" },
   "Roof slope":             { grammar: "comble", label: "Pente du toit de la nef", section: "Toits et voûtes" },
   "Roof framing":           { grammar: "charpente", label: "Charpente", choices: ["Oui", "Non"] },
+  "Web rise":               { grammar: "bombement", label: "Bombement des voûtains (m ; 0 : clefs droites)" },
   "Web thickness":          { grammar: "voutain", label: "Épaisseur des voûtains (m)" },
   "Segments":               { grammar: "segments", label: "Finesse (segments par tour)", section: "Rendu" },
   "Materials":              { grammar: "materiaux", label: "Matières", choices: ["Couleurs", "Aucune", "Textures"] },
@@ -43,6 +46,16 @@ export const MODELS = {
   elance: {
     "Nave height ratio": 2.5, "Bay length ratio": 0.583, "Aisle width ratio": 0.583, "Arcade springing level": 0.25,
     "Triforium floor level": 0.42, "Flyer soffit level": 0.31, "Flyer top level": 0.51,
+  },
+  soissons: {
+    "Nave width": 12.5, "Nave height ratio": 2.368, "Aisle width ratio": 0.455, "Arcade pointedness": 0.78, "Arcade springing level": 0.3,
+    "Triforium floor level": 0.455, "Clerestory sill level": 0.605, "Clerestory sill slope height": 1.7, "Nave wall top level": 1.065,
+    "Flyer soffit level": 0.59, "Flyer top level": 0.94, "Flyer slope": 0.7,
+  },
+  longpont: {
+    "Nave width": 13.4, "Nave height ratio": 2.0075, "Bay length ratio": 0.445, "Arcade pointedness": 0.93, "Arcade springing level": 0.32,
+    "Triforium floor level": 0.485, "Nave wall top level": 1.035, "Buttress projection": 3, "Flyer soffit level": 0.29, "Flyer top level": 0.55,
+    "Flyer slope": 0.51, "Flyer pier ratio": 0.648, "Web rise": 0,
   },
 };
 
@@ -71,6 +84,7 @@ export const MOTIVES = {
   "contreforts trop courts pour les culees": "les contreforts sont trop courts pour les culées",
   "voute de la nef qui touche la charpente": "la voûte de la nef touche la charpente",
   "arc-boutant plus haut que la corniche": "l'arc-boutant monte plus haut que la corniche",
+  "corniche plus basse que le sommet des fenetres hautes": "la corniche est plus basse que le sommet des fenêtres hautes",
   "nombre de lancettes autre que 2 et 4": "le nombre de lancettes doit être 2 ou 4",
   "travee trop etroite pour son arcature": "la travée est trop étroite pour son arcature",
 };

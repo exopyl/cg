@@ -194,7 +194,7 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "sol du triforium, triforium trop bas pour son arcature, culees plus "
 		  "longues que les contreforts) : la generation rend alors un maillage VIDE "
 		  "(LastError), pas une exception. Pieces fermees qui se penetrent, sans "
-		  "union ; 108 832 faces par defaut, 208 384 a neuf travees et 64 segments. "
+		  "union ; 109 332 faces par defaut, 208 948 a neuf travees et 64 segments. "
 		  "Glazing : vitrages et barlotieres, a No par defaut. Lancets : une fenetre "
 		  "trop etroite en garde moins, ou aucune" },
 		{ "shape.classical.column", "Colonne classique (Vignole)",

@@ -5,7 +5,7 @@
 //   - chaque réglage du module a son libellé français, ses choix traduits dans l'ordre, et son nom de la grammaire (`EXPECTED`, et la table
 //     de parameterized_gothic_church.cpp) ; aucun libellé de trop ;
 //   - chaque contrainte de la grammaire a son motif accentué, plus proche d'elle que de toute autre ; un refus affiché nomme le réglage, sans chemin de fichier ;
-//   - les modèles sont admis, reconnus, et l'élancé a les valeurs du plan (gothic_church_plan.md, « Second modèle ») ; les réglages gardés ne changent pas ;
+//   - les modèles sont admis, reconnus, et tous sauf le courant ont les valeurs du plan (gothic_church_plan.md, « Second modèle », « Modèle Soissons », « Modèle Longpont ») ; les réglages gardés ne changent pas ;
 //   - écarts de l'impression accentués.
 //
 // Sans navigateur : le panneau et les messages affichés ne sont pas vus ici. Code 1 à la première différence.
@@ -37,7 +37,8 @@ assert.equal(new Set(Object.values(LABELS).map((l) => l.label)).size, defaults.l
 // Réglage -> nom de la grammaire, mot que le libellé contient.
 const EXPECTED = {
   "Nave width": ["largeur", "Largeur de la nef"], "Nave height ratio": ["elancement", "Hauteur sous clef"], "Bays": ["travees", "Nombre de travées"],
-  "Bay length ratio": ["travee", "Longueur d'une travée"], "Aisle width ratio": ["basCote", "Largeur d'un bas-côté"], "Arch pointedness": ["brisure", "Brisure"],
+  "Bay length ratio": ["travee", "Longueur d'une travée"], "Aisle width ratio": ["basCote", "Largeur d'un bas-côté"], "Arch pointedness": ["brisure", "Brisure des voûtes"],
+  "Arcade pointedness": ["brisureArcades", "grandes arcades"], "Clerestory sill slope height": ["glacis", "Appui en pente"], "Web rise": ["bombement", "Bombement"],
   "Arcade springing level": ["chapiteau", "Chapiteaux"], "Triforium floor level": ["triforium", "Sol du triforium"], "Clerestory sill level": ["appui", "Appui des fenêtres hautes"],
   "Nave wall top level": ["arase", "Haut des murs"], "Lancets": ["lancettes", "Lancettes"], "Glazing": ["vitrages", "Vitrages"], "Aisle wall thickness": ["murBasCote", "murs des bas-côtés"],
   "Buttress projection": ["contrefort", "contreforts"], "Flyer soffit level": ["teteArc", "dessous"], "Flyer top level": ["teteRampant", "dessus"], "Flyer slope": ["rampant", "Pente de l'arc-boutant"],
@@ -74,11 +75,13 @@ for (const model of Object.keys(MODELS)) {
   assert.equal(modelOf(read(), defaults), model);
   const now = Object.fromEntries(read().map((p) => [p.id, p.value]));
   assert.deepEqual([now.Bays, now.Glazing, now.Materials], [5, 0, 2], "réglages gardés");
-  assert.ok(Math.abs(now["Nave height ratio"] - (model === "elance" ? 2.5 : 2)) < 1e-6);
+  assert.ok(Math.abs(now["Nave height ratio"] - (MODELS[model]["Nave height ratio"] ?? 2)) < 1e-6);
 }
 const plan = readFileSync(new URL("../../src/cgarchi/docs/gothic_church_plan.md", import.meta.url), "utf8");
-const [, slender] = /^\*\*Second modèle\*\*.*?`([^`]+)`/m.exec(plan);
-assert.deepEqual(Object.entries(MODELS.elance).map(([key, value]) => `${LABELS[key].grammar}=${value}`).sort(), slender.split(" ").sort(), "modèle élancé du plan");
+for (const [model, title] of [["elance", "Second modèle"], ["soissons", "Modèle Soissons"], ["longpont", "Modèle Longpont"]]) {
+  const [, values] = new RegExp(`^\\*\\*${title}\\*\\*.*?\`([^\`]+)\``, "m").exec(plan);
+  assert.deepEqual(Object.entries(MODELS[model]).map(([key, value]) => `${LABELS[key].grammar}=${value}`).sort(), values.split(" ").sort(), `${title}, valeurs du plan`);
+}
 for (const key of KEPT) assert.ok(defaults.some((p) => p.id === key), key);
 set({ "Roof slope": 1.7 });
 assert.equal(modelOf(read(), defaults), "personnalise");

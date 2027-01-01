@@ -4,8 +4,8 @@
     python cgarchi-cli/tests/check_gothic_church_commands.py <cgarchi-cli> [--timeout <s>]
 
 `grammar gothic-church/v2` ecrit en un appel un GLB, un STL et un 3MF, avec le nombre de
-pieces attendu, une primitive par matiere et l'encombrement connu, aux defauts et pour la nef
-elancee ; `charpente=non` retire le bois et lui seul ; `lancettes` change le compte des remplages, `vitrages=oui` ajoute verre et fer ; `materiaux=non` rend le modele uni ; un refus de la grammaire rend sa categorie et
+pieces attendu, une primitive par matiere et l'encombrement connu, aux defauts, pour la nef
+elancee et pour les prereglages de Soissons et de Longpont ; `charpente=non` retire le bois et lui seul ; `lancettes` change le compte des remplages, `vitrages=oui` ajoute verre et fer ; `materiaux=non` rend le modele uni ; un refus de la grammaire rend sa categorie et
 son sujet (code 1), comme un relief demande a l'export (code 1), et `--view element` est refusee
 (code 2), sans fichier. Le STL et le 3MF sont la piece imprimee : sans vitrages ni charpente, voutains et toit de la nef
 epaissis au 1/200, chaque ecart sous `print.notes` ; le GLB garde le modele demande. Le nombre de faces n'est pas compare a une valeur ecrite ici. Les
@@ -27,6 +27,10 @@ GRAMMAR = "gothic-church/v2"
 MATTERS = ["ardoise", "bois", "dallage", "enduit", "moellon", "pierre_taillee"]
 STONES = ["Ardoise", "Dallage", "Enduit", "Moellon", "Pierre taillée"]   # de la piece imprimee
 SLENDER = ("elancement=2.5", "travee=0.583", "basCote=0.583", "chapiteau=0.25", "triforium=0.42", "teteArc=0.31", "teteRampant=0.51")
+SOISSONS = ("largeur=12.5", "elancement=2.368", "basCote=0.455", "brisureArcades=0.78", "chapiteau=0.3", "triforium=0.455", "appui=0.605", "glacis=1.7", "arase=1.065",
+            "teteArc=0.59", "teteRampant=0.94", "rampant=0.7")
+LONGPONT = ("largeur=13.4", "elancement=2.0075", "travee=0.445", "brisureArcades=0.93", "chapiteau=0.32", "triforium=0.485", "arase=1.035", "contrefort=3", "teteArc=0.29",
+            "teteRampant=0.55", "rampant=0.51", "culee=0.648", "bombement=0")
 
 
 def timbers_of(bays: int, rafters: int = 10) -> int:
@@ -41,26 +45,29 @@ def timbers_of(bays: int, rafters: int = 10) -> int:
 def pieces_of(bays: int) -> int:
     """Nombre de pieces pour `bays` travees, sans la charpente."""
     lines = bays + 1
-    works = 27 + 2 * bays + 6 * lines   # sol, murs, facade, abside, corniches, toits ; rouleaux ; culees, arcs-boutants, piles hautes
+    works = 40 + 2 * bays + 6 * lines   # sol, murs, facade et ses trois tablettes, abside, corniches a trois dalles, toits ; rouleaux ; culees, arcs-boutants, piles hautes
+    sills = 2 * bays + 5   # appuis en pente des fenetres hautes
     piers = 2 * (7 * (lines - 2) + 6 * 2)   # base, noyau, 4 colonnes, tailloir ; une colonne de moins aux deux bouts
     shafts = 2 * 7 * lines + 2 * 6 * bays + 4 * 6   # faisceaux de la nef, des bas-cotes, de l'abside
     courses = 2 * bays + 10 + 9 + 2 + 2 + 4 * lines   # arcatures, bandeaux, larmiers, corniches, filets, colliers
     vaults = 16 * 3 * bays + 25   # nervures, voutains, sommiers et clef : une travee de nef ou de bas-cote ; l'abside
     tracery = 3 * (2 * bays + 6) + 2 * bays + 9   # quatre lancettes, un ordre puis un par grande lancette : nef, abside, facade ; deux lancettes : bas-cotes, leurs bouts, abside
-    return works + piers + shafts + courses + vaults + tracery
+    return works + sills + piers + shafts + courses + vaults + tracery
 
 
 # parametres -> pieces.
-PIECES = {(): pieces_of(7) + timbers_of(7), SLENDER: pieces_of(7) + timbers_of(7, 12), ("travees=3",): pieces_of(3) + timbers_of(3),
+PIECES = {(): pieces_of(7) + timbers_of(7), SLENDER: pieces_of(7) + timbers_of(7, 12),
+          SOISSONS: pieces_of(7) + timbers_of(7) + 2,    # aucun second chevron pris dans les murs de bout
+          LONGPONT: pieces_of(7) + timbers_of(7) + 74,   # trois faux entraits aux 74 fermes et chevrons-fermes
+          ("travees=3",): pieces_of(3) + timbers_of(3),
           ("travees=9", "segments=64"): pieces_of(9) + timbers_of(9),
           ("lancettes=2",): pieces_of(7) + timbers_of(7) - 2 * 20,   # 20 fenetres hautes, un ordre au lieu de deux
           ("lancettes=4",): pieces_of(7) + timbers_of(7) + 2 * 19}   # 19 fenetres basses, deux ordres ; les 4 des bouts, trop etroites, en gardent un
-GLAZING = 43 + 366   # un panneau par fenetre, et leurs barlotieres, aux defauts
-# Encombrement, en metres : du bord ouest des toits a celui du sol de l'abside, en travers du sol, du
-# dessous du sol au faite de la toiture.
-BOUNDS = {(): ([-1.4, -15.0, -0.4], [53.064, 15.0, 36.81])}
+GLAZING = 43 + 347   # un panneau par fenetre, et leurs barlotieres, aux defauts
+# Encombrement, en metres : d'un bord a l'autre du sol, du dessous du sol au faite de la tablette du pignon.
+BOUNDS = {(): ([-1.4, -15.0, -0.4], [53.064, 15.0, 37.175])}
 # parametres refuses -> sujet.
-REFUSALS = {("triforium=0.45",): "triforium", ("largeur=10.179", "brisure=0.98"): "chapiteau", ("appui=0.62",): "appui",
+REFUSALS = {("triforium=0.45",): "triforium", ("largeur=10.179", "brisureArcades=0.98"): "chapiteau", ("appui=0.62",): "appui",
             ("teteRampant=0.65",): "teteRampant", ("culee=0.7",): "contrefort", ("elancement=1.5",): "chapiteau", ("triforium=0.57",): "appui", ("arase=1.03",): "arase",
             ("lancettes=3",): "lancettes"}
 

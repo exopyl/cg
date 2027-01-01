@@ -24,18 +24,21 @@ namespace cgarchi
 //   Bays                     travees      3 .. 9            defaut 7
 //   Bay length ratio         travee       0,39 .. 0,59      defaut 0,5     en largeurs
 //   Aisle width ratio        basCote      0,37 .. 0,59      defaut 0,5     en largeurs
-//   Arch pointedness         brisure      0,667 .. 1        defaut 0,667   rayon, en portees
+//   Arch pointedness         brisure      0,667 .. 1        defaut 0,667   rayon des doubleaux, en portees
+//   Arcade pointedness       brisureArcades 0,667 .. 1      defaut 0,667   rayon des grandes arcades, en portees
 //   Arcade springing level   chapiteau    0,24 .. 0,33      defaut 0,29    en hauteurs de nef
 //   Triforium floor level    triforium    0,42 .. 0,57      defaut 0,48    en hauteurs
 //   Clerestory sill level    appui        0,59 .. 0,68      defaut 0,66    en hauteurs
+//   Clerestory sill slope height glacis   1,2 .. 1,7 m      defaut 1,2     du haut du triforium au bas du vitrage
 //   Nave wall top level      arase        1,03 .. 1,12      defaut 1,09    en hauteurs
 //   Aisle wall thickness     murBasCote   1 .. 1,3 m        defaut 1
-//   Buttress projection      contrefort   1,4 .. 2 m        defaut 1,8
-//   Flyer soffit level       teteArc      0,3 .. 0,55       defaut 0,5     de la naissance de la voute (0) a sa clef (1)
-//   Flyer top level          teteRampant  0,5 .. 0,88       defaut 0,85    de meme
-//   Flyer slope              rampant      0,51 .. 0,7       defaut 0,625
+//   Buttress projection      contrefort   1,4 .. 3 m        defaut 1,8
+//   Flyer soffit level       teteArc      0,25 .. 0,8       defaut 0,5     de la naissance de la voute (0) a sa clef (1)
+//   Flyer top level          teteRampant  0,5 .. 1,05       defaut 0,85    de meme
+//   Flyer slope              rampant      0,5 .. 0,71       defaut 0,625
 //   Flyer pier ratio         culee        0,45 .. 0,95      defaut 0,49    en portees d'arc-boutant
 //   Roof slope               comble       1,19 .. 2,15      defaut 1,6
+//   Web rise                 bombement    0 .. 0,5 m        defaut 0,5     fleche de la ligne de clef
 //   Web thickness            voutain      0,1 .. 0,2 m      defaut 0,12
 //   Lancets                  lancettes    By width (0), Two (2), Four (4)
 //   Glazing                  vitrages     Yes (oui), No (non) ; defaut No
@@ -64,9 +67,11 @@ public:
 		float bayLength          = 0.5f;
 		float aisleWidth         = 0.5f;
 		float pointedness        = 0.667f;
+		float arcadePointedness  = 0.667f;
 		float arcadeSpringing    = 0.29f;
 		float triforiumFloor     = 0.48f;
 		float clerestorySill     = 0.66f;
+		float sillSlope          = 1.2f;
 		float wallTop            = 1.09f;
 		float aisleWallThickness = 1.f;
 		float buttressProjection = 1.8f;
@@ -75,6 +80,7 @@ public:
 		float flyerSlope         = 0.625f;
 		float flyerPier          = 0.49f;
 		float roofSlope          = 1.6f;
+		float webRise            = 0.5f;
 		float webThickness       = 0.12f;
 		int   segments           = 32;
 		int   lancets            = 0;     // 0 : selon la largeur, 1 : deux, 2 : quatre

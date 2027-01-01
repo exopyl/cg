@@ -438,7 +438,7 @@ leur défaut : leurs pages l'appliquent à l'ouverture (`INITIAL`). Les pages ro
 `src/cgarchi/docs/romanesque_vaulted_implementation.md` et `romanesque_vaulted_extensions.md`), servie par `vaulted.html`, qui pose des intertitres entre ses 45 réglages.
 
 `"gothic"` contient depuis le 2026-12-31 `Gothic Church` (`parameterized_gothic_church.h`, grammaire `gothic-church/v2` ;
-`src/cgarchi/docs/gothic_church_plan.md`), servie par `church_gothic.html`. Ses libellés français, ses deux modèles et les
+`src/cgarchi/docs/gothic_church_plan.md`), servie par `church_gothic.html`. Ses libellés français, ses quatre modèles et les
 motifs accentués sont dans `js/gothic_church.js`, contrôlés contre le module par `cgwasm/tools/check_gothic_church_page.mjs`.
 Son groupe d'impression n'a pas de relief ; `exportPrint` rend ses écarts dans `notes`, que la page affiche.
 
@@ -456,7 +456,7 @@ Les query strings de capture automatisée sont conservées : `?shape=Torus` sur 
 `?Monument=2&Interior=0` sur `temple.html` (de même ; la page ouvre sur `Interior=1&Materials=0`),
 `?Belfry=1&Bays=5&Materials=1` sur `church.html` (de même),
 `?Bays=7&Nave%20width=10&Materials=1` sur `basilica.html` (de même),
-`?modele=elance&Bays=5&Glazing=0` sur `church_gothic.html` (`modele` : `courant` ou `elance`, appliqué avant les paramètres),
+`?modele=elance&Bays=5&Glazing=0` sur `church_gothic.html` (`modele` : `courant`, `elance`, `soissons` ou `longpont`, appliqué avant les paramètres),
 `?Bays=7&Vault%20pointedness=0.5&Window%20pointedness=0.71&Materials=1` sur `vaulted.html` (de même),
 `?shape=Classical%20Column&Order=3` sur `orders.html` (un paramètre ENUM se donne par son indice :
 `Order` 0 à 4 = toscan, dorique, ionique, corinthien, composite). Les paramètres sont

@@ -321,7 +321,7 @@ inline void MovePoint (Model &m, std::size_t piece, std::size_t point, const V3 
 inline double ArcadeMask (const Model &m)
 {
 	const double W = m.values.at ("largeur"), t = m.values.at ("travee") * W, capital = m.values.at ("chapiteau") * m.values.at ("elancement") * W;
-	const double opening = t - 0.1 * W - 0.1, radius = m.values.at ("brisure") * opening, axis = 1.5 * t, wall = W / 2.0 + 0.5;
+	const double opening = t - 0.1 * W - 0.1, radius = m.values.at ("brisureArcades") * opening, axis = 1.5 * t, wall = W / 2.0 + 0.5;
 	std::vector<Facet> facets;
 	for (const VaultRange &v : VaultsOf (m))
 		for (const Facet &f : FacetsOf (m, v.first, v.first + v.Size ()))

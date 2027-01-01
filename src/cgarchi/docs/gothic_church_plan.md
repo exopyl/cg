@@ -1,11 +1,11 @@
 # Église gothique paramétrique, étape 1 : plan, conventions et journal
 
 Grammaire `gothic-church/v2` (`data/grammar_gothic_church.grammar`), bibliothèque `gothique` (`shape_grammar_gothic.h`).
-Source : `C:\home\doc\papers\Architecture\Gothic\README.md`, noté **G** (§), lu le 2026-12-30 ; § 0.3 et § 8 relus pour le lot 5, dans la version du 2026-12-31, 19 h 43. Statuts des sources : [T] texte, [F] figure, [D] déduit, [hors source] ;
+Source : `C:\home\doc\papers\Architecture\Gothic\README.md`, noté **G** (§), lu le 2026-12-30 ; § 0.3 et § 8 relus pour le lot 5, dans la version du 2026-12-31, 19 h 43 ; version enrichie, avec les relevés de Soissons et de Longpont, relue pour le lot G0 (les numéros de ligne cités avec ce lot sont les siens). Statuts des sources : [T] texte, [F] figure, [D] déduit, [hors source] ;
 **VLD I** : tome I de Viollet-le-Duc (G § 12).
 Statuts de ce plan : **[M]** mesuré, **[V]** lu dans le code, **[H]** hypothèse. Aux § 3, 4, 6 et 7, une mesure sans autre mention vient du prototype numérique (§ 11).
 
-**État** : étape 1 close ; lots 1 (gros œuvre), 2 (supports et triforium), 3 (voûtes), 4 (remplages), 5 (charpentes) et 6 (exposition) livrés (§ 9). L'église est au catalogue sous « Gothic Church » (`shape.gothic.church`), dans `maker` par la page `church_gothic.html`, et se dérive par `cgarchi-cli grammar gothic-church/v2`.
+**État** : étape 1 close ; lots 1 (gros œuvre), 2 (supports et triforium), 3 (voûtes), 4 (remplages), 5 (charpentes) et 6 (exposition) livrés, puis G0 (corrections d'après G enrichi) (§ 9). L'église est au catalogue sous « Gothic Church » (`shape.gothic.church`), dans `maker` par la page `church_gothic.html`, et se dérive par `cgarchi-cli grammar gothic-church/v2`.
 
 Portée : nef et deux bas-côtés voûtés d'ogives, trois étages, arcs-boutants, combles, abside à cinq pans, façade provisoire.
 Hors portée, à ne pas rendre impossible : transept et flèche (2), façade harmonique (3), décor et relief des pierres (4), cathédrale (5).
@@ -18,7 +18,7 @@ Hors portée, à ne pas rendre impossible : transept et flèche (2), façade har
 | 2 | Voûte = nervures + voûtains + clef + sommiers, construits ensemble par **un seul terminal par travée** : voûtains, nervures et sommiers partagent les mêmes points, et le départ des voûtains à un coin dépend de ses trois nervures (§ 3). La construction du § 3 a changé depuis la validation du plan : le dos d'une nervure ne suit plus les voûtains voisins ; la décision reste | Un terminal par nervure : chacun devrait recalculer le départ et les points des autres. Surface réglée simple : plate, contraire à la cerce de G § 3 |
 | 3 | Nouvelle **dalle percée** : un contour et des trous quelconques, extrudés ou à deux faces inégales. Elle fait murs, arcades, remplages, arcs-boutants, culées et façade. Remplage à lancettes et œil rond dès l'étape 1, sans lobes ni écoinçons | Généraliser `ArchedBay` : son code et ses UV (`BayBands`) supposent le plein cintre, et toucher ce fichier menace l'identité des octets. `buildGothicStoneRegion` : grille par défaut de 1/128 et booléen inutiles quand les trous sont disjoints ; à reprendre à l'étape 4 |
 | 4 | Pile cantonnée facettée (24 et 12 côtés), base octogonale, corbeille évasée, **tailloir carré**, sans feuillage. Voûtes à 8 rangs × 3 (GE-68). Cible : 110 000 triangles au plus aux défauts | 10 rangs × 5 : 124 052 triangles, sans gain visible. 6 × 3 : 78 972, facettes visibles sur les ogives |
-| 5 | 24 réglages (§ 4), dont `vitrages`, ajouté au lot 4, et `charpente`, au lot 5. Cotes en rapports de W et H, comme G § 0.3. Hors domaine : bornées par la forme ; combinaison impossible : refus avec motif | Culée en mètres : 42 % des tirages refusés pour elle seule. En rapport de L : aucun [M] |
+| 5 | 27 réglages (§ 4), dont 26 dans la grammaire et `modele`, propre à la page ; `glacis`, `brisureArcades` et `bombement` viennent du lot G0. Cotes en rapports de W et H, comme G § 0.3. Hors domaine : bornées par la forme ; combinaison impossible : refus avec motif | Culée en mètres : 42 % des tirages refusés pour elle seule. En rapport de L : aucun [M] |
 | 6 | La forme réalise `RomanesquePrintable` tel quel : seul le nom est roman. Toits d'ardoise lisses, donc export sans relief de couverture (U1) | Renommer l'interface : touche wasm, CLI et tests sans effet pour l'utilisateur ; à noter en dette |
 | 7 | Contrôles du § 8, chacun avec son cas négatif | – |
 | 8 | Page neuve `church_gothic.html` sur le modèle de `basilica.html`. Catalogue : 36 formes, 5 gothiques. `windowShapes` doit écarter la nouvelle forme, sinon elle paraît sur la page des fenêtres [V] | Page `gothic.html` : faite pour une fenêtre et son JSON |
@@ -57,20 +57,20 @@ sauf les lignes marquées GE. Défauts entre parenthèses.
 | Ogive | `Ro = (h² + D²/4)/D` : même flèche que le doubleau | 6,97 |
 | Formeret | équilatéral, naissance `S + h − (√3/2) sf` | 19,79 |
 | Ligne de rive du voûtain (GE-7) | 5 cm dans le mur | y = 5,55 |
-| Bombement | `ρ = (C²/4 + f²)/(2f)`, C = ligne de clef la plus longue, f = 0,50 ; bas-côté : f = 0,27 (GE-8) | ρ = 7,95 |
+| Bombement (GE-74) | `ρ = (C²/4 + f²)/(2f)`, C = ligne de clef la plus longue, f = `bombement` = 0,50 ; bas-côté : f = 0,27 (GE-8) ; à 0, rangs droits | ρ = 7,95 |
 | Dessus des voûtains hauts | réservé par la grammaire ; **[M]** sans charpente, avec (GE-68) | 25,03 ; 25,01 ; 24,96 |
 | Tas de charge | `(Ri + e) sin θ`, `θ = acos(Ri/(Ri + e))` | 2,35 ; bas-côté 1,7 |
 | Mur haut | y de `W/2 − 0,5` à `W/2 + 0,5` (GE-1) | 5,5 à 6,5 |
-| Arcade | ouverture `p = t − 0,10 W − 0,10`, rayon `k p` ; sommet `chap + p √(k − 0,25)` | 4,70 ; 9,99 |
+| Arcade (GE-73) | ouverture `p = t − 0,10 W − 0,10`, rayon `ka p`, `ka = brisureArcades` ; sommet `chap + p √(ka − 0,25)` | 4,70 ; 9,99 |
 | Bas-côté | flèche `√((0,89 A)² + (sf + 0,20)²)/2` (GE-50) ; extrados des nervures ; dessus des voûtains **[M]** ; surhaussement si l'arcade l'exige (GE-43) | 3,85 ; 10,81 ; 11,20 ; 0 |
 | Appentis, dessous (GE-2) | de `trif H` au nu extérieur du gouttereau à `appui H − 0,30` au nu du mur haut | 11,52 à 15,54 ; 31,7° |
-| Fenêtre haute | largeur `sf − 0,40`, naissance du formeret, appui `appui H + 0,35` | 4,94 ; 16,19 |
+| Fenêtre haute (GE-72) | largeur `sf − 0,40`, naissance du formeret ; baie à `appui H + 0,20`, vitrage à `appui H + glacis` | 4,94 ; 16,04 ; 17,04 |
 | Remplage, d = 0 (GE-51) | sur les axes, le premier étant le bord de la baie : 2 lancettes équilatérales de `L/2` ; œil `R = L/4`, centre à `0,559 L` ; repris dans chaque lancette pour 4 | L = 4,94 : 1,24 ; 2,76 |
 | Jours (GE-52) | lancette : `L/2 − 0,25` à deux, `L/4 − 0,205` à quatre ; œil : `L/4 − 0,125` de rayon ; petit œil : `L/8 − 0,125` au plus (GE-53) | fenêtre haute 1,03 ; 1,11 ; 0,48 ; basse, L = 3 : 1,25 ; 0,63 |
 | Arc-boutant | G § 0.6 : `L = A − 1,3`, `Ra = 1,2 L`, centre `0,2 L` en retrait ; largeur `0,45 × 1,5` (GE-10) | 4,70 ; 5,64 ; 0,68 |
 | Culée | épaisseur `culee × L` (0,49), 1,5 m le long de la nef, au moins 1,5 m | 2,30 |
 | Pile (GE-31) | noyau `0,05 W`, colonnes `0,34 ×` noyau, hors tout `1,55 ×` noyau ; plinthe à 1,00 m, fûts dès 1,15 m | 0,60 ; 0,204 ; 0,93 |
-| Chapiteau de pile (GE-20, GE-32) | corbeille 0,80 m, tailloir 0,34 m, dessus à `chap H` ; demi-côté `max(1,14 × demi-pile, 0,055 W + 0,38, 0,94)` | 5,82 à 6,96 ; 1,06 |
+| Chapiteau de pile (GE-20, GE-75) | hauteur 1,1 fois le diamètre du noyau, soit `0,11 W`, dont un quart de tailloir ; dessus à `chap H` ; demi-côté `max(1,14 × demi-pile, 0,055 W + 0,38, 0,94)` | 1,32, dont 0,33 ; 5,64 à 6,96 ; 1,06 |
 | Faisceau (GE-9, GE-33) | trois colonnettes de 0,11 m de rayon, axes à 0 et ± 0,30 m ; chapiteau de 0,45 m, dessus à S ; demi-tailloir dans la nef, au bas-côté (GE-46) | 17,52 ; 0,48 ; 0,57 |
 | Arcature (GE-3, GE-4) | `⌊(t − 1,2) / 1,15⌋` baies ; appui à 0,55 m, naissance à 2,60 m du sol du triforium | 4 baies |
 | Abside (G § 6, A1) | centre à `W/2 (√2 − 1)` du doubleau de base ; sommets à `1,0824 W/2`, à ± 22,5, 67,5 et 112,5° ; 6 branches ; une seule clef | 2,49 ; 6,49 |
@@ -79,7 +79,8 @@ sauf les lignes marquées GE. Défauts entre parenthèses.
 | Faux entraits (GE-60) | deux, à 0,50 et 0,77 du comble ; trois, à 0,26, 0,50 et 0,73, quand `W − 1 > 12` | deux ; hauteur du comble 10,4 |
 | Sablières, entrait (GE-61) | deux cours de 0,26 × 0,26 ; dessous de l'entrait à `arase + 0,22` | 26,38 |
 | Entrait du bas-côté (GE-66) | dessous à `trif H + 0,10` | 11,62 |
-| Toit | pente 1,60 (58°) ; croupe de même pente : les pans à ± 90° de l'octogone prolongent ceux de la nef | faîte 36,8 |
+| Corniche haute (GE-76) | larmier de 0,22 sur une frise de 0,44 ; saillie 0,33 ; dessous à `arase H − 0,33 comble + 0,12 − 0,66` | 25,09 à 25,75 |
+| Toit | pente 1,60 (58°) ; croupe de même pente : les pans à ± 90° de l'octogone prolongent ceux de la nef | faîte 36,8 ; de la tablette du pignon (GE-77) 37,18 |
 | Longueur dans œuvre, étape 1 | `7 t + 0,707 W` | 50,5 |
 
 Les 68,5 m de G comprennent la croisée et la travée de chœur de l'étape 2 : ce n'est pas un écart.
@@ -121,18 +122,20 @@ au pas de 10 cm, et de 5 cm sur deux travées. Un voûtain retiré, ou écarté 
 | `elancement` H/W | 2,0 | 1,5 à 2,9 | idem |
 | `travees` | 7 | 3 à 9 ; G dit 5 à 9 (GE-14) | idem |
 | `travee` t/W ; `basCote` A/W | 0,50 ; 0,50 | 0,39 à 0,59 ; 0,37 à 0,59 | idem, élargi au second jeu (§ 14) |
-| `brisure` k | 0,667 | 0,667 à 1 | idem |
+| `brisure` k ; `brisureArcades` ka | 0,667 ; 0,667 | 0,667 à 1, l'un et l'autre | idem ; GE-73 |
 | `chapiteau`, `triforium`, `appui`, `arase` (÷ H) | 0,29 ; 0,48 ; 0,66 ; 1,09 | 0,24-0,33 ; 0,42-0,57 ; 0,59-0,68 ; 1,03-1,12 | idem ; triforium dès 0,42, contre 0,44 dans G, pour la nef élancée |
-| `murBasCote` ; `contrefort` | 1,0 ; 1,8 m | 1,0-1,3 ; 1,4-2,0 | idem |
-| `teteArc`, `teteRampant` (r) ; `rampant` | 0,50 ; 0,85 ; 0,625 (32°) | 0,30-0,55 ; 0,50-0,88 ; 0,51-0,70 | idem |
+| `glacis` | 1,2 m | 1,2 à 1,7 m | GE-72 |
+| `murBasCote` ; `contrefort` | 1,0 ; 1,8 m | 1,0-1,3 ; 1,4-3,0 | idem ; GE-78 |
+| `teteArc`, `teteRampant` (r) ; `rampant` | 0,50 ; 0,85 ; 0,625 (32°) | 0,25-0,80 ; 0,50-1,05 ; 0,50-0,71 | idem ; GE-78 |
 | `culee` ÷ L | 0,49 | 0,45 à 0,95 | G § 0.6, § 12 |
 | `comble` | 1,60 (58°) | 1,19 à 2,15 (50 à 65°) | G § 8 |
+| `bombement` | 0,50 m | 0 à 0,50 m | GE-74 |
 | `voutain` | 0,12 | 0,10 à 0,20 m ; G dit 0,10-0,12 (GE-13) | G § 1 |
 | `lancettes` | 0 | 0, 2, 4, trois choix nommés dans la forme et la page ; 0 choisit : 4 dès 3,5 m, 2 en dessous. Le langage n'admet pas de chiffre dans une énumération | G § 4.4 ; repli : GE-54 |
 | `vitrages` | non | oui, non : verre et barlotières dans toutes les fenêtres, jamais aux jours des combles | GE-55 |
 | `charpente` | oui | oui, non ; les pierres sont les mêmes, au bit près | GE-68 |
 | `materiaux` | oui | oui, non, textures | – |
-| `modele` | courant | courant, élancé : pose d'un coup l'un des deux jeux de valeurs, dans la page seulement. Travées, fenêtres, charpente, finesse et matières restent ; « personnalisé » s'affiche dès qu'une valeur s'écarte | G § 0.3, § 12 |
+| `modele` | courant | courant, élancé, Soissons, Longpont : pose d'un coup l'un des quatre jeux de valeurs, dans la page seulement. Travées, fenêtres, charpente, finesse et matières restent ; « personnalisé » s'affiche dès qu'une valeur s'écarte | G § 0.3, § 12 |
 | `segments` | 32 | 16 à 64 ; rangs de voûte = segments / 4 (lot 3) | – |
 
 **Refus** (`require`), dans l'ordre de calcul ; texte destiné à la page :
@@ -142,13 +145,14 @@ au pas de 10 cm, et de 5 cm sur deux travées. Un voûtain retiré, ou écarté 
 | sommet du rouleau d'arcade + 0,10 ≤ sol du triforium | `chapiteau` | grandes arcades plus hautes que le sol du triforium |
 | dessus des voûtains du bas-côté, surhaussement compris, + 0,10 ≤ sol du triforium | `triforium` | voûte du bas-côté plus haute que le sol du triforium |
 | `(appui − triforium) H` ≥ hauteur de l'arcature + 0,60 | `appui` | triforium trop bas pour son arcature |
-| appui de fenêtre + 1 ≤ naissance du formeret, nef et abside | `appui` | fenêtres hautes sans hauteur sous la voûte |
+| bas du vitrage (`appui H + glacis`) + 1 ≤ naissance du formeret, nef et abside | `appui` | fenêtres hautes sans hauteur sous la voûte |
 | pente de l'appentis entre 0,424 et 1,036 (23 à 46°) | `appui` | toit du bas-côté trop plat, ou trop raide |
 | rampant au-dessus de l'extrados de l'arc | `teteRampant` | dessus de l'arc-boutant trop bas pour son arc |
 | naissance de l'arc-boutant au-dessus du toit | `teteArc` | arc-boutant qui entre dans le toit du bas-côté |
 | culée dans l'emprise mur + contrefort | `contrefort` | contreforts trop courts pour les culées |
 | dessus des voûtains hauts + 0,10 ≤ dessous de l'entrait | `arase` | voûte qui touche la charpente |
 | rampant au mur ≤ dessous de la corniche | `teteRampant` | arc-boutant plus haut que la corniche |
+| sommet des fenêtres hautes ≤ dessous de la corniche, frise réduite (GE-76) | `arase` | corniche plus basse que le sommet des fenêtres hautes |
 | `lancettes` vaut 0, 2 ou 4 | `lancettes` | nombre de lancettes autre que 2 et 4 |
 | au moins deux baies d'arcature entre deux piles | `travee` | travée trop étroite pour son arcature |
 
@@ -174,16 +178,25 @@ Le refus d'`arase` compte 0,10 m au-dessus de l'arase ; l'entrait en est à 0,22
 | `chapiteau` ; `triforium` | jusqu'à 0,299 ; dès 0,471 | de même |
 | `triforium` | jusqu'à 0,519 | triforium trop bas pour son arcature |
 | `arase` | dès 1,048 | voûte de la nef qui touche la charpente |
-| `brisure` | jusqu'à 0,850 | de même : l'arcade aiguë relève la voûte |
+| `brisureArcades` | jusqu'à 0,850 | voûte du bas-côté plus haute que le sol du triforium : l'arcade aiguë la relève |
+| `teteArc` | jusqu'à 0,690 | dessus de l'arc-boutant trop bas pour son arc |
 | `appui` | dès 0,621 | triforium trop bas pour son arcature |
 | `teteRampant` | dès 0,660 | dessus de l'arc-boutant trop bas pour son arc |
 | `culee` | jusqu'à 0,680 | contreforts trop courts pour les culées |
 
-Une arcade très aiguë se heurte à deux refus de suite. À `largeur=10.179`, `brisure=0.98` est refusé au nom de `chapiteau` (le rouleau atteint le triforium) ; de 0,975 à 0,81, au nom de `triforium` (la voûte relevée le touche encore) ; 0,80 est admis.
-Deux conditions n'ont jamais cédé dans ces domaines : fenêtres hautes sans hauteur, arc-boutant plus haut que la corniche. Le test les éprouve dans une grammaire aux domaines élargis.
+`brisure`, `glacis`, `bombement` et `contrefort` passent sur tout leur domaine (lot G0). Tirage uniforme de 6 000 jeux dans ce domaine : 13,1 % admis ; 10,6 % au lot 6.
+
+Une arcade très aiguë se heurte à deux refus de suite. À `largeur=10.179`, `brisureArcades=0.98` est refusé au nom de `chapiteau` (le rouleau atteint le triforium) ; de 0,975 à 0,81, au nom de `triforium` (la voûte relevée le touche encore) ; 0,80 est admis.
+Chaque condition cède quelque part dans ces domaines, et chacune a son jeu d'essai.
 La page borne chaque réglage à G et affiche le motif, comme la basilique.
 
 **Second modèle** (U3, G § 12) : `elancement=2.5 travee=0.583 basCote=0.583 chapiteau=0.25 triforium=0.42 teteArc=0.31 teteRampant=0.51`, le reste aux défauts.
+
+**Modèle Soissons** (G, l. 3843-3846, arc haut) : `largeur=12.5 elancement=2.368 basCote=0.455 brisureArcades=0.78 chapiteau=0.3 triforium=0.455 appui=0.605 glacis=1.7 arase=1.065 teteArc=0.59 teteRampant=0.94 rampant=0.7`, le reste aux défauts. Vitrage de 10,06 m, soit 2,05 fois l'entre-deux des piles.
+
+**Modèle Longpont** (G, l. 3838-3841, arc bas) : `largeur=13.4 elancement=2.0075 travee=0.445 brisureArcades=0.93 chapiteau=0.32 triforium=0.485 arase=1.035 contrefort=3 teteArc=0.29 teteRampant=0.55 rampant=0.51 culee=0.648 bombement=0`, le reste aux défauts.
+Deux adaptations, sans refonte : le bombement est nul, car la voûte du bas-côté toucherait le triforium dès 0,10 m avec des arcades à 0,93 ; la frise de la corniche est réduite de 0,44 à 0,23 m, faute de place au-dessus des fenêtres. Restent refusés : l'arc haut de Longpont (r 0,77 et 1,02), « arc-boutant plus haut que la corniche » ; l'arc bas de Soissons (r −0,17 et 0,23), hors domaine.
+La naissance S sort à 19,61 m à Longpont et à 22,83 à Soissons, comme le script de G ; les relevés disent 19,1 et 23,2 (l. 3854).
 
 ## 5. Signatures et fichiers
 
@@ -269,7 +282,7 @@ Matières : pierre taillée pour piles, nervures, tableaux, arcs et contreforts 
 | N° | Convention |
 |---|---|
 | GE-1 | Mur haut de 1,0 m centré sur l'axe des piles ; nu de la pile haute à 0,9 m (G § 0.6) |
-| GE-2 | Appentis arrêté 0,30 m sous `appui`, fenêtre 0,35 m au-dessus : G donne la même cote au toit et à l'appui |
+| GE-2 | Appentis arrêté 0,30 m sous `appui` : G donne la même cote au toit et à l'appui. La baie commence 0,20 m au-dessus (GE-72) |
 | GE-3 | Triforium aveugle en arcature plaquée : panneau percé de 0,45 m devant un mur de 0,55 m. Le passage de 0,9 m de G § 4 n'est pas creusé |
 | GE-4 | Arcature : baies de 0,84 m, au pas de 1,15 m, en nombre déduit de la travée |
 | GE-5 | Fenêtres basses : la moitié de la travée, 3 m au plus, et 0,10 m au moins d'une culée à leur bord ; appui à 0,15 H, naissance 0,35 m au-dessus du chapiteau |
@@ -283,7 +296,7 @@ Matières : pierre taillée pour piles, nervures, tableaux, arcs et contreforts 
 | GE-13 | Voutain jusqu'à 0,20 m, pour l'impression |
 | GE-14 | 3 et 4 travées admises, pour des modèles légers |
 | GE-15 | Abside : contreforts d'angle de 1,9 m de saillie, 1,3 m au-dessus du triforium ; larges de 1,2 m au plus, bornés par les fenêtres : 1,06 m aux défauts. Largeur et glacis sans source |
-| GE-16 | Façade provisoire : mur nu de 1,05 m ; portail sans ébrasement de 3,20 m, naissance à 4,20 m ; une fenêtre de 0,43 W, naissance S, appui à 0,4 H et 0,60 m au moins au-dessus du portail, qui a une cote fixe ; une fenêtre par bas-côté ; trois jours de comble : 1,0 m de large, de 2,5 à 4 m au-dessus de l'arase, naissance de l'arc ; 0,70 m, de 1,7 à 0,95 m sous l'appentis |
+| GE-16 | Façade provisoire : mur nu de 1,05 m ; portail sans ébrasement de 3,20 m, naissance à 4,20 m ; une fenêtre de 0,43 W, naissance S, appui à 0,4 H et 0,60 m au moins au-dessus du portail, qui a une cote fixe ; une fenêtre par bas-côté ; trois jours de comble : 1,0 m de large, de 2,5 à 4 m au-dessus de l'arase, naissance de l'arc ; 0,70 m, de 1,7 à 0,95 m sous l'appentis. Haut du mur : GE-77 |
 | GE-17 | Remplage sans surhaussement (d = 0), sans lobes, écoinçons pleins |
 | GE-19 | Tête de l'arc-boutant enfoncée de 10 cm dans la pile haute, contre VLD I, fig. 53, qui la veut libre [T] : sans prise, le modèle ferait deux morceaux |
 | GE-20 | Tailloir carré, côté 1,14 fois la pile hors tout, soit 2,12 m, et assez pour porter le faisceau de la nef et la pile haute ; carré jusque vers 1250 [VLD I, ABAQUE] [T]. Profil : un bandeau et un biseau, sans source |
@@ -293,13 +306,13 @@ Matières : pierre taillée pour piles, nervures, tableaux, arcs et contreforts 
 | GE-23 | Fenêtres hautes : 0,40 m de moins que le formeret, et 0,51 m au moins de l'axe d'une pile à leur bord ; 0,44 m de l'arête des pans à l'abside |
 | GE-24 | Fenêtres basses de l'abside : les trois quarts du pan intérieur au plus. Bout des bas-côtés : la moitié du bas-côté, 2,8 m au plus, et 0,10 m au moins d'une pile haute à leur bord |
 | GE-25 | Culée : glacis de 1,2 m sous le sol du triforium à 0,6 m au-dessus ; tête en pente de 0,8 m autour du rampant ; 0,4 m en avant du mur dans le bas-côté, de la face que G § 0.6 donne à la culée |
-| GE-26 | Pile haute : dosseret jusqu'au nu de 0,9 m (GE-1), à 0,10 m des fenêtres voisines ; pied droit, 0,10 m sous le dessus du tailloir de la pile, qui le porte ; tête en glacis de 0,3 à 1 m sous l'arase |
-| GE-27 | Toits : épaisseur verticale de 0,25 m, 0,20 m à l'appentis ; égout de 0,35 et 0,30 m ; débord de 0,25 m sur la façade |
-| GE-28 | Corniche : dalle nue de 0,33 × 0,45 m, au dos parallèle au toit |
+| GE-26 | Pile haute : dosseret jusqu'au nu de 0,9 m (GE-1), à 0,10 m des fenêtres voisines ; pied droit, 0,10 m sous le dessus du tailloir de la pile, qui le porte ; tête en glacis de 0,3 à 1 m sous l'arase, relevée au dehors à 0,05 m au-dessus de l'arc-boutant quand il monte plus haut : elle le reçoit toujours |
+| GE-27 | Toits : épaisseur verticale de 0,25 m, 0,20 m à l'appentis ; égout de 0,35 et 0,30 m ; à l'ouest, ils butent dans la façade (GE-77) |
+| GE-28 | Corniche haute : saillie de 0,33 m [T, VLD VII, PROFIL, fig. 13], dos parallèle au toit ; assises : GE-76 |
 | GE-29 | Prises entre pièces de 3 à 12 cm, 30 cm pour les contreforts d'angle de l'abside, 10 cm dans le sol, 2 cm de décalage aux première et dernière lignes, clef noyée de 16 cm dans l'onglet de deux pans : sans rôle architectural, pour que l'union soit d'un seul tenant et sans faces confondues |
 | GE-30 | Sol : dalle de 0,40 m, qui déborde de 0,20 m au moins |
 | GE-31 | Base de pile : socle octogonal de 0,65 m, glacis jusqu'à 0,80, plinthe jusqu'à 1,00 [F, Reims] ; débords de 0,19 et 0,14 m, pied des fûts en cône de 0,12 m au lieu des tores, sans source |
-| GE-32 | Chapiteaux : corbeille de 0,80 m et tailloir de 0,34 m aux piles [F, Paris] ; 0,30 et 0,15 m aux faisceaux, dans un banc de 0,40 à 0,45 m [T]. Biseau de 0,08 m à 45°, ni feuillage ni astragale, sans source |
+| GE-32 | Chapiteaux : aux piles, GE-75 ; 0,30 et 0,15 m aux faisceaux, dans un banc de 0,40 à 0,45 m [T]. Biseau de 0,08 m à 45°, ni feuillage ni astragale, sans source |
 | GE-33 | Faisceau : colonnettes de 0,22 m [F, CONSTRUCTION, fig. 28], à 8 côtés ; écart de 0,30 m, dosseret à redents de 0,72 et 0,20 m de large, tailloir commun de 0,90 m, sans source |
 | GE-34 | Retombées sans pile : même faisceau contre les culées dans les bas-côtés, sauf à la dernière ligne, où il serait noyé dans le mur est ; une seule colonnette par arête de l'abside. Du sol à la naissance, sur un socle de 0,45 m. Sans source |
 | GE-35 | Demi-piles des deux bouts (GE-11) : coupées à 0,10 m à l'ouest et 0,46 m à l'est de leur axe ; le noyau et les colonnes s'arrêtent 5 et 10 mm avant la base et le tailloir |
@@ -325,7 +338,7 @@ Matières : pierre taillée pour piles, nervures, tableaux, arcs et contreforts 
 | GE-54 | Aucun jour de lancette à moins de 0,50 m : quatre lancettes dès 2,82 m, deux dès 1,50 m, sinon pas de remplage. Vaut aussi quand `lancettes` demande plus. Cote sans source ; G compte une seule lancette sous 1,55 m |
 | GE-55 | Vitrages absents par défaut. Un panneau de verre de 0,01 m, d'un seul tenant sur la baie, au milieu des meneaux, où G § 4.4 met la feuillure ; Choisy veut le vitrage haut près du nu intérieur. Ni plombs, ni vergettes, ni montants |
 | GE-56 | Barlotières de 0,03 m de haut et 0,022 de large, scellées de 0,04 m : une à la naissance des lancettes [T], les autres au même pas, 0,80 m au plus, sur toute la hauteur, œils compris ; pas de fer cintré dans les œils. Contre le verre, dedans aux fenêtres hautes et dehors aux basses : G dit la pose par le dehors en haut, par le dedans en bas [T] ; le côté des barres en est déduit |
-| GE-57 | Les meneaux posent sur l'appui, sans base, chapiteau ni seuil ; l'appui reste plat |
+| GE-57 | Les meneaux posent sur l'appui, sans base, chapiteau ni seuil. Appui plat, sauf aux fenêtres hautes, où ils descendent dans la pente (GE-72) |
 | GE-58 | Finesse : lancettes et œil gardent les trois quarts des segments dès 1,75 m de portée, la moitié en dessous ; à 32 segments, les cordes s'écartent de l'arc de 2 cm environ. Seuil sans source, pour le budget |
 | GE-59 | Fermes : `⌈t / 3,60⌉` par travée, cinq pas de chevron chacune. Le pas va de 0,36 à 0,72 m ; G dit 0,62 et 3,1 m [F]. Entre la dernière travée et la croupe, un pas voisin de 0,62 m. La dernière ferme est 8 cm à l'ouest du centre de l'abside, sous le bout du faîte. Borne de 3,60 m sans source |
 | GE-60 | Trois faux entraits au lieu de deux quand le vide entre les murs, `W − 1`, dépasse 12 m, donc dès `largeur > 13` [G § 8.1 ; choix de l'utilisateur] ; hauteurs de Paris, 0,26, 0,50 et 0,73 [F]. Deux : 0,50 et 0,77 [D] |
@@ -340,6 +353,13 @@ Matières : pierre taillée pour piles, nervures, tableaux, arcs et contreforts 
 | GE-69 | Pièce imprimée : seuil de 0,8 mm [hors source] sur l'épaisseur nominale ; vitrages et charpente toujours retirés ; voûtains épaissis vers le haut et toit de la nef par-dessous, 0,20 m au plus ; épaisseur réelle la plus faible des voûtains annoncée ; toits des bas-côtés et meneaux jamais épaissis [décisions de l'utilisateur] (§ 6) |
 | GE-70 | Un chevron de bas-côté dont une joue passe à moins de 2 mm de celle d'une culée ou d'une pile haute a 4 mm de plus de chaque côté : aucune face confondue |
 | GE-71 | Sommier contre un mur : son flanc part de la rive 2 cm devant l'extrados du formeret, à chaque lit, puis rejoint la face qui suit l'ogive. Aucun sommier ne passe devant une fenêtre. Forme sans source, choisie par l'utilisateur |
+| GE-72 | Appui des fenêtres hautes en pente, `glacis` = 1,2 à 1,7 m [T, G l. 3627 ; F, Longpont 1,2 et Soissons 1,7, l. 3697-3705] : arête de 0,10 m sous le verre, au milieu du mur, pente des deux côtés et larmier de 0,12 m dehors [T, VLD I, APPUI, fig. 1] ; baie et meneaux commencent plus bas et s'y noient. Saillie, largeur d'arête et hauteur du nez (0,12 m) sans source ; feuillure omise. **Tension** : G l. 3517 veut une fenêtre d'au moins 2 fois l'entre-deux des piles. Le texte de VLD compte « le filet de ces combles, et l'appui » à part, donc la règle porte sur le vitrage : 7,03 m pour 4,70 aux défauts, soit 1,50 fois, contre 1,68 avec l'ancien appui de 0,35 m ; 1,77 à Longpont ; 2,05 à Soissons. Défaut à 1,2, la plus petite valeur relevée, qui ôte le moins de verre. Tenir la règle aux défauts demanderait une nef plus haute ou un triforium plus bas, donc d'autres proportions que U3 |
+| GE-73 | Brisure des grandes arcades réglée à part de celle des voûtes : les arcades relevées sont plus aiguës, G le dit sans donner la brisure [T, l. 3854] ; 0,78 à Soissons et 0,93 à Longpont en sont déduits, d'après l'écart de leur sommet au relevé [D]. Défaut 0,667, comme avant |
+| GE-74 | Bombement réglable, 0 admis. G se contredit : flèche de 0,50 m sur la ligne de clef (l. 143 et 571), « plus de bombement domical » (l. 3292). Lecture retenue : « domical » vise une clef plus haute que celles des formerets et doubleaux ; ici elles sont au même niveau et 0,50 est la flèche des rangs. Aucune des deux lignes ne l'emporte : défaut 0,50 gardé |
+| GE-75 | Chapiteau de pile : 1,1 fois le diamètre du noyau, tailloir compris, au milieu de 0,95 à 1,25 [T, G l. 3889] ; tailloir : un quart, entre 0,2 et 0,3 [T, l. 3892]. Diamètre compté sur le noyau, sans les colonnes engagées, qui portent le même chapiteau. Aux défauts, 1,32 m au lieu de 1,14 |
+| GE-76 | Corniche haute à deux assises [T, G l. 1001] : frise en gorge de 0,44 m, à deux facettes sous un listel de 0,08, larmier de 0,22 [F, Troyes] ; listel vertical, le toit s'égouttant sans chéneau [T, l. 1002]. Amiens a 0,60 et 0,30 (l. 1760), trop pour la place au-dessus des fenêtres. La frise se réduit de moitié au plus pour laisser 2 cm au-dessus des fenêtres hautes ; au-delà, refus. Dans le mur, le dessous d'une assise garde sa pente : prises de 3 mm et 8 cm pour les deux assises de la frise, 10 cm pour le larmier, afin que rien ne descende dans les baies ; la première tient surtout à la deuxième, où elle monte de 10 cm au moins. Facettes, réduction, jeu et prises sans source ; ni crochets ni feuilles. Corniche des bas-côtés inchangée (GE-38) |
+| GE-77 | Façade : le mur dépasse les toits de 0,05 m, sous une tablette rampante de 0,22 m qui recouvre le toit en filet sur 0,12 m, sans solin, avec une pierre d'arrêt en bas [T, G l. 2533]. Il déborde le mur haut de 0,46 m et celui des bas-côtés de 0,35 m, pour masquer l'égout et la corniche. Cotes sans source. Les portails, les tours et la galerie restent libres : tout tient dans `Rampants` et dans le contour du mur |
+| GE-78 | Domaines élargis à Soissons et à Longpont [G l. 3838-3848] : `contrefort` jusqu'à 3 m, `teteArc` de 0,25 à 0,80, `teteRampant` jusqu'à 1,05, `rampant` de 0,50 à 0,71. Les refus du § 4 gardent la géométrie, sauf en un point : l'ancienne borne de `teteRampant` évitait aussi que l'arc-boutant dépasse la pile haute, dont la tête suit maintenant (GE-26) |
 
 ## 8. Contrôles
 
@@ -523,6 +543,20 @@ C `elancement=2.828 triforium=0.55 arase=1.072 rampant=0.529 voutain=0.158` ; D 
 - **Impression** : un morceau, aucun vide clos et aucune coplanaire visible au 1/50, 1/100, 1/200 et 1/250, `comble` à ses deux bornes compris.
 - **Page** : ouverte dans Chrome 159 ; rendu, deux modèles, refus, six exports téléchargés, lien direct, huit autres pages ; console sans autre erreur que l'icône de site absente, commune à toutes les pages.
 
+### Lot G0 [M]
+
+| Contrôle | Défaut | Élancé | Soissons | Longpont | `largeur=14` | Vitré | Sans charpente |
+|---|---|---|---|---|---|---|---|
+| Triangles ; pièces | 109 332 ; 2 051 | 110 228 ; 2 079 | 109 356 ; 2 053 | 109 884 ; 2 125 | 111 264 ; 2 164 | 115 904 ; 2 441 | 96 264 ; 962 |
+| Vitrage des fenêtres hautes ÷ entre-deux des piles | 1,50 | – | 2,05 | 1,77 | – | 1,50 | 1,50 |
+
+- **Autres budgets** : `lancettes=4` 115 260 ; neuf travées à 64 segments 208 948 ; pire cas trouvé 245 164.
+- **Ce que chaque point coûte** : 32 pièces de plus, trois tablettes, dix dalles de corniche, dix-neuf appuis ; une barlotière de moins par fenêtre haute.
+- **Tirages**, refaits après la revue : 1 080 jeux, trois graines, domaine élargi, 615 construits : pièces closes, rien hors des murs, aucune coplanaire visible ; sur une partie d'entre eux, fenêtres, dos, rives, bouts, replis et charpente sans défaut. Union de 22 jeux en plusieurs morceaux au pas de 8 cm ; les mêmes, pierres seules, au pas de 3 cm : un morceau, vide de 0,3 l au plus. Le pas était plus grossier que les croix de 9 cm.
+- **Formes existantes** : ancien et nouveau modules, 36 formes et 180 empreintes, exports d'impression compris, sans différence.
+- **Page** : ouverte dans Edge sans tête, modèles courant, Soissons et Longpont ; console sans autre erreur que l'icône de site absente.
+- **Cas négatifs**, vus rouges puis restaurés : glacis ignoré ; larmier au nu ; appui sans prise ; brisure des arcades liée à celle des voûtes ; bombement nul refusé, ou rendu courbe ; bombement négatif admis ; chapiteau à 1,3 ; tailloir à 0,35 ; frise trop saillante, ou de hauteur fixe ; condition de la corniche retirée ; tablette sous le toit ; chacune des deux pierres d'arrêt réduite à 2 cm ; anciennes bornes de `teteArc`, `teteRampant` et `contrefort` ; à la revue : prises longues ou nulles des assises, vide entre elles, première assise descendue, tête de pile fixe, glacis trop bas, trop haut ou trop doux, bombement infime non traité.
+
 ## 9. Lots
 
 Chaque lot laisse un édifice entier, clos, dérivable par la CLI. La forme entre au catalogue au lot 6. Triangles : ordre de grandeur aux défauts.
@@ -535,6 +569,7 @@ Chaque lot laisse un édifice entier, clos, dérivable par la CLI. La forme entr
 | **4. Remplages** (livré) | `gothic_tracery` : 2 et 4 lancettes, œils ; vitrages et barlotières en option, absents par défaut | chaque jour traversé, chaque membre plein ; meneaux ≥ 0,16 m | 101 164 (101 224 prévus) | Budget tenu sans toucher aux voûtes |
 | **5. Charpentes** (livré) | terminal `bois` ; chevrons-fermes, fermes maîtresses, sous-faîte et croix, croupe, demi-fermes ; réglage `charpente` ; pas de faîtières (GE-64) | chaque bois porté, sous les toits, hors des voûtes et des jours ; entrait au-dessus du voûtain ; mêmes pierres, au bit près, avec et sans charpente (GE-68) | 108 832 (108 164 prévus) ; bois 13 068 et 1 089 pièces (7 000 et 500 prévus) | Budget tenu en ôtant un pas par rang aux voûtes : marge de 1 168 |
 | **6. Exposition** (livré) | catalogue, CLI, wasm, page, CI, STL, GLB, 3MF, pièce imprimée selon l'échelle ; plages élargies ; trois pas par rang partout | 36 / 5 ; les trois fichiers relus ; durée ≤ 0,3 s dans la page | 108 832 ; 95 764 sans charpente | Voûtains à 0,59 mm par endroits au 1/200 |
+| **G0. Corrections d'après G enrichi** (livré) | appui en pente, `brisureArcades`, `bombement`, chapiteau proportionné, corniche à deux assises, pignon et tablettes, domaines ; modèles Soissons et Longpont | § 8, lot G0 ; autres formes inchangées ; budget tenu | 109 332 (109 300 prévus) ; 96 264 sans charpente | Marge de budget réduite à 668 |
 
 Une revue après les lots 1, 3 et 6. Pas de lot de tuiles plates : la couverture est d'ardoise lisse (U1).
 
@@ -543,7 +578,7 @@ Une revue après les lots 1, 3 et 6. Pas de lot de tuiles plates : la couverture
 | Réserve | Levée par | Sens du biais |
 |---|---|---|
 | V1. **Levée au lot 6** (i5-13450HX, 17 Go ; 15 essais, médiane ; dérivation, sommets dédoublés et envoi au viewer, dessin GPU non compris). Chrome 159, textures : défauts 0,24 s, `vitrages=oui` 0,25, `lancettes=4` 0,25, `largeur=14` 0,25, neuf travées à 64 segments 0,42, pire cas trouvé, 244 576 triangles, 0,53 ; en couleurs : 0,15 à 0,17, 0,27 et 0,33. Node, textures : 0,21 à 0,25, et 0,46 au pire | – | – |
-| V2. **Levée au lot 5** : 108 832 triangles aux défauts [M], marge de 1 168, le recours employé : trois pas par rang (GE-68). Dépassé hors des défauts, où le budget ne vaut pas (U7) | – | – |
+| V2. **Levée au lot 5** : 108 832 triangles aux défauts [M], marge de 1 168, le recours employé : trois pas par rang (GE-68). Au lot G0 : 109 332, marge de 668. Tout détail de plus aux défauts demande une décision : option absente par défaut, ou budget relevé. Dépassé hors des défauts, où le budget ne vaut pas (U7) | – | – |
 | V3. **Levée au lot 3** : union de l'église entière au pas de 2,5 cm, un morceau, aucun vide clos, sur les deux modèles ; naissances au pas de 2 cm, aucune poche de plus de 0,2 l | – | – |
 | V4. Relief des tuiles et des pierres jamais lancé sur ces formes | étape 4 | inconnu |
 | V5. **Levée au lot 2** : le contrôle échantillonne chaque recouvrement et sépare le visible de l'enfoui ; repris sur les voûtes au lot 3 | – | – |
@@ -598,6 +633,12 @@ Journal de prédictions. Causes : 1 affirmation non vérifiée ; 2 instrument bi
 | Après le lot 6 | les voûtains descendent à 0,65 mm au 1/200, au plus mince | croisement exact des faces, puis sonde à 160 points par côté | 0,59 mm aux défauts ; 0,50 à 16 segments | faux : quatre points par face manquaient le croisement | 1 |
 | Après le lot 6 | l'épaisseur la plus faible se lit sur toutes les faces du dessous | même croisement, sans et avec les faces cachées | 0,30 mm dans les sommiers et les nervures, où la matière est doublée | faux : seule la part visible et non doublée compte | 1 |
 | Après le lot 6 | le toit épaissi par-dessous ne touche ni voûte, ni façade | sommets des voûtes, coplanaires, union, pentes 1,19 à 2,15 | aucun contact, un morceau | aucun | |
+| Lot G0 | 500 triangles de plus, soit 109 300 | CLI | 109 332 | aucun | |
+| Lot G0 | la voûte empêche Longpont, le bombement nul l'admet | CLI | admis, mais la corniche neuve, haute de 0,66 m, coupait les fenêtres de 0,19 m sans refus | faux : aucun refus ne portait sur le sommet des fenêtres ; frise réductible et condition ajoutées (GE-76) | 1 |
+| Lot G0 | changer la grammaire suffit à changer la CLI et les tests | numéro de ligne d'un refus | exécutables non refaits : MSBuild, sous le dossier temporaire, ne voit pas la bibliothèque neuve | faux ; exécutable supprimé avant chaque compilation, essais antérieurs refaits | 3 |
+| Lot G0, revue | la corniche réduite laisse les fenêtres libres | rayons sous la clef, à 1, 5, 9 et 11,5 cm du nu | un coin de pierre de 0,1 m dans les fenêtres de Longpont | faux : le refus jugeait la corniche au nu du mur, non le dos en pente de sa première assise ; visible sur la première image, et manqué | 2 |
+| Lot G0, revue | les bornes élargies ne protégeaient aucune géométrie | tête de l'arc-boutant contre pile haute | l'arc la dépasse de 0,26 m au plus | faux pour `teteRampant` (GE-26, GE-78) | 1 |
+| Lot G0 | deux conditions restent hors d'atteinte du domaine | tirage uniforme | elles cèdent | faux depuis l'élargissement ; leurs essais ne demandent plus une grammaire retouchée | 1 |
 
 **Charge.** Opération la plus fréquente : la régénération à chaque réglage. Le coût suit le nombre de triangles, dominé par `(4 (travees × 3) + 6) × 2 × rangs × pas`.
 Rien n'est quadratique dans la voûte. La triangulation d'une dalle l'est en nombre de sommets : couper les murs par travée si un contour dépasse 500 sommets.
@@ -615,7 +656,7 @@ Il ne sert pas de référence ; chaque lot refait ses mesures sur la grammaire. 
 4. **Œil** : rayon 0,25 L au § 0.3 ; 0,324 L (surhaussement 0,20 L) au § 4.4. Retenu : 0,25, sans les lobes que le § 4.4 demande (GE-17).
 5. **Appentis** : 23 à 46° admis au § 0.4 ; le § 8.2 demande d'ajuster hors de 40 à 55°. Le défaut, 34°, sort de la seconde plage. Retenu : § 0.4.
 6. **Appui des fenêtres hautes** = haut de l'appentis, exactement : ni tuile, ni filet, ni glacis n'y tiennent (GE-2).
-7. **Bombement** de 0,50 m oublié par les tests du script : la voûte monte à 25,03 m et non 24,52, celle du bas-côté à 11,13 et non 10,86. Les défauts passent encore.
+7. **Bombement** : 0,50 m aux l. 143 et 571, « plus de bombement domical » à la l. 3292 ; retenu : réglable, 0,50 par défaut (GE-74). Il est oublié par les tests du script : la voûte monte à 25,03 m et non 24,52, celle du bas-côté à 11,13 et non 10,86. Les défauts passent encore.
 8. **Comble** : 58° au § 0.3, 60° au § 8. **Chevrons** : 0,62 et 3,1 m ne divisent pas la travée de 6 m ; le § 8 dit lui-même 0,60 et 3,0.
 9. **Chéneau** au § 0.3, mais « sans rigole » sur l'arc-boutant : l'eau n'a pas de chemin. Chéneau laissé à l'étape 4.
 10. **Naissance S** : 0,73 H au § 0.3, 0,75 au § 4. Elle est calculée, donc sans effet.
@@ -671,3 +712,6 @@ Le § 12 y est déjà ; ces points restent, dans l'état lu le 2026-12-30.
 8. **§ 3** : « recommandée pour T0 » (Reims, équilatéral) et « choix proposé pour T0 » (t = W/√3) contredisent le § 0.3.
 9. **§ 8.2** : plage d'appentis de 40 à 55° contre 23 à 46° au § 0.4 ; la fig. 23 donne 32°, comme Choisy.
 10. **§ 12, abside** : ajouter la raison du plan polygonal donnée par ABSIDE.
+11. **Fenêtre haute, l. 3517** : préciser que « deux fois l'entre-deux des piles » se compte sans l'appui, que VLD range avec le filet des combles ; sinon la règle contredit les glacis de 1,2 à 1,7 m (l. 3627, 3705) et les défauts du § 0.3.
+12. **Bombement, l. 143, 571 et 3292** : dire laquelle des deux mesures est visée, flèche des rangs ou surélévation de la clef.
+13. **Préréglages, l. 3838-3854** : ajouter la brisure des grandes arcades (0,78 et 0,93, déduits de l'écart des sommets [D]), sans laquelle leur sommet sort trop bas ; à 0,93, la voûte du bas-côté de Longpont ne tient sous le triforium qu'avec un bombement presque nul.
