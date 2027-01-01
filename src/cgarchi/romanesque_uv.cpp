@@ -80,8 +80,9 @@ Uv Develop (const BayUv &s, const std::array<Point3, 3> &corners)
 {
 	const Point3 c = Minus (Centre (corners), s.origin);
 	const bool arch = c[2] > kLevel;
-	// Jambage du cote de `across` ou de l'autre ; le cintre entier continue le premier.
-	const double side = arch ? 1.0 : Sign (Dot (c, s.across));
+	// Jambage du cote de `across` ou de l'autre ; un plein cintre entier continue le premier, une branche
+	// d'arc brise, le sien.
+	const double side = arch && s.offset == 0.0 ? 1.0 : Sign (Dot (c, s.across));
 	const double alongWall = Dot (s.origin, s.across), alongDepth = Dot (s.origin, s.inward);
 	const Point3 normal = NormalOf (corners);
 	const bool sill = s.step == 0 && !arch && std::fabs (Dot (normal, s.across)) < std::fabs (normal[2]);
@@ -100,8 +101,9 @@ Uv Develop (const BayUv &s, const std::array<Point3, 3> &corners)
 			uv[k] = {alongWall + across, -Dot (Cross (kUp, s.across), s.inward) * (alongDepth + s.sill + depth * s.sillScale)};
 			continue;
 		}
-		const double rise = arch ? s.radius * std::atan2 (height, across) : height;
-		const double abreast = arch ? std::hypot (across, height) : across;
+		const double level = side * across + s.offset;   // depuis le centre de la branche
+		const double rise = arch ? s.radius * std::atan2 (height, level) : height;
+		const double abreast = arch ? side * (std::hypot (level, height) - s.offset) : across;
 		uv[k] = {s.step != 0 ? wallRight * (alongWall + abreast) : jambRight * (alongDepth + s.jamb + depth * s.jambScale),
 		         -(s.origin[2] + rise)};
 	}
@@ -138,7 +140,7 @@ Uv Develop (const CylinderUv &s, const std::array<Point3, 3> &corners)
 Uv Develop (const ConeUv &s, const std::array<Point3, 3> &corners)
 {
 	const auto turn = [&] (const Point3 &p) {   // en secteurs, depuis -pi / 2
-		return (std::atan2 (p[1], p[0] - s.centerX) / kPi + 0.5) * s.sectors;
+		return (std::atan2 (p[1] - s.centerY, p[0] - s.centerX) / kPi + 0.5) * s.sectors;
 	};
 	const int group = std::clamp (static_cast<int> (std::floor (turn (Centre (corners)))), 0, s.sectors - 1) / s.groupSectors;
 	const double perSector = s.groupChannels * kTileChannelMeters / s.groupSectors;
@@ -146,7 +148,7 @@ Uv Develop (const ConeUv &s, const std::array<Point3, 3> &corners)
 	Uv uv;
 	for (std::size_t k = 0; k < 3; ++k)
 	{
-		const double r = std::hypot (corners[k][0] - s.centerX, corners[k][1]);
+		const double r = std::hypot (corners[k][0] - s.centerX, corners[k][1] - s.centerY);
 		uv[k] = {s.side * (axis + (r > 0.0 ? (turn (corners[k]) * perSector - axis) * (r / s.eaves) : 0.0)),
 		         r * s.run - corners[k][2] * s.rise};
 	}
@@ -160,7 +162,7 @@ Uv Develop (const DomeUv &s, const std::array<Point3, 3> &corners)
 	Uv uv;
 	for (std::size_t k = 0; k < 3; ++k)
 	{
-		Point3 d = Minus (corners[k], {s.centerX, 0.0, s.springing});
+		Point3 d = Minus (corners[k], {s.centerX, s.centerY, s.springing});
 		const double length = std::sqrt (Dot (d, d));
 		for (double &c : d)
 			c /= length;
@@ -234,7 +236,8 @@ std::vector<UvSurface> BayBands (const ArchedBay &bay, const Point3 &origin, con
 			least = std::min (least, stages[i].halfWidth);
 			most = std::max (most, stages[i].halfWidth);
 		}
-		band.radius = (least + most) / 2.0;
+		band.radius = (least + most) / 2.0 + bay.centerOffset;
+		band.offset = bay.centerOffset;
 		bands.emplace_back (band);
 	}
 	return bands;

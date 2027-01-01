@@ -72,29 +72,41 @@ struct DecorFaults
 	}
 };
 
-// Toit de l'abside, lu sur le couronnement : dessous de la tuile au point (x, y), sur ses facettes.
+// Toit d'une abside, lu sur son couronnement, par defaut le premier, celui de la nef : dessous de la tuile au point (x, y), sur ses facettes.
 struct ApseRoof
 {
-	double centre = 0.0, apex = 0.0, slope = 0.0, step = 1.0, rim = 0.0;   // step : angle d'une facette ; rim : rayon de l'egout
+	double centre = 0.0, axis = 0.0, apex = 0.0, slope = 0.0, step = 1.0, rim = 0.0;   // (centre, axis) : axe vertical ; step : angle d'une facette ; rim : rayon de l'egout
 
-	explicit ApseRoof (const Model &m)
+	explicit ApseRoof (const Model &m, const Piece *crown = nullptr)
 	{
+		for (const Piece &p : m.pieces)
+			if (!crown && p.terminal == "roman.couronnement")
+				crown = &p;
 		centre = m.values.at ("epaisseur") + (m.values.count ("longueur") ? m.values.at ("longueur") : m.values.at ("travee") * m.values.at ("travees")) / 2.0;
 		slope = m.values.at ("pente");
 		step = 2.0 * 3.14159265358979323846 / (8.0 * std::ceil (m.values.at ("segments") / 8.0));
-		for (const Piece &p : m.pieces)
-			if (p.terminal == "roman.couronnement")
-				for (const V3 &v : p.v)
-				{
-					apex = std::max (apex, v[2]);
-					rim = std::max (rim, std::hypot (v[0] - centre, v[1]));
-				}
+		if (!crown)
+			return;
+		double low = 1e9, high = -1e9;
+		for (const V3 &v : crown->v)
+		{
+			low = std::min (low, v[1]);
+			high = std::max (high, v[1]);
+		}
+		axis = std::round (1e5 * (low + high) / 2.0) / 1e5;
+		for (const V3 &v : crown->v)
+		{
+			apex = std::max (apex, v[2]);
+			rim = std::max (rim, Away (v));
+		}
 	}
+
+	double Away (const V3 &q) const { return std::hypot (q[0] - centre, q[1] - axis); }
 
 	// Rayon des sommets de la facette ou est q, a la meme hauteur du toit.
 	double Reach (const V3 &q) const
 	{
-		const double r = std::hypot (q[0] - centre, q[1]), a = std::atan2 (q[1], q[0] - centre) / step;
+		const double r = Away (q), a = std::atan2 (q[1] - axis, q[0] - centre) / step;
 		return r * std::cos ((a - std::floor (a) - 0.5) * step) / std::cos (step / 2.0);
 	}
 	double Under (const V3 &q) const { return apex - 0.2 - slope * Reach (q); }
@@ -103,6 +115,32 @@ struct ApseRoof
 		return q[0] > centre && Reach (q) < rim - 1e-3 && q[2] > Under (q) + 1e-3 && q[2] < Under (q) + 0.2 - 1e-3;
 	}
 };
+
+// Toits de toutes les absides, celui de la nef d'abord.
+inline std::vector<ApseRoof> ApseRoofs (const Model &m)
+{
+	std::vector<ApseRoof> roofs;
+	for (const Piece &p : m.pieces)
+		if (p.terminal == "roman.couronnement")
+			roofs.emplace_back (m, &p);
+	if (roofs.empty ())
+		roofs.emplace_back (m);
+	return roofs;
+}
+
+// Abside d'une piece de milieu `q` : celle dont elle est au bord ; entre deux, celle dont l'egout est le plus proche au-dessus d'elle, car
+// aucune pierre ne depasse l'egout de son toit. Une tablette en fait le tour : celle de son axe.
+inline const ApseRoof &HomeOf (const std::vector<ApseRoof> &roofs, const V3 &q, bool around)
+{
+	const auto cost = [&] (const ApseRoof &roof) {
+		if (around)
+			return std::fabs (q[1] - roof.axis);
+		const double away = std::fabs (roof.Away (q) - roof.rim + 0.3);   // du nu de son mur, a 0,3 m en deca de l'egout
+		const double under = roof.apex - roof.slope * roof.rim - q[2];
+		return away < 0.25 ? std::min (1.0, std::fabs (under) / 100.0 + (under < 0.0 ? 0.5 : 0.0)) : 1.0 + away;
+	};
+	return *std::min_element (roofs.begin (), roofs.end (), [&] (const ApseRoof &a, const ApseRoof &b) { return cost (a) < cost (b); });
+}
 
 // `capping` : les prismes de pierre taillee sont des chaperons, et comptent dans le decor.
 inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
@@ -141,7 +179,7 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 		first += piece.f.size ();
 	}
 	const UpRay inMasonry (masonry), inStraight (straight), inTiles (tiles), inTimbers (timbers), inDecor (decor);
-	const ApseRoof roof (m);
+	const std::vector<ApseRoof> roofs = ApseRoofs (m);
 	const auto everywhere = [] (const V3 &, const V3 &) { return true; };
 	const auto solid = [&] (const V3 &q) { return inMasonry.From (q).winding > 0 || inMasonry.From ({q[0] + 1e-4, q[1] + 2e-4, q[2]}).winding > 0; };
 	DecorFaults faults;
@@ -151,7 +189,7 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 		++faults.pieces;
 		const std::string &terminal = part.piece->terminal;
 		// Une pierre plaquee au mur de l'abside entre dans ce mur ; ailleurs, elle le touche.
-		const bool inApse = IsDressing (terminal) && std::any_of (part.piece->v.begin (), part.piece->v.end (), [&] (const V3 &p) { return p[0] > roof.centre + 0.1; });
+		const bool inApse = IsDressing (terminal) && std::any_of (part.piece->v.begin (), part.piece->v.end (), [&] (const V3 &p) { return p[0] > roofs.front ().centre + 0.1; });
 		const bool cap = terminal == "roman.prisme", curved = terminal == kRing || terminal == kCorbel || inApse;
 		// Contacts par normale : -x, +x, -y, +y ; ou vers l'axe de l'abside.
 		std::array<std::size_t, 4> contacts {};
@@ -166,6 +204,10 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 				high[k] = std::max (high[k], p[k]);
 				middle[k] += p[k] / static_cast<double> (part.piece->v.size ());
 			}
+		const ApseRoof &roof = HomeOf (roofs, middle, terminal == kRing);
+		const auto tiled = [&] (const V3 &q) {
+			return (curved && q[2] > roof.Under (q) + 1e-3) || std::any_of (roofs.begin (), roofs.end (), [&] (const ApseRoof &r) { return r.Covers (q); });
+		};
 		const std::size_t along = high[0] - low[0] > high[1] - low[1] ? 0 : 1;
 		const auto side = [] (const V3 &n) { return n[0] < -0.999 ? 0 : n[0] > 0.999 ? 1 : n[1] < -0.999 ? 2 : n[1] > 0.999 ? 3 : -1; };
 		for (std::size_t f = part.first; f < part.first + part.piece->f.size (); ++f)
@@ -198,7 +240,7 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 					in = {q[0] + step * toward[0], q[1] + step * toward[1], q[2] + step * toward[2]};
 					in[along] += lengthwise;
 				}
-				faults.inTile += inTiles.From (in).winding > 0 || (curved ? in[2] > roof.Under (in) + 1e-3 : roof.Covers (in)) ? 1 : 0;
+				faults.inTile += inTiles.From (in).winding > 0 || tiled (in) ? 1 : 0;
 				faults.inTimber += inTimbers.From (in).winding > 0 ? 1 : 0;
 				faults.buried += !curved && inStraight.From (in).winding > 0 ? 1 : 0;
 				faults.crossed += inDecor.From (in).winding > 1 ? 1 : 0;
@@ -224,7 +266,7 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 		for (std::size_t f = part.first; f < part.first + part.piece->f.size (); ++f)
 		{
 			const Facet &facet = m.facets[f];
-			const V3 radial = {facet.p[0][0] - roof.centre, facet.p[0][1], 0.0};
+			const V3 radial = {facet.p[0][0] - roof.centre, facet.p[0][1] - roof.axis, 0.0};
 			if (curved ? Dot (facet.n, radial) > -0.9 * Length (radial) : side (facet.n) != back)
 				continue;
 			points.clear ();
@@ -261,7 +303,29 @@ struct Opening
 {
 	V3     foot {}, across {}, out {};
 	double width = 0.0, height = 0.0;
+	double offset = 0.0;   // du centre d'une branche du cintre a l'axe ; 0 : plein cintre
+	int    apse = -1;      // rang de son abside, celle de la nef d'abord ; -1 : mur droit
+
+	// Fleche du cintre, ou de son parallele plus large de `beyond` de chaque cote.
+	double Rise (double beyond = 0.0) const
+	{
+		const double r = width / 2.0 + beyond;
+		return std::sqrt (r * (r + 2.0 * offset));
+	}
+	double Springing () const { return height - Rise (); }
 };
+
+// Ecart des centres d'une baie large de `width`, dont la brisure est le parametre `name` ; 0 pour un edifice sans ce parametre.
+inline double OffsetOf (const Model &m, const char *name, double width)
+{
+	return m.values.count (name) != 0 ? width / 2.0 * (2.0 * m.values.at (name) - 1.0) : 0.0;
+}
+
+// Dessous du faite du toit : les baies de cloches, en plein cintre, sont au-dessus.
+inline double BellsAbove (const Model &m)
+{
+	return m.values.count ("largeurClocher") != 0 ? FloorOf (m) - 0.35 : 1e9;
+}
 
 // Baies lues sur les murs : un appui est une face de pierre taillee tournee vers le haut, bordee par le
 // nu exterieur ; la clef est le premier sommet de l'intrados au-dessus de son milieu.
@@ -281,6 +345,7 @@ inline std::vector<Opening> OpeningsOf (const Model &m)
 			tower = (b.lo[0] + b.hi[0]) / 2.0;
 	}
 	std::size_t first = 0;
+	int apses = 0;
 	for (const Piece &piece : m.pieces)
 	{
 		const std::size_t from = first, to = first += piece.f.size ();
@@ -289,18 +354,23 @@ inline std::vector<Opening> OpeningsOf (const Model &m)
 			continue;
 		if (apse)
 		{
-			const double r = m.values.at ("abside") / 2.0 + m.values.at ("epaisseur"), w = m.values.at ("fenetre");
+			// Celle de la nef, puis les absidioles, qui n'ont qu'une fenetre au plus.
+			const bool side = apses > 0;
+			const Bounds around = BoundsOf (piece);
+			const double axis = side ? std::round (1e5 * (around.lo[1] + around.hi[1]) / 2.0) / 1e5 : 0.0;
+			const double r = m.values.at (side ? "absidiole" : "abside") / 2.0 + m.values.at ("epaisseur"), w = m.values.at ("fenetre");
 			double sill = 1e9;
 			for (std::size_t f = from; f < to; ++f)
 				for (const V3 &p : m.facets[f].p)
-					if (m.facets[f].matter == Matter::CutStone && m.facets[f].n[2] > 1e-3 && std::fabs (std::hypot (p[0] - roof.centre, p[1]) - r) < 1e-3)
+					if (m.facets[f].matter == Matter::CutStone && m.facets[f].n[2] > 1e-3 && std::fabs (std::hypot (p[0] - roof.centre, p[1] - axis) - r) < 1e-3)
 						sill = std::min (sill, p[2]);
-			const int n = static_cast<int> (m.values.at ("fenetresAbside"));
+			const int all = static_cast<int> (m.values.at ("fenetresAbside")), n = side ? std::min (all, 1) : all;
 			for (int k = 0; k < n; ++k)
 			{
 				const double a = (k - (n - 1) / 2.0) * 3.14159265358979323846 / (n + 1);
-				openings.push_back ({{roof.centre + r * std::cos (a), r * std::sin (a), sill}, {-std::sin (a), std::cos (a), 0.0}, {std::cos (a), std::sin (a), 0.0}, w, w * m.values.at ("elancement")});
+				openings.push_back ({{roof.centre + r * std::cos (a), axis + r * std::sin (a), sill}, {-std::sin (a), std::cos (a), 0.0}, {std::cos (a), std::sin (a), 0.0}, w, w * m.values.at ("elancement"), OffsetOf (m, "brisureFenetres", w), apses});
 			}
+			++apses;
 			continue;
 		}
 		V3 low = piece.v.front (), high = low;
@@ -333,6 +403,7 @@ inline std::vector<Opening> OpeningsOf (const Model &m)
 					if (std::fabs (p[normal] - plane) < 1e-4 && std::fabs (p[along] - o.foot[along]) < 1e-3 && p[2] > a[2] + o.width / 2.0)
 						crown = std::min (crown, p[2]);
 				o.height = crown - a[2];
+				o.offset = a[2] > BellsAbove (m) ? 0.0 : OffsetOf (m, "brisureFenetres", o.width);
 				openings.push_back (o);
 			}
 		}
@@ -386,6 +457,7 @@ inline Portal PortalOf (const Model &m)
 	};
 	portal.mouth = read (true);
 	portal.passage = read (false);
+	portal.mouth.offset = portal.passage.offset = OffsetOf (m, "brisurePortail", portal.passage.width);
 	return portal;
 }
 
@@ -426,8 +498,7 @@ inline ClearBays LookThroughBays (const Model &m)
 		for (std::size_t i = 0; i < m.pieces.size (); ++i)
 			kindOf.insert (kindOf.end (), m.pieces[i].f.size (), kinds[i]);
 	}
-	// Dessous du faite du toit : les baies de cloches sont au-dessus.
-	const double ridge = m.values.count ("largeurClocher") != 0 ? FloorOf (m) - 0.35 : 1e9;
+	const double ridge = BellsAbove (m);
 	std::vector<char> impost;   // par face : celles d'une assise qui ne pose pas au sol
 	for (const Piece &p : m.pieces)
 		impost.insert (impost.end (), p.f.size (), p.terminal == kCourse && std::all_of (p.v.begin (), p.v.end (), [] (const V3 &v) { return v[2] > 1e-3; }));
@@ -475,12 +546,12 @@ inline ClearBays LookThroughBays (const Model &m)
 	constexpr int kUp = 24;
 	// Appelle `judge (z, depart, direction)` pour chaque rayon ; `also` : abscisses de rayons en plus de la grille.
 	const auto cast = [&] (const Opening &o, int across, const auto &judge, const std::vector<double> &also = {}) {
-		const double r = o.width / 2.0, springing = o.height - r;
+		const double r = o.width / 2.0, springing = o.Springing ();
 		const V3 in = {-o.out[0], -o.out[1], 0.0};
 		const auto at = [&] (double u, double z, double d) {
 			return V3 {o.foot[0] + u * o.across[0] + d * o.out[0], o.foot[1] + u * o.across[1] + d * o.out[1], o.foot[2] + z};
 		};
-		const double edge = 4e-3, arc = r * std::cos (3.14159265358979323846 / 2.0 / facets) - edge;
+		const double edge = 4e-3, arc = (r + o.offset) * std::cos (std::acos (o.offset / (r + o.offset)) / facets) - edge;
 		std::vector<double> places = also;
 		for (int i = 0; i <= across; ++i)
 			places.push_back ((r - edge) * (2.0 * i / across - 1.0) + 1.3e-6);
@@ -488,7 +559,7 @@ inline ClearBays LookThroughBays (const Model &m)
 		{
 			if (std::fabs (u) > r - edge + 1e-5)
 				continue;
-			const double top = springing + std::sqrt (std::max (0.0, arc * arc - u * u));
+			const double level = std::fabs (u) + o.offset, top = springing + std::sqrt (std::max (0.0, arc * arc - level * level));
 			for (int j = 0; j <= kUp; ++j)
 			{
 				const double z = edge + (top - 2.0 * edge) * j / kUp;
@@ -525,11 +596,12 @@ inline ClearBays LookThroughBays (const Model &m)
 			clear.bellStopped += bells && bell ? 1 : 0;
 			clear.stopped += (!bells && bell) || stopped (q, in, depth, Fitting::Door) || (bells && stopped (q, in, depth, Fitting::Glazing)) ? 1 : 0;
 		});
-		// Au-dessus de la clef : un claveau a moins de 5 cm devant le nu.
+		// Au-dessus de la clef : un claveau a moins de 5 cm devant le nu ; dans un arc brise, a cote du joint de 0,015 m qui y est.
 		std::vector<Seen> stones;
 		std::copy_if (near.begin (), near.end (), std::back_inserter (stones), [] (const Seen &s) { return s.facet->terminal == kVoussoir; });
 		near.swap (stones);
-		const V3 above = {o.foot[0] + 1.3e-3 * o.across[0] + 0.05 * o.out[0], o.foot[1] + 1.3e-3 * o.across[1] + 0.05 * o.out[1], o.foot[2] + o.height + 0.03};
+		const double beside = o.offset > 0.0 ? 0.012 : 1.3e-3;
+		const V3 above = {o.foot[0] + beside * o.across[0] + 0.05 * o.out[0], o.foot[1] + beside * o.across[1] + 0.05 * o.out[1], o.foot[2] + o.height + 0.03};
 		clear.unframed += stopped (above, {-o.out[0], -o.out[1], 0.0}, 0.05, Fitting::Structure) ? 0 : 1;
 	}
 	const Portal portal = PortalOf (m);
@@ -581,7 +653,7 @@ inline ClearBays LookThroughBays (const Model &m)
 		Opening shut = portal.passage;
 		shut.foot[2] += 0.015;
 		shut.width -= 0.03;
-		shut.height = clear.headroom - 0.03;
+		shut.height = clear.headroom - 0.015 - (portal.passage.Rise () - portal.passage.Rise (-0.015));
 		gather (shut, depth, true);
 		cast (shut, 24, [&] (double, const V3 &q, const V3 &in) {
 			if (std::fabs (q[1]) < 3.1e-3)

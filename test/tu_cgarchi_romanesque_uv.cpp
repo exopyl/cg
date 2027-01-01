@@ -18,6 +18,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <random>
 #include <set>
 #include <stdexcept>
 #include <sstream>
@@ -40,6 +41,7 @@
 #include "../src/cgmesh/mesh.h"
 #include "../src/cgmesh/mesh_crease_normals.h"
 #include "../src/cgmesh/mesh_io.h"
+#include "romanesque_decor_checks.h"
 #include "romanesque_fitting_checks.h"
 #include "romanesque_matter_checks.h"
 #include "romanesque_timber_checks.h"
@@ -127,6 +129,9 @@ std::vector<std::pair<std::string, Church::Settings>> Churches ()
 	s = {};
 	s.roofSlope = 1.2f;
 	all.emplace_back ("eglise, pente 1,2", s);
+	s = {};
+	s.portalWidth = 2.f;
+	all.emplace_back ("eglise, portail de 2 m", s);
 	return all;
 }
 
@@ -172,6 +177,41 @@ std::vector<std::pair<std::string, Vaulted::Settings>> VaultedChurches ()
 	s.spire = 1;
 	s.segments = 40;
 	all.emplace_back ("voutee, tour a pavillon", s);
+	s = {};
+	s.bays = 3;
+	s.windowPointedness = s.portalPointedness = s.arcadePointedness = 0.71f;
+	all.emplace_back ("voutee, baies brisees", s);
+	s.windowPointedness = s.portalPointedness = s.arcadePointedness = 1.f;
+	s.arcadeSpringing = 9.4f;
+	s.belfry = 1;
+	all.emplace_back ("voutee, baies en tiers-point, tour", s);
+	s = {};
+	s.bays = 2;
+	s.facade = 1;
+	all.emplace_back ("voutee, facade poitevine", s);
+	s.windowPointedness = s.portalPointedness = s.arcadePointedness = 0.71f;
+	s.belfry = s.spire = 1;
+	all.emplace_back ("voutee, facade poitevine brisee, tour a pavillon", s);
+	s = {};
+	s.bays = 2;
+	s.aisleApses = 0;
+	all.emplace_back ("voutee, absidioles", s);
+	s.segments = 40;
+	s.windowPointedness = s.portalPointedness = s.arcadePointedness = 0.71f;
+	s.aisleWidth = 4.f;
+	s.aisleApseDiameter = 3.2f;
+	s.vaultSpringing = 14.f;
+	s.outerWallHeight = 13.f;
+	all.emplace_back ("voutee, grandes absidioles a baies brisees", s);
+	s = {};
+	s.bays = 2;
+	s.aisleVaults = 1;
+	all.emplace_back ("voutee, voutes d'aretes", s);
+	s.aisleVaults = 2;
+	s.segments = 48;
+	s.facade = s.belfry = 1;
+	s.aisleApses = 0;
+	all.emplace_back ("voutee, voutes d'aretes a doubleaux, facade, tour et absidioles", s);
 	return all;
 }
 
@@ -451,7 +491,7 @@ TEST (TEST_cgarchi_romanesque_uv, the_image_does_not_twist_at_the_tip_of_a_cone)
 			EXPECT_LT (most, 1.26) << c.name;
 		}
 	}
-	EXPECT_EQ (spires, 5u);   // un cone, quatre pinacles
+	EXPECT_EQ (spires, 3u * 5u);   // un cone, quatre pinacles
 }
 
 // Bois : sur chaque face qui longe la piece, U croit le long de sa plus grande arete, a
@@ -488,7 +528,7 @@ TEST (TEST_cgarchi_romanesque_uv, the_grain_follows_every_timber)
 					const Jacobian j = GradientOf (facet, c.uv[f]);
 					ASSERT_NEAR (rc::Length (j.du), 1.0, 2e-2) << c.name;
 					ASSERT_NEAR (rc::Length (j.dv), 1.0, 2e-2) << c.name;
-					if (std::fabs (rc::Dot (facet.n, axis)) > 0.05)
+					if (std::fabs (rc::Dot (facet.n, axis)) > 0.02)   // seuil d'un bout dans romanesque_uv.cpp
 					{
 						++ends;
 						ASSERT_LT (std::fabs (j.du[2]), 1e-3) << c.name << ", bout, face " << f;
@@ -581,7 +621,8 @@ TEST (TEST_cgarchi_romanesque_uv, courses_are_level_and_shared_by_all_the_walls)
 // l'autre, intrados et anneaux des ressauts ; le cintre continue l'un des deux
 // jambages, et la rupture est a la naissance de l'autre. Seule exception, d'un centimetre
 // au plus : dans le mur courbe de l'abside, l'arete vive entre deux bandes d'ebrasement
-// different n'est pas a une profondeur constante.
+// different n'est pas a une profondeur constante. Arc brise : chaque branche continue son
+// jambage, et la rupture est a la clef, ou V a la meme valeur des deux cotes.
 TEST (TEST_cgarchi_romanesque_uv, an_arch_is_unrolled_from_one_springing_to_the_other)
 {
 	enum class Part { None, Jamb, Intrados, Ring };
@@ -621,7 +662,12 @@ TEST (TEST_cgarchi_romanesque_uv, an_arch_is_unrolled_from_one_springing_to_the_
 			}
 		}
 		std::ostringstream where;
-		std::size_t within = 0, broken = 0, joined = 0, apart = 0;
+		std::size_t within = 0, broken = 0, joined = 0, apart = 0, crowns = 0, held = 0, torn = 0;   // joined, apart : plein cintre ; held, torn : arc brise
+		const bool pointed = c.model.values.count ("brisureFenetres") != 0 && c.model.values.at ("brisureFenetres") > 0.5;
+		// Arcs du chevet et baies de cloches : ronds.
+		const double east = rc::ApseRoof (c.model).centre - c.model.values.at ("epaisseur") - 1e-3;
+		const auto chapels = c.model.choices.find ("absidioles");
+		const double reach = chapels != c.model.choices.end () && chapels->second == "oui" ? 1e9 : c.model.values.at ("abside") / 2.0;
 		for (const auto &[at, sides] : edges)
 		{
 			if (sides.size () != 2)
@@ -635,6 +681,13 @@ TEST (TEST_cgarchi_romanesque_uv, an_arch_is_unrolled_from_one_springing_to_the_
 				++within;
 				const rc::Facet &one = c.model.facets[sides[0].face], &two = c.model.facets[sides[1].face];
 				const bool ridge = one.terminal == "roman.abside" && rc::Dot (one.n, two.n) < 0.99;
+				// Clef d'un arc brise : pli de l'intrados, ou arete verticale d'un ressaut.
+				const bool crown = pointed && (a == Part::Ring ? at[0][0] == at[1][0] && at[0][1] == at[1][1] : rc::Dot (one.n, two.n) < 0.95);
+				if (crown && std::fabs (sides[0].uv[0][1] - sides[1].uv[0][1]) < 1e-4 && std::fabs (sides[0].uv[1][1] - sides[1].uv[1][1]) < 1e-4)
+				{
+					++crowns;
+					continue;
+				}
 				const bool follows = gap < (ridge ? 0.01 : 1e-4);
 				broken += follows ? 0 : 1;
 				if (!follows)
@@ -643,12 +696,25 @@ TEST (TEST_cgarchi_romanesque_uv, an_arch_is_unrolled_from_one_springing_to_the_
 			}
 			// Jambage et intrados : l'arete horizontale de la naissance.
 			else if ((a == Part::Jamb && b == Part::Intrados) || (a == Part::Intrados && b == Part::Jamb))
-				++(gap < 1e-4 ? joined : apart);
+			{
+				const V3 foot = {at[0][0] * 1e-4, at[0][1] * 1e-4, at[0][2] * 1e-4};
+				if (!pointed || foot[2] > rc::BellsAbove (c.model) || (foot[0] > east && c.model.facets[sides[0].face].terminal == "roman.mur" && std::fabs (foot[1]) < reach))
+					++(gap < 1e-4 ? joined : apart);
+				else
+				{
+					++(gap < 1e-4 ? held : torn);
+					if (gap >= 1e-4)
+						where << "\nnaissance " << c.model.facets[sides[0].face].terminal << ' ' << foot[0] << ' ' << foot[1] << ' ' << foot[2] << " : " << gap << " m";
+				}
+			}
 		}
 		EXPECT_GT (within, 300u) << c.name;
 		EXPECT_EQ (broken, 0u) << c.name << ", sur " << within << " aretes" << where.str ();
 		EXPECT_GT (joined, 0u) << c.name;
 		EXPECT_EQ (joined, apart) << c.name;
+		EXPECT_EQ (torn, 0u) << c.name << where.str ();
+		EXPECT_EQ (held > 0, pointed) << c.name;
+		EXPECT_EQ (crowns > 0, pointed) << c.name;
 	}
 }
 
@@ -835,7 +901,7 @@ std::set<std::string> RomanesqueNames ()
 // Le MTL d'un OBJ ecrit la meme opacite, `d`.
 TEST (TEST_cgarchi_romanesque_uv, only_the_glass_is_translucent_in_an_mtl)
 {
-	const std::string base = testing::TempDir () + "romanesque_glass";
+	const std::string base = testing::TempDir () + "romanesque_glass_" + std::to_string (std::random_device {} ());   // deux processus en meme temps
 	ASSERT_EQ (MeshIO::export_obj (MeshOf<Church> ({}, kYes), (base + ".obj").c_str ()), 0);
 	std::map<std::string, double> opacity;
 	{

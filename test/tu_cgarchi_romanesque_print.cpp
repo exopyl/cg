@@ -18,6 +18,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -46,6 +47,13 @@ using Vaulted = cgarchi::ParameterizedRomanesqueVaulted;
 
 namespace
 {
+
+// Partie de nom propre au processus : plusieurs peuvent tourner dans le meme repertoire.
+std::string Distinct ()
+{
+	static const std::string tag = '_' + std::to_string (std::random_device {} ());
+	return tag;
+}
 
 struct Stl
 {
@@ -269,8 +277,7 @@ void ExportsItsMatters (const Labels &objects, const Labels &painted, typename S
 	EXPECT_EQ (inObjects, stl.triangles);
 
 #ifdef CG_HAS_LIB3MF
-	// Un fichier par test : ctest les lance ensemble, dans le meme repertoire.
-	const std::string path = std::string ("tu_print_") + testing::UnitTest::GetInstance ()->current_test_info ()->name () + ".3mf";
+	const std::string path = std::string ("tu_print_") + testing::UnitTest::GetInstance ()->current_test_info ()->name () + Distinct () + ".3mf";
 	{
 		std::ofstream out (path, std::ios::binary);
 		out.write (file.bytes.data (), static_cast<std::streamsize> (file.bytes.size ()));
@@ -331,6 +338,103 @@ TEST (TEST_cgarchi_romanesque_print, the_vaulted_church_with_a_tower_is_closed_a
 		PrintOptions o;
 		o.stones = true;
 		EXPECT_EQ (ReadStl (BuildPrintFile (shape, PrintFormat::Stl, o, "piece").bytes).openEdges, 0u);
+	}
+}
+
+TEST (TEST_cgarchi_romanesque_print, the_vaulted_church_with_pointed_bays_is_closed)
+{
+	for (const float pointed : {0.71f, 1.f})
+	{
+		Vaulted::Settings s;
+		s.bays = 2;
+		s.arcadeSpringing = 9.4f;
+		s.arcadePointedness = s.windowPointedness = s.portalPointedness = pointed;
+		ExportsItsMatters<Vaulted> ({"Dallage", "Moellon", "Enduit", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e", "Verre", "Fer"}, {}, s);
+		Vaulted shape;
+		shape.SetSettings (s);
+		shape.Regenerate ();
+		for (const bool relief : {false, true})
+		{
+			PrintOptions o;
+			o.stones = o.relief = relief;
+			EXPECT_EQ (ReadStl (BuildPrintFile (shape, PrintFormat::Stl, o, "piece").bytes).openEdges, 0u) << pointed << ", relief " << relief;
+		}
+	}
+}
+
+TEST (TEST_cgarchi_romanesque_print, the_vaulted_church_with_an_arcaded_front_is_closed)
+{
+	for (const int belfry : {0, 1})
+	{
+		Vaulted::Settings s;
+		s.bays = 2;
+		s.facade = 1;
+		s.belfry = belfry;
+		Labels matters = {"Dallage", "Moellon", "Enduit", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e", "Verre", "Fer"};
+		if (belfry == 1)
+			matters.push_back ("Bronze");
+		ExportsItsMatters<Vaulted> (matters, {}, s);
+		Vaulted shape;
+		shape.SetSettings (s);
+		shape.Regenerate ();
+		for (const bool relief : {false, true})
+		{
+			PrintOptions o;
+			o.stones = o.relief = relief;
+			EXPECT_EQ (ReadStl (BuildPrintFile (shape, PrintFormat::Stl, o, "piece").bytes).openEdges, 0u) << belfry << ", relief " << relief;
+		}
+	}
+}
+
+TEST (TEST_cgarchi_romanesque_print, the_vaulted_church_with_groin_vaults_is_closed)
+{
+	for (const int vaults : {1, 2})
+		for (const int belfry : {0, 1})
+		{
+			Vaulted::Settings s;
+			s.bays = 2;
+			s.aisleVaults = vaults;
+			s.belfry = s.facade = belfry;
+			s.aisleApses = 1 - belfry;
+			s.windowPointedness = belfry == 1 ? 0.71f : 0.5f;
+			Labels matters = {"Dallage", "Moellon", "Enduit", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e", "Verre", "Fer"};
+			if (belfry == 1)
+				matters.push_back ("Bronze");
+			ExportsItsMatters<Vaulted> (matters, {}, s);
+			Vaulted shape;
+			shape.SetSettings (s);
+			shape.Regenerate ();
+			for (const bool relief : {false, true})
+			{
+				PrintOptions o;
+				o.stones = o.relief = relief;
+				EXPECT_EQ (ReadStl (BuildPrintFile (shape, PrintFormat::Stl, o, "piece").bytes).openEdges, 0u) << vaults << ", tour " << belfry << ", relief " << relief;
+			}
+		}
+}
+
+TEST (TEST_cgarchi_romanesque_print, the_vaulted_church_with_aisle_apses_is_closed)
+{
+	for (const int belfry : {0, 1})
+	{
+		Vaulted::Settings s;
+		s.bays = 2;
+		s.aisleApses = 0;
+		s.belfry = s.facade = belfry;
+		s.windowPointedness = belfry == 1 ? 0.71f : 0.5f;
+		Labels matters = {"Dallage", "Moellon", "Enduit", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e", "Verre", "Fer"};
+		if (belfry == 1)
+			matters.push_back ("Bronze");
+		ExportsItsMatters<Vaulted> (matters, {}, s);
+		Vaulted shape;
+		shape.SetSettings (s);
+		shape.Regenerate ();
+		for (const bool relief : {false, true})
+		{
+			PrintOptions o;
+			o.stones = o.relief = relief;
+			EXPECT_EQ (ReadStl (BuildPrintFile (shape, PrintFormat::Stl, o, "piece").bytes).openEdges, 0u) << belfry << ", relief " << relief;
+		}
 	}
 }
 
@@ -467,15 +571,16 @@ TEST (TEST_cgmesh_stl_bytes, the_file_holds_the_bytes)
 	Mesh m;
 	m.SetVertices (4, std::vector<float> {0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4}.data ());
 	m.SetFaces (2, 3, std::vector<unsigned int> {0, 1, 2, 0, 2, 1}.data ());
-	const std::string bytes = MeshIO::export_stl_bytes (m, "stl_bytes");
+	const std::string bytes = MeshIO::export_stl_bytes (m, "stl_bytes" + Distinct ());
 	ASSERT_EQ (bytes.size (), 184u);
 	const float first[12] = {0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0};
 	EXPECT_EQ (std::memcmp (bytes.data () + 84, first, sizeof first), 0);
 	EXPECT_EQ (bytes.substr (132, 2), std::string (2, '\0'));
-	ASSERT_EQ (MeshIO::export_stl_binary (m, "stl_bytes.stl"), 0);
-	std::ifstream in ("stl_bytes.stl", std::ios::binary);
+	const std::string path = "stl_bytes" + Distinct () + ".stl";
+	ASSERT_EQ (MeshIO::export_stl_binary (m, path.c_str ()), 0);
+	std::ifstream in (path, std::ios::binary);
 	EXPECT_TRUE (std::string (std::istreambuf_iterator<char> (in), {}) == bytes);
 	in.close ();
-	std::remove ("stl_bytes.stl");
+	std::remove (path.c_str ());
 	EXPECT_EQ (MeshIO::export_stl_bytes (m, std::string (200, 'a')).substr (0, 80), std::string (80, 'a'));
 }

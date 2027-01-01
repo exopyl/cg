@@ -58,14 +58,14 @@ catalogues et leur sérialisation.
   `shape.romanesque.church`), petite église rurale à nef unique et abside semi-circulaire, dérivée de la grammaire
   embarquée `romanesque-church/v2` (`data/grammar_romanesque_church.grammar`, bibliothèque `roman`,
   `shape_grammar_roman.h`), en mètres ; trente-quatre réglages, ceux de la grammaire, dont la charpente de la nef, les tuiles faîtières et d'arêtier, le décor de pierre (corniches à modillons, bandeaux, encadrements des baies, chaînes d'angle), celui du portail (colonnettes, archivoltes, tympan), ses vantaux de bois, les vitrages et les cloches ; refus rendus comme ceux de la
-  tholos. Une matière par face (`romanesque_materials.h`), sauf au réglage `Materials` = `No` ; le verre est translucide, dans le GLB, dans l'OBJ (`d 0.4` du MTL) et dans `maker`, et opaque dans `sinaia`. Ses murs percés de baies en plein cintre, droits ou en demi-cylindre, sont des volumes fermés
+  tholos. Une matière par face (`romanesque_materials.h`), sauf au réglage `Materials` = `No` ; le verre est translucide, dans le GLB, dans l'OBJ (`d 0.4` du MTL) et dans `maker`, et opaque dans `sinaia`. Ses murs percés de baies en plein cintre ou en arc brisé, droits ou en demi-cylindre, sont des volumes fermés
   (`romanesque_wall.h`). Conventions, contrôles et limites : `docs/romanesque_church_implementation.md` ;
 - **église romane voûtée au catalogue** : « Romanesque Vaulted Church » (`parameterized_romanesque_vaulted.h`,
-  `shape.romanesque.vaulted`), type poitevin à trois nefs : berceau brisé ou en plein cintre, bas-côtés en demi-berceaux, nef
-  sans fenêtres hautes, toit unique, une abside, tour à l'ouest en option ; dérivée de la grammaire embarquée `romanesque-vaulted/v2`
-  (`data/grammar_romanesque_vaulted.grammar`, bibliothèque `roman`), en mètres ; trente-sept réglages, ceux de la grammaire, dont le clocher à cône de pierre ou à toit de tuiles, les corniches,
+  `shape.romanesque.vaulted`), type poitevin à trois nefs : berceau brisé ou en plein cintre, bas-côtés en demi-berceaux ou en voûtes d'arêtes, nef
+  sans fenêtres hautes, toit unique, une abside, fenêtres, portail et grandes arcades en plein cintre ou brisés, tour à l'ouest, façade à arcatures et absidioles au bout des bas-côtés en option ; dérivée de la grammaire embarquée `romanesque-vaulted/v2`
+  (`data/grammar_romanesque_vaulted.grammar`, bibliothèque `roman`), en mètres ; quarante-cinq réglages, ceux de la grammaire, dont le clocher à cône de pierre ou à toit de tuiles, les corniches,
   les encadrements des fenêtres, les vantaux et les vitrages ; refus et matières comme ceux de l'église. Conventions, contrôles et limites :
-  `docs/romanesque_vaulted_implementation.md` et, pour le clocher et les finitions, `docs/romanesque_vaulted_finishes_belfry.md` ;
+  `docs/romanesque_vaulted_implementation.md`, pour le clocher et les finitions `docs/romanesque_vaulted_finishes_belfry.md`, et pour les arcs brisés, la façade poitevine, les absidioles et les voûtes d'arêtes (`romanesque_groin_vault.h`) `docs/romanesque_vaulted_extensions.md` ;
 - **basilique romane au catalogue** : « Romanesque Basilica » (`parameterized_romanesque_basilica.h`,
   `shape.romanesque.basilica`), nef à grandes arcades et fenêtres hautes, deux bas-côtés sous appentis, une abside, dérivée
   de la grammaire embarquée `romanesque-basilica/v2` (`data/grammar_romanesque_basilica.grammar`, même bibliothèque

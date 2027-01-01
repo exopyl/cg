@@ -31,7 +31,7 @@ inline double InnerWest (const Model &m)
 }
 
 // Les pieces ajoutees se suivent : vantaux, vitrages, puis cloches ; la maconnerie et le toit d'une tour peuvent les
-// separer, et sont de l'edifice. Un bois de cloche est a
+// separer, celles des absidioles les suivre, enduit compris : elles sont de l'edifice. Un bois de cloche est a
 // l'ouest du parement interieur de la facade, ou aucun bois de la charpente n'est en entier.
 inline std::vector<Fitting> FittingsOf (const Model &m)
 {
@@ -49,7 +49,7 @@ inline std::vector<Fitting> FittingsOf (const Model &m)
 			group = Fitting::Glazing;
 		else if (p.terminal == kPanel && group == Fitting::Structure)
 			group = Fitting::Door;
-		const bool built = p.terminal != kPanel && (matter == Matter::Rubble || matter == Matter::CutStone || matter == Matter::Tile);
+		const bool built = p.terminal != kPanel && (matter == Matter::Rubble || matter == Matter::CutStone || matter == Matter::Tile || matter == Matter::Plaster);
 		kinds.push_back (built ? Fitting::Structure : group);
 	}
 	return kinds;

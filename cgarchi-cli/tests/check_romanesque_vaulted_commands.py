@@ -34,11 +34,36 @@ BARE_MATTERS = ["dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
 PIECES = {
     (): 173 + 84 + 450 + 46 + 90,
     ("vantaux=fermes",): 173 + 84 + 450 + 46 + 90,
+    # Dix-huit fenetres de 15 claveaux en plein cintre, de 16 puis de 18 en arc brise ; un vantail en tiers-point a une traverse de moins.
+    ("brisureFenetres=0.71",): 843 + 18,
+    ("brisureFenetres=1",): 843 + 18 * 3,
+    ("brisurePortail=1",): 843 - 2,
+    ("brisureArcades=0.71",): 843,
+    # Facade : registres de 3, 5 et 3 arcs (5 pieces par colonnette, une par arc), 2 bancs, 4 bandeaux, portail de 20 pieces.
+    ("facade=poitevine",): 843 + 5 * 14 + 11 + 2 + 4 + 20,
+    ("facade=poitevine", "ressauts=0"): 843 + 5 * 14 + 11 + 2 + 4,
+    # Absidioles : mur, couronnement et trois enduits chacune, leur tablette et dix modillons ; une fenetre chacune, au lieu de celle
+    # du bout du bas-cote.
+    ("absidioles=oui",): 843 + 2 * (5 + 1 + 10),
+    ("absidioles=oui", "corniche=non"): 843 - 84 + 2 * 5,
+    ("absidioles=oui", "absidiole=1.86"): 871,   # la plus etroite qui garde sa fenetre
+    # Sans fenetre, un modillon de plus chacune.
+    ("absidioles=oui", "fenetresAbside=0"): 725,
+    # Voutes d'aretes : une piece par file, comme les demi-berceaux ; par ligne de piles et par file, ni colonne (quatre pieces), ni dosseret,
+    # ni arceau ; ou deux colonnes et un doubleau.
+    ("voutesBasCotes=aretes",): 843 - 4 * 2 * 6,
+    ("voutesBasCotes=aretesDoubleaux",): 843 + 4 * 2 * 3,
+    ("voutesBasCotes=aretesDoubleaux", "facade=poitevine", "absidioles=oui"): 843 + 4 * 2 * 3 + 107 + 2 * 16,
 }
 # Tour : quatre murs, dalle, cone et quatre pinacles, ou pavillon ; elle retire deux contreforts de facade (quatre pieces).
 TOWER_PIECES = {
     ("clocher=tour",): 1053,
     ("clocher=tour", "fleche=pavillon"): 1048,
+    ("clocher=tour", "brisureFenetres=1", "brisurePortail=1", "brisureArcades=1", "arcade=9.4"): 1053 + 18 * 3 - 2,
+    # Un arc et une colonnette de plus, sur la tour.
+    ("clocher=tour", "facade=poitevine"): 1053 + 107 + 6,
+    ("clocher=tour", "facade=poitevine", "absidioles=oui"): 1053 + 107 + 6 + 2 * 16,
+    ("clocher=tour", "voutesBasCotes=aretesDoubleaux", "facade=poitevine", "absidioles=oui"): 1053 + 4 * 2 * 3 + 107 + 6 + 2 * 16,
     ("clocher=tour", "cloches=non") + BARE: 173 - 4 + 4 + 6,
 }
 BARE_PIECES = {
@@ -49,12 +74,16 @@ BARE_PIECES = {
     ("travees=4",): 12 + 3 * 23 + 2 * 14 + 1 + 30,
     ("brisure=0.5",): 173,
     ("brisure=1", "pente=0.8"): 173,
+    ("absidioles=oui",): 173 + 2 * 5,
+    ("voutesBasCotes=aretes",): 173 - 4 * 2 * 6,
 }
 # Encombrement aux defauts, en metres (romanesque_vaulted_implementation.md, par. 2).
 BOUNDS = ([-13.3, -8.4, -0.2], [16.6, 8.4, 17.532])
 # parametres refuses -> sujet.
 REFUSALS = {("abside=8",): "abside", ("pente=0.6",): "pente", ("basCote=4.4",): "appui", ("naissance=13.5",): "pente",
-            ("pile=0.8",): "pile", ("clocher=tour", "baies=3"): "baie", ("clocher=tour", "largeurClocher=9.6"): "largeurClocher"}
+            ("brisureArcades=1",): "arcade", ("facade=poitevine", "portail=4"): "appuiFacade", ("pile=0.8",): "pile", ("absidioles=oui", "absidiole=2.6"): "absidiole", ("absidioles=oui", "absidiole=1.85"): "absidiole",
+            ("voutesBasCotes=aretes", "basCote=4.7"): "basCote", ("voutesBasCotes=aretes", "brisureArcades=0.71"): "arcade", ("voutesBasCotes=aretes", "appui=8.4"): "appui",
+            ("absidioles=oui", "hauteurAbsidioles=7.5"): "hauteurAbsidioles", ("clocher=tour", "baies=3"): "baie", ("clocher=tour", "largeurClocher=9.6"): "largeurClocher"}
 
 
 def run(exe: str, timeout: float, glb: str, params: tuple[str, ...], extra: tuple[str, ...] = ()) -> tuple[int, dict]:

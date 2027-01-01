@@ -20,25 +20,48 @@
       <section class="group">
         <p class="hint-sm">Église romane à trois nefs voûtées, de type poitevin, en mètres : un
           berceau brisé sur la nef, sans fenêtres hautes, un demi-berceau sur chaque bas-côté,
-          qui l'épaule, un seul toit à deux versants et une abside en cul-de-four, sans copier
+          qui l'épaule, ou des voûtes d'arêtes, un seul toit à deux versants et une abside en cul-de-four, sans copier
           un édifice précis. L'intérieur est construit.</p>
         <p class="hint-sm">La nef compte <code>Bays</code> travées de <code>Bay length</code>, d'axe
           en axe des piles. <code>Nave width</code> et <code>Aisle width</code> se mesurent entre
           les murs ; <code>Wall thickness</code> vaut pour tous les murs, donc pour les piles.</p>
         <p class="hint-sm"><code>Vault springing</code> : naissance du berceau, et sommet des
           demi-berceaux, qui descendent de <code>Aisle width</code>.
-          <code>Vault pointedness</code> : 0,5, plein cintre ; 1, arc en tiers-point ; les baies et
-          les arcades restent en plein cintre. <code>Rib projection</code> : saillie des arcs sous
+          <code>Vault pointedness</code> : 0,5, plein cintre ; 1, arc en tiers-point. Elle ne touche
+          que les voûtes. <code>Rib projection</code> : saillie des arcs sous
           les voûtes, au droit des piles ; au-delà de 0,36, elle est refusée, le pied des arcs
           dépassant les chapiteaux.</p>
+        <p class="hint-sm"><code>Aisle vaults</code> : la voûte des bas-côtés, en demi-berceau
+          (<code>Half-barrel</code>), en voûtes d'arêtes d'une seule venue (<code>Groin</code>), ou
+          séparées par des arcs sur colonnes (<code>Groin with ribs</code>). Les voûtes d'arêtes
+          montent aussi haut que le toit le permet, au plus à <code>Vault springing</code> ; la
+          travée doit être au moins aussi large que le bas-côté, et 0,60 m de plus avec les arcs. Aux
+          défauts, briser les grandes arcades au-delà de 0,62 demande alors de baisser
+          <code>Arcade springing</code>.</p>
         <p class="hint-sm"><code>Arcade springing</code> est la naissance des grandes arcades, sur
           des piles larges de <code>Pier width</code> ; <code>Column diameter</code>, le diamètre
           des colonnes engagées. <code>Impost projection</code> et
           <code>Buttress projection</code> à 0 : ni tailloirs, ni contreforts.</p>
+        <p class="hint-sm"><code>Arcade pointedness</code>, <code>Window pointedness</code> et
+          <code>Portal pointedness</code> brisent de même les grandes arcades, les fenêtres et le
+          portail. La hauteur des fenêtres et du portail ne change pas ; la clef des arcades monte,
+          et au-delà de 0,936, aux défauts, il faut baisser <code>Arcade springing</code>. L'arc de
+          l'abside et les baies de cloches restent en plein cintre.</p>
         <p class="hint-sm"><code>Window width</code>, <code>Window ratio</code> (hauteur comptée en
           largeurs) et <code>Window splay</code> (élargissement vers l'intérieur) valent pour
-          toutes les fenêtres ; l'appui se règle à part pour les bas-côtés et pour la
-          façade.</p>
+          toutes les fenêtres ; l'appui se règle à part pour les bas-côtés
+          (<code>Aisle window sill</code>) et pour la façade (<code>Facade window sill</code>).</p>
+        <p class="hint-sm"><code>Apse diameter</code> et <code>Apse height</code>, la naissance de sa
+          voûte, règlent l'abside. <code>Portal width</code> est l'ouverture du portail,
+          <code>Portal orders</code> le nombre de ses ressauts. <code>Segments</code> : facettes d'un
+          tour complet, pour tous les arcs et les colonnes ; plus il y en a, plus le modèle est
+          lourd.</p>
+        <p class="hint-sm"><code>Aisle apses</code> à <code>Yes</code> : une absidiole au bout de
+          chaque bas-côté, ouverte par un arc, avec une fenêtre si <code>Apse windows</code> n'est
+          pas 0 ; elle remplace la fenêtre de bout. <code>Aisle apse diameter</code> et
+          <code>Aisle apse height</code>, la naissance de sa voûte, sont sans effet sinon. Aux
+          défauts, le diamètre va de 1,86 à 2,50 m : il s'étend avec <code>Aisle width</code>, et
+          descend avec <code>Window width</code> ou <code>Window splay</code>.</p>
         <p class="hint-sm"><code>Belfry</code> à <code>Tower</code> : une tour carrée à l'ouest,
           devant la façade. Elle en prend le portail et la fenêtre : la nef perd son jour à l'ouest,
           et l'on entre par le passage sous la tour. <code>Spire</code> : un cône de pierre entre
@@ -51,7 +74,9 @@
           leur plancher et leur beffroi. Sans tour, ces cinq
           réglages sont sans effet.</p>
         <p class="hint-sm"><code>Cornices</code> : une tablette sur modillons, sous l'égout des
-          toits. <code>Opening surrounds</code> : jambages et claveaux de pierre autour des
+          toits. <code>Facade</code> à <code>Poitevin</code> : des arcatures sur colonnettes, des
+          bandeaux et un portail à colonnettes, sur la façade et, s'il y a une tour, sur sa face
+          ouest ; un rang d'arcs qui n'a pas sa place est omis. <code>Opening surrounds</code> : jambages et claveaux de pierre autour des
           fenêtres. <code>Glazing</code> : vitrages et barlotières. <code>Door leaves</code> :
           vantaux de bois ferrés, ouverts, fermés ou absents ; ouverts, ils sont omis s'ils n'ont
           pas la place de pivoter. Une pierre qui rencontrerait une fenêtre ou un toit est omise

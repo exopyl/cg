@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <string>
 #include <utility>
@@ -129,8 +130,9 @@ inline double OverlapArea (const std::array<V3, 3> &a, const std::array<V3, 3> &
 }
 
 // Aire des faces de pieces differentes superposees dans un meme plan et tournees
-// du meme cote : deux surfaces visibles confondues, qui scintillent au rendu.
-inline double CoplanarOverlap (const std::vector<Piece> &pieces, double planeSlack = 1e-4)
+// du meme cote : deux surfaces visibles confondues, qui scintillent au rendu. `counted`, s'il est donne, juge chaque triangle du
+// recouvrement et sa normale : faux, il n'est pas compte.
+inline double CoplanarOverlap (const std::vector<Piece> &pieces, double planeSlack = 1e-4, const std::function<bool (const std::array<V3, 3> &, const V3 &)> &counted = {})
 {
 	struct Facet
 	{
@@ -158,7 +160,21 @@ inline double CoplanarOverlap (const std::vector<Piece> &pieces, double planeSla
 		for (std::size_t i = 0; i < facets.size (); ++i)
 			for (std::size_t j = i + 1; j < facets.size () && facets[j].offset - facets[i].offset < planeSlack; ++j)
 				if (facets[i].piece != facets[j].piece && Dot (facets[i].n, facets[j].n) > 1.0 - 1e-8)
-					total += std::max (0.0, OverlapArea (facets[i].p, facets[j].p, facets[i].n));
+				{
+					const V3 &n = facets[i].n;
+					if (!counted)
+					{
+						total += std::max (0.0, OverlapArea (facets[i].p, facets[j].p, n));
+						continue;
+					}
+					const std::vector<V3> poly = CommonPolygon (facets[i].p, facets[j].p, n);
+					for (std::size_t k = 1; k + 1 < poly.size (); ++k)
+					{
+						const double area = Dot (n, Cross (Sub (poly[k], poly[0]), Sub (poly[k + 1], poly[0]))) / 2.0;
+						if (area > 1e-9 && counted ({poly[0], poly[k], poly[k + 1]}, n))
+							total += area;
+					}
+				}
 	}
 	return total;
 }

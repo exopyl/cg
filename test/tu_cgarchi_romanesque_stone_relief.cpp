@@ -21,6 +21,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <variant>
 #include <vector>
 
@@ -519,7 +520,7 @@ Cover CoverOf (const Relief &r)
 		std::vector<rc::Facet> facets;
 		AddFacets (facets, PieceAt (r.after, i));
 		others.insert (others.end (), facets.begin (), facets.end ());
-		const bool buttress = part.terminal == "roman.boite" && tag.matters.front () == rc::Matter::CutStone && rc::BoundsOf (PieceAt (r.after, i)).hi[2] > 1.0;
+		const bool buttress = part.terminal == "roman.boite" && tag.matters.front () == rc::Matter::CutStone && rc::BoundsOf (PieceAt (r.after, i)).hi[2] > 1.0 && rc::BoundsOf (PieceAt (r.after, i)).lo[2] < 1.0;   // un tailloir est plus haut
 		for (std::size_t f = 0; f < facets.size (); ++f)
 		{
 			facets[f].matter = tag.matters[f];
@@ -1036,6 +1037,148 @@ TEST (TEST_cgarchi_romanesque_stone_relief, holds_on_the_vaulted_church)
 		r.report = sg::AddStoneRelief (r.before, {}, r.after);
 		ExpectSound (r, 0.0041);   // abside de 3,3 m de rayon : 4,0 mm de fleche au 64e de tour
 		EXPECT_GT (r.report.stones, 5000u);
+	}
+}
+
+// Points du jour des fenetres laterales de la voutee, grossi de `grow` et rogne de 5 mm, pris dans une pierre du relief : de part
+// et d'autre du parement, jusqu'a la pointe du cintre.
+std::size_t StonesAcrossBays (const Relief &r, const sg::GrammarParameters &params, double grow = 0.0)
+{
+	std::vector<rc::Facet> facets;
+	for (std::size_t i = r.before.Parts ().size (); i < r.after.Parts ().size (); ++i)
+		AddFacets (facets, PieceAt (r.after, i));
+	const rc::UpRay relief (facets);
+	const double b = std::stod (params.at ("brisureFenetres")), face = 2.5 + 1.0 + 3.1 + 1.0, half = 0.4, offset = half * (2.0 * b - 1.0);
+	const double springing = 8.0 - half * std::sqrt (4.0 * b - 1.0), reach = half + offset + grow - 0.005;
+	std::size_t across = 0;
+	for (const double side : {-1.0, 1.0})
+		for (const double axis : {-2.3, 2.3})
+			for (double u = -half - grow; u <= half + grow; u += 0.01)
+				for (double z = 5.61; z < springing + reach; z += 0.01)
+				{
+					if (std::hypot (std::fabs (u) + offset, std::max (0.0, z - springing)) > reach)
+						continue;
+					for (const double depth : {-0.01, 0.002})
+						across += In (relief, {axis + u, side * (face + depth), z}) ? 1 : 0;
+				}
+	return across;
+}
+
+// Baies brisees : aucune pierre n'avance dans un jour, sans et avec encadrements.
+TEST (TEST_cgarchi_romanesque_stone_relief, holds_around_pointed_bays)
+{
+	for (const auto &[pointed, belfry] : {std::pair {"0.71", "aucun"}, {"1", "tour"}})
+		for (const char *dressed : {"oui", "non"})
+		{
+			SCOPED_TRACE (std::string (pointed) + ", clocher " + belfry + ", encadrements " + dressed);
+			const sg::GrammarParameters params = {{"brisureFenetres", pointed}, {"brisurePortail", pointed}, {"brisureArcades", pointed}, {"arcade", "9.4"}, {"clocher", belfry},
+			                                      {"encadrements", dressed}, {"travees", "2"}, {"segments", "64"}};
+			Relief r;
+			sg::Derive (sg::Instantiate (sg::RomanesqueVaultedGrammar (), params), r.before);
+			r.report = sg::AddStoneRelief (r.before, {}, r.after);
+			ExpectSound (r, 0.0041);
+			EXPECT_GT (r.report.stones, 5000u);
+			EXPECT_EQ (StonesAcrossBays (r, params), 0u);
+			// La meme mesure sur des baies qui seraient plus larges voit les pierres qui les bordent.
+			if (dressed == std::string ("non"))
+				EXPECT_GT (StonesAcrossBays (r, params, 0.06), 100u);
+		}
+}
+
+// Facade a arcatures : ses bandeaux et ses bancs cachent des pierres, aucune n'avance dans l'ouverture du portail, colonnettes comprises.
+TEST (TEST_cgarchi_romanesque_stone_relief, holds_behind_an_arcaded_front)
+{
+	for (const auto &[pointed, belfry] : {std::pair {"0.5", "aucun"}, {"1", "aucun"}, {"0.5", "tour"}})
+	{
+		SCOPED_TRACE (std::string (pointed) + ", clocher " + belfry);
+		std::size_t hidden[2] = {0, 0};
+		for (const bool arcaded : {false, true})
+		{
+			Relief r;
+			sg::Derive (sg::Instantiate (sg::RomanesqueVaultedGrammar (), {{"facade", arcaded ? "poitevine" : "nue"}, {"brisurePortail", pointed}, {"clocher", belfry}, {"travees", "2"}, {"segments", "64"}}), r.before);
+			r.report = sg::AddStoneRelief (r.before, {}, r.after);
+			ExpectSound (r, 0.0041);
+			hidden[arcaded ? 1 : 0] = r.report.hidden;
+			std::vector<rc::Facet> facets;
+			for (std::size_t i = r.before.Parts ().size (); i < r.after.Parts ().size (); ++i)
+				AddFacets (facets, PieceAt (r.after, i));
+			const rc::UpRay relief (facets);
+			const double plane = -4.6 - 1.0 - (std::string (belfry) == "tour" ? 7.0 : 0.0);
+			// Jambages a 1,44 m de l'axe, et la meme mesure a 0,1 m au-dela, sur le parement.
+			std::size_t inside = 0, beside = 0;
+			for (const double side : {-1.0, 1.0})
+				for (double z = 0.05; z < 2.0; z += 0.02)
+				{
+					for (double u = 0.0; u < 1.435; u += 0.02)
+						inside += In (relief, {plane - 0.01, side * u, z}) ? 1 : 0;
+					beside += In (relief, {plane - 0.01, side * 1.54, z}) ? 1 : 0;
+				}
+			EXPECT_EQ (inside, 0u);
+			EXPECT_GT (beside, 20u);
+		}
+		EXPECT_GT (hidden[1], hidden[0]);
+	}
+}
+
+// Voutes d'aretes : aucune pierre en relief dans l'edifice, et les memes dehors, avec ou sans doubleaux. Sous des demi-berceaux, la meme
+// mesure voit celles des dosserets.
+TEST (TEST_cgarchi_romanesque_stone_relief, holds_around_groin_vaults)
+{
+	std::size_t stones = 0;
+	for (const char *vaults : {"demiBerceaux", "aretes", "aretesDoubleaux"})
+	{
+		SCOPED_TRACE (vaults);
+		Relief r;
+		sg::Derive (sg::Instantiate (sg::RomanesqueVaultedGrammar (), {{"voutesBasCotes", vaults}, {"travees", "2"}, {"segments", "64"}}), r.before);
+		r.report = sg::AddStoneRelief (r.before, {}, r.after);
+		ExpectSound (r, 0.0041);
+		// Murs exterieurs : aucune pierre en deca de leur nu interieur.
+		std::size_t inside = 0;
+		for (const Laid &s : StonesOf (r))
+			for (const V3 &p : s.points)
+				inside += std::fabs (p[0]) < 4.6 && std::fabs (p[1]) < 6.6 && p[2] < 12.0 ? 1 : 0;
+		if (vaults == std::string ("demiBerceaux"))
+		{
+			EXPECT_GT (inside, 1000u);
+			continue;
+		}
+		EXPECT_EQ (inside, 0u);
+		stones = stones == 0 ? r.report.stones : stones;
+		EXPECT_EQ (r.report.stones, stones);
+	}
+	EXPECT_GT (stones, 10000u);
+}
+
+// Murs courbes qui se coupent : aucune pierre visible ne manque, aucune n'avance dans le vide d'une abside ou de l'arc d'une absidiole.
+TEST (TEST_cgarchi_romanesque_stone_relief, holds_where_three_apses_meet)
+{
+	for (const auto &[finish, pointed, belfry, diameter] : {std::tuple {"oui", "0.5", "aucun", "2.4"}, {"non", "0.5", "aucun", "2.4"}, {"oui", "0.71", "tour", "2.4"}, {"oui", "0.5", "aucun", "1.86"}})
+	{
+		SCOPED_TRACE (std::string ("finitions ") + finish + ", brisure " + pointed + ", clocher " + belfry + ", absidioles de " + diameter);
+		const double radius = std::stod (diameter) / 2.0;
+		std::size_t round[2] = {0, 0};
+		for (const char *chapels : {"non", "oui"})
+		{
+			Relief r;
+			sg::Derive (sg::Instantiate (sg::RomanesqueVaultedGrammar (), {{"absidioles", chapels}, {"absidiole", diameter}, {"clocher", belfry}, {"brisureFenetres", pointed}, {"travees", "2"}, {"segments", "64"}, {"corniche", finish},
+			                                                               {"encadrements", finish}, {"vitrages", finish}, {"vantaux", finish == std::string ("oui") ? "ouverts" : "non"}}), r.before);
+			r.report = sg::AddStoneRelief (r.before, {}, r.after);
+			ExpectSound (r, 0.0041);
+			const Cover cover = CoverOf (r);
+			EXPECT_GT (cover.round, 300u);
+			EXPECT_EQ (cover.bare, 0u) << cover.first;
+			round[chapels == std::string ("oui") ? 1 : 0] = cover.round;
+			std::size_t inVoid = 0;
+			for (const Laid &s : StonesOf (r))
+				for (const V3 &p : s.points)
+				{
+					inVoid += p[0] > 5.62 && p[2] < 8.4 && std::hypot (p[0] - 5.6, p[1]) < 2.29 ? 1 : 0;
+					if (chapels == std::string ("oui"))
+						inVoid += p[2] < 6.6 && ((p[0] > 5.62 && std::hypot (p[0] - 5.6, std::fabs (p[1]) - 5.05) < radius - 0.01) || (p[0] > 4.5 && p[0] < 5.7 && std::fabs (std::fabs (p[1]) - 5.05) < radius - 0.26)) ? 1 : 0;
+				}
+			EXPECT_EQ (inVoid, 0u);
+		}
+		EXPECT_GT (round[1], round[0] + 200);
 	}
 }
 

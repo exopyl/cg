@@ -1,17 +1,20 @@
 #pragma once
 
 // ============================================================================
-//  Mur perce de baies en plein cintre, droit ou courbe, en un volume ferme
+//  Mur perce de baies en plein cintre ou en arc brise, droit ou courbe, en un volume ferme
 // ============================================================================
 //
 // Repere du mur : u le long du mur, z vers le haut, w la profondeur, comptee de
 // la face exterieure (w = 0) vers la face interieure (w = epaisseur). Longueurs
 // en metres, calcul en double, un arrondi float par coordonnee.
 //
-// Une baie est une suite de contours en plein cintre concentriques (meme axe,
-// meme naissance), un par etage (profondeur, demi-largeur, appui), du parement
-// exterieur au parement interieur. Tous les contours d'une baie ont le meme
-// nombre de sommets : deux contours successifs sont relies par une bande. Deux
+// Une baie est une suite de contours de memes centres (meme axe, meme naissance),
+// un par etage (profondeur, demi-largeur, appui), du parement exterieur au
+// parement interieur. Arc brise : deux branches, chacune de centre a `centerOffset`
+// de l'axe, du cote de l'autre ; les contours d'une baie sont paralleles, et non
+// homothetiques, et la fleche croit plus vite que la demi-largeur. Tous les contours d'une baie ont le meme
+// nombre de sommets, la clef au meme rang : deux contours successifs sont relies
+// par une bande. Deux
 // etages de meme profondeur et de demi-largeurs differentes donnent la face
 // plane d'un ressaut.
 //
@@ -67,23 +70,34 @@ struct ArchedBay
 {
 	double axis = 0.0;        // u ; angle en radians dans un mur courbe
 	double springing = 0.0;   // z de la naissance du cintre
-	int    archSegments = 24; // segments du demi-cercle, >= 2
+	int    archSegments = 24; // segments du cintre, >= 2 ; pair si l'arc est brise
 	std::vector<BayStage> stages;   // au moins 2 ; premier a w = 0, dernier a w = epaisseur
+	double centerOffset = 0.0;      // m, >= 0 : du centre d'une branche a l'axe ; 0 : plein cintre
 };
+
+// Fleche d'un cintre de demi-largeur `halfWidth` ; `halfWidth` exactement si `centerOffset` = 0.
+double ArchRise (double halfWidth, double centerOffset);
+
+// Sommet `j` d'un cintre a `segments` facettes, compte de l'axe et de la naissance, de
+// (halfWidth, 0) a (-halfWidth, 0) ; les sommets j et segments - j sont l'image exacte l'un de
+// l'autre. Arc brise, `segments` pair : pas angulaires egaux sur chaque branche, clef au rang
+// segments / 2, d'abscisse nulle.
+Point2 ArchPoint (double halfWidth, double centerOffset, int j, int segments);
 
 // Fenetre : tableau droit sur `reveal` x epaisseur, puis ebrasement d'un cintre
 // de demi-largeur `halfWidth` a `halfWidth` x `splay` ; l'appui s'abaisse de
-// l'elargissement.
+// l'elargissement. `height`, ici et ci-dessous : du seuil a la clef, arc brise ou non.
 ArchedBay SplayedWindow (double axis, double sill, double halfWidth, double height, double splay, double reveal,
-                         double thickness, int archSegments);
+                         double thickness, int archSegments, double centerOffset = 0.0);
 
 // Baie droite de l'exterieur a l'interieur.
-ArchedBay StraightBay (double axis, double sill, double halfWidth, double height, double thickness, int archSegments);
+ArchedBay StraightBay (double axis, double sill, double halfWidth, double height, double thickness, int archSegments,
+                       double centerOffset = 0.0);
 
 // Portail a `orders` ressauts : chacun retrecit la demi-largeur et s'enfonce de
 // `step` ; `halfWidth` et `height` sont ceux du passage.
 ArchedBay RecessedPortal (double axis, double foot, double halfWidth, double height, int orders, double step,
-                          double thickness, int archSegments);
+                          double thickness, int archSegments, double centerOffset = 0.0);
 
 // Mur droit. Les contours sont dans le plan (u, z), sens direct, de meme nombre
 // de sommets ; leur arete 0 -> 1 est le pied, horizontal. Deux contours
@@ -108,7 +122,7 @@ struct StraightWall
 };
 
 // Ligne de pied a pied autour d'une baie, a la distance `distance` de son contour
-// exterieur : jambages, et cintre concentrique a `archSegments` segments.
+// exterieur : jambages, et cintre de memes centres a `archSegments` segments.
 std::vector<Point2> OffsetArch (ArchedBay bay, double distance, int archSegments);
 
 // `place` envoie (u, z, w) dans le repere de l'edifice ; isometrie, directe ou
@@ -118,7 +132,7 @@ std::vector<Point2> OffsetArch (ArchedBay bay, double distance, int archSegments
 std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::function<Point3 (double, double, double)> &place,
                                         std::vector<WallFace> *faces = nullptr, UvMap *uv = nullptr);
 
-// Mur en demi-cylindre d'axe vertical (centerX, 0), cote x >= centerX, angles de
+// Mur en demi-cylindre d'axe vertical (centerX, centerY), cote x >= centerX, angles de
 // -pi / 2 a pi / 2. `segments` : segments du tour complet, multiple de 8. Les
 // jambages d'une baie sont paralleles a son axe : le point (u, z) du contour est
 // a l'angle axe + asin (u / rayon) sur chaque parement.
@@ -131,6 +145,7 @@ struct ApseWall
 	double centerX = 0.0;
 	int    segments = 96;
 	std::vector<ArchedBay> bays;
+	double centerY = 0.0;
 };
 
 // `faces` et `uv` : comme StraightWallMesh ; Outer, Inner, Bay et Edge seulement.

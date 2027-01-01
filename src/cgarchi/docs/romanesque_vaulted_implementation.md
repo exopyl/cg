@@ -7,7 +7,7 @@ Source : `C:\home\doc\papers\Architecture\Roman\README.md`, noté **R** ; [T] te
 `C:\Users\c_lau\AppData\Local\Temp\claude\s\761216813710\scratchpad\poitou\grammar_romanesque_vaulted.grammar`
 Le scratchpad n'est pas durable. Aux lots L1 et L2 la grammaire du dépôt a perdu trois `require` (§ 4) et reçu la clé `deroule` ; après la revue de code, V28, un dosseret plus saillant et un socle qui suit la colonne : 460 lignes, sha256 `f1baaf57…c488e`. Aux défauts, le GLB a toujours 173 pièces, 59 868 faces et 30 224 sommets ; seuls les dosserets changent (sha256 `d59822e1…` → `0461098e…5be0d`).
 
-**Finitions** (corniche, encadrements, vantaux, vitrages : quatre réglages de plus, trente et un en tout ; 843 pièces aux défauts) : `romanesque_vaulted_finishes_belfry.md`. **Clocher** (tour ouest en option, absente par défaut : six réglages de plus, trente-sept en tout) : même document. Les comptes et mesures ci-dessous sont ceux de l'église sans finitions ni tour, que redonnent les quatre réglages à `non`.
+**Finitions** (corniche, encadrements, vantaux, vitrages : quatre réglages de plus, trente et un en tout ; 843 pièces aux défauts) : `romanesque_vaulted_finishes_belfry.md`. **Clocher** (tour ouest en option, absente par défaut : six réglages de plus, trente-sept en tout) : même document. **Fenêtres, portail et grandes arcades brisés** (trois réglages de plus, quarante en tout, à 0,5 par défaut), **façade poitevine** (un de plus, quarante et un, nue par défaut), **absidioles** (trois de plus, quarante-quatre, absentes par défaut) et **voûtes d'arêtes des bas-côtés** (un de plus, quarante-cinq, demi-berceaux par défaut) : `romanesque_vaulted_extensions.md`. Les comptes et mesures ci-dessous sont ceux de l'église sans finitions ni tour, que redonnent les quatre réglages à `non`.
 
 ## 1. Décisions, motifs, écarts
 
@@ -21,10 +21,10 @@ Le scratchpad n'est pas durable. Aux lots L1 et L2 la grammaire du dépôt a per
 | Appui du berceau | Lit de pose **incliné** : le mur monte de `naissance` (côté nef) à `naissance + 0,5` (côté bas-côté) | Le demi-berceau bute sur un vrai parement ; la ligne `sousToit` du mur se cache derrière lui |
 | Piles | Pile carrée = reste du mur entre arcades ; colonnes engagées sous les doubleaux et au mur extérieur ; dosseret plat au dos de la pile | R [T] : colonnes engagées à Vieux-Parthenay (l. 2037) ; noyau carré cantonné en Poitou |
 | Contreforts | Deux pièces : `roman.boite`, puis glacis en `roman.moulure` | Le relief des pierres ne reconnaît un contrefort que dans une `roman.boite` (`romanesque_stone_relief.cpp:429`) [V] |
-| Baies et arcades | **Plein cintre** | `roman.mur` ne sait que cela. Voir l'écart 1 |
+| Baies et arcades | **Plein cintre** par défaut ; fenêtres, portail et grandes arcades brisés en option (`romanesque_vaulted_extensions.md`, lot A) | Voir l'écart 1 |
 
 **Écarts à la source**
-1. À Vieux-Parthenay l'arc brisé passe aussi aux baies [T], « par pure raison de goût ». Ici seules les voûtes sont brisées, comme à Saint-Eutrope de Saintes [T]. Suite possible : clé `brisure` dans `roman.mur`.
+1. À Vieux-Parthenay l'arc brisé passe aussi aux baies [T], « par pure raison de goût ». Aux défauts, seules les voûtes sont brisées, comme à Saint-Eutrope de Saintes [T] ; `brisureFenetres`, `brisurePortail` et `brisureArcades` brisent les baies.
 2. Pente de 0,72 (35,8°), alors que R donne 18 à 26° pour la tuile : c'est celle qu'imposent le mur à 11,8 m et le faîte à 17,4 m [F]. Sous 0,63, le toit coupe le berceau [M].
 3. Chéneaux, parapets et gargouilles poitevins [T] absents : égout libre.
 4. Comble fermé, donc sans charpente construite.
@@ -266,7 +266,7 @@ Une contrainte que rien ne peut violer seule (une autre la domine) est à signal
 - RV-20 plans décalés pour éviter les faces confondues (§ 3).
 - RV-21 image des voûtes et des arcs développée le long du contour (`deroule`) : les assises y suivent la courbe, à partir de l'arête cachée ; aucun appareil de voûte n'est sourcé.
 
-**Limites du lot** : ni voûte d'arêtes, ni transept, ni coupole de croisée, ni déambulatoire, ni absidioles, ni sculpture de façade ; ni charpente visible ni bandeaux ; corniche, encadrements, vantaux et vitrages sont venus avec les finitions, le clocher ensuite ; pas de colonnes aux demi-piles des bouts ; une seule épaisseur et une seule pente.
+**Limites du lot** : ni voûte d'arêtes (venue ensuite, en option, aux bas-côtés), ni transept, ni coupole de croisée, ni déambulatoire, ni absidioles, ni sculpture de façade ; ni charpente visible ni bandeaux ; corniche, encadrements, vantaux et vitrages sont venus avec les finitions, le clocher ensuite ; pas de colonnes aux demi-piles des bouts ; une seule épaisseur et une seule pente.
 
 **Réserves**
 
@@ -284,15 +284,14 @@ Une contrainte que rien ne peut violer seule (une autre la domine) est à signal
 - conventions RV-10 à RV-21, sans source pour cet édifice ;
 - quatrième copie des `let` et `require` communs aux grammaires romanes ;
 - enveloppe `Parameterized…` écrite une troisième fois ;
-- baies et arcades brisées absentes (`roman.mur`, écart 1) ;
 - script `check_romanesque_vaulted_commands.py` hors CI ;
 - `roman.couronnement` : rares triangles de 5 à 8 µm de haut, dans les trois édifices ;
 - pointillé à la naissance du cul-de-four ;
 - domaine de `Rib projection` (0,5) plus large que ce que V28 admet (0,36).
 
-**Questions à l'utilisateur** : aucune n'est bloquante. À confirmer à la vue de la page : baies en plein cintre plutôt que brisées, pente de 36°.
+**Questions à l'utilisateur** : aucune n'est bloquante. À confirmer à la vue de la page : pente de 36°.
 
-**Suites**, dans l'ordre : `brisure` dans `roman.mur` ; voûte d'arêtes (Saint-Savin).
+**Suite** : `romanesque_vaulted_extensions.md`, dont les voûtes d'arêtes des bas-côtés (Saint-Savin), lot D.
 
 ## 9. Résultat de l'essai
 

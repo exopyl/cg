@@ -470,6 +470,11 @@ TEST (TEST_cgarchi_romanesque_basilica, a_wall_with_arcades_has_the_analytic_vol
 	}
 	EXPECT_NEAR (OuterArea (plain, Matter::Rubble), face, 1e-4);
 	EXPECT_EQ (OuterArea (plain, Matter::Plaster), 0.0);
+	// Jusqu'au dessus du mur : tout le parement en enduit, et le meme maillage que sans la cle.
+	const Model plastered = Wall (kArcades + " sousToit = 8 m\n");
+	EXPECT_EQ (plastered.pieces[0].v, plain.pieces[0].v);
+	EXPECT_NEAR (OuterArea (plastered, Matter::Plaster), face, 1e-4);
+	EXPECT_EQ (OuterArea (plastered, Matter::Rubble), 0.0);
 	// Enduit sous la ligne, moellon au-dessus.
 	EXPECT_NEAR (OuterArea (shared, Matter::Rubble), 20.0, 1e-4);
 	EXPECT_NEAR (OuterArea (shared, Matter::Plaster), face - 20.0, 1e-4);
@@ -495,7 +500,7 @@ TEST (TEST_cgarchi_romanesque_basilica, the_new_wall_keys_name_their_refusals)
 	EXPECT_TRUE (has (message (" sousToit = -1 m\n"), "sousToit < 0"));
 	EXPECT_TRUE (has (message (" sousToit = 5 m\n abside = 0.2 m\n largeurPortail = 2 m\n hauteurPortail = 3 m\n ressauts = 0 1\n ressaut = 0.2 m\n"), "donne avec abside"));
 	EXPECT_EQ (message (" sousToit = 5 m\n abside = 0 m\n"), "");
-	EXPECT_TRUE (has (message (" sousToit = 8 m\n"), "n'est pas sur un bord"));
+	EXPECT_TRUE (has (message (" sousToit = 8.01 m\n"), "n'est pas sur un bord"));
 	EXPECT_TRUE (has (message (kArcades + " sousToit = 4 m\n"), "hors du mur"));   // coupe les arcades
 }
 

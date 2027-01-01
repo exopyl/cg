@@ -31,8 +31,10 @@ struct Choice
 	const char *grammar;   // valeur de la grammaire
 };
 const std::vector<Choice> kYesNo = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kAisleVaults = {{"Half-barrel", "demiBerceaux"}, {"Groin", "aretes"}, {"Groin with ribs", "aretesDoubleaux"}};
 const std::vector<Choice> kBelfries = {{"None", "aucun"}, {"Tower", "tour"}};
 const std::vector<Choice> kSpires = {{"Cone", "cone"}, {"Pyramid roof", "pavillon"}};
+const std::vector<Choice> kFacades = {{"Plain", "nue"}, {"Poitevin", "poitevine"}};
 const std::vector<Choice> kLeaves = {{"Open", "ouverts"}, {"Closed", "fermes"}, {"None", "non"}};
 const std::vector<Choice> kMaterials = {{"Yes", "oui"}, {"No", "non"}, {"Textured", "textures"}};
 
@@ -45,10 +47,13 @@ struct EnumSetting
 	const std::vector<Choice> &choices;
 };
 const std::vector<EnumSetting> kEnums = {
+	{"Aisle vaults", "voutesBasCotes", &S::aisleVaults, kAisleVaults},
+	{"Aisle apses", "absidioles", &S::aisleApses, kYesNo},
 	{"Belfry", "clocher", &S::belfry, kBelfries},
 	{"Spire", "fleche", &S::spire, kSpires},
 	{"Bells", "cloches", &S::bells, kYesNo},
 	{"Cornices", "corniche", &S::cornices, kYesNo},
+	{"Facade", "facade", &S::facade, kFacades},
 	{"Opening surrounds", "encadrements", &S::openingSurrounds, kYesNo},
 	{"Door leaves", "vantaux", &S::doorLeaves, kLeaves},
 	{"Glazing", "vitrages", &S::glazing, kYesNo},
@@ -84,16 +89,21 @@ const std::vector<Vaulted::FloatRange> &Vaulted::FloatRanges ()
 		{"Rib projection", "doubleau", &S::ribProjection, 0.1f, 0.5f},
 		{"Pier width", "pile", &S::pierWidth, 0.6f, 2.5f},
 		{"Arcade springing", "arcade", &S::arcadeSpringing, 2.f, 15.f},
+		{"Arcade pointedness", "brisureArcades", &S::arcadePointedness, 0.5f, 1.f},
 		{"Impost projection", "imposte", &S::impostProjection, 0.f, 0.3f},
 		{"Column diameter", "colonne", &S::columnDiameter, 0.2f, 0.6f},
 		{"Apse diameter", "abside", &S::apseDiameter, 2.f, 9.f},
 		{"Apse height", "hauteurAbside", &S::apseHeight, 2.f, 14.f},
+		{"Aisle apse diameter", "absidiole", &S::aisleApseDiameter, 1.2f, 4.f},
+		{"Aisle apse height", "hauteurAbsidioles", &S::aisleApseHeight, 2.f, 12.f},
 		{"Window width", "fenetre", &S::windowWidth, 0.15f, 2.f},
 		{"Window ratio", "elancement", &S::windowRatio, 1.f, 5.f},
 		{"Window splay", "ebrasement", &S::windowSplay, 1.f, 2.5f},
+		{"Window pointedness", "brisureFenetres", &S::windowPointedness, 0.5f, 1.f},
 		{"Aisle window sill", "appui", &S::aisleWindowSill, 0.5f, 15.f},
 		{"Facade window sill", "appuiFacade", &S::facadeWindowSill, 2.f, 16.f},
 		{"Portal width", "portail", &S::portalWidth, 0.8f, 4.f},
+		{"Portal pointedness", "brisurePortail", &S::portalPointedness, 0.5f, 1.f},
 		{"Buttress projection", "saillie", &S::buttressProjection, 0.f, 1.5f},
 		{"Bell opening width", "baie", &S::bellOpeningWidth, 0.3f, 2.f},
 		{"Belfry width", "largeurClocher", &S::belfryWidth, 0.f, 12.f},
@@ -173,14 +183,16 @@ std::vector<Parameter> Vaulted::GetParameters ()
 	return {
 		real ("Nave width"), real ("Aisle width"), real ("Bay length"), integer ("Bays"),
 		real ("Wall thickness"), real ("Outer wall height"), real ("Roof slope"),
-		real ("Vault springing"), real ("Vault pointedness"), real ("Rib projection"),
-		real ("Pier width"), real ("Arcade springing"), real ("Impost projection"), real ("Column diameter"),
+		real ("Vault springing"), real ("Vault pointedness"), choice ("Aisle vaults"), real ("Rib projection"),
+		real ("Pier width"), real ("Arcade springing"), real ("Arcade pointedness"), real ("Impost projection"), real ("Column diameter"),
 		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"),
-		real ("Window width"), real ("Window ratio"), real ("Window splay"), real ("Aisle window sill"), real ("Facade window sill"),
-		real ("Portal width"), integer ("Portal orders"),
+		choice ("Aisle apses"), real ("Aisle apse diameter"), real ("Aisle apse height"),
+		real ("Window width"), real ("Window ratio"), real ("Window splay"), real ("Window pointedness"),
+		real ("Aisle window sill"), real ("Facade window sill"),
+		real ("Portal width"), integer ("Portal orders"), real ("Portal pointedness"),
 		real ("Buttress projection"),
 		choice ("Belfry"), choice ("Spire"), integer ("Bell openings"), real ("Bell opening width"), real ("Belfry width"), choice ("Bells"),
-		choice ("Cornices"), choice ("Opening surrounds"), choice ("Door leaves"), choice ("Glazing"),
+		choice ("Cornices"), choice ("Facade"), choice ("Opening surrounds"), choice ("Door leaves"), choice ("Glazing"),
 		integer ("Segments"),
 		choice ("Materials"),
 	};

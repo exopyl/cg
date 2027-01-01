@@ -1,4 +1,4 @@
-// Mur perce de baies en plein cintre, droit et courbe (romanesque_wall.h) :
+// Mur perce de baies en plein cintre ou en arc brise, droit et courbe (romanesque_wall.h) :
 // volume ferme, volume analytique, cotes des baies sur chaque parement, refus.
 
 #include <gtest/gtest.h>
@@ -119,6 +119,88 @@ TEST (TEST_cgarchi_romanesque_wall, the_outline_may_slope_through_the_thickness_
 	const rc::Piece g = PieceOf (*rq::StraightWallMesh (gable, Place));
 	EXPECT_EQ (rc::Defect (g), "");
 	EXPECT_NEAR (rc::Volume (g), 0.9 * (48.0 + 5.0 + 4.0 + 0.5) - BayVolume (*gable.door), 2e-5);
+}
+
+// Arc brise : sommets a la meme distance du centre de leur branche, clef au milieu, de la hauteur d'un cercle ; deux contours
+// paralleles sont a la distance voulue, et non homothetiques.
+TEST (TEST_cgarchi_romanesque_wall, a_pointed_arch_has_two_centres_and_parallel_outlines)
+{
+	for (const double b : {0.51, 0.71, 1.0})
+		for (const int n : {2, 8, 24, 64})
+		{
+			SCOPED_TRACE (std::to_string (b) + ", " + std::to_string (n) + " segments");
+			const double half = 0.4, offset = half * (2.0 * b - 1.0), widening = 0.28;
+			EXPECT_NEAR (rq::ArchRise (half, offset), half * std::sqrt (4.0 * b - 1.0), 1e-12);
+			for (const double d : {0.0, widening})
+			{
+				const double radius = half + d + offset;
+				for (int j = 0; j <= n; ++j)
+				{
+					const rq::Point2 p = rq::ArchPoint (half + d, offset, j, n), image = rq::ArchPoint (half + d, offset, n - j, n);
+					EXPECT_NEAR (std::hypot (std::fabs (p[0]) + offset, p[1]), radius, 1e-12);
+					EXPECT_TRUE (p[0] == -image[0] && p[1] == image[1]);
+				}
+				const rq::Point2 key = rq::ArchPoint (half + d, offset, n / 2, n);
+				EXPECT_EQ (key[0], 0.0);
+				EXPECT_NEAR (key[1], std::sqrt (radius * radius - offset * offset), 1e-12);
+				EXPECT_NEAR (rq::ArchPoint (half + d, offset, 0, n)[0], half + d, 1e-12);
+			}
+			EXPECT_GT (rq::ArchRise (half + widening, offset) - rq::ArchRise (half, offset), widening);
+		}
+	for (int j = 0; j <= 24; ++j)   // plein cintre : le demi-cercle, exactement
+		EXPECT_NEAR (std::hypot (rq::ArchPoint (0.4, 0.0, j, 24)[0], rq::ArchPoint (0.4, 0.0, j, 24)[1]), 0.4, 1e-12);
+	EXPECT_EQ (rq::ArchRise (0.4, 0.0), 0.4);
+}
+
+// Mur droit et mur courbe perces de baies brisees : fermes, de la hauteur demandee a la clef, et d'un volume moindre de celui des
+// baies. Entre deux etages, chaque sommet va en ligne droite : la section est quadratique en w.
+TEST (TEST_cgarchi_romanesque_wall, a_wall_pierced_with_pointed_bays_is_closed)
+{
+	const auto section = [] (const rq::ArchedBay &bay, const rq::BayStage &a, const rq::BayStage &b, double t) {
+		std::vector<rq::Point2> c = {{-(a.halfWidth + t * (b.halfWidth - a.halfWidth)), a.sill + t * (b.sill - a.sill)}, {a.halfWidth + t * (b.halfWidth - a.halfWidth), a.sill + t * (b.sill - a.sill)}};
+		for (int j = 0; j <= bay.archSegments; ++j)
+		{
+			const rq::Point2 p = rq::ArchPoint (a.halfWidth, bay.centerOffset, j, bay.archSegments), q = rq::ArchPoint (b.halfWidth, bay.centerOffset, j, bay.archSegments);
+			c.push_back ({p[0] + t * (q[0] - p[0]), bay.springing + p[1] + t * (q[1] - p[1])});
+		}
+		double twice = 0.0;
+		for (std::size_t i = 0; i < c.size (); ++i)
+			twice += c[i][0] * c[(i + 1) % c.size ()][1] - c[(i + 1) % c.size ()][0] * c[i][1];
+		return twice / 2.0;
+	};
+	const auto volume = [&] (const rq::ArchedBay &bay) {
+		double sum = 0.0;
+		for (std::size_t s = 0; s + 1 < bay.stages.size (); ++s)
+			sum += (bay.stages[s + 1].depth - bay.stages[s].depth) / 6.0 *
+			       (section (bay, bay.stages[s], bay.stages[s + 1], 0.0) + 4.0 * section (bay, bay.stages[s], bay.stages[s + 1], 0.5) + section (bay, bay.stages[s], bay.stages[s + 1], 1.0));
+		return sum;
+	};
+	for (const double b : {0.71, 1.0})
+		for (const int n : {2, 8, 24, 64})
+		{
+			SCOPED_TRACE (std::to_string (b) + ", " + std::to_string (n) + " segments");
+			const double w = 2.0 * b - 1.0;
+			rq::StraightWall wall = Rectangle (8.0, 6.0, 0.9);
+			wall.bays.push_back (rq::SplayedWindow (1.5, 3.0, 0.25, 1.2, 1.7, 0.3, 0.9, n, 0.25 * w));
+			wall.bays.push_back (rq::StraightBay (4.0, 4.0, 0.4, 1.6, 0.9, n, 0.4 * w));
+			wall.door = rq::RecessedPortal (4.5, 0.0, 0.75, 3.0, 2, 0.22, 0.9, n, 0.75 * w);
+			EXPECT_NEAR (wall.bays[0].springing + rq::ArchRise (0.25, 0.25 * w), 4.2, 1e-12);
+			EXPECT_NEAR (wall.door->springing + rq::ArchRise (0.75, 0.75 * w), 3.0, 1e-12);
+			const rc::Piece piece = PieceOf (*rq::StraightWallMesh (wall, Place));
+			EXPECT_EQ (rc::Defect (piece), "");
+			// Les faces d'un ebrasement, gauches, sont coupees en triangles : moins de 0,1 l.
+			EXPECT_NEAR (rc::Volume (piece), 8.0 * 6.0 * 0.9 - volume (wall.bays[0]) - volume (wall.bays[1]) - volume (*wall.door), n == 2 ? 2e-3 : 1e-4);
+
+			rq::ApseWall apse;
+			apse.innerRadius = 2.25;
+			apse.outerRadius = 3.15;
+			apse.top = 3.6;
+			for (const double axis : {-0.8, 0.0, 0.8})
+				apse.bays.push_back (rq::SplayedWindow (axis, 1.9, 0.25, 1.2, 1.7, 0.3, apse.outerRadius - apse.innerRadius, n, 0.25 * w));
+			const rc::Piece curved = PieceOf (*rq::ApseWallMesh (apse));
+			EXPECT_EQ (rc::Defect (curved), "");
+			EXPECT_LT (rc::Volume (curved), rc::Volume (PieceOf (*rq::ApseWallMesh ([&] { rq::ApseWall solid = apse; solid.bays.clear (); return solid; }()))) - 3.0 * 0.9 * 0.5 * 0.9);
+		}
 }
 
 // Une ligne partage un parement en deux roles : volume, aires et fermeture.
@@ -312,6 +394,35 @@ TEST (TEST_cgarchi_romanesque_wall, the_apse_wall_is_closed_with_zero_to_five_wi
 		}
 }
 
+// Centre hors de l'axe : le meme mur, translate, au bit pres de la position simple precision.
+TEST (TEST_cgarchi_romanesque_wall, an_apse_wall_may_stand_off_the_axis)
+{
+	rq::ApseWall wall;
+	wall.innerRadius = 1.2;
+	wall.outerRadius = 2.2;
+	wall.top = 6.6;
+	wall.centerX = 12.5;
+	wall.segments = 96;
+	wall.bays.push_back (rq::SplayedWindow (0.3, 3.3, 0.4, 2.4, 1.7, 0.3, wall.outerRadius - wall.innerRadius, 24));
+	const rc::Piece centred = PieceOf (*rq::ApseWallMesh (wall));
+	for (const double y : {-5.05, 5.05})
+	{
+		wall.centerY = y;
+		const rc::Piece moved = PieceOf (*rq::ApseWallMesh (wall));
+		EXPECT_EQ (rc::Defect (moved), "");
+		ASSERT_EQ (moved.v.size (), centred.v.size ());
+		EXPECT_EQ (moved.f, centred.f);
+		for (std::size_t i = 0; i < moved.v.size (); ++i)
+		{
+			EXPECT_NEAR (moved.v[i][0], centred.v[i][0], 1e-6);
+			EXPECT_NEAR (moved.v[i][1], centred.v[i][1] + y, 1e-6);
+			EXPECT_NEAR (moved.v[i][2], centred.v[i][2], 1e-6);
+		}
+	}
+	wall.centerY = std::nan ("");
+	EXPECT_ANY_THROW (rq::ApseWallMesh (wall));
+}
+
 // Les jambages d'une baie d'abside sont paralleles a son axe : largeur du jour sur
 // le parement exterieur, de l'ebrasement sur le parement interieur.
 TEST (TEST_cgarchi_romanesque_wall, an_apse_window_keeps_its_width_on_both_faces)
@@ -362,14 +473,25 @@ TEST (TEST_cgarchi_romanesque_wall, impossible_bays_are_refused_by_name)
 	EXPECT_NE (wallWith ([] (rq::StraightWall &w) { std::reverse (w.outer.begin (), w.outer.end ()); }).find ("sens indirect"), std::string::npos);
 	EXPECT_NE (wallWith ([] (rq::StraightWall &w) { w.outer[2][0] = std::nan (""); }).find ("non fini"), std::string::npos);
 
-	const auto apseWith = [&] (double axis0, double axis1, double sill) {
+	// Arc brise : clef plus haute que la demi-largeur, ecart et nombre de segments refuses par leur nom.
+	EXPECT_EQ (wallWith ([] (rq::StraightWall &w) { w.bays = {rq::StraightBay (2.0, 3.0, 0.5, 0.87, 0.9, 12, 0.5)}; }), "");
+	EXPECT_NE (wallWith ([] (rq::StraightWall &w) { w.bays = {rq::StraightBay (2.0, 3.0, 0.5, 0.86, 0.9, 12, 0.5)}; }).find ("plus large que haute"), std::string::npos);
+	EXPECT_NE (wallWith ([] (rq::StraightWall &w) { w.bays = {rq::StraightBay (2.0, 3.0, 0.5, 1.2, 0.9, 13, 0.5)}; }).find ("nombre impair de segments"), std::string::npos);
+	EXPECT_EQ (wallWith ([] (rq::StraightWall &w) { w.bays = {rq::StraightBay (2.0, 3.0, 0.5, 1.2, 0.9, 13)}; }), "");
+	for (const double offset : {-0.1, std::nan ("")})
+		EXPECT_NE (wallWith ([=] (rq::StraightWall &w) {
+			           w.bays = {rq::StraightBay (2.0, 3.0, 0.5, 1.2, 0.9, 12)};
+			           w.bays[0].centerOffset = offset;
+		           }).find ("ecart des centres"), std::string::npos);
+
+	const auto apseWith = [&] (double axis0, double axis1, double sill, double offset = 0.0) {
 		return RefusalOf ([&] {
 			rq::ApseWall wall;
 			wall.innerRadius = 2.25;
 			wall.outerRadius = 3.15;
 			wall.top = 3.6;
 			for (const double axis : {axis0, axis1})
-				wall.bays.push_back (rq::SplayedWindow (axis, sill, 0.25, 1.2, 1.7, 0.3, wall.outerRadius - wall.innerRadius, 12));
+				wall.bays.push_back (rq::SplayedWindow (axis, sill, 0.25, 1.2, 1.7, 0.3, wall.outerRadius - wall.innerRadius, 12, offset));
 			rq::ApseWallMesh (wall);
 		});
 	};
@@ -378,4 +500,7 @@ TEST (TEST_cgarchi_romanesque_wall, impossible_bays_are_refused_by_name)
 	EXPECT_NE (apseWith (0.0, 1.5, 1.5).find ("en sortent"), std::string::npos);
 	EXPECT_NE (apseWith (-0.5, 0.5, 2.3).find ("plus haute"), std::string::npos);
 	EXPECT_NE (apseWith (-0.5, 0.5, 0.1).find ("plus haute"), std::string::npos);
+	// Arc brise en tiers-point : clef interieure a 1,394 m de l'appui, et non a 1,192 m, naissance et demi-largeur.
+	EXPECT_EQ (apseWith (-0.5, 0.5, 2.15, 0.25), "");
+	EXPECT_NE (apseWith (-0.5, 0.5, 2.3, 0.25).find ("plus haute"), std::string::npos);
 }

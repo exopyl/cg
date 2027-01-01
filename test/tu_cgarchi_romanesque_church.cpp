@@ -2614,6 +2614,13 @@ TEST (TEST_cgarchi_romanesque_church, a_terminal_names_its_refusals)
 	EXPECT_EQ (refusal (stone ("claveau", "abside", shaped ("9", "2.6", "0.3") + inApse)), "");
 	for (const char *radius : {"2.7", "3.5"})
 		EXPECT_NE (refusal (stone ("claveau", "abside", shaped ("9", radius, "0.3") + inApse)).find ("plus large que l'abside"), std::string::npos) << radius;
+	// Arc brise : nombre pair de claveaux, ecart positif.
+	const auto pointed = [&] (const std::string &count, const std::string &offset) { return shaped (count, "0.5", "0.2") + " ecart = " + offset + " m\n"; };
+	EXPECT_EQ (refusal (stone ("claveau", "sud", pointed ("8", "0.3"))), "");
+	EXPECT_EQ (refusal (stone ("claveau", "abside", pointed ("8", "0.3") + inApse)), "");
+	EXPECT_EQ (refusal (stone ("claveau", "sud", pointed ("9", "0"))), "");
+	EXPECT_NE (refusal (stone ("claveau", "sud", pointed ("9", "0.3"))).find ("nombre impair de claveaux"), std::string::npos);
+	EXPECT_NE (refusal (stone ("claveau", "sud", pointed ("8", "-0.3"))).find ("ecart = -0.3"), std::string::npos);
 	EXPECT_NE (refusal (stone ("claveau", "haut", voussoir ("0", "0.015"))).find ("face \"haut\" inconnue"), std::string::npos);
 	EXPECT_NE (refusal (stone ("claveau", "sud", voussoir ("0", "0.015") + inApse)).find ("ne valent que pour l'abside"), std::string::npos);
 	EXPECT_NE (refusal (stone ("claveau", "abside", voussoir ("0", "0.015"))).find ("sans centre, azimut et prise"), std::string::npos);
@@ -2644,6 +2651,8 @@ TEST (TEST_cgarchi_romanesque_church, a_terminal_names_its_refusals)
 	}
 	EXPECT_EQ (refusal (stone ("linteau", "sud", beam ("0.3", "0.3", ""))), "");   // dessus plat
 	EXPECT_EQ (refusal (stone ("tympan", "sud", beam ("0.3", "0.3", arc))), "");
+	EXPECT_EQ (refusal (stone ("archivolte", "sud", roll ("1, 1.2, 1.2, 1") + " ecart = 0.5 m\n")), "");
+	EXPECT_NE (refusal (stone ("archivolte", "sud", roll ("1, 1.2, 1.2, 1") + " ecart = -0.5 m\n")).find ("ecart = -0.5"), std::string::npos);
 	EXPECT_NE (refusal (stone ("archivolte", "sud", roll ("0, 1.2, 1.2, 0"))).find ("section qui touche l'axe"), std::string::npos);
 	for (const char *terminal : {"archivolte", "linteau", "tympan"})
 	{

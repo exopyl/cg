@@ -435,7 +435,7 @@ leur défaut : leurs pages l'appliquent à l'ouverture (`INITIAL`). Les pages ro
 `Romanesque Basilica` (`parameterized_romanesque_basilica.h`, grammaire `romanesque-basilica/v2` ;
 `src/cgarchi/docs/romanesque_basilica_implementation.md`), servie par `basilica.html`, et depuis le 2026-12-31
 `Romanesque Vaulted Church` (`parameterized_romanesque_vaulted.h`, grammaire `romanesque-vaulted/v2` ;
-`src/cgarchi/docs/romanesque_vaulted_implementation.md`), servie par `vaulted.html`, qui pose des intertitres entre ses 37 réglages.
+`src/cgarchi/docs/romanesque_vaulted_implementation.md` et `romanesque_vaulted_extensions.md`), servie par `vaulted.html`, qui pose des intertitres entre ses 45 réglages.
 
 `"gothic"` contient depuis le 2026-12-31 `Gothic Church` (`parameterized_gothic_church.h`, grammaire `gothic-church/v2` ;
 `src/cgarchi/docs/gothic_church_plan.md`), servie par `church_gothic.html`. Ses libellés français, ses deux modèles et les
@@ -457,7 +457,7 @@ Les query strings de capture automatisée sont conservées : `?shape=Torus` sur 
 `?Belfry=1&Bays=5&Materials=1` sur `church.html` (de même),
 `?Bays=7&Nave%20width=10&Materials=1` sur `basilica.html` (de même),
 `?modele=elance&Bays=5&Glazing=0` sur `church_gothic.html` (`modele` : `courant` ou `elance`, appliqué avant les paramètres),
-`?Bays=7&Vault%20pointedness=0.5&Materials=1` sur `vaulted.html` (de même),
+`?Bays=7&Vault%20pointedness=0.5&Window%20pointedness=0.71&Materials=1` sur `vaulted.html` (de même),
 `?shape=Classical%20Column&Order=3` sur `orders.html` (un paramètre ENUM se donne par son indice :
 `Order` 0 à 4 = toscan, dorique, ionique, corinthien, composite). Les paramètres sont
 maintenant appliqués **avant** le premier rendu (`setShape(..., {deepLink:true})`), au lieu de

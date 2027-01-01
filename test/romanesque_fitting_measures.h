@@ -38,7 +38,7 @@ inline void ExpectDoors (const Model &m, const Portal &portal, Pose pose)
 {
 	const double half = portal.passage.width / 2.0, inner = portal.mouth.foot[0] + m.values.at ("epaisseur"), w = half - 0.013, clear = 2e-5;
 	const bool lintel = DecorCount (m.pieces, kLintel) > 0;
-	const double springing = portal.passage.height - half, high = lintel ? springing - 0.01 : springing, head = lintel ? high : portal.passage.height - 0.01;
+	const double springing = portal.passage.Springing (), rise = portal.passage.Rise (), offset = portal.passage.offset, high = lintel ? springing - 0.01 : springing, head = lintel ? high : springing + portal.passage.Rise (-0.01);
 	const auto frame = [&] (const V3 &p) {
 		const double y = std::fabs (p[1]);
 		return pose == Pose::Closed ? V3 {half - 0.01 - y, p[0] - inner + 0.079, p[2]} : pose == Pose::Folded ? V3 {y - half - 0.03, inner + 0.119 - p[0], p[2]}
@@ -71,7 +71,7 @@ inline void ExpectDoors (const Model &m, const Portal &portal, Pose pose)
 				EXPECT_GT (v[1] * side, 0.0) << "un vantail de chaque cote de l'axe";
 				// Les planches s'arretent a 0,01 m du cintre, leurs languettes a 0,013 m, les traverses a 0,04 m.
 				if (timber && q[2] > springing)
-					EXPECT_LT (std::hypot (q[0] - half + 0.01, q[2] - springing), half - (planed (m.pieces[i]) ? 0.01 : 0.04) + clear);
+					EXPECT_LT (std::hypot (half - 0.01 - q[0] + offset, q[2] - springing), half + offset - (planed (m.pieces[i]) ? 0.01 : 0.04) + clear);
 			}
 			if (timber && b.hi[0] - b.lo[0] < 0.012)
 				tongues.push_back (b);
@@ -122,8 +122,8 @@ inline void ExpectDoors (const Model &m, const Portal &portal, Pose pose)
 			EXPECT_NEAR (t.hi[1], 0.085, clear);
 			EXPECT_NEAR (t.hi[0], w - 0.03, clear);
 			const double at = i < rails     ? 0.2 + (high - 0.4) * static_cast<double> (i) / static_cast<double> (rails - 1)
-			                  : arched == 1 ? springing + 0.45 * half
-			                                : springing + half * (0.05 + 0.35 * static_cast<double> (i - rails + 1));
+			                  : arched == 1 ? springing + 0.45 * rise
+			                                : springing + rise * (0.05 + 0.35 * static_cast<double> (i - rails + 1));
 			EXPECT_NEAR (t.lo[2], at - 0.07, clear);
 			EXPECT_NEAR (t.hi[2], at + 0.07, clear);
 			if (i < rails)
@@ -325,19 +325,19 @@ inline std::size_t ExpectGlazing (const Model &m, const std::vector<Opening> &op
 		EXPECT_NEAR (glass[0].lo[1], depth, clear);
 		EXPECT_NEAR (glass[0].hi[1], depth + 0.01, clear);
 		EXPECT_NEAR (glass[0].lo[2], -0.02, clear);
-		EXPECT_NEAR (glass[0].hi[2], o.height + 0.02, clear);
+		EXPECT_NEAR (glass[0].hi[2], o.Springing () + o.Rise (0.02), clear);
 		const auto count = static_cast<std::size_t> (std::max (1.0, std::round (o.height / 0.5) - 1.0));
 		EXPECT_EQ (bars.size (), count) << o.height;
 		for (std::size_t k = 0; k < std::min (bars.size (), count); ++k)
 		{
-			const double at = o.height * static_cast<double> (k + 1) / static_cast<double> (count + 1), above = std::max (0.0, at - 0.015 - o.height + o.width / 2.0);
+			const double at = o.height * static_cast<double> (k + 1) / static_cast<double> (count + 1), above = std::max (0.0, at - 0.015 - o.Springing ());
 			EXPECT_NEAR ((bars[k].lo[2] + bars[k].hi[2]) / 2.0, at, clear);
 			EXPECT_NEAR (bars[k].hi[2] - bars[k].lo[2], 0.03, clear);
 			EXPECT_NEAR (bars[k].lo[1], depth - 0.012, clear);
 			EXPECT_NEAR (bars[k].hi[1], depth + 0.003, clear);
 			// Sous le cintre, les bouts suivent ses facettes : a 2 cm pres.
-			const double reach = o.width / 2.0 + 0.04;
-			EXPECT_NEAR (bars[k].hi[0] - bars[k].lo[0], 2.0 * std::sqrt (std::max (0.0, reach * reach - above * above)), above > 0.0 ? 2e-2 : clear);
+			const double reach = o.width / 2.0 + o.offset + 0.04;
+			EXPECT_NEAR (bars[k].hi[0] - bars[k].lo[0], 2.0 * (std::sqrt (std::max (0.0, reach * reach - above * above)) - o.offset), above > 0.0 ? 2e-2 : clear);
 		}
 		EXPECT_EQ (uprights.size (), o.width > 1.0 + 1e-6 ? 1u : 0u) << o.width;
 		for (const Bounds &u : uprights)
@@ -366,31 +366,42 @@ inline std::size_t ApseGlass (const Model &m)
 	return count;
 }
 
-// Vitrages de l'abside, tous ou aucun (RM-59), juges sur le mur courbe : les bouts des barlotieres, scellees de 0,04 m et posees dans la
+// Vitrages de chaque abside, tous ou aucun (RM-59), juges sur le mur courbe : les bouts des barlotieres, scellees de 0,04 m et posees dans la
 // fenetre, vitree ou non, y sont a 0,015 m au moins de son parement exterieur si elle l'est, a moins de 0,05 m sinon.
 inline void ExpectApseGlazing (const Model &m, const std::vector<Opening> &openings)
 {
-	double east = -1e9;
 	std::vector<Facet> wall;
 	std::size_t first = 0;
 	for (const Piece &p : m.pieces)
 	{
-		if (p.terminal == "roman.mur")
-			east = std::max (east, BoundsOf (p).hi[0]);
 		if (p.terminal == "roman.abside")
 			wall.insert (wall.end (), m.facets.begin () + static_cast<std::ptrdiff_t> (first), m.facets.begin () + static_cast<std::ptrdiff_t> (first + p.f.size ()));
 		first += p.f.size ();
 	}
 	const UpRay solid (wall);
-	const std::size_t glass = ApseGlass (m);
-	std::size_t windows = 0;
+	// Verres et fenetres de chaque abside.
+	std::map<int, std::array<std::size_t, 2>> apses;
+	std::size_t all = 0;
+	const auto glazed = [&] (const Opening &o) {
+		for (std::size_t i = 0; i < m.pieces.size (); ++i)
+			if (m.matters[i].front () == Matter::Glass)
+			{
+				const Bounds b = BoundsOf (m.pieces[i]);
+				if (std::hypot ((b.lo[0] + b.hi[0]) / 2.0 - o.foot[0], (b.lo[1] + b.hi[1]) / 2.0 - o.foot[1]) < 0.3 * m.values.at ("epaisseur") + 0.05)
+					return true;
+			}
+		return false;
+	};
 	for (const Opening &o : openings)
 	{
-		if (o.foot[0] < east + 1e-3)
+		if (o.apse < 0)
 			continue;
-		++windows;
+		const std::size_t glass = glazed (o) ? 1 : 0;
+		apses[o.apse][0] += glass;
+		++apses[o.apse][1];
+		all += glass;
 		const auto inside = [&] (double margin) {
-			const double depth = 0.3 * m.values.at ("epaisseur") - 0.032 - margin, z = (o.height - o.width / 2.0) / 2.0;
+			const double depth = 0.3 * m.values.at ("epaisseur") - 0.032 - margin, z = o.Springing () / 2.0;
 			for (const double side : {-1.0, 1.0})
 			{
 				const double u = side * (o.width / 2.0 + 0.04);
@@ -404,7 +415,9 @@ inline void ExpectApseGlazing (const Model &m, const std::vector<Opening> &openi
 		else
 			EXPECT_FALSE (inside (0.05)) << "vitrage de l'abside omis sans raison";
 	}
-	EXPECT_TRUE (glass == 0 || glass == windows) << glass << " vitrages, " << windows << " fenetres";
+	EXPECT_EQ (all, ApseGlass (m)) << "verre hors des fenetres";
+	for (const auto &[apse, counts] : apses)
+		EXPECT_TRUE (counts[0] == 0 || counts[0] == counts[1]) << "abside " << apse << " : " << counts[0] << " vitrages, " << counts[1] << " fenetres";
 }
 
 } // namespace romanesque_checks

@@ -124,6 +124,22 @@ Point2 UnitArch (int j, int n)
 	return {std::cos (kPi * j / n), std::sin (kPi * j / n)};
 }
 
+// Le meme point d'un arc brise ; n pair.
+Point2 PointedArch (double halfWidth, double centerOffset, int j, int n)
+{
+	if (2 * j > n)
+	{
+		const Point2 p = PointedArch (halfWidth, centerOffset, n - j, n);
+		return {-p[0], p[1]};
+	}
+	if (j == 0)
+		return {halfWidth, 0.0};
+	if (2 * j == n)
+		return {0.0, ArchRise (halfWidth, centerOffset)};
+	const double radius = halfWidth + centerOffset, angle = std::acos (centerOffset / radius) * (2.0 * j / n);
+	return {radius * std::cos (angle) - centerOffset, radius * std::sin (angle)};
+}
+
 // Contour ferme direct d'un etage, axe a u = 0 : appui de gauche a droite (ses
 // deux coins, ou un sommet sous chaque sommet du cintre), puis cintre de droite
 // a gauche.
@@ -132,11 +148,11 @@ Loop StageContour (const ArchedBay &bay, const BayStage &s, bool sillUnderArch)
 	const int n = bay.archSegments;
 	Loop c;
 	for (int j = n; j >= 0; j -= sillUnderArch ? 1 : n)
-		c.push_back ({s.halfWidth * UnitArch (j, n)[0], s.sill});
+		c.push_back ({ArchPoint (s.halfWidth, bay.centerOffset, j, n)[0], s.sill});
 	for (int j = 0; j <= n; ++j)
 	{
-		const Point2 p = UnitArch (j, n);
-		c.push_back ({s.halfWidth * p[0], bay.springing + s.halfWidth * p[1]});
+		const Point2 p = ArchPoint (s.halfWidth, bay.centerOffset, j, n);
+		c.push_back ({p[0], bay.springing + p[1]});
 	}
 	return c;
 }
@@ -145,6 +161,10 @@ void RequireBay (const ArchedBay &bay, double thickness)
 {
 	if (!std::isfinite (bay.axis) || !std::isfinite (bay.springing) || bay.archSegments < 2 || bay.stages.size () < 2)
 		Refuse ("baie mal definie");
+	if (!std::isfinite (bay.centerOffset) || bay.centerOffset < 0.0)
+		Refuse ("ecart des centres d'un arc brise < 0 ou non fini");
+	if (bay.centerOffset > 0.0 && bay.archSegments % 2 != 0)
+		Refuse ("arc brise a nombre impair de segments");
 	for (std::size_t i = 0; i < bay.stages.size (); ++i)
 	{
 		const BayStage &s = bay.stages[i];
@@ -460,35 +480,52 @@ Loop Shifted (Loop loop, double du)
 
 } // namespace
 
+double ArchRise (double halfWidth, double centerOffset)
+{
+	return centerOffset == 0.0 ? halfWidth : std::sqrt (halfWidth * (halfWidth + 2.0 * centerOffset));
+}
+
+Point2 ArchPoint (double halfWidth, double centerOffset, int j, int segments)
+{
+	if (centerOffset != 0.0)
+		return PointedArch (halfWidth, centerOffset, j, segments);
+	const Point2 p = UnitArch (j, segments);
+	return {halfWidth * p[0], halfWidth * p[1]};
+}
+
 ArchedBay SplayedWindow (double axis, double sill, double halfWidth, double height, double splay, double reveal,
-                         double thickness, int archSegments)
+                         double thickness, int archSegments, double centerOffset)
 {
 	const double widening = halfWidth * (splay - 1.0);
 	ArchedBay bay;
 	bay.axis = axis;
-	bay.springing = sill + height - halfWidth;
+	bay.springing = sill + height - ArchRise (halfWidth, centerOffset);
 	bay.archSegments = archSegments;
+	bay.centerOffset = centerOffset;
 	bay.stages = {{0.0, halfWidth, sill}, {reveal * thickness, halfWidth, sill}, {thickness, halfWidth + widening, sill - widening}};
 	return bay;
 }
 
-ArchedBay StraightBay (double axis, double sill, double halfWidth, double height, double thickness, int archSegments)
+ArchedBay StraightBay (double axis, double sill, double halfWidth, double height, double thickness, int archSegments,
+                       double centerOffset)
 {
 	ArchedBay bay;
 	bay.axis = axis;
-	bay.springing = sill + height - halfWidth;
+	bay.springing = sill + height - ArchRise (halfWidth, centerOffset);
 	bay.archSegments = archSegments;
+	bay.centerOffset = centerOffset;
 	bay.stages = {{0.0, halfWidth, sill}, {thickness, halfWidth, sill}};
 	return bay;
 }
 
 ArchedBay RecessedPortal (double axis, double foot, double halfWidth, double height, int orders, double step,
-                          double thickness, int archSegments)
+                          double thickness, int archSegments, double centerOffset)
 {
 	ArchedBay bay;
 	bay.axis = axis;
-	bay.springing = foot + height - halfWidth;
+	bay.springing = foot + height - ArchRise (halfWidth, centerOffset);
 	bay.archSegments = archSegments;
+	bay.centerOffset = centerOffset;
 	for (int i = 0; i < orders; ++i)
 	{
 		const double r = halfWidth + (orders - i) * step;
@@ -690,7 +727,7 @@ std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall, std::vector<WallFace> 
 {
 	if (!(wall.innerRadius > 0.0) || !(wall.outerRadius > wall.innerRadius) || !std::isfinite (wall.outerRadius))
 		Refuse ("rayons de l'abside mal definis");
-	if (!(wall.top > wall.foot) || !std::isfinite (wall.top) || !std::isfinite (wall.foot) || !std::isfinite (wall.centerX))
+	if (!(wall.top > wall.foot) || !std::isfinite (wall.top) || !std::isfinite (wall.foot) || !std::isfinite (wall.centerX) || !std::isfinite (wall.centerY))
 		Refuse ("hauteur du mur de l'abside <= 0");
 	if (wall.segments < 8 || wall.segments % 8 != 0)
 		Refuse ("segments de l'abside : multiple de 8 attendu");
@@ -705,7 +742,7 @@ std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall, std::vector<WallFace> 
 	std::sort (bays.begin (), bays.end (), [] (const ArchedBay &a, const ArchedBay &b) { return a.axis < b.axis; });
 
 	const auto place = [&] (double theta, double z, double r) {
-		return Point3 {wall.centerX + r * std::cos (theta), r * std::sin (theta), z};
+		return Point3 {wall.centerX + r * std::cos (theta), wall.centerY + r * std::sin (theta), z};
 	};
 	Solid solid;
 	std::vector<std::vector<Indices>> rings;
@@ -752,12 +789,12 @@ std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall, std::vector<WallFace> 
 			const double left = b == 0 ? -kPi / 2.0 : spans.back ()[1];
 			if (!((bays[b].axis - reach - left) * r >= kMinGap) || !((kPi / 2.0 - bays[b].axis - reach) * r >= kMinGap))
 				Refuse ("baies de l'abside qui se touchent ou en sortent, parement " + name);
-			if (!(s.sill - wall.foot >= kMinGap) || !(wall.top - bays[b].springing - s.halfWidth >= kMinGap))
+			if (!(s.sill - wall.foot >= kMinGap) || !(wall.top - bays[b].springing - ArchRise (s.halfWidth, bays[b].centerOffset) >= kMinGap))
 				Refuse ("baie plus haute que le mur de l'abside, parement " + name);
 			spans.push_back ({bays[b].axis - reach, bays[b].axis + reach});
 			const int n = bays[b].archSegments;
 			for (int c = 0; c <= n; ++c)
-				cuts.push_back ({bays[b].axis + std::asin (s.halfWidth * UnitArch (n - c, n)[0] / r), false, b,
+				cuts.push_back ({bays[b].axis + std::asin (ArchPoint (s.halfWidth, bays[b].centerOffset, n - c, n)[0] / r), false, b,
 				                 static_cast<std::size_t> (c)});
 		}
 		for (int k = 0; k <= half; ++k)
@@ -814,7 +851,9 @@ std::unique_ptr<Mesh> ApseWallMesh (const ApseWall &wall, std::vector<WallFace> 
 			Reverse (face);
 		solid.Append (face);
 		solid.Mark (outer ? WallFace::Outer : WallFace::Inner);
-		solid.Unfold (CylinderUv {wall.centerX, r, outer ? 1 : -1});
+		CylinderUv facing {wall.centerX, r, outer ? 1 : -1};
+		facing.centerY = wall.centerY;
+		solid.Unfold (facing);
 		return edge;
 	};
 	const Edge front = buildFace (wall.outerRadius, true), back = buildFace (wall.innerRadius, false);

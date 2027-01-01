@@ -17,6 +17,7 @@
 #include <cgarchi/classical_greek_prism_detail.h>
 #include <cgarchi/classical_mesh.h>
 #include <cgarchi/classical_revolve.h>
+#include <cgarchi/romanesque_groin_vault.h>
 #include <cgarchi/romanesque_wall.h>
 
 #include "mesh.h"
@@ -128,6 +129,40 @@ bool Group (const TerminalCall &call, std::initializer_list<const char *> keys)
 	return given != 0;
 }
 
+// Ecart du centre d'une branche d'arc a l'axe de sa baie (ArchedBay::centerOffset), argument facultatif `key` ; 0 : plein cintre.
+double CenterOffset (const TerminalCall &call, const char *key)
+{
+	const double c = Given (call, key) ? Value (call, key) : 0.0;
+	if (c < 0.0)
+		Refuse (call, std::string (key) + " = " + std::to_string (c) + " < 0");
+	return c;
+}
+
+// Le meme, d'un groupe de baies donne ou non : refuse sans lui.
+double GroupOffset (const TerminalCall &call, const char *key, bool given)
+{
+	if (!given && Given (call, key))
+		Refuse (call, std::string (key) + " donne sans ses baies");
+	return CenterOffset (call, key);
+}
+
+// Ordonnee de l'axe d'un chevet, argument facultatif `centreY` ; 0 : dans l'axe de la nef.
+double CentreY (const TerminalCall &call)
+{
+	return Given (call, "centreY") ? Value (call, "centreY") : 0.0;
+}
+
+// Deplace `mesh`, tourne autour de l'axe (0, 0), autour de (x, y).
+void MoveAxis (Mesh &mesh, double x, double y)
+{
+	for (unsigned v = 0; v < mesh.GetNVertices (); ++v)
+	{
+		float p[3];
+		mesh.GetVertex (v, p);
+		mesh.SetVertex (v, static_cast<float> (p[0] + x), static_cast<float> (p[1] + y), p[2]);
+	}
+}
+
 // Argument positionnel `rank` : un nom de matiere.
 Matter MatterArgument (const TerminalCall &call, std::size_t rank)
 {
@@ -209,7 +244,9 @@ void DoWall (const TerminalCall &call, PieceOutput &out)
 	wall.inner = Given (call, "contourInterieur") ? Points (call, "contourInterieur") : wall.outer;
 	wall.thickness = Positive (call, "epaisseur");
 	const int arch = Segments (call) / 4;
-	if (Group (call, {"fenetres", "largeurFenetre", "hauteurFenetre", "ebrasement", "tableau"}))
+	const bool windowed = Group (call, {"fenetres", "largeurFenetre", "hauteurFenetre", "ebrasement", "tableau"});
+	const double windowOffset = GroupOffset (call, "ecartFenetres", windowed);
+	if (windowed)
 	{
 		std::vector<Point2> windows = Points (call, "fenetres");
 		if (Given (call, "nombreFenetres"))
@@ -217,23 +254,25 @@ void DoWall (const TerminalCall &call, PieceOutput &out)
 		for (const Point2 &p : windows)
 			wall.bays.push_back (romanesque::SplayedWindow (p[0], p[1], Positive (call, "largeurFenetre") / 2.0,
 			                                                Positive (call, "hauteurFenetre"), Positive (call, "ebrasement"),
-			                                                Positive (call, "tableau"), wall.thickness, arch));
+			                                                Positive (call, "tableau"), wall.thickness, arch, windowOffset));
 	}
-	const auto straightBays = [&] (const char *points, const char *width, const char *height) {
+	const auto straightBays = [&] (const char *points, const char *width, const char *height, double offset) {
 		if (Group (call, {points, width, height}))
 			for (const Point2 &p : Points (call, points))
 				wall.bays.push_back (romanesque::StraightBay (p[0], p[1], Positive (call, width) / 2.0, Positive (call, height),
-				                                              wall.thickness, arch));
+				                                              wall.thickness, arch, offset));
 	};
-	straightBays ("cloches", "largeurCloche", "hauteurCloche");
-	straightBays ("arcades", "largeurArcade", "hauteurArcade");
-	if (Group (call, {"largeurPortail", "hauteurPortail", "ressauts", "ressaut"}))
+	straightBays ("cloches", "largeurCloche", "hauteurCloche", 0.0);
+	straightBays ("arcades", "largeurArcade", "hauteurArcade", GroupOffset (call, "ecartArcades", Given (call, "arcades")));
+	const bool doored = Group (call, {"largeurPortail", "hauteurPortail", "ressauts", "ressaut"});
+	const double doorOffset = GroupOffset (call, "ecartPortail", doored);
+	if (doored)
 	{
 		if (wall.outer.empty ())
 			Refuse (call, "contour vide");
 		wall.door = romanesque::RecessedPortal (0.0, wall.outer[0][1], Positive (call, "largeurPortail") / 2.0,
 		                                        Positive (call, "hauteurPortail"), Count (call, "ressauts", 0, kMaxCount),
-		                                        Positive (call, "ressaut"), wall.thickness, arch);
+		                                        Positive (call, "ressaut"), wall.thickness, arch, doorOffset);
 	}
 	if (Given (call, "abside"))
 	{
@@ -267,8 +306,9 @@ void DoWall (const TerminalCall &call, PieceOutput &out)
 		{
 			if (wall.outer.size () < 3)
 				Refuse (call, "contour de moins de 3 sommets");
-			// La partie basse porte le sommet 0 du contour : elle est `outer`.
-			wall.outerInset = {{wall.outer[0][0], height}, {wall.outer[1][0], height}};
+			// La partie basse porte le sommet 0 du contour : elle est `outer`. Au dessus du mur, elle est tout le parement.
+			if (!std::all_of (wall.outer.begin () + 2, wall.outer.end (), [height] (const Point2 &p) { return std::fabs (p[1] - height) < 1e-6; }))
+				wall.outerInset = {{wall.outer[0][0], height}, {wall.outer[1][0], height}};
 			outer = Matter::Plaster;
 			inset = Matter::Rubble;
 		}
@@ -289,6 +329,7 @@ void DoApse (const TerminalCall &call, PieceOutput &out)
 	wall.outerRadius = wall.innerRadius + thickness;
 	wall.top = Positive (call, "hauteur");
 	wall.centerX = Value (call, "centre");
+	wall.centerY = CentreY (call);
 	wall.segments = Segments (call);
 	const int windows = Count (call, "fenetres", 0, kMaxCount);
 	for (int k = 0; k < windows; ++k)
@@ -297,7 +338,7 @@ void DoApse (const TerminalCall &call, PieceOutput &out)
 		wall.bays.push_back (romanesque::SplayedWindow (axis, Value (call, "appui"), Positive (call, "largeurFenetre") / 2.0,
 		                                                Positive (call, "hauteurFenetre"), Positive (call, "ebrasement"),
 		                                                Positive (call, "tableau"), wall.outerRadius - wall.innerRadius,
-		                                                wall.segments / 4));
+		                                                wall.segments / 4, CenterOffset (call, "ecartFenetres")));
 	}
 	std::vector<romanesque::WallFace> faces;
 	romanesque::UvMap uv;
@@ -319,7 +360,7 @@ void DoCrown (const TerminalCall &call, PieceOutput &out)
 	const double slope = Positive (call, "pente");
 	const double overhang = Positive (call, "debord");
 	const double tile = Positive (call, "tuile");
-	const double centre = Value (call, "centre");
+	const double centre = Value (call, "centre"), centreY = CentreY (call);
 	const int segments = Segments (call);
 	const auto roof = [&] (double r) { return apex - slope * r; };
 	if (!(roof (outer) - tile > springing))
@@ -347,12 +388,7 @@ void DoCrown (const TerminalCall &call, PieceOutput &out)
 	options.sector = classical::RevolveSector {-kPi / 2.0, kPi / 2.0};
 	romanesque::UvMap uv;
 	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return classical::RevolveSection (section, options, &uv.ofFace); });
-	for (unsigned v = 0; v < mesh->GetNVertices (); ++v)
-	{
-		float p[3];
-		mesh->GetVertex (v, p);
-		mesh->SetVertex (v, static_cast<float> (p[0] + centre), p[1], p[2]);
-	}
+	MoveAxis (*mesh, centre, centreY);
 	// La section est directe : RevolveSection rend les bandes de ses aretes dans
 	// l'ordre, puis les abouts.
 	edges.resize (section.size (), Matter::Plaster);
@@ -366,12 +402,14 @@ void DoCrown (const TerminalCall &call, PieceOutput &out)
 	matters.resize (mesh->GetNFaces (), Matter::Rubble);
 
 	// Surface de chaque arete, puis des abouts, dans le plan du pignon.
-	romanesque::ConeUv pan = romanesque::TiledCone (centre, outer + overhang, slope, sectors, 1), underside = pan, eaves = pan;
+	romanesque::ConeUv pan = romanesque::TiledCone (centre, outer + overhang, slope, sectors, 1);
+	pan.centerY = centreY;
+	romanesque::ConeUv underside = pan, eaves = pan;
 	underside.side = -1;
 	eaves.run = 0.0;
 	eaves.rise = 1.0;
-	uv.surfaces = {romanesque::PlaneUv {{0.0, 0.0, -1.0}}, romanesque::CylinderUv {centre, outer, 1}, underside, eaves, pan};
-	uv.surfaces.resize (section.size (), romanesque::DomeUv {centre, springing, inner});
+	uv.surfaces = {romanesque::PlaneUv {{0.0, 0.0, -1.0}}, romanesque::CylinderUv {centre, outer, 1, 0.0, 1.0, centreY}, underside, eaves, pan};
+	uv.surfaces.resize (section.size (), romanesque::DomeUv {centre, springing, inner, centreY});
 	uv.surfaces.emplace_back (romanesque::PlaneUv {{-1.0, 0.0, 0.0}});
 	out.Piece (*mesh, RomanPiece {std::move (matters), std::move (uv)});
 }
@@ -411,6 +449,30 @@ void DoPrism (const TerminalCall &call, PieceOutput &out)
 	romanesque::UvMap uv = romanesque::PlanarUv (*mesh, PrismNormals (section, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}));
 	if (Given (call, "deroule") && Count (call, "deroule", 0, 1) == 1)
 		UnrollSides (*mesh, uv);
+	Uniform (out, *mesh, matter, std::move (uv));
+}
+
+void DoGroinVault (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	romanesque::GroinVault vault;
+	vault.start = Value (call, "debut");
+	vault.end = Value (call, "fin");
+	vault.axis = Value (call, "axe");
+	vault.halfSpan = Positive (call, "demiLargeur");
+	vault.springing = Value (call, "naissance");
+	vault.thickness = Positive (call, "epaisseur");
+	vault.embed = Positive (call, "prise");
+	vault.segments = Segments (call);
+	for (const Point2 &p : Points (call, "lunettes"))
+	{
+		if (p[1] != 0.0)
+			Refuse (call, "lunettes : h non nul (lunette surhaussee)");
+		vault.lunettes.push_back (p[0]);
+	}
+	const Matter matter = MatterArgument (call, 0);
+	romanesque::UvMap uv;
+	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return romanesque::GroinVaultMesh (vault, &uv); });
 	Uniform (out, *mesh, matter, std::move (uv));
 }
 
@@ -531,7 +593,7 @@ void DoCorbel (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
 	const double azimuth = Value (call, "azimut") * (kPi / 180.0), half = Positive (call, "largeur") / 2.0;
-	const MouldingRun run {-half, half, 0, 0, {Value (call, "centre"), 0.0, 0.0},
+	const MouldingRun run {-half, half, 0, 0, {Value (call, "centre"), CentreY (call), 0.0},
 	                       {std::sin (azimuth), -std::cos (azimuth), 0.0}, {std::cos (azimuth), std::sin (azimuth), 0.0}};
 	EmitMoulding (call, out, Points (call, "section"), run, MatterArgument (call, 0));
 }
@@ -557,7 +619,7 @@ void DoRing (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
 	std::vector<Point2> section = Points (call, "section");
-	const double centre = Value (call, "centre");
+	const double centre = Value (call, "centre"), centreY = CentreY (call);
 	const Matter matter = MatterArgument (call, 0);
 	double area = 0.0;
 	for (std::size_t i = 0; i < section.size (); ++i)
@@ -574,13 +636,8 @@ void DoRing (const TerminalCall &call, PieceOutput &out)
 	options.sector = classical::RevolveSector {-kPi / 2.0, kPi / 2.0};
 	romanesque::UvMap uv;
 	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return classical::RevolveSection (section, options, &uv.ofFace); });
-	for (unsigned v = 0; v < mesh->GetNVertices (); ++v)
-	{
-		float p[3];
-		mesh->GetVertex (v, p);
-		mesh->SetVertex (v, static_cast<float> (p[0] + centre), p[1], p[2]);
-	}
-	uv.surfaces = RevolvedSurfaces (section, centre, 0.0);
+	MoveAxis (*mesh, centre, centreY);
+	uv.surfaces = RevolvedSurfaces (section, centre, centreY);
 	uv.surfaces.emplace_back (romanesque::PlaneUv {{-1.0, 0.0, 0.0}});
 	Uniform (out, *mesh, matter, std::move (uv));
 }
@@ -592,7 +649,7 @@ struct StoneSeat
 	std::function<Point3 (double, double, double)> place;
 	double back = 0.0;      // d du dos
 	double release = 0.0;   // recul du dos, hors du jour de la baie
-	std::optional<std::array<double, 2>> cylinder;   // axe et rayon du parement
+	std::optional<romanesque::CylinderUv> cylinder;  // parement de l'abside, vu de dehors
 };
 
 // Dans l'abside, le dos entre dans le mur, dont les facettes passent sous le cylindre ; il recule du
@@ -610,19 +667,19 @@ StoneSeat SeatOf (const TerminalCall &call, const std::string &face)
 	{
 		if (!Group (call, {"centre", "azimut", "prise"}))
 			Refuse (call, "abside sans centre, azimut et prise");
-		const double centre = Value (call, "centre"), azimuth = Value (call, "azimut") * (kPi / 180.0);
+		const double centre = Value (call, "centre"), centreY = CentreY (call), azimuth = Value (call, "azimut") * (kPi / 180.0);
 		seat.back = -Positive (call, "prise");
 		if (!(at + seat.back > 0.0))
 			Refuse (call, "prise plus grande que le rayon");
 		seat.release = kStoneRelease;
-		seat.cylinder = {centre, at};
+		seat.cylinder = romanesque::CylinderUv {centre, at, 1, 0.0, 1.0, centreY};
 		seat.place = [=] (double u, double z, double d) {
 			const double r = at + d, angle = azimuth + std::asin (std::clamp (u / r, -1.0, 1.0));
-			return Point3 {centre + r * std::cos (angle), r * std::sin (angle), z};
+			return Point3 {centre + r * std::cos (angle), centreY + r * std::sin (angle), z};
 		};
 	}
-	else if (Given (call, "centre") || Given (call, "azimut") || Given (call, "prise"))
-		Refuse (call, "centre, azimut et prise ne valent que pour l'abside");
+	else if (Given (call, "centre") || Given (call, "centreY") || Given (call, "azimut") || Given (call, "prise"))
+		Refuse (call, "centre, centreY, azimut et prise ne valent que pour l'abside");
 	else if (face == "nord" || face == "sud")
 		seat.place = [at, side = face == "nord" ? 1.0 : -1.0] (double u, double z, double d) { return Point3 {u, at + side * d, z}; };
 	else if (face == "est" || face == "ouest")
@@ -689,7 +746,12 @@ void EmitStone (PieceOutput &out, const StoneSeat &seat, const std::vector<Point
 	const double sign = turned ? -1.0 : 1.0;
 	const auto flat = [] (Point3 m, double s) { return romanesque::PlaneUv {{s * m[0], s * m[1], s * m[2]}}; };
 	const auto skin = [&] (double d, int side) {
-		return seat.cylinder ? romanesque::UvSurface {romanesque::CylinderUv {(*seat.cylinder)[0], (*seat.cylinder)[1] + d, side}} : romanesque::UvSurface {flat (facing, sign * side)};
+		if (!seat.cylinder)
+			return romanesque::UvSurface {flat (facing, sign * side)};
+		romanesque::CylinderUv round = *seat.cylinder;
+		round.radius += d;
+		round.side = side;
+		return romanesque::UvSurface {round};
 	};
 	cover (0, turned, surface (skin (relief, 1)));
 	cover (n, !turned, surface (skin (seat.back, -1)));
@@ -708,6 +770,65 @@ void EmitStone (PieceOutput &out, const StoneSeat &seat, const std::vector<Point
 	Uniform (out, *classical::MakeTriangleMesh (positions, triangles), matter, std::move (uv), std::move (lift));
 }
 
+// Distance sous laquelle un sommet du cintre et un joint se confondent.
+constexpr double kVoussoirSnap = 2e-3;   // m
+
+// Arc brise : chaque branche a la moitie des pierres, egales a l'intrados, aux flancs diriges vers le centre de leur
+// branche ; le joint de la clef est vertical. Calcul sur la branche de droite, dont l'autre est l'image.
+struct PointedArch
+{
+	double axis, springing, halfWidth, height, offset, joint;
+	int    half, arch;   // pierres d'une branche ; facettes du cintre
+};
+
+void EmitPointedVoussoir (const TerminalCall &call, PieceOutput &out, const StoneSeat &seat, const PointedArch &a, int rank, double relief, Matter matter)
+{
+	const double inner = a.halfWidth + a.offset, outer = inner + a.height, key = std::acos (a.offset / inner), pitch = key / a.half;
+	const double near = a.joint / 2.0 / inner, far = a.joint / 2.0 / outer;
+	const int step = rank < a.half ? rank : 2 * a.half - 1 - rank;
+	const double mirror = rank < a.half ? 1.0 : -1.0;
+	const bool last = step == a.half - 1;
+	// Angles du flanc haut ; a la clef, ceux ou chaque arc est a un demi-joint de l'axe.
+	const double from = pitch * step, abreast = a.offset + a.joint / 2.0;
+	const double innerTo = last ? std::acos (abreast / inner) : from + pitch - near, outerTo = last ? std::acos (abreast / outer) : from + pitch - far;
+	if (!(from + near < innerTo))
+		Refuse (call, "claveau moins large que son joint");
+	if (!(outer * std::cos ((outerTo - from - far) / 2.0) > inner))
+		Refuse (call, "claveau dont l'extrados coupe le jour");
+	const auto at = [&] (double r, double angle) { return Point2 {r * std::cos (angle) - a.offset, r * std::sin (angle)}; };
+	const auto corner = [&] (int j) { return romanesque::ArchPoint (a.halfWidth, a.offset, j, a.arch); };
+	const auto apart = [] (const Point2 &p, const Point2 &q) { return std::hypot (q[0] - p[0], q[1] - p[1]); };
+	// L'intrados suit les facettes de la baie : son bout, sur la facette que coupe le flanc, ou au sommet voisin.
+	const double facet = 2.0 * key / a.arch;
+	const auto end = [&] (double angle, bool median) {
+		const int k = std::clamp (static_cast<int> (std::floor (angle / facet)), 0, a.arch / 2 - 1);
+		const Point2 p = corner (k), q = corner (k + 1);
+		// Flanc : droite issue du centre de la branche, ou verticale a un demi-joint de l'axe.
+		const double c = std::cos (angle), s = std::sin (angle);
+		const auto side = [&] (const Point2 &v) { return median ? a.joint / 2.0 - v[0] : v[1] * c - (v[0] + a.offset) * s; };
+		const double t = std::clamp (side (p) / (side (p) - side (q)), 0.0, 1.0);
+		const Point2 cut = {p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])};
+		return apart (cut, p) < kVoussoirSnap ? p : apart (cut, q) < kVoussoirSnap ? q : cut;
+	};
+	std::vector<Point2> jour = {end (from + near, false)};
+	const Point2 top = end (innerTo, last);
+	for (int k = 1; k < a.arch / 2; ++k)
+		if (const Point2 p = corner (k); p[1] > jour.front ()[1] && p[1] < top[1] && apart (p, jour.front ()) >= kVoussoirSnap && apart (p, top) >= kVoussoirSnap)
+			jour.push_back (p);
+	jour.push_back (top);
+	std::array<Point2, 2> tail = {at (outer, from + far), at (outer, outerTo)};
+	for (Point2 &p : jour)
+		p = {a.axis + mirror * p[0], a.springing + p[1]};
+	for (Point2 &p : tail)
+		p = {a.axis + mirror * p[0], a.springing + p[1]};
+	// Au joint de la clef, le dos recule le long du joint : ce flanc reste plan et vertical.
+	const auto away = [&] (const Point2 &p) {
+		return last && mirror * (p[0] - a.axis) < a.joint / 2.0 + kVoussoirSnap ? Point2 {0.0, 1.0}
+		                                                                       : Point2 {(p[0] - a.axis + mirror * a.offset) / inner, (p[1] - a.springing) / inner};
+	};
+	EmitStone (out, seat, jour, tail, away, relief, matter);
+}
+
 void DoVoussoir (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -715,17 +836,27 @@ void DoVoussoir (const TerminalCall &call, PieceOutput &out)
 	const double axis = Value (call, "axe"), springing = Value (call, "naissance"), inner = Positive (call, "rayon"),
 	             outer = inner + Positive (call, "hauteur"), joint = Positive (call, "joint"), relief = Positive (call, "saillie");
 	const int count = Count (call, "nombre", 1, kMaxCount), rank = Count (call, "rang", 0, count - 1), arch = Segments (call) / 4;
+	const double offset = CenterOffset (call, "ecart");
+	if (offset > 0.0)
+	{
+		if (count % 2 != 0)
+			Refuse (call, "nombre impair de claveaux dans un arc brise");
+		if (seat.cylinder && !(std::fabs (axis) + outer < seat.cylinder->radius + seat.back))
+			Refuse (call, "claveau plus large que l'abside");
+		EmitPointedVoussoir (call, out, seat, {axis, springing, inner, outer - inner, offset, joint, count / 2, arch}, rank, relief, MatterArgument (call, 1));
+		return;
+	}
 	const double from = kPi * rank / count, to = kPi * (rank + 1) / count, near = joint / 2.0 / inner, far = joint / 2.0 / outer;
 	if (!(from + near < to - near))
 		Refuse (call, "claveau moins large que son joint");
 	// L'extrados est droit : le milieu de sa corde reste hors du cercle de l'intrados.
 	if (!(outer * std::cos (kPi / (2.0 * count) - far) > inner))
 		Refuse (call, "claveau dont l'extrados coupe le jour");
-	if (seat.cylinder && !(std::fabs (axis) + outer < (*seat.cylinder)[1] + seat.back))
+	if (seat.cylinder && !(std::fabs (axis) + outer < seat.cylinder->radius + seat.back))
 		Refuse (call, "claveau plus large que l'abside");
 	const auto at = [&] (double r, double angle) { return Point2 {axis + r * std::cos (angle), springing + r * std::sin (angle)}; };
 	// L'intrados suit les facettes du cintre de la baie ; un sommet a moins de 2 mm d'un joint le recoit.
-	const double step = kPi / arch, snap = 2e-3 / inner;
+	const double step = kPi / arch, snap = kVoussoirSnap / inner;
 	std::vector<Point2> jour;
 	const auto chord = [&] (double angle) {
 		const double nearest = std::round (angle / step) * step;
@@ -752,7 +883,7 @@ void DoJambStone (const TerminalCall &call, PieceOutput &out)
 	             relief = Positive (call, "saillie");
 	if (length == 0.0 || !(foot < head))
 		Refuse (call, "pierre sans face");
-	if (seat.cylinder && !(std::max (std::fabs (edge), std::fabs (edge + length)) < (*seat.cylinder)[1] + seat.back))
+	if (seat.cylinder && !(std::max (std::fabs (edge), std::fabs (edge + length)) < seat.cylinder->radius + seat.back))
 		Refuse (call, "pierre plus large que l'abside");
 	const double away = length > 0.0 ? 1.0 : -1.0;
 	const Matter matter = MatterArgument (call, 1);
@@ -937,7 +1068,8 @@ std::array<Point3, 2> AxesOf (const StoneSeat &seat)
 	return {{{u[0] - o[0], u[1] - o[1], 0.0}, {o[0] - d[0], o[1] - d[1], 0.0}}};
 }
 
-// Section (r, p) balayee sur le demi-cercle d'un cintre, d'une naissance a l'autre.
+// Section (r, p) balayee sur un cintre, d'une naissance a l'autre ; brise, ses deux branches se rejoignent dans le plan
+// vertical de l'axe.
 void DoArchivolt (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -954,6 +1086,7 @@ void DoArchivolt (const TerminalCall &call, PieceOutput &out)
 	if (!(least > 0.0))
 		Refuse (call, "section qui touche l'axe");
 	const Matter matter = MatterArgument (call, 1);
+	const double offset = CenterOffset (call, "ecart");
 	Loft loft;
 	loft.first = loft.last = Triangulated (call, section);
 	for (int k = 0; k <= arch; ++k)
@@ -961,8 +1094,14 @@ void DoArchivolt (const TerminalCall &call, PieceOutput &out)
 		const double angle = kPi * k / arch;
 		std::vector<Point3> &ring = loft.rings.emplace_back ();
 		for (const Point2 &p : section)
-			ring.push_back (k == arch ? seat.place (axis - p[0], springing, -p[1])
-			                          : seat.place (axis + p[0] * std::cos (angle), springing + p[0] * std::sin (angle), -p[1]));
+			if (offset > 0.0)
+			{
+				const Point2 at = romanesque::ArchPoint (p[0], offset, k, arch);
+				ring.push_back (seat.place (axis + at[0], springing + at[1], -p[1]));
+			}
+			else
+				ring.push_back (k == arch ? seat.place (axis - p[0], springing, -p[1])
+				                          : seat.place (axis + p[0] * std::cos (angle), springing + p[0] * std::sin (angle), -p[1]));
 	}
 	// Un seul rayon pour toute la section : les joints de l'image la traversent d'un trait.
 	const std::array<Point3, 2> axes = AxesOf (seat);
@@ -970,7 +1109,8 @@ void DoArchivolt (const TerminalCall &call, PieceOutput &out)
 	band.origin = seat.place (axis, springing, 0.0);
 	band.across = axes[0];
 	band.inward = axes[1];
-	band.radius = (least + most) / 2.0;
+	band.radius = (least + most) / 2.0 + offset;
+	band.offset = offset;
 	romanesque::UvMap uv;
 	uv.surfaces.emplace_back (romanesque::PlaneUv {{0.0, 0.0, -1.0}});
 	for (std::size_t i = 0; i < section.size (); ++i)
@@ -978,8 +1118,9 @@ void DoArchivolt (const TerminalCall &call, PieceOutput &out)
 		const Point2 &p = section[i], &q = section[(i + 1) % section.size ()];
 		const double dr = q[0] - p[0], dp = q[1] - p[1], length = std::hypot (dr, dp);
 		romanesque::BayUv edge = band;
-		// Section directe : le dehors est a droite de chaque arete, (dp, -dr).
-		if (std::fabs (dr) > std::fabs (dp))
+		// Section directe : le dehors est a droite de chaque arete, (dp, -dr). Une arete a 45 degres, a l'arrondi pres, est
+		// developpee dans sa profondeur, sans etirement.
+		if (std::fabs (dr) > std::fabs (dp) * (1.0 + 1e-9))
 			edge.step = dr > 0.0 ? -1 : 1;
 		else
 			edge.jambScale = dp < 0.0 ? length / -dp : -length / dp;   // vers l'axe, ou a l'oppose : image retournee
@@ -1080,11 +1221,18 @@ std::vector<Point2> ClippedLeft (const std::vector<Point2> &polygon, const Point
 	return kept;
 }
 
-// Rectangle (u, z), restreint au contour d'une baie en plein cintre de demi-largeur `radius`, aux facettes de
-// `arch` cotes. Un sommet du cintre a moins de 2 mm d'un autre sommet s'y confond.
-std::vector<Point2> UnderArch (std::vector<Point2> outline, double axis, double springing, double radius, int arch)
+// Rectangle (u, z), restreint au contour d'une baie de demi-largeur `radius`, en plein cintre ou en arc brise
+// (`offset` > 0), aux facettes de `arch` cotes : un contour convexe. Un sommet du cintre a moins de 2 mm d'un autre sommet s'y confond.
+std::vector<Point2> UnderArch (std::vector<Point2> outline, double axis, double springing, double radius, double offset, int arch)
 {
-	const auto at = [&] (int k) { return Point2 {axis + radius * std::cos (kPi * k / arch), springing + radius * std::sin (kPi * k / arch)}; };
+	const auto at = [&] (int k) {
+		if (offset > 0.0)
+		{
+			const Point2 p = romanesque::ArchPoint (radius, offset, k, arch);
+			return Point2 {axis + p[0], springing + p[1]};
+		}
+		return Point2 {axis + radius * std::cos (kPi * k / arch), springing + radius * std::sin (kPi * k / arch)};
+	};
 	outline = ClippedLeft (outline, {axis + radius, springing - 1.0}, {axis + radius, springing});
 	for (int k = 0; k < arch; ++k)
 		outline = ClippedLeft (outline, at (k), at (k + 1));
@@ -1120,8 +1268,10 @@ void DoPanel (const TerminalCall &call, PieceOutput &out)
 	if (!(u0 < u1) || !(foot < head))
 		Refuse (call, "panneau sans face");
 	std::vector<Point2> outline = {{u0, foot}, {u1, foot}, {u1, head}, {u0, head}};
-	if (Group (call, {"axe", "naissance", "rayon", "segments"}))
-		outline = UnderArch (std::move (outline), Value (call, "axe"), Value (call, "naissance"), Positive (call, "rayon"), Segments (call) / 4);
+	const bool arched = Group (call, {"axe", "naissance", "rayon", "segments"});
+	const double offset = GroupOffset (call, "ecart", arched);
+	if (arched)
+		outline = UnderArch (std::move (outline), Value (call, "axe"), Value (call, "naissance"), Positive (call, "rayon"), offset, Segments (call) / 4);
 	if (outline.size () < 3 || !(SignedArea (outline) > 1e-6))
 		Refuse (call, Given (call, "axe") ? "panneau hors de son cintre, ou de moins de 1 mm2 dessous" : "panneau de moins de 1 mm2");
 
@@ -1132,14 +1282,14 @@ void DoPanel (const TerminalCall &call, PieceOutput &out)
 		if (!Group (call, {"centre", "azimut"}))
 			Refuse (call, "abside sans centre et azimut");
 		const double azimuth = Value (call, "azimut") * (kPi / 180.0), c = std::cos (azimuth), s = std::sin (azimuth);
-		origin = {Value (call, "centre") + at * c, at * s, 0.0};
+		origin = {Value (call, "centre") + at * c, CentreY (call) + at * s, 0.0};
 		along = {-s, c, 0.0};
 		inward = {-c, -s, 0.0};
 	}
 	else
 	{
-		if (Given (call, "centre") || Given (call, "azimut"))
-			Refuse (call, "centre et azimut ne valent que pour l'abside");
+		if (Given (call, "centre") || Given (call, "centreY") || Given (call, "azimut"))
+			Refuse (call, "centre, centreY et azimut ne valent que pour l'abside");
 		const StoneSeat seat = SeatOf (call, face);
 		const std::array<Point3, 2> axes = AxesOf (seat);
 		origin = seat.place (0.0, 0.0, 0.0);
@@ -1221,12 +1371,7 @@ void DoTurned (const TerminalCall &call, PieceOutput &out)
 	options.segments = Segments (call);
 	romanesque::UvMap uv;
 	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] { return classical::RevolveSection (section, options, &uv.ofFace); });
-	for (unsigned v = 0; v < mesh->GetNVertices (); ++v)
-	{
-		float p[3];
-		mesh->GetVertex (v, p);
-		mesh->SetVertex (v, static_cast<float> (p[0] + x), static_cast<float> (p[1] + y), p[2]);
-	}
+	MoveAxis (*mesh, x, y);
 	uv.surfaces = RevolvedSurfaces (section, x, y);
 	Uniform (out, *mesh, matter, std::move (uv));
 }
@@ -1448,22 +1593,53 @@ void DoGround (const TerminalCall &call, PieceOutput &out)
 	RequireIdentity (call);
 	const double west = Value (call, "ouest"), east = Value (call, "est"), half = Positive (call, "demiLargeur");
 	const double radius = Positive (call, "rayon"), centre = Value (call, "centre");
+	const bool lateral = Group (call, {"axeLateral", "rayonLateral"});
+	const double sideAxis = lateral ? Positive (call, "axeLateral") : 0.0, sideRadius = lateral ? Positive (call, "rayonLateral") : 0.0;
 	const double towerWest = Value (call, "tourOuest"), tower = Positive (call, "demiTour");
 	const double thickness = Positive (call, "epaisseur");
 	const int segments = Segments (call);
 	const double reach = east - centre;
 	if (!(west < centre) || !(reach >= 0.0) || !(reach < radius) || !(radius <= half) || !(tower <= half + kFlushSlack))
 		Refuse (call, "emprises de la nef, du chevet et de la tour incompatibles");
+	if (lateral && (!(reach < sideRadius) || !(sideAxis + sideRadius <= half) || !(sideAxis > std::fabs (radius - sideRadius)) ||
+	                !(sideAxis * sideAxis + radius * radius > sideRadius * sideRadius)))
+		Refuse (call, "saillie laterale hors du bout de la nef, ou confondue avec celle du chevet");
 
 	// Moitie nord, du chevet vers l'ouest ; la moitie sud en est l'image.
 	std::vector<Point2> north;
 	const double start = std::acos (reach / radius);
 	const int n = segments / 4;
-	for (int j = 1; j <= n; ++j)
+	// Arc d'axe (centre, y), de l'angle `from`, exclu, a `to`.
+	const auto arc = [&] (double y, double r, double from, double to) {
+		const int steps = std::max (1, static_cast<int> (std::ceil (n * (to - from) / std::acos (reach / r) - 1e-9)));
+		for (int j = 1; j <= steps; ++j)
+		{
+			const double theta = from + (to - from) * j / steps;
+			north.push_back ({centre + r * std::cos (theta), y + r * std::sin (theta)});
+		}
+	};
+	if (lateral)
 	{
-		const double theta = start * j / n;
-		north.push_back ({centre + radius * std::cos (theta), radius * std::sin (theta)});
+		// Point commun aux deux grands cercles, s'il est au-dela du bout de la nef.
+		const double yCross = (sideAxis * sideAxis + radius * radius - sideRadius * sideRadius) / (2.0 * sideAxis);
+		const double xCross = radius > yCross ? std::sqrt (radius * radius - yCross * yCross) : 0.0, sideStart = std::acos (reach / sideRadius);
+		if (xCross > reach)
+		{
+			arc (0.0, radius, 0.0, std::atan2 (yCross, xCross));
+			arc (sideAxis, sideRadius, std::atan2 (yCross - sideAxis, xCross), sideStart);
+		}
+		else
+		{
+			arc (0.0, radius, 0.0, start);
+			north.back ()[0] = east;
+			const double side = sideAxis - sideRadius * std::sin (sideStart);
+			if (side - north.back ()[1] > kFlushSlack)
+				north.push_back ({east, side});
+			arc (sideAxis, sideRadius, -sideStart, sideStart);
+		}
 	}
+	else
+		arc (0.0, radius, 0.0, start);
 	north.back ()[0] = east;
 	north.push_back ({east, half});
 	north.push_back ({west, half});
@@ -1484,21 +1660,29 @@ void DoGround (const TerminalCall &call, PieceOutput &out)
 	const std::unique_ptr<Mesh> mesh =
 	    Geometry (call, [&] { return classical::detail::PrismMesh (outline, classical::detail::Extrusion::AlongZ, -thickness, 0.0); });
 	romanesque::UvMap uv = romanesque::PlanarUv (*mesh, PrismNormals (outline, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}));
-	// Chant du demi-disque : les faces verticales a l'est de la dalle de la nef.
+	// Chant des saillies de l'est : les faces verticales au-dela de la dalle de la nef, chacune sur le cercle qui la porte.
+	const unsigned rounds = static_cast<unsigned> (uv.surfaces.size ());
 	uv.surfaces.emplace_back (romanesque::CylinderUv {centre, radius, 1});
+	if (lateral)
+		for (const double y : {-sideAxis, sideAxis})
+			uv.surfaces.emplace_back (romanesque::CylinderUv {centre, sideRadius, 1, 0.0, 1.0, y});
 	for (unsigned f = 0; f < mesh->GetNFaces (); ++f)
 	{
-		double x = 0.0, least = 1.0, most = -1.0;
+		double x = 0.0, y = 0.0, least = 1.0, most = -1.0;
 		for (unsigned k = 0; k < 3; ++k)
 		{
 			float p[3];
 			mesh->GetVertex (static_cast<unsigned> (mesh->GetFaceVertex (f, k)), p);
 			x += p[0] / 3.0;
+			y += p[1] / 3.0;
 			least = std::min (least, static_cast<double> (p[2]));
 			most = std::max (most, static_cast<double> (p[2]));
 		}
-		if (most > least && x > east + kFlushSlack)
-			uv.ofFace[f] = static_cast<unsigned> (uv.surfaces.size () - 1);
+		if (!(most > least) || !(x > east + kFlushSlack))
+			continue;
+		const auto off = [&] (double axis, double r) { return std::fabs (std::hypot (x - centre, y - axis) - r); };
+		const bool onSide = lateral && off (std::copysign (sideAxis, y), sideRadius) < off (0.0, radius);
+		uv.ofFace[f] = rounds + (onSide ? (y < 0.0 ? 1u : 2u) : 0u);
 	}
 	Uniform (out, *mesh, Matter::Paving, std::move (uv));
 }
@@ -1528,31 +1712,37 @@ LibraryDeclaration RomanLibrary ()
 	    {Key ("contour", "m", true, ArgumentForm::Polygon), Key ("contourInterieur", "m", false, ArgumentForm::Polygon),
 	     Key ("position", "m"), Key ("epaisseur", "m"), Key ("segments", "1"),
 	     Key ("fenetres", "m", false, ArgumentForm::Polygon), Key ("nombreFenetres", "1", false), Key ("largeurFenetre", "m", false),
-	     Key ("hauteurFenetre", "m", false), Key ("ebrasement", "ratio", false), Key ("tableau", "ratio", false),
+	     Key ("hauteurFenetre", "m", false), Key ("ebrasement", "ratio", false), Key ("tableau", "ratio", false), Key ("ecartFenetres", "m", false),
 	     Key ("cloches", "m", false, ArgumentForm::Polygon), Key ("largeurCloche", "m", false),
 	     Key ("hauteurCloche", "m", false), Key ("arcades", "m", false, ArgumentForm::Polygon), Key ("largeurArcade", "m", false),
-	     Key ("hauteurArcade", "m", false), Key ("largeurPortail", "m", false), Key ("hauteurPortail", "m", false),
-	     Key ("ressauts", "1", false), Key ("ressaut", "m", false), Key ("abside", "m", false),
+	     Key ("hauteurArcade", "m", false), Key ("ecartArcades", "m", false), Key ("largeurPortail", "m", false), Key ("hauteurPortail", "m", false),
+	     Key ("ressauts", "1", false), Key ("ressaut", "m", false), Key ("ecartPortail", "m", false), Key ("abside", "m", false),
 	     Key ("sousToit", "m", false),
 	     Key ("horsToit", "m", false, ArgumentForm::Polygon), Key ("nombreHorsToit", "1", false)},
 	    DoWall);
 	wall.positional = {PositionalParameter (Genre::Str), PositionalParameter (Genre::Str)};
 	l.terminals.push_back (std::move (wall));
 	l.terminals.push_back (Terminal ("abside",
-	                                 {Key ("rayon", "m"), Key ("epaisseur", "m"), Key ("hauteur", "m"), Key ("centre", "m"),
+	                                 {Key ("rayon", "m"), Key ("epaisseur", "m"), Key ("hauteur", "m"), Key ("centre", "m"), Key ("centreY", "m", false),
 	                                  Key ("fenetres", "1"), Key ("pas", "deg"), Key ("appui", "m"), Key ("largeurFenetre", "m"),
 	                                  Key ("hauteurFenetre", "m"), Key ("ebrasement", "ratio"), Key ("tableau", "ratio"),
-	                                  Key ("segments", "1")},
+	                                  Key ("ecartFenetres", "m", false), Key ("segments", "1")},
 	                                 DoApse));
 	l.terminals.push_back (Terminal ("couronnement",
 	                                 {Key ("rayon", "m"), Key ("epaisseur", "m"), Key ("naissance", "m"), Key ("sommet", "m"),
-	                                  Key ("pente", "ratio"), Key ("debord", "m"), Key ("tuile", "m"), Key ("centre", "m"),
+	                                  Key ("pente", "ratio"), Key ("debord", "m"), Key ("tuile", "m"), Key ("centre", "m"), Key ("centreY", "m", false),
 	                                  Key ("segments", "1")},
 	                                 DoCrown));
 	TerminalDeclaration prism =
 	    Terminal ("prisme", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("debut", "m"), Key ("fin", "m"), Key ("deroule", "1", false)}, DoPrism);
 	prism.positional = {PositionalParameter (Genre::Str)};
 	l.terminals.push_back (std::move (prism));
+	TerminalDeclaration groin = Terminal ("aretes",
+	                                      {Key ("debut", "m"), Key ("fin", "m"), Key ("axe", "m"), Key ("demiLargeur", "m"), Key ("naissance", "m"),
+	                                       Key ("lunettes", "m", true, ArgumentForm::Polygon), Key ("epaisseur", "m"), Key ("prise", "m"), Key ("segments", "1")},
+	                                      DoGroinVault);
+	groin.positional = {PositionalParameter (Genre::Str)};
+	l.terminals.push_back (std::move (groin));
 	l.terminals.push_back (Terminal ("bois",
 	                                 {Key ("section", "m", true, ArgumentForm::Polygon), Key ("debut", "m"), Key ("fin", "m"),
 	                                  Key ("fil", "ratio", false, ArgumentForm::Polygon)},
@@ -1564,23 +1754,23 @@ LibraryDeclaration RomanLibrary ()
 	moulding.positional = {PositionalParameter (Genre::Str), PositionalParameter (Genre::Str)};
 	l.terminals.push_back (std::move (moulding));
 	TerminalDeclaration corbel = Terminal (
-	    "corbeau", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("centre", "m"), Key ("azimut", "deg"), Key ("largeur", "m")}, DoCorbel);
+	    "corbeau", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("centre", "m"), Key ("centreY", "m", false), Key ("azimut", "deg"), Key ("largeur", "m")}, DoCorbel);
 	corbel.positional = {PositionalParameter (Genre::Str)};
 	l.terminals.push_back (std::move (corbel));
 	TerminalDeclaration ring =
-	    Terminal ("anneau", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("centre", "m"), Key ("segments", "1")}, DoRing);
+	    Terminal ("anneau", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("centre", "m"), Key ("centreY", "m", false), Key ("segments", "1")}, DoRing);
 	ring.positional = {PositionalParameter (Genre::Str)};
 	l.terminals.push_back (std::move (ring));
 	TerminalDeclaration voussoir = Terminal ("claveau",
 	                                         {Key ("position", "m"), Key ("axe", "m"), Key ("naissance", "m"), Key ("rayon", "m"), Key ("hauteur", "m"),
-	                                          Key ("rang", "1"), Key ("nombre", "1"), Key ("joint", "m"), Key ("saillie", "m"), Key ("segments", "1"),
-	                                          Key ("centre", "m", false), Key ("azimut", "deg", false), Key ("prise", "m", false)},
+	                                          Key ("rang", "1"), Key ("nombre", "1"), Key ("joint", "m"), Key ("saillie", "m"), Key ("segments", "1"), Key ("ecart", "m", false),
+	                                          Key ("centre", "m", false), Key ("centreY", "m", false), Key ("azimut", "deg", false), Key ("prise", "m", false)},
 	                                         DoVoussoir);
 	voussoir.positional = {PositionalParameter (Genre::Str), PositionalParameter (Genre::Str)};
 	l.terminals.push_back (std::move (voussoir));
 	TerminalDeclaration jambStone = Terminal ("piedroit",
 	                                          {Key ("position", "m"), Key ("bord", "m"), Key ("longueur", "m"), Key ("pied", "m"), Key ("tete", "m"),
-	                                           Key ("saillie", "m"), Key ("centre", "m", false), Key ("azimut", "deg", false), Key ("prise", "m", false)},
+	                                           Key ("saillie", "m"), Key ("centre", "m", false), Key ("centreY", "m", false), Key ("azimut", "deg", false), Key ("prise", "m", false)},
 	                                          DoJambStone);
 	jambStone.positional = {PositionalParameter (Genre::Str), PositionalParameter (Genre::Str)};
 	l.terminals.push_back (std::move (jambStone));
@@ -1595,7 +1785,8 @@ LibraryDeclaration RomanLibrary ()
 		t.positional.assign (positional, PositionalParameter (Genre::Str));
 		l.terminals.push_back (std::move (t));
 	};
-	stone ("archivolte", {Key ("position", "m"), Key ("axe", "m"), Key ("naissance", "m"), Key ("section", "m", true, ArgumentForm::Polygon), Key ("segments", "1")},
+	stone ("archivolte", {Key ("position", "m"), Key ("axe", "m"), Key ("naissance", "m"), Key ("section", "m", true, ArgumentForm::Polygon), Key ("segments", "1"),
+	                      Key ("ecart", "m", false)},
 	       DoArchivolt, 2);
 	stone ("linteau",
 	       {Key ("position", "m"), Key ("axe", "m"), Key ("naissance", "m"), Key ("rayon", "m"), Key ("milieu", "m"), Key ("about", "m"), Key ("encastrement", "m"),
@@ -1607,8 +1798,8 @@ LibraryDeclaration RomanLibrary ()
 	       DoTympanum, 2);
 	stone ("panneau",
 	       {Key ("position", "m"), Key ("u0", "m"), Key ("u1", "m"), Key ("pied", "m"), Key ("tete", "m"), Key ("profondeur", "m"), Key ("epaisseur", "m"),
-	        Key ("axe", "m", false), Key ("naissance", "m", false), Key ("rayon", "m", false), Key ("segments", "1", false), Key ("centre", "m", false),
-	        Key ("azimut", "deg", false), Key ("debout", "1", false)},
+	        Key ("axe", "m", false), Key ("naissance", "m", false), Key ("rayon", "m", false), Key ("ecart", "m", false), Key ("segments", "1", false),
+	        Key ("centre", "m", false), Key ("centreY", "m", false), Key ("azimut", "deg", false), Key ("debout", "1", false)},
 	       DoPanel, 2);
 	stone ("assise",
 	       {Key ("dessous", "m", true, ArgumentForm::Polygon), Key ("dessus", "m", true, ArgumentForm::Polygon), Key ("pied", "m"), Key ("arete", "m", false),
@@ -1632,7 +1823,7 @@ LibraryDeclaration RomanLibrary ()
 	                                 DoRidgeTile));
 	l.terminals.push_back (Terminal ("sol",
 	                                 {Key ("ouest", "m"), Key ("est", "m"), Key ("demiLargeur", "m"), Key ("rayon", "m"),
-	                                  Key ("centre", "m"), Key ("tourOuest", "m"), Key ("demiTour", "m"), Key ("epaisseur", "m"),
+	                                  Key ("centre", "m"), Key ("axeLateral", "m", false), Key ("rayonLateral", "m", false), Key ("tourOuest", "m"), Key ("demiTour", "m"), Key ("epaisseur", "m"),
 	                                  Key ("segments", "1")},
 	                                 DoGround));
 	return l;

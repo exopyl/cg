@@ -22,6 +22,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <variant>
 #include <vector>
 
@@ -561,16 +562,57 @@ TEST (TEST_cgarchi_romanesque_tile_relief, holds_at_other_segments_and_on_the_ba
 // Un toit a deux versants et un demi-cone : rien d'autre n'y touche.
 TEST (TEST_cgarchi_romanesque_tile_relief, holds_on_the_vaulted_church)
 {
-	for (const char *cornice : {"oui", "non"})
+	for (const auto &[cornice, pointed, facade] : {std::tuple {"oui", "0.5", "nue"}, {"non", "0.5", "nue"}, {"oui", "1", "poitevine"}})
 	{
-		SCOPED_TRACE (std::string ("corniche : ") + cornice);
+		SCOPED_TRACE (std::string ("corniche : ") + cornice + ", brisure des baies " + pointed + ", facade " + facade);
 		Relief r;
-		sg::Derive (sg::Instantiate (sg::RomanesqueVaultedGrammar (), {{"travees", "2"}, {"corniche", cornice}}), r.before);
+		sg::Derive (sg::Instantiate (sg::RomanesqueVaultedGrammar (), {{"travees", "2"}, {"corniche", cornice}, {"brisureFenetres", pointed}, {"brisurePortail", pointed}, {"facade", facade}}), r.before);
 		r.report = sg::AddTileRelief (r.before, {100.0, 0.3}, r.after);
 		const ReliefFaults faults = FaultsOf (r);
 		EXPECT_EQ (faults.Bad (), 0u) << faults.Text ();
 		EXPECT_TRUE (faults.met.empty ()) << faults.Text ();
 		EXPECT_EQ (r.report.panels, 50u);
+	}
+}
+
+// Voutes d'aretes : les memes tuiles que sur des demi-berceaux.
+TEST (TEST_cgarchi_romanesque_tile_relief, is_the_same_above_groin_vaults)
+{
+	std::vector<std::size_t> added;
+	for (const char *vaults : {"demiBerceaux", "aretes", "aretesDoubleaux"})
+	{
+		SCOPED_TRACE (vaults);
+		Relief r;
+		sg::Derive (sg::Instantiate (sg::RomanesqueVaultedGrammar (), {{"travees", "2"}, {"voutesBasCotes", vaults}}), r.before);
+		r.report = sg::AddTileRelief (r.before, {100.0, 0.3}, r.after);
+		const ReliefFaults faults = FaultsOf (r);
+		EXPECT_EQ (faults.Bad (), 0u) << faults.Text ();
+		added.push_back (r.after.Parts ().size () - r.before.Parts ().size ());
+	}
+	EXPECT_GT (added[0], 0u);
+	EXPECT_EQ (added, std::vector<std::size_t> (3, added[0]));
+}
+
+// Toits des absidioles : leurs tuiles courent jusque dans le mur de l'abside, sans bande nue et sans atteindre son vide ; celles de
+// l'abside passent au-dessus.
+TEST (TEST_cgarchi_romanesque_tile_relief, holds_where_three_apse_roofs_meet)
+{
+	for (const auto &[cornice, height] : {std::tuple {"oui", "6.6"}, {"non", "6.6"}, {"oui", "7.44"}, {"oui", "3.5"}})
+	{
+		SCOPED_TRACE (std::string ("corniche : ") + cornice + ", naissance " + height);
+		Relief r;
+		sg::Derive (sg::Instantiate (sg::RomanesqueVaultedGrammar (), {{"travees", "2"}, {"absidioles", "oui"}, {"hauteurAbsidioles", height}, {"corniche", cornice}}), r.before);
+		r.report = sg::AddTileRelief (r.before, {100.0, 0.3}, r.after);
+		const ReliefFaults faults = FaultsOf (r);
+		EXPECT_EQ (faults.Bad (), 0u) << faults.Text ();
+		EXPECT_LT (faults.bare, faults.sampled / 200) << faults.Text ();
+		EXPECT_EQ (faults.met, (std::set<std::string> {"roman.abside"})) << faults.Text ();
+		EXPECT_EQ (r.report.panels, 2u + 3u * 48u);
+		std::size_t inVoid = 0;
+		for (std::size_t i = r.before.Parts ().size (); i < r.after.Parts ().size (); ++i)
+			for (const V3 &p : PieceAt (r.after, i).v)
+				inVoid += p[0] > 5.6 && p[2] < 8.4 && std::hypot (p[0] - 5.6, p[1]) < 2.3 ? 1 : 0;
+		EXPECT_EQ (inVoid, 0u);
 	}
 }
 

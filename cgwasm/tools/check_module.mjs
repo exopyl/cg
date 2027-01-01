@@ -16,7 +16,7 @@
 //     de même pour la basilique, avec le refus d'une abside plus large que la nef ;
 //     pour l'église gothique, avec et sans vitrages ni charpente ;
 //     de même pour l'église voûtée, avec et sans tour, et ses finitions, avec l'effet de chaque réglage sur le maillage,
-//     trois refus et le retour aux défauts ;
+//     des refus nommés et le retour aux défauts ;
 //     pour la tholos (types, toitures, piédestaux) et le temple grec (trois
 //     monuments sans intérieur), aucune par défaut, celles attendues à `Yes`,
 //     sur les triangles du modèle uni ;
@@ -286,30 +286,46 @@ if (all.includes(VAULTED)) {
   const params = JSON.parse(Module.getParams(id)), start = copy(Module.meshData(id));
   const sameMesh = (a, b) => Buffer.compare(Buffer.from(a.positions.buffer), Buffer.from(b.positions.buffer)) === 0
     && Buffer.compare(Buffer.from(a.indices.buffer), Buffer.from(b.indices.buffer)) === 0;
-  if (params.length !== 37) failures.push(`${VAULTED} : ${params.length} réglages, 37 attendus`);
-  // Valeurs que la grammaire admet, chacune prise seule ; `Materials` est vu plus haut. Les réglages de `OF_TOWER` sont jugés sur
-  // l'édifice à tour, et sans effet sans elle.
+  if (params.length !== 45) failures.push(`${VAULTED} : ${params.length} réglages, 45 attendus`);
+  // Valeurs que la grammaire admet, chacune prise seule ; `Materials` est vu plus haut. Les réglages de `OF_TOWER` et de
+  // `OF_AISLE_APSES` sont jugés sur l'édifice à tour, ou à absidioles, et sans effet sans elles.
   const OF_TOWER = { "Spire": 1, "Bell openings": 1, "Bell opening width": 1.2, "Belfry width": 6, "Bells": 1 };
+  const OF_AISLE_APSES = { "Aisle apse diameter": 2.3, "Aisle apse height": 6 };
   const ADMITTED = {
     "Nave width": 5.5, "Aisle width": 3.4, "Bay length": 5, "Bays": 4, "Wall thickness": 1.1, "Outer wall height": 12.2,
-    "Roof slope": 0.8, "Vault springing": 12.3, "Vault pointedness": 0.5, "Rib projection": 0.36, "Pier width": 1.3,
-    "Arcade springing": 9, "Impost projection": 0, "Column diameter": 0.4, "Apse diameter": 4.4, "Apse height": 9,
-    "Apse windows": 1, "Window width": 0.6, "Window ratio": 2.5, "Window splay": 1.4, "Aisle window sill": 5,
-    "Facade window sill": 7.8, "Portal width": 1.6, "Portal orders": 1, "Buttress projection": 0,
-    "Belfry": 1, "Cornices": 1, "Opening surrounds": 1, "Door leaves": 1, "Glazing": 1, "Segments": 48,
+    "Roof slope": 0.8, "Vault springing": 12.3, "Vault pointedness": 0.5, "Aisle vaults": 1, "Rib projection": 0.36, "Pier width": 1.3,
+    "Arcade springing": 9, "Arcade pointedness": 0.71, "Impost projection": 0, "Column diameter": 0.4, "Apse diameter": 4.4, "Apse height": 9,
+    "Apse windows": 1, "Aisle apses": 0, "Window width": 0.6, "Window ratio": 2.5, "Window splay": 1.4, "Window pointedness": 0.71, "Aisle window sill": 5,
+    "Facade window sill": 7.8, "Portal width": 1.6, "Portal orders": 1, "Portal pointedness": 1, "Buttress projection": 0,
+    "Belfry": 1, "Cornices": 1, "Facade": 1, "Opening surrounds": 1, "Door leaves": 1, "Glazing": 1, "Segments": 48,
   };
-  Module.setParam(id, "Belfry", 1);
-  const tower = copy(Module.meshData(id));
-  for (const [key, value] of Object.entries(OF_TOWER)) {
-    const usual = params.find((p) => p.id === key)?.value;
-    if (!Module.setParam(id, key, value)) { failures.push(`${VAULTED} : réglage absent, ${key}`); continue; }
-    const mesh = copy(Module.meshData(id)), error = Module.shapeError(id);
-    if (error || mesh.nf === 0 || sameMesh(mesh, tower)) failures.push(`${VAULTED}, tour, ${key}=${value} : ${mesh.nf} faces, « ${error} », ou maillage inchangé`);
-    Module.setParam(id, "Belfry", 0);
-    if (!sameMesh(copy(Module.meshData(id)), start)) failures.push(`${VAULTED}, sans tour, ${key}=${value} : maillage changé`);
-    Module.setParam(id, "Belfry", 1);
-    Module.setParam(id, key, usual);
+  // Réglages `of` de l'option `option` : avec elle, chacun change le maillage ; sans elle, aucun. Rend l'édifice qui a l'option.
+  const judgeOption = (option, on, off, of) => {
+    Module.setParam(id, option, on);
+    const whole = copy(Module.meshData(id));
+    for (const [key, value] of Object.entries(of)) {
+      const usual = params.find((p) => p.id === key)?.value;
+      if (!Module.setParam(id, key, value)) { failures.push(`${VAULTED} : réglage absent, ${key}`); continue; }
+      const mesh = copy(Module.meshData(id)), error = Module.shapeError(id);
+      if (error || mesh.nf === 0 || sameMesh(mesh, whole)) failures.push(`${VAULTED}, ${option}=${on}, ${key}=${value} : ${mesh.nf} faces, « ${error} », ou maillage inchangé`);
+      Module.setParam(id, option, off);
+      if (!sameMesh(copy(Module.meshData(id)), start)) failures.push(`${VAULTED}, ${option}=${off}, ${key}=${value} : maillage changé`);
+      Module.setParam(id, option, on);
+      Module.setParam(id, key, usual);
+    }
+    return whole;
+  };
+  const chapels = judgeOption("Aisle apses", 0, 1, OF_AISLE_APSES);
+  // Absidioles plus larges que le bas-côté, toit au-dessus de la corniche de l'abside.
+  for (const [key, value, motif] of [["Aisle apse diameter", 2.6, /^contrainte \(absidiole\) : .*elargir les bas-cotes/], ["Aisle apse height", 7.5, /^contrainte \(hauteurAbsidioles\) : .*baisser les absidioles/]]) {
+    Module.setParam(id, key, value);
+    const refused = Module.meshData(id).nf, error = Module.shapeError(id);
+    if (refused !== 0 || !motif.test(error)) failures.push(`${VAULTED}, absidioles, ${key}=${value} : refus attendu, ${refused} faces, « ${error} »`);
+    Module.setParam(id, key, params.find((p) => p.id === key)?.value);
+    if (!sameMesh(copy(Module.meshData(id)), chapels) || Module.shapeError(id) !== "") failures.push(`${VAULTED} : absidioles non retrouvées après ${key}=${value}`);
   }
+  Module.setParam(id, "Aisle apses", 1);
+  const tower = judgeOption("Belfry", 1, 0, OF_TOWER);
   // Tour devant les fenêtres des bas-côtés, baies plus larges qu'elle : maillage vide, motif, puis retour à l'identique.
   for (const [key, value, motif] of [["Belfry width", 9.6, /^contrainte \(largeurClocher\) : .*tour devant les fenetres/], ["Bell openings", 3, /^contrainte \(baie\) : .*elargir la tour/]]) {
     Module.setParam(id, key, value);
@@ -318,9 +334,16 @@ if (all.includes(VAULTED)) {
     Module.setParam(id, key, params.find((p) => p.id === key)?.value);
     if (!sameMesh(copy(Module.meshData(id)), tower) || Module.shapeError(id) !== "") failures.push(`${VAULTED} : tour non retrouvée après ${key}=${value}`);
   }
+  // Façade à arcatures sur la tour, puis portail trop haut pour la fenêtre de façade : elle ne lève ni n'ajoute aucun refus.
+  Module.setParam(id, "Facade", 1);
+  if (sameMesh(copy(Module.meshData(id)), tower) || Module.shapeError(id) !== "") failures.push(`${VAULTED}, tour, Facade=1 : « ${Module.shapeError(id)} », ou maillage inchangé`);
   Module.setParam(id, "Belfry", 0);
+  Module.setParam(id, "Portal width", 4);
+  if (Module.meshData(id).nf !== 0 || !Module.shapeError(id).startsWith("contrainte (appuiFacade)")) failures.push(`${VAULTED}, Facade=1, Portal width=4 : refus attendu, « ${Module.shapeError(id)} »`);
+  Module.setParam(id, "Portal width", params.find((p) => p.id === "Portal width")?.value);
+  Module.setParam(id, "Facade", 0);
   for (const p of params) {
-    if (p.id === "Materials" || p.id in OF_TOWER) continue;
+    if (p.id === "Materials" || p.id in OF_TOWER || p.id in OF_AISLE_APSES) continue;
     if (!(p.id in ADMITTED)) { failures.push(`${VAULTED} : réglage non contrôlé, ${p.id}`); continue; }
     Module.setParam(id, p.id, ADMITTED[p.id]);
     const mesh = copy(Module.meshData(id)), error = Module.shapeError(id);
@@ -328,9 +351,9 @@ if (all.includes(VAULTED)) {
     else if (sameMesh(mesh, start)) failures.push(`${VAULTED}, ${p.id}=${ADMITTED[p.id]} : maillage inchangé`);
     Module.setParam(id, p.id, p.value);
   }
-  // Abside plus large que la nef, toit qui coupe le berceau, arcs plus saillants que les chapiteaux : maillage vide, motif rendu par
-  // shapeError ; le réglage remis, le même maillage revient et le motif s'efface.
-  for (const [key, value, subject] of [["Apse diameter", 8, "abside"], ["Roof slope", 0.6, "pente"], ["Rib projection", 0.4, "doubleau"]]) {
+  // Abside plus large que la nef, toit qui coupe le berceau, arcs plus saillants que les chapiteaux, arcades en tiers-point sous une
+  // naissance trop basse : maillage vide, motif rendu par shapeError ; le réglage remis, le même maillage revient et le motif s'efface.
+  for (const [key, value, subject] of [["Apse diameter", 8, "abside"], ["Roof slope", 0.6, "pente"], ["Rib projection", 0.4, "doubleau"], ["Arcade pointedness", 1, "arcade"]]) {
     Module.setParam(id, key, value);
     const refused = Module.meshData(id).nf, error = Module.shapeError(id);
     if (refused !== 0 || !error.startsWith(`contrainte (${subject})`))
@@ -339,6 +362,21 @@ if (all.includes(VAULTED)) {
     const back = copy(Module.meshData(id));
     if (!sameMesh(back, start) || Module.shapeError(id) !== "") failures.push(`${VAULTED} : défauts non retrouvés après ${key}=${value}`);
   }
+  // Voûtes d'arêtes : deux maillages distincts, sans et avec doubleaux ; bas-côté plus large que la travée, arcades dans les lunettes.
+  Module.setParam(id, "Aisle vaults", 1);
+  const groin = copy(Module.meshData(id));
+  Module.setParam(id, "Aisle vaults", 2);
+  const ribbed = copy(Module.meshData(id));
+  if (Module.shapeError(id) !== "" || ribbed.nf <= groin.nf) failures.push(`${VAULTED}, Aisle vaults=2 : ${ribbed.nf} faces contre ${groin.nf}, « ${Module.shapeError(id)} »`);
+  for (const [key, value, motif] of [["Aisle width", 4.7, /^contrainte \(basCote\) : .*travee/], ["Arcade pointedness", 0.71, /^contrainte \(arcade\) : .*baisser \(arcade\)/]]) {
+    Module.setParam(id, key, value);
+    const refused = Module.meshData(id).nf, error = Module.shapeError(id);
+    if (refused !== 0 || !motif.test(error)) failures.push(`${VAULTED}, voûtes d'arêtes, ${key}=${value} : refus attendu, ${refused} faces, « ${error} »`);
+    Module.setParam(id, key, params.find((p) => p.id === key)?.value);
+    if (!sameMesh(copy(Module.meshData(id)), ribbed) || Module.shapeError(id) !== "") failures.push(`${VAULTED} : voûtes d'arêtes non retrouvées après ${key}=${value}`);
+  }
+  Module.setParam(id, "Aisle vaults", 0);
+  if (!sameMesh(copy(Module.meshData(id)), start)) failures.push(`${VAULTED} : défauts non retrouvés après Aisle vaults`);
   Module.destroyShape(id);
 } else {
   failures.push(`forme absente du catalogue : ${VAULTED}`);
@@ -385,7 +423,7 @@ for (const [name, type] of [[CHURCH, "shape.romanesque.church"], [BASILICA, "sha
 if (all.includes(CHURCH)) failures.push(...printExportFailures(Module, CHURCH, 5.9));
 if (all.includes(BASILICA)) failures.push(...printExportFailures(Module, BASILICA, 9));
 if (all.includes(GOTHIC_CHURCH)) failures.push(...gothicPrintFailures(Module, GOTHIC_CHURCH));
-if (all.includes(VAULTED)) failures.push(...printExportFailures(Module, VAULTED, 5.5), ...printedVariantFailures(Module, VAULTED, { Belfry: 1 }));
+if (all.includes(VAULTED)) failures.push(...printExportFailures(Module, VAULTED, 5.5), ...printedVariantFailures(Module, VAULTED, { Belfry: 1 }), ...printedVariantFailures(Module, VAULTED, { "Aisle apses": 0 }), ...printedVariantFailures(Module, VAULTED, { "Aisle vaults": 2 }));
 if (all.includes(THOLOS)) failures.push(...unprintableFailures(Module, THOLOS));
 
 // SVG en couleurs : un remplissage à demi transparent, et un trait sans remplissage qui en prend

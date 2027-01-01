@@ -56,7 +56,9 @@ struct TimberUv
 // deroulee d'une naissance a l'autre, a partir du jambage situe du cote de `across`,
 // U gardant son sens et V montant d'un arc de rayon `radius` : joints rayonnants, sans
 // rupture sauf a l'autre naissance ; etirement : rayon du cintre sur `radius`. Ressaut
-// (`step`) : comme le parement, puis de meme.
+// (`step`) : comme le parement, puis de meme. Arc brise (`offset` > 0) : chaque branche, du cote
+// de l'axe ou est le centre de la face, continue son propre jambage autour de son centre, V
+// montant de la naissance a la clef ou les deux images se rencontrent ; `radius` est celui d'une branche.
 struct BayUv
 {
 	Point3 origin {};             // axe de la baie, a la naissance, parement exterieur
@@ -69,6 +71,7 @@ struct BayUv
 	double sill = 0.0;            // de meme, appui
 	double sillScale = 1.0;
 	int    step = 0;              // face annulaire : -1 tournee vers l'exterieur, 1 vers l'interieur
+	double offset = 0.0;          // du centre d'une branche a l'axe (ArchedBay::centerOffset)
 };
 
 // Cylindre vertical d'axe (centerX, centerY) : U = angle x rayon, V = -z. Au tour complet, l'image se
@@ -85,7 +88,7 @@ struct CylinderUv
 	double centerY = 0.0;
 };
 
-// Couverture en demi-cone d'axe (centerX, 0), en `sectors` triangles de l'egout au
+// Couverture en demi-cone d'axe (centerX, centerY), en `sectors` triangles de l'egout au
 // sommet. V suit la pente. Un triangle ne peut pas porter des canaux qui se
 // resserrent : `groupSectors` secteurs portent ensemble `groupChannels` canaux
 // entiers, paralleles, centres sur un axe de symetrie de l'image ; deux groupes
@@ -100,9 +103,10 @@ struct ConeUv
 	int    sectors = 1;
 	int    groupSectors = 1;
 	int    groupChannels = 1;
+	double centerY = 0.0;
 };
 
-// Quart de sphere de centre (centerX, 0, springing), vu du dedans : projection
+// Quart de sphere de centre (centerX, centerY, springing), vu du dedans : projection
 // azimutale equivalente (Lambert) de centre l'axe a 45 degres. Sans pole ni couture. Sur
 // la sphere, aires exactes et etirement de 0,71 a 1,41 au plus loin ; un peu au-dela sur
 // ses facettes.
@@ -111,6 +115,7 @@ struct DomeUv
 	double centerX = 0.0;
 	double springing = 0.0;
 	double radius = 1.0;
+	double centerY = 0.0;
 };
 
 // Facette d'une tuile courbee autour d'un axe : V suit l'axe, dans le plan de la facette, et U

@@ -31,11 +31,12 @@
 //                      position m, epaisseur m, segments 1
 //                      [, fenetres polygone m, largeurFenetre m,
 //                         hauteurFenetre m, ebrasement ratio, tableau ratio
-//                         [, nombreFenetres 1]]
+//                         [, nombreFenetres 1][, ecartFenetres m]]
 //                      [, cloches polygone m, largeurCloche m, hauteurCloche m]
-//                      [, arcades polygone m, largeurArcade m, hauteurArcade m]
+//                      [, arcades polygone m, largeurArcade m, hauteurArcade m
+//                         [, ecartArcades m]]
 //                      [, largeurPortail m, hauteurPortail m, ressauts 1,
-//                         ressaut m]
+//                         ressaut m[, ecartPortail m]]
 //                      [, abside m] [, sousToit m]
 //                      [, horsToit polygone m, nombreHorsToit 1] }
 //                         mur droit perce (StraightWallMesh, romanesque_wall.h).
@@ -58,20 +59,22 @@
 //                         part. `sousToit` > 0 : le parement exterieur est en
 //                         enduit sous cette hauteur, d'un about du pied a
 //                         l'autre, et en moellon au-dessus ; 0 : nulle part ;
+//                         hauteur du dessus, horizontal : partout ;
 //                         refuse avec `abside` > 0. `horsToit` : ligne au-dessus de laquelle le
 //                         parement interieur est en moellon ; `nombreHorsToit` :
 //                         0, pas de ligne, ou le nombre de ses points (defaut) ;
 //                         toute autre valeur est refusee.
-//                         Hauteurs de baie comprises du seuil au sommet du
-//                         cintre. Un groupe se donne en entier ou pas du tout.
+//                         Hauteurs de baie comprises du seuil a la clef, arc brise ou non.
+//                         Un groupe se donne en entier ou pas du tout ; un `ecart...` sans son
+//                         groupe est refuse.
 //   roman.abside { rayon m, epaisseur m, hauteur m, centre m, fenetres 1,
 //                  pas deg, appui m, largeurFenetre m, hauteurFenetre m,
-//                  ebrasement ratio, tableau ratio, segments 1 }
+//                  ebrasement ratio, tableau ratio, segments 1[, ecartFenetres m][, centreY m] }
 //                         mur en demi-cylindre, `fenetres` baies espacees de
 //                         `pas`, symetriques autour de l'axe (ApseWallMesh).
 //                         Moellon, enduit dedans, baies en pierre taillee.
 //   roman.couronnement { rayon m, epaisseur m, naissance m, sommet m,
-//                        pente ratio, debord m, tuile m, centre m, segments 1 }
+//                        pente ratio, debord m, tuile m, centre m, segments 1[, centreY m] }
 //                         massif du chevet, de la naissance du cul-de-four au
 //                         demi-cone du toit : section tournee sur un demi-tour
 //                         (RevolveSection). Lit de pose, parement et abouts en
@@ -82,6 +85,14 @@
 //                         faces laterales se deroule le long du contour, sans rupture, sauf sur l'une des deux aretes de
 //                         la face qui ferme la section, du dernier point au premier : cette face doit etre cachee ;
 //                         0 (defaut), chaque face est developpee dans son plan. Abouts : dans leur plan.
+//   roman.aretes (matiere) { debut m, fin m, axe m, demiLargeur m, naissance m, lunettes polygone m,
+//                      epaisseur m, prise m, segments 1 }
+//                         file de voutes d'aretes en un volume (GroinVaultMesh, romanesque_groin_vault.h) : berceau
+//                         d'axe X a l'ordonnee `axe`, de `debut` a `fin`, de rayon `demiLargeur`, penetre de lunettes de
+//                         meme rayon et de meme naissance. `lunettes` : un point (x, 0) par axe de lunette, x croissants, a un pas
+//                         d'au moins deux demi-largeurs et a une demi-largeur au moins des bouts. Elle entre de `prise`, moins que
+//                         `epaisseur`, dans les deux murs. L'image se deroule le long de chaque cylindre ;
+//                         elle se rompt aux aretes.
 //   roman.bois { section polygone m, debut m, fin m[, fil polygone ratio] }
 //                         piece de charpente, en bois : prisme d'axe X d'une
 //                         section (y, z), comme roman.prisme. `fil` : un point,
@@ -96,26 +107,27 @@
 //                         mur (x au nord et au sud, y a l'est et a l'ouest). Onglet a
 //                         45 degres d'un bout : 1, angle saillant, le bout avance de d ;
 //                         -1, angle rentrant, il recule de d ; 0 (defaut), bout droit.
-//   roman.corbeau (matiere) { section polygone m, centre m, azimut deg, largeur m }
+//   roman.corbeau (matiere) { section polygone m, centre m, azimut deg, largeur m[, centreY m] }
 //                         prisme de section (r, z), r compte de l'axe vertical
-//                         (centre, 0), large de `largeur` de part et d'autre du plan
+//                         (centre, centreY), large de `largeur` de part et d'autre du plan
 //                         d'azimut donne ; 0 : l'est ; 90 : le nord.
-//   roman.anneau (matiere) { section polygone m, centre m, segments 1 }
+//   roman.anneau (matiere) { section polygone m, centre m, segments 1[, centreY m] }
 //                         moulure du chevet : section (r, z) tournee sur le demi-tour
-//                         est autour de l'axe (centre, 0) (RevolveSection), aux memes
+//                         est autour de l'axe (centre, centreY) (RevolveSection), aux memes
 //                         facettes que roman.couronnement.
 //   roman.claveau (face, matiere) { position m, axe m, naissance m, rayon m, hauteur m,
 //                      rang 1, nombre 1, joint m, saillie m, segments 1
-//                      [, centre m, azimut deg, prise m] }
+//                      [, centre m, azimut deg, prise m[, centreY m]][, ecart m] }
 //                         pierre `rang`, de 0 a nombre - 1, d'un arc en plein cintre de `nombre`
 //                         pierres egales : intrados sur les facettes de la baie de demi-largeur
 //                         `rayon`, sans rien prendre au jour ; extrados droit, hors du jour (refus
-//                         sinon) ; dos contre le parement.
+//                         sinon) ; dos contre le parement. Arc brise : `nombre` pair, pierres de chaque
+//                         branche egales a l'intrados, flancs diriges vers son centre, et joint vertical a la clef.
 //                         `face` et `position` comme roman.mur, ou "abside" : `position` est
-//                         le rayon du parement, `azimut` l'axe de la baie autour de (centre, 0),
+//                         le rayon du parement, `azimut` l'axe de la baie autour de (centre, centreY),
 //                         `prise` l'entree du dos dans le mur ; les trois ensemble, et la seulement.
 //   roman.piedroit (face, matiere) { position m, bord m, longueur m, pied m, tete m,
-//                      saillie m [, centre m, azimut deg, prise m] }
+//                      saillie m [, centre m, azimut deg, prise m[, centreY m]] }
 //                         pierre de jambage : du jour de la baie, `bord`, compte le long du mur, ou de
 //                         l'axe de la baie dans l'abside, sur `longueur`, de signe quelconque.
 //   roman.harpe (matiere) { x m, y m, sensX 1, sensY 1, longueurX m, longueurY m,
@@ -124,11 +136,12 @@
 //                         oppose a (sensX, sensY), chacun 1 ou -1 : longueurX sur la face nord ou sud,
 //                         longueurY sur la face est ou ouest.
 //   roman.archivolte (face, matiere) { position m, axe m, naissance m, section polygone m,
-//                      segments 1 }
-//                         rouleau d'un arc en plein cintre : section (r, p), 256 sommets au plus, balayee sur le
-//                         demi-cercle, aux facettes du cintre d'une baie ; r > 0 compte de l'axe
+//                      segments 1[, ecart m] }
+//                         rouleau d'un arc : section (r, p), 256 sommets au plus, balayee sur le
+//                         cintre, aux facettes de celui d'une baie ; r > 0 compte de l'axe
 //                         (axe, naissance), p la profondeur dans le mur depuis le parement. Abouts
-//                         horizontaux, a la naissance.
+//                         horizontaux, a la naissance. Arc brise : r est la demi-largeur a la naissance, et les deux
+//                         branches se rejoignent a l'onglet, dans le plan vertical de l'axe.
 //   roman.linteau (face, matiere) { position m, axe m, naissance m, rayon m, milieu m, about m,
 //                      encastrement m, profondeur m, epaisseur m }
 //                         linteau d'une baie en plein cintre de demi-largeur `rayon` : dessous a la
@@ -140,16 +153,16 @@
 //                         `encastrement` dans le mur.
 //                         Pour les trois, `face` et `position` comme roman.mur ; l'abside est refusee.
 //   roman.panneau (face, matiere) { position m, u0 m, u1 m, pied m, tete m, profondeur m, epaisseur m
-//                      [, axe m, naissance m, rayon m, segments 1] [, centre m, azimut deg]
+//                      [, axe m, naissance m, rayon m, segments 1[, ecart m]] [, centre m, azimut deg[, centreY m]]
 //                      [, debout 1] }
 //                         panneau plan, parallele a un parement : rectangle de `u0` a `u1` le long du mur et de
 //                         `pied` a `tete`, de `profondeur` a `profondeur` + `epaisseur` vers l'interieur. `axe`,
-//                         `naissance`, `rayon`, `segments` : il s'arrete au contour de cette baie en plein cintre, aux
+//                         `naissance`, `rayon`, `segments` : il s'arrete au contour de cette baie, aux
 //                         memes facettes ; deux sommets a moins de 2 mm l'un de l'autre se confondent. 256 sommets au plus,
 //                         1 mm2 au moins.
 //                         `face` et `position` comme roman.mur, ou "abside" : `position` est le rayon du
 //                         parement, le panneau est perpendiculaire a l'axe de la baie, d'azimut `azimut` autour
-//                         de (centre, 0) ; les deux ensemble, et la seulement. Bois : fil vertical si
+//                         de (centre, centreY) ; les deux ensemble, et la seulement. Bois : fil vertical si
 //                         `debout` vaut 1, sinon le long du mur.
 //   roman.assise (matiere) { dessous polygone m, dessus polygone m, pied m, tete m[, arete m] }
 //                         pierre horizontale entre deux contours (x, y) de memes sommets, 256 au plus, aux
@@ -176,20 +189,29 @@
 //                         dernier point du profil, chacun a 45 degres de l'arete en plan ; 0 (defaut) :
 //                         bout droit. Tuile ; image : RidgeUv, l'axe d'un couvrant sur la crete, V du premier point au second.
 //   roman.sol { ouest m, est m, demiLargeur m, rayon m, centre m,
-//               tourOuest m, demiTour m, epaisseur m, segments 1 }
+//               tourOuest m, demiTour m, epaisseur m, segments 1
+//               [, axeLateral m, rayonLateral m] }
 //                         dalle d'un seul tenant, dessus a z = 0 : rectangle,
 //                         demi-disque du chevet de centre (centre, 0), et
 //                         rectangle de la tour si tourOuest < ouest ; demiTour a
-//                         1 mm de demiLargeur : meme largeur, sans ressaut.
+//                         1 mm de demiLargeur : meme largeur, sans ressaut. `axeLateral`, `rayonLateral`, ensemble :
+//                         deux demi-disques de plus, de centres (centre, -axeLateral) et (centre, axeLateral), d'un seul
+//                         contour avec celui du chevet, qu'ils le coupent ou non.
 //                         Dallage.
 //
+// `centreY`, en metres : ordonnee de l'axe vertical d'un chevet, d'abscisse `centre` ; 0 (defaut) : l'axe de la nef. La piece est
+// celle de l'axe de la nef, translatee.
+//
+// `ecart`, `ecartFenetres`, `ecartArcades`, `ecartPortail`, en metres, >= 0 : du centre de chaque branche d'un arc brise a l'axe
+// de la baie (ArchedBay::centerOffset) ; 0 (defaut) : plein cintre. Deux arcs paralleles ont le meme ecart.
+//
 // `segments` : segments d'un tour complet, porte au multiple de 8 superieur ;
-// le demi-cercle d'une baie en a le quart.
+// le cintre d'une baie en a le quart, plein cintre ou arc brise.
 //
 // Refus (std::invalid_argument, categorie primitive), motif prefixe du
 // terminal : repere autre que l'identite, valeur non finie ou hors de son
 // domaine, face ou matiere inconnue, groupe de baies incomplet, refus de
-// romanesque_wall.h, de RevolveSection ou de PrismMesh.
+// romanesque_wall.h, de romanesque_groin_vault.h, de RevolveSection ou de PrismMesh.
 //
 // ============================================================================
 
