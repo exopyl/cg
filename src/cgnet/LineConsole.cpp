@@ -4,6 +4,8 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
+#include <chrono>
+
 namespace cgnet {
 
 namespace {
@@ -72,11 +74,26 @@ void LineConsole::Start(unsigned short port, std::string banner, LineHandler han
 
 void LineConsole::Stop()
 {
-    if (!m_running.exchange(false))
-        return;
+    // The worker may have ended by itself (bind failure): it still has to be joined.
+    m_running.store(false);
     const intptr_t s = m_listenerSocket.exchange(0);
     if (s != 0)
         closesocket(static_cast<SOCKET>(s));
+    {
+        // shutdown() makes the worker's NEXT recv() or send() fail, but leaves one
+        // already blocked waiting: that one is cancelled. Repeated, because the
+        // worker may be entering it between the two calls.
+        std::unique_lock<std::mutex> lock(m_clientMutex);
+        if (m_clientSocket != 0)
+            shutdown(static_cast<SOCKET>(m_clientSocket), SD_BOTH);
+        do
+        {
+            if (m_clientSocket != 0)
+                CancelIoEx(reinterpret_cast<HANDLE>(m_clientSocket), nullptr);
+        }
+        while (!m_clientGone.wait_for(lock, std::chrono::milliseconds(50),
+                                      [this] { return m_clientSocket == 0; }));
+    }
     if (m_thread.joinable())
         m_thread.join();
 }
@@ -133,8 +150,17 @@ void LineConsole::Loop()
         if (client == INVALID_SOCKET)
             break; // listener closed by Stop() or genuine error
 
-        handleClient(client, m_banner, m_handler, m_running);
+        {
+            const std::lock_guard<std::mutex> lock(m_clientMutex);
+            m_clientSocket = static_cast<intptr_t>(client);
+        }
+        // Checked AFTER publishing the socket: Stop() either sees it or is seen here.
+        if (m_running.load())
+            handleClient(client, m_banner, m_handler, m_running);
+        const std::lock_guard<std::mutex> lock(m_clientMutex);
+        m_clientSocket = 0;
         closesocket(client);
+        m_clientGone.notify_all();
     }
 
     if (m_listenerSocket.load() != 0)
