@@ -16,8 +16,13 @@
 namespace { constexpr int kSteps = MyGLCanvas::kClipPlaneSteps; }
 
 ViewPage::ViewPage(wxWindow* parent)
-    : wxPanel(parent, wxID_ANY)
 {
+    // Creee MASQUEE : avant AddPage, la page a sa taille par defaut dans le coin du
+    // notebook, et s'y verrait pendant le chargement du modele. Le notebook la montre
+    // quand son onglet devient actif. Hide() avant Create() : aucun affichage transitoire.
+    Hide();
+    Create(parent, wxID_ANY);
+
     // wxSL_INVERSE : sur un curseur vertical, le minimum est en haut par
     // defaut ; inverse, le haut vaut le sommet de la scene.
     m_slider = new wxSlider(this, wxID_ANY, kSteps, 0, kSteps,
