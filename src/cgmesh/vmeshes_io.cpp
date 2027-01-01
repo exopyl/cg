@@ -875,6 +875,9 @@ bool VMeshesIO::import_3ds(VMeshes& vm, const char* filename)
 			pMesh->SetNFaces (nValid);
 		}
 
+		// Indice dans le maillage de chaque face du FICHIER, -1 si elle est ecartee :
+		// les groupes de materiaux designent les faces par leur rang dans le fichier.
+		std::vector<int> keptIndex (nFaces, -1);
 		unsigned int nKept = 0;
 		for (unsigned int i = 0; i < nFaces; i++)
 		{
@@ -882,6 +885,7 @@ bool VMeshesIO::import_3ds(VMeshes& vm, const char* filename)
 			if (!faceIsValid (face))
 				continue;
 
+			keptIndex[i] = (int) nKept;
 			pMesh->FaceAt (nKept)->SetNVertices(3);
 			for (unsigned int j = 0; j < 3; j++)
 				pMesh->FaceAt (nKept)->SetVertex(j, face.vertIndex[j]);
@@ -909,7 +913,7 @@ bool VMeshesIO::import_3ds(VMeshes& vm, const char* filename)
 				uv3ds[2 * i + 1] = 1.0f - object.pTexVerts[i].fV;
 			}
 			pMesh->SetTextureCoordinates (std::move (uv3ds), pMesh->GetNTextureCoordinates ());
-			for (unsigned int i = 0; i < nFaces; i++)
+			for (unsigned int i = 0; i < nKept; i++)
 			{
 				auto pFace = pMesh->FaceAt (i);
 				pFace->ActivateTextureCoordinatesIndices();
@@ -1018,8 +1022,8 @@ bool VMeshesIO::import_3ds(VMeshes& vm, const char* filename)
 				for (int i = 0; i < matList.numOfFaces; i++)
 				{
 					unsigned int faceIdx = matList.pFacesMaterialsList[i];
-					if (faceIdx < nFaces)
-						pMesh->FaceAt (faceIdx)->SetMaterialId(meshMatId);
+					if (faceIdx < nFaces && keptIndex[faceIdx] >= 0)
+						pMesh->FaceAt (keptIndex[faceIdx])->SetMaterialId(meshMatId);
 				}
 			}
 		}

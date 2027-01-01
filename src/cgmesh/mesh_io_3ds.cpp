@@ -320,11 +320,6 @@ static void ReadINT16 (INT16 *res, t3DSChunk *currentChunk)
 	currentChunk->bytesRead += fread(res, 1, sizeof(INT16), g_File3DSPointer);
 }
 
-static void ReadBYTE (BYTE *res, t3DSChunk *currentChunk)
-{
-	currentChunk->bytesRead += fread(res, 1, sizeof(BYTE), g_File3DSPointer);
-}
-
 static void ReadINT32 (INT32 *res, t3DSChunk *currentChunk)
 {
 	currentChunk->bytesRead += fread(res, 1, sizeof(INT32), g_File3DSPointer);
@@ -648,10 +643,8 @@ void ProcessNextTriMeshChunk_3DS (t3DSModel *pModel, t3DSObject *pObject, t3DSCh
 
 			case CHK3DS_4_MESH_COLOR:
 			{
-				assert (false);
-				BYTE color;
-				ReadBYTE (&color, &currentChunk);
-				//SkipChunk_3DS(&currentChunk);
+				// Index de la couleur d'affichage dans 3D Studio : sans usage ici.
+				SkipChunk_3DS(&currentChunk);
 			}
 			break;
 
