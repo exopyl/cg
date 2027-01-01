@@ -10,6 +10,12 @@
   <aside class="panel" id="panel">
     <div id="pageControls">
       <section class="group">
+        <label class="lbl" for="model">Modèle</label>
+        <select id="model"></select>
+        <p id="modelRegion" aria-live="polite"></p>
+        <p class="hint-sm" id="modelNote"></p>
+      </section>
+      <section class="group">
         <div class="btnrow" id="views">
           <button data-view="west">Façade</button>
           <button data-view="east">Chevet</button>
@@ -18,27 +24,37 @@
       </section>
       <section class="group legend" id="legend" hidden></section>
       <section class="group">
-        <p class="hint-sm">Petite église rurale romane, en mètres : une nef sous toit à deux
-          versants, une abside semi-circulaire voûtée en cul-de-four, sans copier un
-          édifice précis. L'intérieur est construit : murs creux, fenêtres ébrasées,
+        <p class="hint-sm">Petite église rurale romane du Beauvaisis, en mètres : une nef sous
+          toit à deux versants, un sanctuaire carré et voûté, relevé de deux marches, sans copier
+          un édifice précis. L'intérieur est construit : murs creux, fenêtres ébrasées,
           arc triomphal, charpente.</p>
+        <p class="hint-sm"><code>Sanctuary</code> : la salle carrée du Beauvaisis sous un berceau
+          (<code>Square</code>), ou une abside semi-circulaire en cul-de-four (<code>Apse</code>).
+          <code>Apse diameter</code>, <code>Apse height</code> et <code>Apse windows</code> règlent
+          l'une comme l'autre. <code>Sanctuary steps</code> : marches qui y montent, de 0,16 m
+          chacune ; 0, aucune.</p>
         <p class="hint-sm"><code>Roof framing</code> : une ferme par séparation de travées, faîtage,
           pannes et chevrons ; <code>No</code>, rien sous les tuiles.</p>
         <p class="hint-sm"><code>Ridge tiles</code> : tuiles faîtières sur la nef et le clocher-mur,
           tuiles d'arêtier et chapeau sur le toit de la tour ; <code>No</code>, arêtes vives.</p>
-        <p class="hint-sm"><code>Cornices</code> : corniches à modillons sous l'égout de la nef et de
-          l'abside, chaperon de pierre sur les rampants du clocher-mur.
+        <p class="hint-sm"><code>Cornices</code> : sous les égouts, la corniche du Beauvaisis, une petite
+          arcature sur corbeaux (<code>Arcaded</code>), ou une tablette sur modillons
+          (<code>Corbels</code>), que l'abside semi-circulaire garde toujours ; et un chaperon de
+          pierre sur les rampants du clocher-mur.
           <code>String courses</code> : bandeaux de pierre à l'appui des fenêtres et des baies de
           cloches. Une pièce qui rencontrerait une baie ou un toit est omise.</p>
         <p class="hint-sm"><code>Opening surrounds</code> : jambages et arc à claveaux de pierre
           taillée autour des fenêtres et des baies de cloches, sauf le portail.
           <code>Quoins</code> : chaînes de pierre aux angles libres, ceux du clocher et, avec
-          <code>Buttress projection</code> à 0, ceux de la nef.</p>
+          <code>Buttress projection</code> à 0, ceux de la nef.
+          <code>Corner buttresses</code> : deux contreforts sur la façade, d'équerre avec ceux des
+          flancs ; omis contre la tour ou le portail.</p>
         <p class="hint-sm"><code>Portal columns</code> : une colonnette par ressaut du portail et
           de chaque côté, sous une imposte et une archivolte moulurée ; sans effet si
           <code>Portal orders</code> vaut 0. <code>Tympanum</code> : linteau et tympan sous le
-          cintre ; le passage perd le quart de sa hauteur, et ils sont omis s'il lui restait moins
-          de 1,9 m.</p>
+          cintre, le linteau sur deux corbeaux (<code>Yes</code>) ou sans eux (<code>Plain</code>) ; le passage perd le quart de sa hauteur, et ils sont omis s'il lui restait moins
+          de 1,9 m. <code>Gabled portal</code> : le portail s'ouvre dans un avant-corps à pignon,
+          comme à Villers-Saint-Paul, dans l'Oise.</p>
         <p class="hint-sm"><code>Door leaves</code> : deux vantaux de bois au portail, à pentures
           de fer. <code>Open</code> : rabattus contre le mur intérieur, ou d'équerre si un mur ou
           un bois les arrête ; omis s'ils n'ont pas la place de pivoter. <code>Closed</code> : dans le
@@ -46,7 +62,10 @@
           fenêtres.</p>
         <p class="hint-sm"><code>Belfry</code> : le clocher-mur (<code>Bell gable</code>)
           prolonge la façade ; la tour (<code>Tower</code>) s'y accole et porte alors le
-          portail. <code>Belfry width</code> à 0 : largeur déduite des baies de cloches.
+          portail. <code>Spire</code> la couvre d'une flèche de pierre à quatre pans, comme en
+          Île-de-France (<code>Stone</code>), d'un toit de tuiles à quatre pans
+          (<code>Pavilion</code>) ou en bâtière, entre deux pignons (<code>Saddleback</code>).
+          <code>Belfry width</code> à 0 : largeur déduite des baies de cloches.
           <code>Bells</code> : une cloche de bronze par baie, sous un mouton de bois ; dans la
           tour, un beffroi de charpente les porte, sur un plancher à l'appui des baies.</p>
         <p class="hint-sm"><code>Window ratio</code> est la hauteur des fenêtres comptée en
@@ -58,7 +77,7 @@
           uni et suit « Couleur du modèle ». L'export GLB embarque les images, l'OBJ écrit des
           couleurs unies.</p>
         <p class="hint-sm">Une combinaison impossible, comme une fenêtre plus large que sa
-          travée ou une abside plus large que la nef, est refusée : le message en donne
+          travée ou un sanctuaire plus large que la nef, est refusée : le message en donne
           la raison.</p>
       </section>
     </div>

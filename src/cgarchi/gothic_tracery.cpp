@@ -60,16 +60,13 @@ std::vector<Point2> Grown (const Window &w, double by, int n)
 	return PointedBay (w.axis, w.sill - by, w.width / 2.0 + by, w.springing, w.width + by, n);
 }
 
-std::vector<Point2> Eye (const Point2 &centre, double radius, int sides)
-{
-	std::vector<Point2> eye;
-	for (int i = 0; i < sides; ++i)
-	{
-		const double a = kPi / 2.0 + 2.0 * kPi * i / sides;
-		eye.push_back ({centre[0] + radius * std::cos (a), centre[1] + radius * std::sin (a)});
-	}
-	return eye;
-}
+// Cotes de la rose de Braisne, en rayons de la baie.
+constexpr int    kPetals = 12;
+constexpr double kRim = 0.03;           // plein contre le mur
+constexpr double kHub = 0.374;          // dehors de l'anneau central
+constexpr double kCusp = 0.245, kLobe = 0.3;   // jour central : pointes et fonds des lobes
+constexpr double kHalfSpoke = 0.046;
+constexpr double kScallopCentre = 1.023, kScallop = 0.265, kHalfBand = 0.027;   // arcs du bout des rayons : centre, rayon, demi-largeur
 
 Point2 EyeCentre (double axis, double springing, double span)
 {
@@ -79,7 +76,7 @@ Point2 EyeCentre (double axis, double springing, double span)
 // Le plus grand rayon, au plus `radius`, d'un oeil de `sides` cotes dont tous les sommets sont dans le polygone convexe et direct `bay`.
 double EyeRadiusWithin (const std::vector<Point2> &bay, const Point2 &centre, double radius, int sides)
 {
-	for (const Point2 &direction : Eye ({0.0, 0.0}, 1.0, sides))
+	for (const Point2 &direction : CircleOutline ({0.0, 0.0}, 1.0, sides))
 		for (std::size_t i = 0; i < bay.size (); ++i)
 		{
 			const Point2 &a = bay[i], &b = bay[(i + 1) % bay.size ()];
@@ -98,11 +95,87 @@ PiercedPlate TwoLights (std::vector<Point2> outline, double axis, double springi
 		Refuse ("baie trop etroite pour son remplage");
 	PiercedPlate plate;
 	plate.outer = NotchedOutline (outline, {{axis - span / 4.0, springing}, {axis + span / 4.0, springing}}, span / 4.0 - half, span / 2.0 - half, n);
-	plate.holes = {Eye (EyeCentre (axis, springing, span), eye, 4 * n)};
+	plate.holes = {CircleOutline (EyeCentre (axis, springing, span), eye, 4 * n)};
 	return plate;
 }
 
 } // namespace
+
+std::vector<Point2> CircleOutline (const Point2 &centre, double radius, int sides)
+{
+	std::vector<Point2> circle;
+	for (int i = 0; i < sides; ++i)
+	{
+		const double a = kPi / 2.0 + 2.0 * kPi * i / sides;
+		circle.push_back ({centre[0] + radius * std::cos (a), centre[1] + radius * std::sin (a)});
+	}
+	return circle;
+}
+
+PiercedPlate RoseTracery (const Point2 &centre, double radius, double grip, double depth, int segments)
+{
+	RequirePositive ({radius, grip, depth});
+	if (!std::isfinite (centre[0]) || !std::isfinite (centre[1]) || segments < 1)
+		Refuse ("rose : centre ou segments hors de leur domaine");
+	const double half = kPi / kPetals;   // du milieu d'un grand jour au rayon voisin
+	// Point a `along` du centre sur la direction `turn`, comptee du zenith, et a `aside` d'elle.
+	const auto at = [&] (double turn, double along, double aside) {
+		const double c = std::cos (kPi / 2.0 + turn), s = std::sin (kPi / 2.0 + turn);
+		return Point2 {centre[0] + radius * (along * c - aside * s), centre[1] + radius * (along * s + aside * c)};
+	};
+	const auto steps = [segments] (double angle) { return std::max (2, static_cast<int> (std::ceil (angle / (2.0 * kPi) * segments - 1e-6))); };
+	PiercedPlate plate;
+	plate.outer = CircleOutline (centre, radius + grip, std::max (kPetals, segments));
+	plate.depth1 = depth;
+
+	const double wide = kScallop + kHalfBand, narrow = kScallop - kHalfBand;
+	// Grand jour : dessous sur l'anneau, cotes des rayons, dos de deux arcs qui se coupent sur l'axe du jour.
+	const double foot = half - std::asin (kHalfSpoke / kHub);
+	const double side = kScallopCentre * std::sin (half), tip = kScallopCentre * std::cos (half) - std::sqrt (wide * wide - side * side);
+	const double first = std::asin (kHalfSpoke / wide);                                   // angles vus du centre d'un arc, comptes vers le centre de la rose
+	const double last = std::atan2 (side, kScallopCentre * std::cos (half) - tip) - half;
+	const int    under = steps (2.0 * foot), back = steps (last - first);
+	// Petit jour : du bord du mur au creux de l'arc.
+	const double rim = 1.0 - kRim;
+	const double open = std::acos ((kScallopCentre * kScallopCentre + rim * rim - narrow * narrow) / (2.0 * kScallopCentre * rim));
+	const double reach = std::atan2 (rim * std::sin (open), kScallopCentre - rim * std::cos (open));
+	const int    hollow = 2 * steps (reach), edge = steps (2.0 * open);
+	std::vector<Point2> eye;
+	for (int k = 0; k < kPetals; ++k)
+	{
+		const double axis = 2.0 * half * k, spoke = axis + half;
+		std::vector<Point2> petal;
+		for (int i = 0; i <= under; ++i)
+			petal.push_back (at (axis - foot + 2.0 * foot * i / under, kHub, 0.0));
+		for (int i = 0; i <= back; ++i)
+		{
+			const double a = first + (last - first) * i / back;
+			petal.push_back (at (spoke, kScallopCentre - wide * std::cos (a), -wide * std::sin (a)));
+		}
+		for (int i = back - 1; i >= 0; --i)
+		{
+			const double a = first + (last - first) * i / back;
+			petal.push_back (at (axis - half, kScallopCentre - wide * std::cos (a), wide * std::sin (a)));
+		}
+		plate.holes.push_back (std::move (petal));
+
+		std::vector<Point2> lunette;
+		for (int i = 0; i <= hollow; ++i)
+		{
+			const double a = -reach + 2.0 * reach * i / hollow;
+			lunette.push_back (at (spoke, kScallopCentre - narrow * std::cos (a), narrow * std::sin (a)));
+		}
+		for (int i = edge - 1; i >= 1; --i)
+			lunette.push_back (at (spoke - open + 2.0 * open * i / edge, rim, 0.0));
+		plate.holes.push_back (std::move (lunette));
+
+		// Un lobe, entre deux pointes emoussees.
+		for (const Point2 &p : {Point2 {-0.77, kCusp}, Point2 {-0.5, 0.94 * kLobe}, Point2 {0.0, kLobe}, Point2 {0.5, 0.94 * kLobe}, Point2 {0.77, kCusp}})
+			eye.push_back (at (axis + p[0] * half, p[1], 0.0));
+	}
+	plate.holes.push_back (std::move (eye));
+	return plate;
+}
 
 std::vector<PiercedPlate> Tracery (const Window &window, const TracerySections &sections, int lights, int segments)
 {

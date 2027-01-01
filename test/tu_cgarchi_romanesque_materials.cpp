@@ -30,6 +30,7 @@
 #include "../src/cgmesh/mesh.h"
 #include "../src/cgmesh/mesh_crease_normals.h"
 #include "../src/cgmesh/mesh_io.h"
+#include "romanesque_church_forms.h"
 #include "romanesque_matter_checks.h"
 
 namespace sg = cgarchi::shape_grammar;
@@ -49,10 +50,10 @@ using rc::UpRay;
 
 Model ModelOf (const sg::GrammarParameters &params)
 {
-	return rc::ModelOf (sg::RomanesqueChurchGrammar (), params);
+	return rc::ModelOf (sg::RomanesqueChurchGrammar (), rc::RoundChurch (params));
 }
 
-// Dans oeuvre : la nef sous son toit, ou l'abside sous le cul-de-four.
+// Dans oeuvre : la nef sous son toit, l'abside sous le cul-de-four, ou le sanctuaire carre sous son berceau.
 bool InsideChurch (const Model &m, const rc::V3 &q)
 {
 	const auto v = [&] (const char *name) { return m.values.at (name); };
@@ -60,6 +61,8 @@ bool InsideChurch (const Model &m, const rc::V3 &q)
 	if (std::fabs (q[0]) < xInt && std::fabs (q[1]) < yInt)
 		return q[2] < v ("hauteur") + (yInt + e - std::fabs (q[1])) * v ("pente");
 	const double dx = q[0] - xInt - e, up = std::max (0.0, q[2] - v ("hauteurAbside")), r = v ("abside") / 2.0;
+	if (m.choices.at ("chevet") == "carre")
+		return dx > 0.0 && dx < 2.0 * r && std::fabs (q[1]) < r && q[1] * q[1] + up * up < r * r;
 	return dx > 0.0 && dx * dx + q[1] * q[1] + up * up < r * r;
 }
 
@@ -264,7 +267,13 @@ TEST (TEST_cgarchi_romanesque_materials, every_matter_covers_some_area)
 // enduit n'a jamais le ciel au-dessus de lui.
 TEST (TEST_cgarchi_romanesque_materials, no_plaster_is_seen_outside_and_no_rubble_inside)
 {
-	for (const sg::GrammarParameters &params : Cases ())
+	std::vector<sg::GrammarParameters> cases = Cases ();
+	for (const sg::GrammarParameters &square : std::vector<sg::GrammarParameters> {{}, {{"clocher", "tour"}}, {{"clocher", "tour"}, {"fleche", "batiere"}}, {{"pignonPortail", "oui"}}, {{"fenetresAbside", "0"}, {"marches", "0"}, {"corniche", "non"}}})
+	{
+		cases.push_back (square);
+		cases.back ()["chevet"] = "carre";
+	}
+	for (const sg::GrammarParameters &params : cases)
 	{
 		const Model m = ModelOf (params);
 		const UpRay ray (m.facets);
@@ -457,7 +466,7 @@ TEST (TEST_cgarchi_romanesque_materials, the_setting_gives_back_the_plain_model)
 {
 	Church church;
 	EXPECT_EQ (AreasByName (*church.GetMesh ()).count (""), 0u);
-	Church::Settings s;
+	Church::Settings s = rc::RoundSettings (Church::Settings ());
 	s.materials = 1;
 	church.SetSettings (s);
 	church.Regenerate ();
@@ -481,7 +490,7 @@ TEST (TEST_cgarchi_romanesque_materials, the_setting_gives_back_the_plain_model)
 			EXPECT_EQ (church.GetMesh ()->GetNMaterials (), 0u);
 		}
 	// Sans charpente, vantaux, vitrages ni cloches, la table des materiaux ne porte ni bois, ni verre, ni fer, ni bronze.
-	s = {};
+	s = rc::RoundSettings (Church::Settings ());
 	s.doorLeaves = 2;
 	s.ridgeTiles = s.glazing = s.bells = s.roofFraming = s.cornices = s.stringCourses = s.openingSurrounds = s.quoins = s.portalColumns = s.tympanum = 1;
 	church.SetSettings (s);

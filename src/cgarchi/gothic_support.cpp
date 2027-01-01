@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 
@@ -136,12 +137,14 @@ std::vector<Solid> CompoundPier (const PierSettings &p)
 {
 	RequirePositive ({p.core, p.column, p.half, p.west, p.east, p.socleOffset, p.plinthOffset, p.spread, p.abacusHalf, p.chamfer}, "pile");
 	RequireRising ({p.ground, p.socle, p.slope, p.plinth, p.base, p.bell, p.abacus, p.abacus + p.chamfer, p.springing}, "pile");
-	const double axis = p.half - p.column, under = p.abacusHalf - p.chamfer, square = under - kBellInset, flare = under - kColumnInset - axis;
-	if (!(axis > 0.0) || !(p.half > p.core))
+	if (p.columns != 4 && std::abs (p.columns) > 1)
+		Refuse ("pile : colonnes autres que 4, 1, 0 ou -1");
+	const double axis = p.columns == 0 ? 0.0 : p.half - p.column, under = p.abacusHalf - p.chamfer, square = under - kBellInset, flare = under - kColumnInset - axis;
+	if ((p.columns != 0 && !(axis > 0.0)) || !(p.half > p.core))
 		Refuse ("pile : colonnes dans le noyau");
 	if (!(std::min (p.west, p.east) > 2.0 * kCutInset))
 		Refuse ("pile : coupe trop pres de l'axe");
-	if (!(square > p.core) || !(flare > p.column))
+	if (!(square > p.core) || (p.columns != 0 && !(flare > p.column)))
 		Refuse ("pile : corbeille qui ne s'evase pas");
 	std::vector<Solid> solids;
 	const Cut cut {p.west, p.east}, coreCut {p.west - kCutInset, p.east - kCutInset};
@@ -166,6 +169,8 @@ std::vector<Solid> CompoundPier (const PierSettings &p)
 	                         p.x, p.y));
 	for (const Point2 &c : {Point2 {axis, 0.0}, Point2 {0.0, axis}, Point2 {-axis, 0.0}, Point2 {0.0, -axis}})
 	{
+		if (p.columns != 4 && (c[0] != 0.0 || c[1] * p.columns <= 0.0))
+			continue;
 		const Cut own {p.west - 2.0 * kCutInset + c[0], p.east - 2.0 * kCutInset - c[0]};
 		if (!(own.west > 0.0) || !(own.east > 0.0))
 			continue;

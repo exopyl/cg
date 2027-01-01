@@ -63,5 +63,13 @@ struct GlazingParts
 // et au meme pas au-dessus, tant qu'il reste `barPitch` / 2 sous le sommet. Elles mordent dans le verre.
 std::vector<PiercedPlate> Glazing (const Window &window, const GlazingParts &parts, int segments);
 
+// Polygone regulier de `sides` sommets, un en haut, inscrit dans le cercle de rayon `radius`.
+std::vector<Point2> CircleOutline (const Point2 &centre, double radius, int sides);
+
+// Rose a roue de douze divisions, d'apres celle de Braisne (Dehio, pl. 418) : un jour central a douze lobes, douze rayons
+// decales de quinze degres sur la verticale, douze grands jours entre eux, un sur chaque axe, et douze petits jours contre le mur, au bout des
+// rayons, sous des arcs qui se touchent. `radius` : rayon de la baie ; `grip` : prise dans le mur. Une dalle, de w = 0 a `depth`.
+PiercedPlate RoseTracery (const Point2 &centre, double radius, double grip, double depth, int segments);
+
 } // namespace gothic
 } // namespace cgarchi

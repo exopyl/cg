@@ -127,15 +127,18 @@ au pas de 10 cm, et de 5 cm sur deux travées. Un voûtain retiré, ou écarté 
 | `glacis` | 1,2 m | 1,2 à 1,7 m | GE-72 |
 | `murBasCote` ; `contrefort` | 1,0 ; 1,8 m | 1,0-1,3 ; 1,4-3,0 | idem ; GE-78 |
 | `teteArc`, `teteRampant` (r) ; `rampant` | 0,50 ; 0,85 ; 0,625 (32°) | 0,25-0,80 ; 0,50-1,05 ; 0,50-0,71 | idem ; GE-78 |
+| `batteries` ; `teteArcBas`, `teteRampantBas` (r) | 1 ; −0,17 ; 0,23 | 1 ou 2 ; −0,20 à 0,40 ; 0,10 à 0,70 | Soissons et Longpont, G § 13.2 ; aussi Saint-Denis, Chartres, Amiens, Reims, Beauvais, G l. 3114 ; les deux derniers sans effet avec un seul arc ; GE-79 |
+| `piles` | cantonnée | cantonnée, colonnette, ronde | colonnette : Soissons, G l. 3808 ; ronde : Longpont, G l. 3809, exception d'influence parisienne (l. 3258), et Braisne, pl. 365 et 381 ; GE-80 |
+| `facade` | nue | nue, pignon | Braisne (école du Laonnais, G l. 3382), G § 13.5 ; GE-81 à GE-87 |
 | `culee` ÷ L | 0,49 | 0,45 à 0,95 | G § 0.6, § 12 |
 | `comble` | 1,60 (58°) | 1,19 à 2,15 (50 à 65°) | G § 8 |
 | `bombement` | 0,50 m | 0 à 0,50 m | GE-74 |
 | `voutain` | 0,12 | 0,10 à 0,20 m ; G dit 0,10-0,12 (GE-13) | G § 1 |
-| `lancettes` | 0 | 0, 2, 4, trois choix nommés dans la forme et la page ; 0 choisit : 4 dès 3,5 m, 2 en dessous. Le langage n'admet pas de chiffre dans une énumération | G § 4.4 ; repli : GE-54 |
+| `lancettes` | 0 | 0, 1, 2, 4, quatre choix nommés dans la forme et la page ; 0 choisit : 4 dès 3,5 m, 2 en dessous ; 1 : une lancette étroite, sans remplage. Le langage n'admet pas de chiffre dans une énumération | G § 4.4 ; repli : GE-54 ; 1 : Braisne, GE-88 |
 | `vitrages` | non | oui, non : verre et barlotières dans toutes les fenêtres, jamais aux jours des combles | GE-55 |
 | `charpente` | oui | oui, non ; les pierres sont les mêmes, au bit près | GE-68 |
 | `materiaux` | oui | oui, non, textures | – |
-| `modele` | courant | courant, élancé, Soissons, Longpont : pose d'un coup l'un des quatre jeux de valeurs, dans la page seulement. Travées, fenêtres, charpente, finesse et matières restent ; « personnalisé » s'affiche dès qu'une valeur s'écarte | G § 0.3, § 12 |
+| `modele` | courant | courant, élancé, Soissons, Longpont, Braisne : pose d'un coup l'un des cinq jeux de valeurs, dans la page seulement, et dit sa région et ses écarts. Travées, vitrages, charpente, finesse et matières restent ; « personnalisé » s'affiche dès qu'une valeur s'écarte | G § 0.3, § 12, § 13 |
 | `segments` | 32 | 16 à 64 ; rangs de voûte = segments / 4 (lot 3) | – |
 
 **Refus** (`require`), dans l'ordre de calcul ; texte destiné à la page :
@@ -153,8 +156,14 @@ au pas de 10 cm, et de 5 cm sur deux travées. Un voûtain retiré, ou écarté 
 | dessus des voûtains hauts + 0,10 ≤ dessous de l'entrait | `arase` | voûte qui touche la charpente |
 | rampant au mur ≤ dessous de la corniche | `teteRampant` | arc-boutant plus haut que la corniche |
 | sommet des fenêtres hautes ≤ dessous de la corniche, frise réduite (GE-76) | `arase` | corniche plus basse que le sommet des fenêtres hautes |
-| `lancettes` vaut 0, 2 ou 4 | `lancettes` | nombre de lancettes autre que 2 et 4 |
+| avec deux arcs, rampant du bas au-dessus de l'extrados de son arc | `teteRampantBas` | dessus de l'arc-boutant du bas trop bas pour son arc |
+| avec deux arcs, celui du bas au-dessus du toit, à la culée et au mur | `teteArcBas` | arc-boutant du bas qui entre dans le toit du bas-côté |
+| avec deux arcs, 0,30 m de vide entre eux, aux deux bouts | `teteRampantBas` | arc-boutant du bas qui touche celui du haut |
+| façade à pignon : arc du porche 0,35 m sous le gable, et 0,45 m sous le jour de la rose | `elancement` | rose trop basse pour le porche de la façade à pignon |
+| `lancettes` vaut 0, 1, 2 ou 4 | `lancettes` | nombre de lancettes autre que 1, 2 et 4 |
 | au moins deux baies d'arcature entre deux piles | `travee` | travée trop étroite pour son arcature |
+
+La page complète chaque motif par le sens où changer les réglages (`ADVICE`, `gothic_church.js`) ; le premier conseil vise le réglage nommé ici.
 
 Les fenêtres n'ont pas de refus : leur largeur se borne à la place libre (GE-5, GE-23, GE-24), et une fenêtre trop étroite garde moins de lancettes, ou aucune (GE-54). Le jeu des faisceaux non plus : les tailloirs s'arrêtent à 1,5 cm du bord des fenêtres hautes (GE-46),
 à 2,5 cm aux colonnettes d'arête (calculé au lot 2 sur 1 161 jeux construits). Quand le chapiteau descend jusqu'à la bague de l'appui, elle n'est pas posée (GE-37).
@@ -192,10 +201,27 @@ La page borne chaque réglage à G et affiche le motif, comme la basilique.
 
 **Second modèle** (U3, G § 12) : `elancement=2.5 travee=0.583 basCote=0.583 chapiteau=0.25 triforium=0.42 teteArc=0.31 teteRampant=0.51`, le reste aux défauts.
 
-**Modèle Soissons** (G, l. 3843-3846, arc haut) : `largeur=12.5 elancement=2.368 basCote=0.455 brisureArcades=0.78 chapiteau=0.3 triforium=0.455 appui=0.605 glacis=1.7 arase=1.065 teteArc=0.59 teteRampant=0.94 rampant=0.7`, le reste aux défauts. Vitrage de 10,06 m, soit 2,05 fois l'entre-deux des piles.
+**Modèle Soissons** (G, l. 3843-3846, et l. 3706, 3808) : `largeur=12.5 elancement=2.368 basCote=0.455 brisureArcades=0.78 chapiteau=0.3 triforium=0.455 appui=0.605 glacis=1.7 arase=1.065 piles=colonnette lancettes=2 contrefort=2.3 teteArc=0.59 teteRampant=0.94 batteries=2 rampant=0.7 culee=0.82`, le reste aux défauts. Vitrage de 10,06 m, soit 2,05 fois l'entre-deux des piles.
 
-**Modèle Longpont** (G, l. 3838-3841, arc bas) : `largeur=13.4 elancement=2.0075 travee=0.445 brisureArcades=0.93 chapiteau=0.32 triforium=0.485 arase=1.035 contrefort=3 teteArc=0.29 teteRampant=0.55 rampant=0.51 culee=0.648 bombement=0`, le reste aux défauts.
-Deux adaptations, sans refonte : le bombement est nul, car la voûte du bas-côté toucherait le triforium dès 0,10 m avec des arcades à 0,93 ; la frise de la corniche est réduite de 0,44 à 0,23 m, faute de place au-dessus des fenêtres. Restent refusés : l'arc haut de Longpont (r 0,77 et 1,02), « arc-boutant plus haut que la corniche » ; l'arc bas de Soissons (r −0,17 et 0,23), hors domaine.
+**Modèle Longpont** (G, l. 3838-3841, et l. 3706, 3809) : `largeur=13.4 elancement=2.0075 travee=0.445 brisureArcades=0.93 chapiteau=0.32 triforium=0.485 arase=1.035 piles=ronde lancettes=2 contrefort=3 teteArc=0.77 teteRampant=1.01 batteries=2 teteArcBas=0.29 teteRampantBas=0.55 rampant=0.51 culee=0.648 bombement=0`, le reste aux défauts.
+Deux adaptations, sans refonte : le bombement est nul, car la voûte du bas-côté toucherait le triforium dès 0,10 m avec des arcades à 0,93 ; la frise de la corniche est réduite de 0,44 à 0,23 m, faute de place au-dessus des fenêtres. Arc haut : le dessus relevé, r 1,02, est refusé, « arc-boutant plus haut que la corniche » ; 1,01 est admis, soit 7 cm plus bas.
+**Modèle Braisne** (G, § 13.5 pour la façade ; le reste mesuré pour ce lot sur Dehio, pl. 365 et 381) : `largeur=10 elancement=1.78 travee=0.55 basCote=0.55 brisureArcades=0.77 chapiteau=0.26 triforium=0.485 appui=0.68 arase=1.04 piles=ronde facade=pignon lancettes=1 teteArc=0.6 teteRampant=0.9 rampant=0.68 comble=1.43 bombement=0.03`, le reste aux défauts.
+96 000 triangles. Le bombement est presque nul pour que la voûte, épaissie au 1/200, tienne sous la charpente.
+
+| Cote de Braisne, en m | Planche | Mesure | Modèle |
+|---|---|---|---|
+| Largeur de la nef | 381 ; 365 | 10,0 ; 10,0 ± 0,2 | 10,0 |
+| Clef de la nef | 381 | 18,1 ± 0,2 | 17,8 : compromis ; `elancement=1.81` donne 18,1 et est admis, mais porte l'arase à 18,8 pour 18,2 relevés |
+| Travée | 365 | 5,5 ± 0,1 | 5,5 |
+| Axe de la pile au nu intérieur du bas-côté | 381 ; 365 | 5,4 ± 0,15 ; 5,6 ± 0,2 | 5,5 |
+| Dessus des chapiteaux des grandes arcades | 381 | 5,4 ± 0,15 | 4,6 : plus haut, la voûte du bas-côté touche le triforium |
+| Sol du triforium | 381 | 9,2 ± 0,15 | 8,6 : plus haut, l'arcature n'a plus sa place sous l'appui |
+| Bas du vitrage haut ; sommet des lancettes hautes | 381 | 13,3 ; 17,3 ± 0,2 | 13,3 ; 17,0 |
+| Fût des piles, rond | 381 | 0,78 ± 0,05 | 0,82 |
+| Arc-boutant, un seul : intrados, dessus (r) ; pente | 381 | 0,65 ; 0,98 ; 0,68 | 0,60 ; 0,90 ; 0,68, sous la corniche |
+| Lancettes simples, largeur | 381 | 1,4 en haut ; 1,2 à 1,4 en bas | 1,4 |
+| Haut du mur de la nef | 381 | 19,1 ± 0,2 ; G : 18,2 à la façade | 18,5 |
+
 La naissance S sort à 19,61 m à Longpont et à 22,83 à Soissons, comme le script de G ; les relevés disent 19,1 et 23,2 (l. 3854).
 
 ## 5. Signatures et fichiers
@@ -296,7 +322,7 @@ Matières : pierre taillée pour piles, nervures, tableaux, arcs et contreforts 
 | GE-13 | Voutain jusqu'à 0,20 m, pour l'impression |
 | GE-14 | 3 et 4 travées admises, pour des modèles légers |
 | GE-15 | Abside : contreforts d'angle de 1,9 m de saillie, 1,3 m au-dessus du triforium ; larges de 1,2 m au plus, bornés par les fenêtres : 1,06 m aux défauts. Largeur et glacis sans source |
-| GE-16 | Façade provisoire : mur nu de 1,05 m ; portail sans ébrasement de 3,20 m, naissance à 4,20 m ; une fenêtre de 0,43 W, naissance S, appui à 0,4 H et 0,60 m au moins au-dessus du portail, qui a une cote fixe ; une fenêtre par bas-côté ; trois jours de comble : 1,0 m de large, de 2,5 à 4 m au-dessus de l'arase, naissance de l'arc ; 0,70 m, de 1,7 à 0,95 m sous l'appentis. Haut du mur : GE-77 |
+| GE-16 | Façade nue, provisoire, hors du choix `facade=pignon` (GE-81) : mur nu de 1,05 m ; portail sans ébrasement de 3,20 m, naissance à 4,20 m ; une fenêtre de 0,43 W, naissance S, appui à 0,4 H et 0,60 m au moins au-dessus du portail, qui a une cote fixe ; une fenêtre par bas-côté ; trois jours de comble : 1,0 m de large, de 2,5 à 4 m au-dessus de l'arase, naissance de l'arc ; 0,70 m, de 1,7 à 0,95 m sous l'appentis. Haut du mur : GE-77 |
 | GE-17 | Remplage sans surhaussement (d = 0), sans lobes, écoinçons pleins |
 | GE-19 | Tête de l'arc-boutant enfoncée de 10 cm dans la pile haute, contre VLD I, fig. 53, qui la veut libre [T] : sans prise, le modèle ferait deux morceaux |
 | GE-20 | Tailloir carré, côté 1,14 fois la pile hors tout, soit 2,12 m, et assez pour porter le faisceau de la nef et la pile haute ; carré jusque vers 1250 [VLD I, ABAQUE] [T]. Profil : un bandeau et un biseau, sans source |
@@ -360,6 +386,16 @@ Matières : pierre taillée pour piles, nervures, tableaux, arcs et contreforts 
 | GE-76 | Corniche haute à deux assises [T, G l. 1001] : frise en gorge de 0,44 m, à deux facettes sous un listel de 0,08, larmier de 0,22 [F, Troyes] ; listel vertical, le toit s'égouttant sans chéneau [T, l. 1002]. Amiens a 0,60 et 0,30 (l. 1760), trop pour la place au-dessus des fenêtres. La frise se réduit de moitié au plus pour laisser 2 cm au-dessus des fenêtres hautes ; au-delà, refus. Dans le mur, le dessous d'une assise garde sa pente : prises de 3 mm et 8 cm pour les deux assises de la frise, 10 cm pour le larmier, afin que rien ne descende dans les baies ; la première tient surtout à la deuxième, où elle monte de 10 cm au moins. Facettes, réduction, jeu et prises sans source ; ni crochets ni feuilles. Corniche des bas-côtés inchangée (GE-38) |
 | GE-77 | Façade : le mur dépasse les toits de 0,05 m, sous une tablette rampante de 0,22 m qui recouvre le toit en filet sur 0,12 m, sans solin, avec une pierre d'arrêt en bas [T, G l. 2533]. Il déborde le mur haut de 0,46 m et celui des bas-côtés de 0,35 m, pour masquer l'égout et la corniche. Cotes sans source. Les portails, les tours et la galerie restent libres : tout tient dans `Rampants` et dans le contour du mur |
 | GE-78 | Domaines élargis à Soissons et à Longpont [G l. 3838-3848] : `contrefort` jusqu'à 3 m, `teteArc` de 0,25 à 0,80, `teteRampant` jusqu'à 1,05, `rampant` de 0,50 à 0,71. Les refus du § 4 gardent la géométrie, sauf en un point : l'ancienne borne de `teteRampant` évitait aussi que l'arc-boutant dépasse la pile haute, dont la tête suit maintenant (GE-26) |
+| GE-79 | Deux arcs-boutants superposés (`batteries=2`) : naissance, portée et pente de Longpont et de Soissons [F, G § 13.2] ; la disposition se voit aussi hors du Soissonnais (l. 3114) ; rayon 1,1 L, centre sous la tête [F, mesuré sur la pl. 383 pour ce lot]. Vide d'au moins 0,30 m entre les deux arcs, sans source. Un seul arc garde le tracé du § 2 |
+| GE-80 | Piles : fût nu de 0,082 W [F, Longpont, 1,10 pour 13,4 m] ; fût de 0,10 W à une colonnette de 0,2 diamètre, côté nef [F, Soissons, 1,23 et 0,24 m]. Colonnette prise au quart dans le fût, alors que G la dit tangente : tangente, elle ne tiendrait que par une ligne. Tailloir carré comme aux autres piles, celui de Soissons est octogonal |
+| GE-81 | Façade à pignon [F, Braisne, G § 13.5] : mur de toute la largeur jusqu'à l'arase ; cotes en parts de W, W = 10 m. Entraxe des portes : celui des vaisseaux : 7,75 m au modèle, 8,0 au relevé. Mesurés sur la pl. 418 pour ce lot, sans cote dans G : arc du porche (demi-ouverture 0,412 W, naissance 0,41 W), pieds (0,69 W) et pointe (1,2 W) du gable, lancettes, toit du porche de 0,74 à 1,05 W |
+| GE-82 | Rose : 8,0 m hors tout et 7,1 m de jour pour W = 10 ; douze divisions dessinées sur la pl. 418, redents émoussés à 3 cm pour rester clos. Son axe est aussi haut que le permettent la voûte et la frise. Écarts du modèle de Braisne aux cotes de G : axe à 13,68 m pour 13,5 ; arase à 18,51 pour 18,2 ; pied du pignon large de 11,42 pour 10,3, car le pignon couvre les murs de la nef, épais de 1 m ; pointe à 26,68 pour 25,4, conséquence de l'arase, de ce pied et de la pente de 55° gardée ; corps large de 23,26 pour 23,2 |
+| GE-83 | Porche : 5,4 m de saillie au milieu, 3,6 sur les côtés [F]. Quatre ressauts au milieu et deux sur les côtés, colonnettes, boudins, bases et chapiteaux unis : nombre et profils sans source, sculpture absente. Derrière son gable, épais de 0,45 m, le massif du milieu descend en cuvette sous le jour de la rose, sans source : contre la façade, aucun jour n'est bouché aux défauts ni à Braisne ; sur d'autres réglages le massif reste plein et peut en boucher quelques centièmes (Dt-387) ; vu de face, la pointe du gable en couvre 9,9 %, comme elle le fait sur la pl. 418 |
+| GE-84 | Contreforts de la façade : largeur 0,12 W, saillies de 0,08, 0,05 et 0,022 W, deux glacis ; corniche de 0,42 et 0,20 m ; épaisseurs des murs et des toits. Sans source : la planche est une élévation |
+| GE-85 | Combles latéraux profonds d'une travée, en travers du bas-côté, à la place des premiers arcs-boutants ; crête plus basse que celle de la nef, alors que la planche les dessine de même hauteur ; la pente est celle de la nef et la largeur, celle de la travée. Sans charpente. Profondeur sans source. La première travée de la nef, prise entre eux, n'a ni fenêtre haute ni appui : mur plein |
+| GE-86 | Lancettes des combles et du pignon ouvertes, sans vitrage ni remplage : elles aèrent les combles. La rose seule reçoit un verre (`vitrages=oui`) |
+| GE-87 | Ardoise sur le porche et les combles latéraux, comme ailleurs ; G ne dit pas leur couverture. À l'impression, les toits des combles latéraux s'épaississent avec celui de la nef |
+| GE-88 | `lancettes=1` : une lancette de 0,14 W à chaque fenêtre, sans meneau ni œil [F pour Braisne : VLD, FENÊTRE, fig. 12, G l. 1514 ; largeur mesurée sur la pl. 381]. Son sommet est à 1,1 m sous celui de l'extrados des nervures ; à l'abside, même largeur et même règle, sans source |
 
 ## 8. Contrôles
 
@@ -543,6 +579,17 @@ C `elancement=2.828 triforium=0.55 arase=1.072 rampant=0.529 voutain=0.158` ; D 
 - **Impression** : un morceau, aucun vide clos et aucune coplanaire visible au 1/50, 1/100, 1/200 et 1/250, `comble` à ses deux bornes compris.
 - **Page** : ouverte dans Chrome 159 ; rendu, deux modèles, refus, six exports téléchargés, lien direct, huit autres pages ; console sans autre erreur que l'icône de site absente, commune à toutes les pages.
 
+### Lot R3 [M]
+
+- **Défauts** : même fichier GLB, à l'octet, qu'avant le lot ; 109 332 triangles, 2 051 pièces. Modèles : Soissons 99 148, Longpont 98 140, Braisne 96 000. `facade=pignon` sur d'autres réglages dépasse 110 000 : 115 644 aux défauts, 129 748 au pire trouvé sans vitrage (14,7 m de large, quatre lancettes, deux arcs-boutants), 137 148 vitré.
+- **Huit édifices à trois travées**, dont la façade à pignon sur une nef de 8,4 et de 14,7 m, et sur les modèles de Soissons et de Longpont : pièces fermées, un seul morceau, aucune coplanaire visible, charpente saine.
+- **Tirage** : 300 jeux des réglages neufs et des proportions ; chacun est un édifice sain ou un refus motivé.
+- **Façade de Braisne contre G § 13.5** : diamètre hors tout de la rose, saillie du porche, passage et linteau de la porte à 5 cm près ; les autres cotes aux écarts de GE-82, tenus à 5 cm.
+- **Fenêtres hautes** : avec le pignon, la première travée est un mur plein aux deux nus, la deuxième voit le dehors ; rayons lancés sur les défauts, Braisne et Soissons.
+- **Rose** : 25 jours sur 1 500 tailles ; les rayons lancés par les jours passent, ceux lancés sur les pierres non.
+- **Impression** : STL et 3MF au 1/100 fermés aux défauts et aux trois modèles ; les modèles tiennent aussi au 1/200. Les reliefs restent refusés avec leur motif.
+- **Chaque essai neuf vu rouge** sur une grammaire ou un remplage faussés.
+
 ### Lot G0 [M]
 
 | Contrôle | Défaut | Élancé | Soissons | Longpont | `largeur=14` | Vitré | Sans charpente |
@@ -570,6 +617,7 @@ Chaque lot laisse un édifice entier, clos, dérivable par la CLI. La forme entr
 | **5. Charpentes** (livré) | terminal `bois` ; chevrons-fermes, fermes maîtresses, sous-faîte et croix, croupe, demi-fermes ; réglage `charpente` ; pas de faîtières (GE-64) | chaque bois porté, sous les toits, hors des voûtes et des jours ; entrait au-dessus du voûtain ; mêmes pierres, au bit près, avec et sans charpente (GE-68) | 108 832 (108 164 prévus) ; bois 13 068 et 1 089 pièces (7 000 et 500 prévus) | Budget tenu en ôtant un pas par rang aux voûtes : marge de 1 168 |
 | **6. Exposition** (livré) | catalogue, CLI, wasm, page, CI, STL, GLB, 3MF, pièce imprimée selon l'échelle ; plages élargies ; trois pas par rang partout | 36 / 5 ; les trois fichiers relus ; durée ≤ 0,3 s dans la page | 108 832 ; 95 764 sans charpente | Voûtains à 0,59 mm par endroits au 1/200 |
 | **G0. Corrections d'après G enrichi** (livré) | appui en pente, `brisureArcades`, `bombement`, chapiteau proportionné, corniche à deux assises, pignon et tablettes, domaines ; modèles Soissons et Longpont | § 8, lot G0 ; autres formes inchangées ; budget tenu | 109 332 (109 300 prévus) ; 96 264 sans charpente | Marge de budget réduite à 668 |
+| **R3. Soissonnais et Braisne** (livré ; `regional_churches_plan.md`) | `batteries`, `piles`, `facade=pignon` ; `lancettes=1` ; terminaux `gothique.rose` et `gothique.disque` ; modèles Soissons et Longpont à deux arcs, modèle Braisne | § 8, lot R3 ; défauts identiques à l'octet ; budget tenu | 109 332 aux défauts ; 99 148, 98 140 et 96 000 aux modèles | `facade=pignon` hors des modèles dépasse 110 000 |
 
 Une revue après les lots 1, 3 et 6. Pas de lot de tuiles plates : la couverture est d'ardoise lisse (U1).
 

@@ -7,7 +7,9 @@ Source : `C:\home\doc\papers\Architecture\Roman\README.md`, noté **R** ; [T] te
 `C:\Users\c_lau\AppData\Local\Temp\claude\s\761216813710\scratchpad\poitou\grammar_romanesque_vaulted.grammar`
 Le scratchpad n'est pas durable. Aux lots L1 et L2 la grammaire du dépôt a perdu trois `require` (§ 4) et reçu la clé `deroule` ; après la revue de code, V28, un dosseret plus saillant et un socle qui suit la colonne : 460 lignes, sha256 `f1baaf57…c488e`. Aux défauts, le GLB a toujours 173 pièces, 59 868 faces et 30 224 sommets ; seuls les dosserets changent (sha256 `d59822e1…` → `0461098e…5be0d`).
 
-**Finitions** (corniche, encadrements, vantaux, vitrages : quatre réglages de plus, trente et un en tout ; 843 pièces aux défauts) : `romanesque_vaulted_finishes_belfry.md`. **Clocher** (tour ouest en option, absente par défaut : six réglages de plus, trente-sept en tout) : même document. **Fenêtres, portail et grandes arcades brisés** (trois réglages de plus, quarante en tout, à 0,5 par défaut), **façade poitevine** (un de plus, quarante et un, nue par défaut), **absidioles** (trois de plus, quarante-quatre, absentes par défaut) et **voûtes d'arêtes des bas-côtés** (un de plus, quarante-cinq, demi-berceaux par défaut) : `romanesque_vaulted_extensions.md`. Les comptes et mesures ci-dessous sont ceux de l'église sans finitions ni tour, que redonnent les quatre réglages à `non`.
+**Finitions** (corniche, encadrements, vantaux, vitrages : quatre réglages de plus, trente et un en tout ; 843 pièces aux défauts) : `romanesque_vaulted_finishes_belfry.md`. **Clocher** (tour ouest en option, absente par défaut : six réglages de plus, trente-sept en tout) : même document. **Fenêtres, portail et grandes arcades brisés** (trois réglages de plus, quarante en tout, à 0,5 par défaut), **façade poitevine** (un de plus, quarante et un, **par défaut**), **absidioles** (trois de plus, quarante-quatre, absentes par défaut) et **voûtes d'arêtes des bas-côtés** (un de plus, quarante-cinq, demi-berceaux par défaut) : `romanesque_vaulted_extensions.md`. **Aux défauts : 950 pièces, 86 122 faces, 44 905 sommets** ; avec `corniche=arceaux`, 996 et 89 498 [M]. L'église est celle du Poitou (`regional_churches_plan.md`, R1c) : façade poitevine, colonnes de 0,40 m, corniche de pierre tendre, ni linteau ni tympan à aucun réglage.
+
+Les comptes et mesures ci-dessous sont ceux de l'église nue, que redonnent les quatre réglages des finitions à `non`, `facade=nue` et `colonne=0.5` : même GLB, à l'octet [M].
 
 ## 1. Décisions, motifs, écarts
 
@@ -19,7 +21,7 @@ Le scratchpad n'est pas durable. Aux lots L1 et L2 la grammaire du dépôt a per
 | Berceau | `brisure` = rayon / largeur, de 0,5 (plein cintre) à 1 | 0,71 donne la clef à 15,99 m (R : ≈ 16 [F]). 0,5 et 1 construits [M] |
 | Demi-berceau | Quart de cercle ; naissance déduite : `naissance − basCote` | R : sommet du demi-berceau et naissance de la nef au même niveau, 12,5-12,8 m [F]. Pas de réglage superflu |
 | Appui du berceau | Lit de pose **incliné** : le mur monte de `naissance` (côté nef) à `naissance + 0,5` (côté bas-côté) | Le demi-berceau bute sur un vrai parement ; la ligne `sousToit` du mur se cache derrière lui |
-| Piles | Pile carrée = reste du mur entre arcades ; colonnes engagées sous les doubleaux et au mur extérieur ; dosseret plat au dos de la pile | R [T] : colonnes engagées à Vieux-Parthenay (l. 2037) ; noyau carré cantonné en Poitou |
+| Piles | Pile carrée = reste du mur entre arcades ; colonnes engagées sous les doubleaux et au mur extérieur ; dosseret plat au dos de la pile | R [T] : colonnes engagées à Vieux-Parthenay (l. 2052) ; noyau carré cantonné en Poitou |
 | Contreforts | Deux pièces : `roman.boite`, puis glacis en `roman.moulure` | Le relief des pierres ne reconnaît un contrefort que dans une `roman.boite` (`romanesque_stone_relief.cpp:429`) [V] |
 | Baies et arcades | **Plein cintre** par défaut ; fenêtres, portail et grandes arcades brisés en option (`romanesque_vaulted_extensions.md`, lot A) | Voir l'écart 1 |
 
@@ -108,7 +110,7 @@ Compte : `12 + 23(travees−1) + 2(2(travees+1)+4) + 1 + faîtières` = 12 + 92 
 | Pier width | `pile` | 0,6..2,5 m | 1,1 |
 | Arcade springing | `arcade` | 2..15 m | 9,6 |
 | Impost projection | `imposte` | 0, ou 0,01..0,3 m | 0,08 |
-| Column diameter | `colonne` | 0,2..0,6 m | 0,5 |
+| Column diameter | `colonne` | 0,2..0,6 m | 0,4 |
 | Apse diameter | `abside` | 2..9 m | 4,6 |
 | Apse height | `hauteurAbside` | 2..14 m | 8,4 |
 | Apse windows | `fenetresAbside` | 0..3 | 3 |
@@ -258,7 +260,7 @@ Une contrainte que rien ne peut violer seule (une autre la domine) est à signal
 - RV-12 voûtes de 0,30 m ; rein de 0,50 m ; demi-berceau en quart de cercle exact.
 - RV-13 naissance des arcades à 9,6 m (rapport 0,6 de Saint-Savin [F]) ; tailloir 0,25 × 0,08 m.
 - RV-14 doubleaux et arceaux de 0,60 × 0,25 m ; prise 0,05 m.
-- RV-15 colonne de 0,50 m : socle 0,25, base `0,45 d + 0,1`, chapiteau épannelé `1,1 d` + dé de 0,14, tailloir de 0,72 m ; socle de 0,72 m, ou `colonne + 0,22` au-delà de 0,50 m ; dosseret 0,50 × 0,32 m. V2 et V11 gardent le demi-côté du chapiteau (0,36) : le socle, large de 0,82 m au plus, reste sur la pile et sous les fenêtres.
+- RV-15 colonne de 0,40 m (0,33 à 0,40 m [T], donné comme général) ; mesures données pour 0,50 : socle 0,25, base `0,45 d + 0,1`, chapiteau épannelé `1,1 d` + dé de 0,14, tailloir de 0,72 m ; socle de 0,72 m, ou `colonne + 0,22` au-delà de 0,50 m ; dosseret 0,50 × 0,32 m. V2 et V11 gardent le demi-côté du chapiteau (0,36) : le socle, large de 0,82 m au plus, reste sur la pile et sous les fenêtres.
 - RV-16 contreforts larges de 0,9 m, saillants de 0,6, glacis à 45° ; les 4 de façade.
 - RV-17 fenêtres de 0,8 × 2,4 m, un seul modèle, une par travée ; appuis 5,6 et 8,4 m.
 - RV-18 abside de 4,6 m, naissance à 8,4 m, même pente que le toit.

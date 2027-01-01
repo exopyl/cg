@@ -140,12 +140,19 @@ bool IsOneOf (const std::array<const char *, N> &names, const std::string &name)
 	return std::find (names.begin (), names.end (), name) != names.end ();
 }
 
-// `params` sans finitions, hors celles qu'il nomme : l'edifice nu, dont les pieces ont les rangs ci-dessous.
+// `params` a facade nue, s'il n'en nomme pas une autre.
+sg::GrammarParameters Nue (sg::GrammarParameters params)
+{
+	params.emplace ("facade", "nue");
+	return params;
+}
+
+// `params` a facade nue et sans finitions, hors celles qu'il nomme : l'edifice nu, dont les pieces ont les rangs ci-dessous.
 sg::GrammarParameters Bare (sg::GrammarParameters params)
 {
 	for (const char *finish : kFinishes)
 		params.emplace (finish, "non");
-	return params;
+	return Nue (std::move (params));
 }
 
 // Indices des pieces, ordre de la grammaire ; aux defauts, 23 pieces par ligne de piles depuis kFirstPile.
@@ -489,7 +496,8 @@ TEST (TEST_cgarchi_romanesque_vaulted, every_piece_is_closed)
 	EXPECT_EQ (Derive (Bare ({})).size (), 12u + 4 * 23 + 2 * 16 + 1 + 36);
 	EXPECT_EQ (Derive (Bare ({{"imposte", "0"}})).size (), 173u - 8);
 	EXPECT_EQ (Derive (Bare ({{"saillie", "0"}})).size (), 173u - 32);
-	EXPECT_EQ (Derive ({}).size (), 843u);
+	EXPECT_EQ (Derive (Nue ({})).size (), 843u);
+	EXPECT_EQ (Derive ({}).size (), 950u);
 	for (const sg::GrammarParameters &params : kSettings)
 	{
 		const std::vector<rc::Piece> pieces = Derive (params);
@@ -569,11 +577,11 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_columns_stand_on_their_plinths)
 {
 	for (const char *diameter : {"0.2", "0.5", "0.54", "0.6"})
 	{
-		const double overhang = BaseOverhang (Derive ({{"colonne", diameter}, {"travees", "2"}}));
+		const double overhang = BaseOverhang (Derive (Nue ({{"colonne", diameter}, {"travees", "2"}})));
 		EXPECT_GT (overhang, -1.0) << diameter;
 		EXPECT_LT (overhang, -0.015) << diameter;
 	}
-	EXPECT_GT (BaseOverhang (rc::ModelOf (Altered ({{"let demiSocle = max(demiChapiteau, rFut + 0.11)", "let demiSocle = demiChapiteau"}}), {{"colonne", "0.6"}, {"travees", "2"}}).pieces), 0.02);
+	EXPECT_GT (BaseOverhang (rc::ModelOf (Altered ({{"let demiSocle = max(demiChapiteau, rFut + 0.11)", "let demiSocle = demiChapiteau"}}), Nue ({{"colonne", "0.6"}, {"travees", "2"}})).pieces), 0.02);
 }
 
 // Mesuree sur les sommets, la distance au toit est celle des contraintes V6 et V7, a la fleche d'une facette pres.
@@ -761,7 +769,7 @@ TEST (TEST_cgarchi_romanesque_vaulted, each_parameter_has_a_measured_effect)
 		{"brisurePortail", "1", [&] (const Pieces &p) { return archFoot (p[kWest], -12.5, 0, 0.1, 4.0); }, 4.0 - 1.0, 4.0 - riseOf (1.0, 1.0)},
 		{"imposte", "0.1", [&] (const Pieces &p) { return width (p[kFirstPile]); }, 1.26, 1.3},
 		{"imposte", "0", count ("roman.boite"), 8 + 4 * 6 + 16, 4 * 6 + 16},
-		{"colonne", "0.4", [&] (const Pieces &p) { return width (Of (p, "roman.tournee")[1]); }, 0.5, 0.4},
+		{"colonne", "0.5", [&] (const Pieces &p) { return width (Of (p, "roman.tournee")[1]); }, 0.4, 0.5},
 		{"doubleau", "0.3", [&] (const Pieces &p) { const rc::Piece rib = Of (p, "roman.prisme")[3]; const double z = lo (rib, 2); return BoxWhere (rib, [&] (const rc::V3 &v) { return Near (v[2], z) && v[1] > 0.0; }).lo[1]; }, 2.25, 2.2},
 		{"abside", "4.4", [&] (const Pieces &p) { return hi (p[kApse], 1); }, 3.3, 3.2},
 		{"hauteurAbside", "8", [&] (const Pieces &p) { return hi (p[kApse], 2); }, 8.4, 8.0},
@@ -815,7 +823,7 @@ TEST (TEST_cgarchi_romanesque_vaulted, each_parameter_has_a_measured_effect)
 
 TEST (TEST_cgarchi_romanesque_vaulted, each_kind_of_face_has_the_matter_of_the_register)
 {
-	const Model m = ModelOf ({});
+	const Model m = ModelOf (Nue ({}));
 	const auto mattersOf = [&] (std::size_t piece) { return std::set<Matter> (m.matters[piece].begin (), m.matters[piece].end ()); };
 	const std::set<Matter> stone {Matter::CutStone}, plaster {Matter::Plaster};
 	EXPECT_EQ (mattersOf (kGround), std::set<Matter> {Matter::Paving});
@@ -922,7 +930,7 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_finishes_only_add_their_pieces)
 				ASSERT_TRUE (after.pieces[i].v == before.pieces[i].v && after.pieces[i].f == before.pieces[i].f && after.matters[i] == before.matters[i]) << finish << " " << i;
 			before = std::move (after);
 		}
-		EXPECT_EQ (before.pieces.size (), Derive (params).size ());   // toutes, par defaut
+		EXPECT_EQ (before.pieces.size (), Derive (Nue (params)).size ());   // toutes, par defaut
 	}
 }
 
@@ -931,25 +939,25 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_cornices_and_the_surrounds_are_measur
 {
 	const std::vector<rc::Piece> cornice = Derive (Bare ({{"corniche", "oui"}}));
 	ASSERT_EQ (cornice.size (), 173u + 84);
-	const double under = 11.8 - 0.31 * 0.72 - 0.2;
+	const double under = 11.8 - 0.21 * 0.72 - (0.19 * 0.72 + 0.1);
 	const Box slab = BoxOf (cornice[173]), corbel = BoxOf (cornice[174]);
 	EXPECT_EQ (cornice[173].terminal, rc::kMoulding);
 	EXPECT_NEAR (slab.lo[0], -12.5, 1e-5);
 	EXPECT_NEAR (slab.hi[0], 12.5, 1e-5);
 	EXPECT_NEAR (slab.hi[1], -7.6, 1e-5);
-	EXPECT_NEAR (slab.lo[1], -7.91, 1e-5);
+	EXPECT_NEAR (slab.lo[1], -7.81, 1e-5);
 	EXPECT_NEAR (slab.lo[2], under, 1e-5);
 	EXPECT_NEAR (slab.hi[2], 11.8, 1e-5);   // dessous de la tuile au nu du mur
-	EXPECT_NEAR (BoxWhere (cornice[173], [] (const rc::V3 &v) { return Near (v[1], -7.91); }).hi[2], 11.8 - 0.31 * 0.72, 1e-5);
+	EXPECT_NEAR (BoxWhere (cornice[173], [] (const rc::V3 &v) { return Near (v[1], -7.81); }).hi[2], 11.8 - 0.21 * 0.72, 1e-5);
 	EXPECT_NEAR (corbel.hi[2], under, 1e-5);
-	EXPECT_NEAR (corbel.hi[2] - corbel.lo[2], 0.32, 1e-5);
+	EXPECT_NEAR (corbel.hi[2] - corbel.lo[2], 0.25, 1e-5);
 	EXPECT_NEAR (corbel.hi[0] - corbel.lo[0], 0.15, 1e-5);
-	EXPECT_NEAR (corbel.lo[1], -7.87, 1e-5);
-	// Tetes des contreforts, 0,165 m sous la tablette.
+	EXPECT_NEAR (corbel.lo[1], -7.77, 1e-5);
+	// Tetes des contreforts, 0,2 m sous la tablette.
 	double head = -1e9;
 	for (const rc::Piece &p : Of (Derive (Bare ({})), rc::kMoulding))
 		head = std::max (head, BoxOf (p).hi[2]);
-	EXPECT_NEAR (under - head, 0.165, 1e-3);
+	EXPECT_NEAR (under - head, 0.2, 1e-3);
 
 	const std::vector<rc::Piece> dressed = Derive (Bare ({{"encadrements", "oui"}}));
 	ASSERT_EQ (dressed.size (), 173u + 450);
@@ -968,6 +976,158 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_cornices_and_the_surrounds_are_measur
 	EXPECT_EQ (stones, 15u);
 	EXPECT_NEAR (longest, 0.36, 1e-5);
 	EXPECT_NEAR (top, 8.0 + 0.24, 0.01);
+}
+
+namespace
+{
+
+std::vector<std::size_t> Detached (const Model &m);
+
+// Corniche a arceaux du mur sud : ecarts d'axe en axe des tetes d'une meme travee, et pieces.
+struct ArchedCornice
+{
+	std::size_t panels = 0, heads = 0, corbels = 0;
+	double least = 1e9, most = 0.0;   // ecarts de deux tetes voisines, hors de ceux qui passent un contrefort
+};
+
+ArchedCornice ArchedCorniceOf (const Model &m)
+{
+	ArchedCornice cornice;
+	std::vector<double> axes;
+	for (const rc::Piece &p : m.pieces)
+	{
+		const Box b = BoxOf (p);
+		if (b.hi[1] > -5.0 || !Near (b.hi[1], BoxOf (m.pieces[kSouthAisle]).lo[1]))
+			continue;
+		cornice.panels += p.terminal == rc::kArcading ? 1 : 0;
+		const double length = b.hi[0] - b.lo[0];
+		if (p.terminal != rc::kMoulding || !Near (b.lo[1], b.hi[1] - 0.17))
+			continue;
+		cornice.corbels += Near (length, 0.15) ? 1 : 0;
+		if (Near (length, 0.2))
+			axes.push_back ((b.lo[0] + b.hi[0]) / 2.0);
+	}
+	cornice.heads = axes.size ();
+	std::sort (axes.begin (), axes.end ());
+	// Une dalle par ecart : les autres ecarts passent un contrefort.
+	for (const rc::Piece &p : m.pieces)
+	{
+		const Box b = BoxOf (p);
+		if (p.terminal != rc::kArcading || b.hi[1] > -5.0)
+			continue;
+		const double middle = (b.lo[0] + b.hi[0]) / 2.0;
+		const auto next = std::upper_bound (axes.begin (), axes.end (), middle);
+		if (next == axes.begin () || next == axes.end ())
+			continue;
+		cornice.least = std::min (cornice.least, *next - *std::prev (next));
+		cornice.most = std::max (cornice.most, *next - *std::prev (next));
+	}
+	return cornice;
+}
+
+} // namespace
+
+// RV-53 : tetes de 0,85 m d'entraxe au plus, une dalle entre deux tetes ; des modillons faute de place ; abside inchangee.
+TEST (TEST_cgarchi_romanesque_vaulted, the_arched_cornice_is_measured_on_the_mesh)
+{
+	for (const sg::GrammarParameters &params : std::vector<sg::GrammarParameters> {{}, {{"clocher", "tour"}}, {{"saillie", "0"}}, {{"travee", "2.6"}, {"pile", "1"}, {"fenetre", "0.5"}, {"abside", "4"}}, {{"travee", "5.35"}},
+	                                                                                     {{"voutesBasCotes", "aretes"}, {"absidioles", "oui"}, {"brisureFenetres", "0.71"}, {"encadrements", "non"}}})
+	{
+		sg::GrammarParameters arched = params;
+		arched["corniche"] = "arceaux";
+		SCOPED_TRACE (Text (arched));
+		const Model m = ModelOf (arched), plain = ModelOf (params);
+		const ArchedCornice cornice = ArchedCorniceOf (m);
+		const auto bays = static_cast<std::size_t> (m.values.at ("travees"));
+		EXPECT_EQ (cornice.heads, cornice.panels + bays);
+		EXPECT_EQ (cornice.corbels, 0u);
+		EXPECT_GE (cornice.least, 0.56);
+		EXPECT_LE (cornice.most, 0.85 + 1e-5);
+		EXPECT_EQ (rc::DecorCount (m.pieces, rc::kArcading), 2 * cornice.panels);
+		EXPECT_EQ (rc::DecorCount (m.pieces, rc::kCorbel), rc::DecorCount (plain.pieces, rc::kCorbel));
+		EXPECT_EQ (ArchedCorniceOf (plain).panels, 0u);
+		EXPECT_GT (ArchedCorniceOf (plain).corbels, 0u);
+		for (const rc::Piece &p : m.pieces)
+		{
+			EXPECT_EQ (rc::Defect (p), "") << p.terminal;
+			if (p.terminal == rc::kArcading)
+				EXPECT_NEAR (BoxOf (p).hi[1] - BoxOf (p).lo[1], 0.14, 1e-5);
+		}
+		EXPECT_EQ (Faults (m), "");
+		EXPECT_LT (SeenOverlap (m), 1e-3);
+		EXPECT_EQ (Detached (m).size (), 0u);
+		EXPECT_EQ (Unmirrored (m.pieces), 0u);
+		const rc::ClearBays clear = rc::LookThroughBays (m);
+		EXPECT_EQ (clear.stopped + clear.portalStopped + clear.wayStopped + clear.glassLeaks, 0u);
+	}
+	// Une dalle de plus de 0,85 m, et des dalles decollees du mur : vues.
+	EXPECT_GT (ArchedCorniceOf (rc::ModelOf (Altered ({{"let pasArceauxMax = 0.85", "let pasArceauxMax = 0.98"}}), {{"corniche", "arceaux"}})).most, 0.86);
+	EXPECT_GT (rc::DecorFaultsOf (rc::ModelOf (Altered ({{"ArceauCorniche(cote: str, y: num, u0: num, u1: num, u: num, r: num) --> roman.arcature(cote, \"pierre_taillee\") {\n    position = y m",
+	                                                      "ArceauCorniche(cote: str, y: num, u0: num, u1: num, u: num, r: num) --> roman.arcature(cote, \"pierre_taillee\") {\n    position = 1.01 * y m"}}), {{"corniche", "arceaux"}}), false).loose, 10u);
+	// Travee la plus courte : des arceaux encore. Fenetres hautes : des modillons.
+	for (const sg::GrammarParameters &params : std::vector<sg::GrammarParameters> {{{"corniche", "arceaux"}, {"voutesBasCotes", "aretes"}, {"appui", "8.33"}},
+	                                                                                     {{"corniche", "arceaux"}, {"travee", "2.5"}, {"pile", "1"}, {"saillie", "0.5"}, {"fenetre", "0.3"}, {"abside", "4"}}})
+	{
+		const ArchedCornice cornice = ArchedCorniceOf (ModelOf (params));
+		const bool high = params.count ("appui") != 0;
+		EXPECT_EQ (cornice.panels > 0, !high) << Text (params);
+		EXPECT_EQ (cornice.corbels > 0, high) << Text (params);
+		EXPECT_TRUE (high || cornice.least >= 0.56) << Text (params);
+	}
+}
+
+// Appui de la fenetre d'une absidiole, que son encadrement, sous une corniche ou non, descend sous celui de la regle de l'abside (RV-47).
+TEST (TEST_cgarchi_romanesque_vaulted, the_aisle_apse_window_keeps_its_sill)
+{
+	for (const char *cornice : {"oui", "non", "arceaux"})
+		for (const auto &[height, expected] : {std::pair<const char *, double> {"6", 2.7316}, {"5", 1.7316}})
+		{
+			const Model m = ModelOf ({{"absidioles", "oui"}, {"corniche", cornice}, {"hauteurAbsidioles", height}});
+			std::vector<double> sills;
+			for (const rc::Opening &o : rc::OpeningsOf (m))
+				if (o.out[0] > 0.9 && std::fabs (o.foot[1]) > 3.5)
+					sills.push_back (o.foot[2]);
+			ASSERT_EQ (sills.size (), 2u) << cornice;
+			EXPECT_NEAR (sills[0], expected, 1e-4) << cornice << " " << height;
+			EXPECT_NEAR (sills[1], sills[0], 1e-6);
+		}
+}
+
+// Une ecole, un vocabulaire : l'eglise du Poitou n'a ni linteau ni tympan, et son portail est en arcs, a tout reglage ; les defauts restent
+// sous 90 000 faces, arceaux compris.
+TEST (TEST_cgarchi_romanesque_vaulted, the_school_of_poitou_has_no_lintel_and_no_tympanum)
+{
+	const auto named = [] (std::string_view text) { return text.find ("roman.linteau") != std::string_view::npos || text.find ("roman.tympan") != std::string_view::npos; };
+	EXPECT_FALSE (named (sg::RomanesqueVaultedGrammarText ()));
+	EXPECT_TRUE (named (sg::RomanesqueBasilicaGrammarText ()));
+	for (const char *cornice : {"oui", "arceaux"})
+		EXPECT_LE (ModelOf ({{"corniche", cornice}}).facets.size (), 90000u) << cornice;
+}
+
+// Terminal `arcature` : volume du contour par la saillie, dans les deux sens, dos au parement ; refus nommes.
+TEST (TEST_cgarchi_romanesque_vaulted, an_arcading_slab_is_its_outline_times_its_projection)
+{
+	const auto slab = [] (const std::string &face, const std::string &outline, const std::string &projection) {
+		return rc::ModelOf (sg::LoadRomanGrammar ("grammar essai/v2\nuses roman\naxiom A\nA --> roman.arcature(\"" + face + "\", \"pierre_taillee\") {\nposition = 3 m\ncontour = " + outline + " m\nsaillie = " + projection + " m\n}\n", "essai"), {});
+	};
+	const std::string notched = "polygone u [0, 1, 2, 4, 4, 0] h [0, 0.5, 0, 0, 1, 1]", reversed = "polygone u [0, 4, 4, 2, 1, 0] h [1, 1, 0, 0, 0.5, 0]";
+	for (const std::string &face : {"sud", "nord", "est", "ouest"})
+		for (const std::string &outline : {notched, reversed})
+		{
+			const Model m = slab (face, outline, "0.25");
+			ASSERT_EQ (m.pieces.size (), 1u);
+			EXPECT_EQ (rc::Defect (m.pieces.front ()), "") << face;
+			EXPECT_NEAR (rc::Volume (m.pieces.front ()), 3.5 * 0.25, 1e-6) << face;
+			const Box b = BoxOf (m.pieces.front ());
+			const int axis = face == "sud" || face == "nord" ? 1 : 0;
+			const bool outward = face == "nord" || face == "est";
+			EXPECT_NEAR (b.lo[axis], outward ? 3.0 : 2.75, 1e-6) << face;
+			EXPECT_NEAR (b.hi[axis], outward ? 3.25 : 3.0, 1e-6) << face;
+		}
+	EXPECT_NE (RefusalOf ([&] { slab ("abside", notched, "0.25"); }).message, "");
+	EXPECT_NE (RefusalOf ([&] { slab ("sud", notched, "0"); }).message, "");
+	EXPECT_NE (RefusalOf ([&] { slab ("sud", "polygone u [0, 1, 2] h [0, 0, 0]", "0.25"); }).message, "");
+	EXPECT_NE (RefusalOf ([&] { slab ("sud", "polygone u [0, 1, 1, 0] h [0, 1, 0, 1]", "0.25"); }).message, "");
 }
 
 // Arc brise : claveaux en nombre pair, aucun a cheval sur l'axe ; un joint vertical de 0,015 m a la clef ; l'extrados est le contour
@@ -1127,11 +1287,11 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_decor_stands_on_the_walls_and_clear_o
 	EXPECT_GT (after ([] (rc::V3 p) { p[2] -= 0.6; return p; }).bared, 10u);
 	EXPECT_GT (after ([] (rc::V3 p) { p[1] += p[1] < 0 ? -0.02 : 0.02; return p; }).loose, 50u);
 	EXPECT_GT (rc::LookThroughBays (rc::WithDecor (m, [] (rc::V3 p) { p[2] -= 0.02; return p; })).stopped, 50u);
-	// Sans l'ecart aux baies, un modillon passe devant le cintre de la fenetre de l'abside.
-	EXPECT_GT (rc::LookThroughBays (rc::ModelOf (Altered ({{"let horsBaie(d, z, za) = ", "let horsBaie(d, z, za) = 1 == 1 or "}}), FinishedSettings ().back ())).stopped, 0u);
-	// Arc brise : l'ecart se compte du centre de la branche ; compte de l'axe, des modillons passent devant le cintre.
+	// Sans l'ecart aux baies, un modillon passe devant le cintre de la fenetre de l'abside. Arc brise : l'ecart se compte du centre de la
+	// branche ; compte de l'axe, des modillons passent devant le cintre.
+	const Edits anywhere = {{"let horsBaie(d, z, za) = ", "let horsBaie(d, z, za) = 1 == 1 or "}};
 	const Edits fromAxis = {{"demiJour + ecartJour + jeuDecor <= norme(max(0, d - demiModillon) + ecartJour,", "demiJour + jeuDecor <= norme(max(0, d - demiModillon),"}};
-	std::size_t hidden = 0;
+	std::size_t hidden = 0, unguarded = 0;
 	for (const char *windows : {"1", "2", "3"})
 		for (const char *width : {"0.6", "0.8", "1"})
 		{
@@ -1140,8 +1300,10 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_decor_stands_on_the_walls_and_clear_o
 				continue;
 			EXPECT_EQ (rc::LookThroughBays (ModelOf (params)).stopped, 0u) << Text (params);
 			hidden += rc::LookThroughBays (rc::ModelOf (Altered (fromAxis), params)).stopped;
+			unguarded += rc::LookThroughBays (rc::ModelOf (Altered (anywhere), params)).stopped;
 		}
 	EXPECT_GT (hidden, 0u);
+	EXPECT_GT (unguarded, 0u);
 }
 
 // Cotes RM-56 a RM-59, tenue et passage, pour chaque pose des vantaux.
@@ -1377,16 +1539,16 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_tower_stands_with_its_bays_and_its_wa
 // Cotes RV-25 a RV-31 et RV-33.
 TEST (TEST_cgarchi_romanesque_vaulted, the_tower_is_measured_on_the_mesh)
 {
-	const std::vector<rc::Piece> plain = Derive ({}), tower = Derive ({{"clocher", "tour"}});
+	const std::vector<rc::Piece> plain = Derive (Nue ({})), tower = Derive (Nue ({{"clocher", "tour"}}));
 	EXPECT_EQ (tower.size (), 1053u);
-	EXPECT_EQ (Derive ({{"clocher", "tour"}, {"fleche", "pavillon"}}).size (), 1048u);
-	EXPECT_EQ (Derive ({{"clocher", "tour"}, {"cloches", "non"}}).size (), 1053u - 56);
+	EXPECT_EQ (Derive (Nue ({{"clocher", "tour"}, {"fleche", "pavillon"}})).size (), 1048u);
+	EXPECT_EQ (Derive (Nue ({{"clocher", "tour"}, {"cloches", "non"}})).size (), 1053u - 56);
 	// L'eglise, devant sa facade et sous ses faitieres, est la meme : murs, abside, voutes, piles et contreforts des bas-cotes.
 	for (std::size_t i = kSouthNave; i < kFirstPile + 4 * 23 + 24; ++i)
 		if (i != kWest)
 			EXPECT_TRUE (plain[i].v == tower[i].v && plain[i].f == tower[i].f) << i;
 	// Sans tour, ses reglages sont sans effet.
-	const std::vector<rc::Piece> idle = Derive ({{"fleche", "pavillon"}, {"baies", "3"}, {"baie", "2"}, {"largeurClocher", "12"}, {"cloches", "non"}});
+	const std::vector<rc::Piece> idle = Derive (Nue ({{"fleche", "pavillon"}, {"baies", "3"}, {"baie", "2"}, {"largeurClocher", "12"}, {"cloches", "non"}}));
 	ASSERT_EQ (idle.size (), plain.size ());
 	for (std::size_t i = 0; i < plain.size (); ++i)
 		EXPECT_TRUE (plain[i].v == idle[i].v && plain[i].f == idle[i].f) << i;
@@ -1644,7 +1806,7 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_arcaded_front_stands_clear_of_the_bay
 	{
 		SCOPED_TRACE (Text (params));
 		const Model m = ModelOf (Poitevin (params));
-		ExpectSoundFacade (m, ModelOf (params));
+		ExpectSoundFacade (m, ModelOf (Nue (params)));
 		for (const rc::Piece &p : m.pieces)
 			EXPECT_EQ (rc::Defect (p), "") << p.terminal;
 		EXPECT_LT (rc::CoplanarOverlap (m.pieces), 1e-3);
@@ -1655,13 +1817,13 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_arcaded_front_stands_clear_of_the_bay
 		EXPECT_EQ (clear.stopped + clear.bellStopped + clear.portalStopped + clear.wayStopped + clear.glassLeaks + clear.leafLeaks, 0u);
 	}
 	// Un de de 0,13 m de saillie sur un bandeau de 0,124 m.
-	const std::size_t bare = ModelOf ({}).pieces.size ();
+	const std::size_t bare = ModelOf (Nue ({})).pieces.size ();
 	EXPECT_GT (FacadeFaultsOf (PoitevinOf ({{"let demiDe = ressaut / 2 ", "let demiDe = 0.13 "}}, {}), bare).hanging, 50u);
 	// Rangs d'arcs qui vont au bord de leur panneau ; arcs plus larges que leur entraxe.
 	EXPECT_GT (FacadeFaultsOf (PoitevinOf ({{"let retraitRang(libre) = demiDe + jeuDecor", "let retraitRang(libre) = jeuDecor"}}, {}), bare).cut, 10u);
 	EXPECT_GT (FacadeFaultsOf (PoitevinOf ({{"pasArcs(l) / 2 - 0.005", "pasArcs(l) / 2 + 0.15"}}, {}), bare).unheld, 10u);
 	// Registre des bouts haut sans egard a ce qui le suit : il passe devant les fenetres.
-	EXPECT_GT (FacadeFaultsOf (PoitevinOf ({{"let hBout = min(", "let hBout = max("}}, {{"appui", "3"}}), ModelOf ({{"appui", "3"}}).pieces.size ()).close, 0u);
+	EXPECT_GT (FacadeFaultsOf (PoitevinOf ({{"let hBout = min(", "let hBout = max("}}, {{"appui", "3"}}), ModelOf (Nue ({{"appui", "3"}})).pieces.size ()).close, 0u);
 	// Sans contrefort, trois bandeaux qui se recouvrent de 0,02 m.
 	const sg::GrammarParameters flat = {{"saillie", "0"}, {"travees", "2"}};
 	EXPECT_GT (rc::CoplanarOverlap (PoitevinOf ({{"let bandeauContinu = bandeauBouts", "let bandeauContinu = 1 == 0 and bandeauBouts"},
@@ -1698,7 +1860,7 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_arcaded_front_is_measured_on_the_mesh
 	{
 		SCOPED_TRACE (Text (c.params));
 		const Model m = ModelOf (Poitevin (c.params));
-		const std::size_t plain = ModelOf (c.params).pieces.size ();
+		const std::size_t plain = ModelOf (Nue (c.params)).pieces.size ();
 		const FacadeFaults faults = FacadeFaultsOf (m, plain);
 		EXPECT_EQ (faults.Bad (), 0u) << faults.Text ();
 		EXPECT_EQ (faults.colonnettes, c.colonnettes);
@@ -1709,7 +1871,7 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_arcaded_front_is_measured_on_the_mesh
 	EXPECT_EQ (ModelOf (Poitevin ({})).pieces.size (), 950u);
 	{
 		const Model m = ModelOf (Poitevin ({}));
-		const std::size_t plain = ModelOf ({}).pieces.size (), portal = m.pieces.size () - PortalPieces (m);
+		const std::size_t plain = ModelOf (Nue ({})).pieces.size (), portal = m.pieces.size () - PortalPieces (m);
 		// Arc d'une arcature : rouleau carre de 0,10 m, entre de 0,05 m dans le mur.
 		std::size_t arcs = 0;
 		for (std::size_t i = plain; i < portal; ++i)
@@ -1744,7 +1906,7 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_arcaded_front_is_measured_on_the_mesh
 	{
 		SCOPED_TRACE (pointed);
 		const Model m = ModelOf (Poitevin ({{"brisurePortail", pointed}}));
-		const std::size_t plain = ModelOf ({{"brisurePortail", pointed}}).pieces.size ();
+		const std::size_t plain = ModelOf (Nue ({{"brisurePortail", pointed}})).pieces.size ();
 		std::set<long> tops;            // dessus des moulures, en mm
 		double abacus = -1e9, arcs = -1e9;
 		for (std::size_t i = plain; i < m.pieces.size (); ++i)
@@ -2336,7 +2498,7 @@ sg::GrammarParameters Plain (sg::GrammarParameters params)
 {
 	for (const char *finish : kFinishes)
 		params[finish] = "non";
-	params.erase ("facade");
+	params["facade"] = "nue";
 	return params;
 }
 
@@ -2518,7 +2680,7 @@ void ExpectSoundGroins (const Model &m, const sg::GrammarParameters &params, dou
 		sg::GrammarParameters fronted = params;
 		fronted["absidioles"] = "non";
 		sg::GrammarParameters nue = fronted;
-		nue.erase ("facade");
+		nue["facade"] = "nue";
 		ExpectSoundFacade (m.choices.at ("absidioles") == "oui" ? ModelOf (fronted) : m, ModelOf (nue));
 	}
 	const Model bare = ModelOf (Plain (params));
@@ -2663,7 +2825,7 @@ TEST (TEST_cgarchi_romanesque_vaulted, impossible_settings_are_refused_by_name)
 		{{{"absidioles", "oui"}, {"abside", "5"}}, "abside", "absidioles prises dans le vide de l'abside"},
 		{{{"absidioles", "oui"}, {"hauteurAbside", "10"}, {"hauteurAbsidioles", "8.5"}}, "hauteurAbsidioles", "arcs des absidioles plus hauts que la naissance des voutes"},
 		{{{"absidioles", "oui"}, {"hauteurAbsidioles", "3.4"}}, "hauteurAbsidioles", "absidioles trop basses pour leur fenetre"},
-		{{{"absidioles", "oui"}, {"hauteurAbsidioles", "7.5"}}, "hauteurAbsidioles", "toit des absidioles au-dessus de la corniche de l'abside"},
+		{{{"absidioles", "oui"}, {"hauteurAbsidioles", "7.55"}}, "hauteurAbsidioles", "toit des absidioles au-dessus de la corniche de l'abside"},
 		{{{"absidioles", "oui"}, {"absidiole", "2.5"}, {"fenetre", "1.4"}, {"elancement", "2"}, {"ebrasement", "1"}}, "fenetresAbside", "fenetres de l'abside masquees par les absidioles"},
 	};
 	std::size_t requires_ = 0;
@@ -2749,8 +2911,8 @@ TEST (TEST_cgarchi_romanesque_vaulted, limits_met_exactly_are_accepted)
 	limit ({{"voutesBasCotes", "aretes"}, {"brisureArcades", "0.6252"}}, "brisureArcades", "0.6253", "grandes arcades prises dans les voutes d'aretes");
 	limit ({{"voutesBasCotes", "aretes"}, {"pente", "1.2"}, {"hauteur", "11.6"}, {"brisure", "0.5"}, {"naissance", "15.92"}}, "naissance", "15.9201", "rein des murs de nef pris dans le toit");
 	for (const char *cornice : {"oui", "non"})
-		limit ({{"voutesBasCotes", "aretes"}, {"corniche", cornice}, {"appui", "8.2267"}}, "appui", "8.2269", "prises dans les voutes d'aretes ou la corniche");
-	limit ({{"voutesBasCotes", "aretes"}, {"fenetre", "0.5"}, {"ebrasement", "1"}, {"basCote", "4"}, {"arcade", "8.5"}, {"appui", "9.4067"}}, "appui", "9.4069", "prises dans les voutes d'aretes ou la corniche");
+		limit ({{"voutesBasCotes", "aretes"}, {"corniche", cornice}, {"appui", "8.332"}}, "appui", "8.3322", "prises dans les voutes d'aretes ou la corniche");
+	limit ({{"voutesBasCotes", "aretes"}, {"fenetre", "0.5"}, {"ebrasement", "1"}, {"basCote", "4"}, {"arcade", "8.5"}, {"appui", "9.512"}}, "appui", "9.5122", "prises dans les voutes d'aretes ou la corniche");
 	// Une fenetre large, bornee par la voute et non par la corniche ; deux fenetres voisines sans colonne entre elles ; un arc d'absidiole.
 	limit ({{"voutesBasCotes", "aretes"}, {"fenetre", "1.2"}, {"ebrasement", "1.9"}, {"elancement", "2"}, {"basCote", "2.8"}, {"hauteur", "13"}, {"arcade", "9.3"}, {"fenetresAbside", "0"}, {"appui", "8.9725"}},
 	       "appui", "8.9727", "prises dans les voutes d'aretes ou la corniche");
@@ -2770,7 +2932,7 @@ TEST (TEST_cgarchi_romanesque_vaulted, limits_met_exactly_are_accepted)
 		limit (chapel ({{"abside", "4.9"}}), "abside", "4.9001", "absidioles prises dans le vide de l'abside");
 		limit (chapel ({{"hauteurAbside", "10"}, {"hauteurAbsidioles", "8.45"}}), "hauteurAbsidioles", "8.4501", "arcs des absidioles plus hauts");
 		limit (chapel ({{"hauteurAbsidioles", "3.46"}}), "hauteurAbsidioles", "3.4599", "absidioles trop basses pour leur fenetre");
-		limit (chapel ({{"hauteurAbsidioles", "7.4473"}}), "hauteurAbsidioles", "7.4474", "toit des absidioles au-dessus de la corniche");
+		limit (chapel ({{"hauteurAbsidioles", "7.5173"}}), "hauteurAbsidioles", "7.5174", "toit des absidioles au-dessus de la corniche");
 		limit (chapel ({{"absidiole", "2.5"}, {"fenetre", "1.3623"}, {"elancement", "2"}, {"ebrasement", "1"}}), "fenetre", "1.3624", "fenetres de l'abside masquees");
 	}
 	// Voutes d'aretes nees au-dessus des murs exterieurs ; naissance a moins de 2 m au-dessus de la largeur d'un bas-cote, qui n'y compte que pour
@@ -2848,8 +3010,7 @@ std::vector<sg::GrammarParameters> WithDrawnFacades (std::vector<sg::GrammarPara
 {
 	std::mt19937 random (seed);
 	for (sg::GrammarParameters &params : cases)
-		if (random () % 2u == 0)
-			params[kFacade] = "poitevine";
+		params[kFacade] = random () % 2u == 0 ? "poitevine" : "nue";
 	return cases;
 }
 
@@ -3093,7 +3254,7 @@ TEST_P (RomanesqueVaultedDomain, every_setting_gives_a_closed_mesh_or_a_named_co
 		sg::GrammarParameters plain = cases[i];
 		for (const char *finish : kFinishes)
 			plain[finish] = "non";
-		plain.erase (kFacade);
+		plain[kFacade] = "nue";
 		Model full, m;
 		const Refusal r = RefusalOf ([&] { full = ModelOf (cases[i]); });
 		// Ni une finition, ni la facade n'est la cause d'un refus.
@@ -3129,7 +3290,7 @@ TEST_P (RomanesqueVaultedDomain, every_setting_gives_a_closed_mesh_or_a_named_co
 		if (full.choices.at (kFacade) == "poitevine")
 		{
 			sg::GrammarParameters nue = cases[i];
-			nue.erase (kFacade);
+			nue[kFacade] = "nue";
 			ExpectSoundFacade (full, ModelOf (nue));
 			++fronts;
 		}
@@ -3210,7 +3371,7 @@ TEST_P (RomanesqueVaultedDomain, a_drawn_tower_stands_with_its_bays_and_its_way_
 		if (m.choices.at (kFacade) == "poitevine")
 		{
 			sg::GrammarParameters nue = cases[i];
-			nue.erase (kFacade);
+			nue[kFacade] = "nue";
 			ExpectSoundFacade (m, ModelOf (nue));
 			++fronts;
 		}
@@ -3329,7 +3490,7 @@ INSTANTIATE_TEST_SUITE_P (TEST_cgarchi_romanesque_vaulted, RomanesqueVaultedDoma
 TEST (TEST_cgarchi_romanesque_vaulted, the_catalogue_entry_mirrors_the_grammar)
 {
 	const std::vector<ParametricShapeEntry> &shapes = cgarchi::RomanesqueParametricShapes ();
-	const ParametricShapeEntry &entry = shapes.back ();
+	const ParametricShapeEntry &entry = shapes.at (2);
 	EXPECT_STREQ (entry.id, "shape.romanesque.vaulted");
 	EXPECT_STREQ (entry.name, "Romanesque Vaulted Church");
 	EXPECT_STREQ (entry.category, "romanesque");
@@ -3338,7 +3499,7 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_catalogue_entry_mirrors_the_grammar)
 	ASSERT_NE (vaulted, nullptr);
 	EXPECT_EQ (vaulted->GetName (), "Romanesque Vaulted Church");
 	EXPECT_EQ (vaulted->LastError (), "");
-	EXPECT_EQ (vaulted->PieceCount (), 843u);
+	EXPECT_EQ (vaulted->PieceCount (), 950u);
 
 	// Defauts de la forme : ceux de la grammaire, tous ecrits ; meme maillage.
 	const sg::Instance byDefault = sg::Instantiate (sg::RomanesqueVaultedGrammar (), {});
@@ -3386,16 +3547,16 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_shape_applies_its_parameters_and_repo
 	towered.belfry = 1;
 	vaulted.SetSettings (towered);
 	vaulted.Regenerate ();
-	EXPECT_EQ (vaulted.PieceCount (), 1053u);
+	EXPECT_EQ (vaulted.PieceCount (), 1166u);
 	const std::vector<float> withTower = vaulted.GetMesh ()->GetVertices ();
 	const std::set<std::string> ofTower = {"Spire", "Bell openings", "Bell opening width", "Belfry width", "Bells"};
 	Vaulted::Settings chapelled;
 	chapelled.aisleApses = 0;
 	vaulted.SetSettings (chapelled);
 	vaulted.Regenerate ();
-	EXPECT_EQ (vaulted.PieceCount (), 875u);
+	EXPECT_EQ (vaulted.PieceCount (), 982u);
 	const std::vector<float> withChapels = vaulted.GetMesh ()->GetVertices ();
-	for (const auto &[vaults, pieces] : {std::pair {1, 795u}, {2, 867u}})
+	for (const auto &[vaults, pieces] : {std::pair {1, 902u}, {2, 974u}})
 	{
 		Vaulted::Settings groined;
 		groined.aisleVaults = vaults;
@@ -3442,7 +3603,7 @@ TEST (TEST_cgarchi_romanesque_vaulted, the_shape_applies_its_parameters_and_repo
 	vaulted.SetSettings (s);
 	vaulted.Regenerate ();
 	EXPECT_EQ (vaulted.LastError (), "");
-	EXPECT_EQ (vaulted.PieceCount (), 843u);
+	EXPECT_EQ (vaulted.PieceCount (), 950u);
 
 	s.apseDiameter = std::numeric_limits<float>::quiet_NaN ();
 	s.segments = 1 << 20;

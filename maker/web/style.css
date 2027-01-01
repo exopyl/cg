@@ -117,7 +117,9 @@ body {
 .group[hidden] { display: none; }
 .legend { margin: 10px 0; }
 .param-section { margin: 14px 0 6px; }
-#model { margin: 6px 0 4px; }
+#model { margin: 6px 0 4px; font-size: 14px; }
+#modelRegion { margin: 0; font-size: 13px; }
+#modelNote { margin-bottom: 10px; }
 .legend-row { display: flex; align-items: center; gap: 8px; font-size: 11px; line-height: 1.4; }
 .legend-chip { flex: none; width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--muted); }
 
@@ -417,10 +419,12 @@ body.home {
 .home-header h1 { margin: 0; font-size: 32px; letter-spacing: 0.5px; }
 .home-header .sub { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
 
+.cards-title { margin: 32px 0 0; font-size: 18px; }
+
 .cards {
-  margin-top: 32px;
+  margin-top: 12px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 16px;
 }
 
@@ -435,7 +439,8 @@ body.home {
   transition: border-color .15s, background .15s;
 }
 .card:hover { border-color: var(--accent); background: var(--panel2); }
-.card h2 { margin: 0 0 8px; font-size: 16px; }
+.card h3 { margin: 0 0 8px; font-size: 16px; }
+.card .region { margin-bottom: 8px; color: var(--fg); }
 .card p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
 
 .home-footer { margin-top: 32px; font-size: 12px; color: var(--muted); }

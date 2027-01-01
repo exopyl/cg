@@ -18,7 +18,7 @@
 // (shape_grammar_roman.h) et `gothique` (shape_grammar_gothic.h) : `<id>` egal a
 // l'identifiant d'une grammaire embarquee (doric-temple/v2,
 // colonne-cinq-ordres/v2, rose-roue/v2, rose-zones/v2, tholos/v2,
-// romanesque-church/v2, romanesque-basilica/v2, romanesque-vaulted/v2, gothic-church/v2) la choisit, sinon l'argument est le chemin d'un fichier. Les parametres absents
+// romanesque-church/v2, romanesque-basilica/v2, romanesque-vaulted/v2, romanesque-provence/v2, gothic-church/v2) la choisit, sinon l'argument est le chemin d'un fichier. Les parametres absents
 // prennent leur valeur par defaut ; les grammaires de colonne et de rose
 // n'emettent de pieces qu'avec `--param sortie=maillage`. Une grammaire qui
 // declare `uses rose` est derivee avec un RoseDerivationContext, close par
@@ -766,6 +766,7 @@ int CmdGrammar (const std::vector<std::string> &args)
 		      sg::LoadGrammar (sg::RomanesqueChurchGrammarText (), "embedded:grammar_romanesque_church.grammar", registry),
 		      sg::LoadGrammar (sg::RomanesqueBasilicaGrammarText (), "embedded:grammar_romanesque_basilica.grammar", registry),
 		      sg::LoadGrammar (sg::RomanesqueVaultedGrammarText (), "embedded:grammar_romanesque_vaulted.grammar", registry),
+		      sg::LoadGrammar (sg::RomanesqueProvenceGrammarText (), "embedded:grammar_romanesque_provence.grammar", registry),
 		      sg::LoadGrammar (sg::GothicChurchGrammarText (), "embedded:grammar_gothic_church.grammar", registry)})
 			if (which == embedded->id)
 				tree = embedded;
@@ -832,7 +833,7 @@ int CmdGrammar (const std::vector<std::string> &args)
 			                           {"panels", relief->panels}, {"shells", relief->shells}, {"ridge_fills", relief->fills}, {"triangles", relief->triangles}});
 		if (const std::optional<sg::StoneReliefReport> &stones = reliefs.stones)
 			j["print_relief"]["stones"] = {{"relief_mm", stones->sizes.relief * 1000.0 / scale}, {"relief_bounded", stones->sizes.reliefBounded},
-			                               {"joint_mm", stones->sizes.rubbleJoint * 1000.0 / scale}, {"joint_widened", stones->sizes.jointWidened},
+			                               {"joint_mm", stones->joint * 1000.0 / scale}, {"joint_widened", stones->jointWidened},
 			                               {"panels", stones->panels}, {"stones", stones->stones}, {"hidden", stones->hidden},
 			                               {"dropped", stones->dropped}, {"triangles", stones->triangles}};
 		if (planned)

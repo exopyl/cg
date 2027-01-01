@@ -1,14 +1,16 @@
 // ===========================================================================
-//  Page « Eglise romane voutee » : trois nefs voutees, type poitevin, derivee de la
-//  grammaire romanesque-vaulted/v2 embarquee dans le module. Une seule forme, donc
-//  pas de liste.
+//  Page « Eglise romane voutee » : trois nefs voutees, derivee de la
+//  grammaire romanesque-vaulted/v2 embarquee dans le module. Une seule forme ; la
+//  liste « Modele » en change les reglages.
 // ===========================================================================
 
 import { createShell, runPage } from "../shell.js";
 import { showLegend } from "../legend.js";
 import { mountPrintExport } from "../print_export.js";
+import { CHURCHES } from "../church_models.js";
+import { mountModelList } from "../model_list.js";
 
-const SHAPE = "Romanesque Vaulted Church";
+const CHURCH = CHURCHES.vaulted;
 
 // Materials : 0 couleurs unies, 1 modele uni, 2 textures.
 const TEXTURED = 2;
@@ -23,7 +25,7 @@ const VIEWS = {
 
 // Matieres (romanesque_materials.h) : nom du materiau -> libelle et emploi.
 const MATTERS = {
-  pierre_taillee: "Pierre taillée : piles, arcades, colonnes, arcs des voûtes, baies, contreforts, corniches, flèche",
+  pierre_taillee: "Pierre taillée : piles, arcades, colonnes, arcs des voûtes, baies, façade, contreforts, corniches, flèche",
   moellon: "Moellon : murs, dehors",
   enduit: "Enduit : murs et voûtes, dedans",
   tuile: "Tuile : toits, faîtières",
@@ -34,8 +36,7 @@ const MATTERS = {
   bronze: "Bronze : cloches",
 };
 
-// Intertitres du panneau : identifiant du premier reglage de chaque groupe, dans
-// l'ordre de getParams.
+// Intertitres du panneau : identifiant du premier reglage de chaque groupe.
 const GROUPS = [
   ["Nave width", "Plan"],
   ["Outer wall height", "Murs et toit"],
@@ -49,24 +50,13 @@ const GROUPS = [
   ["Segments", "Rendu"],
 ];
 
-// Le panneau porte un element par reglage, dans l'ordre de getParams (buildPanel).
-function titleGroups(Module, id) {
-  const widgets = [...document.getElementById("params").children];
-  const ids = JSON.parse(Module.getParams(id)).map((p) => p.id);
-  for (const [first, title] of GROUPS) {
-    const heading = document.createElement("div");
-    heading.className = "lbl";
-    heading.textContent = title;
-    widgets[ids.indexOf(first)]?.before(heading);
-  }
-}
-
 runPage(async () => {
   const ctx = await createShell({
     title: "Église romane voûtée",
-    subtitle: "type poitevin · trois nefs voûtées, abside semi-circulaire",
+    subtitle: "trois nefs voûtées, abside semi-circulaire",
     view: VIEWS.west,
     creaseAngle: 22,
+    labels: Object.fromEntries(GROUPS.map(([id, section]) => [id, { section }])),
   });
 
   // La grammaire refuse certaines combinaisons de reglages : le maillage est alors
@@ -87,14 +77,14 @@ runPage(async () => {
       ctx.viewer.resetView();
     });
 
-  const id = ctx.Module.createShape(SHAPE);
+  const id = ctx.Module.createShape(CHURCH.shape);
   if (id < 0) {
     ctx.setStatus("église romane voûtée absente du catalogue : module WASM antérieur à la page ?");
     return;
   }
   // La page s'ouvre sur le modele texture ; la query string l'emporte.
   ctx.Module.setParam(id, "Materials", TEXTURED);
-  // Deep-link : ?Bays=7&Vault%20pointedness=0.5&Materials=1 (un ENUM se donne par son indice).
-  ctx.setShape(id, SHAPE, { deepLink: true });
-  titleGroups(ctx.Module, id);
+  mountModelList(ctx, id, CHURCH);
+  // Deep-link : ?modele=saint-nazaire&Bays=7&Vault%20pointedness=0.5&Materials=1 (un ENUM se donne par son indice).
+  ctx.setShape(id, CHURCH.shape, { deepLink: true });
 });

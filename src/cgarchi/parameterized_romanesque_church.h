@@ -13,7 +13,7 @@ namespace cgarchi
 {
 
 // ---------------------------------------------------------------------------
-// Petite eglise rurale romane (« Romanesque Church », shape.romanesque.church)
+// Petite eglise rurale romane du Beauvaisis (« Romanesque Church », shape.romanesque.church)
 // ---------------------------------------------------------------------------
 //
 // Enveloppe dediee de la grammaire embarquee romanesque-church/v2
@@ -29,13 +29,15 @@ namespace cgarchi
 //   Roof slope           pente            0,2 .. 1,2    defaut 0,4
 //   Roof framing         charpente        Yes (oui), No (non)
 //   Ridge tiles          faitieres        Yes (oui), No (non)
-//   Cornices             corniche         Yes (oui), No (non)
+//   Cornices             corniche         Arcaded (beauvaisine), No (non), Corbels (modillons)
 //   String courses       bandeaux         Yes (oui), No (non)
 //   Opening surrounds    encadrements     Yes (oui), No (non)
 //   Quoins               chaines          Yes (oui), No (non)
+//   Sanctuary            chevet           Square (carre), Apse (rond)
 //   Apse diameter        abside           2 .. 10 m     defaut 4,5
 //   Apse height          hauteurAbside    1,5 .. 10 m   defaut 3,6
 //   Apse windows         fenetresAbside   0 .. 3        defaut 3
+//   Sanctuary steps      marches          0 .. 3        defaut 2
 //   Window width         fenetre          0,15 .. 2 m   defaut 0,5
 //   Window ratio         elancement       1 .. 4        defaut 2,4
 //   Window sill          appui            0,5 .. 12 m   defaut 3
@@ -44,12 +46,15 @@ namespace cgarchi
 //   Portal width         portail          0,8 .. 4 m    defaut 1,5
 //   Portal orders        ressauts         0 .. 3        defaut 2
 //   Portal columns       colonnettes      Yes (oui), No (non)
-//   Tympanum             tympan           Yes (oui), No (non)
+//   Tympanum             tympan           Yes (oui), No (non), Plain (nu)
+//   Gabled portal        pignonPortail    Yes (oui), No (non)      defaut No
 //   Door leaves          vantaux          Open (ouverts), Closed (fermes), None (non)
 //   Glazing              vitrages         Yes (oui), No (non)
 //   Buttress projection  saillie          0 .. 1 m      defaut 0,3 ; 0 : aucun ;
 //                                         entre 0 et 0,01 : portee a 0,01
+//   Corner buttresses    contrefortsAngle Yes (oui), No (non)
 //   Belfry               clocher          Bell gable (mur), Tower (tour), None (aucun)
+//   Spire                fleche           Stone (pierre), Pavilion (pavillon), Saddleback (batiere)
 //   Bell openings        baies            1 .. 3        defaut 2
 //   Bell opening width   baie             0,3 .. 2 m    defaut 0,8
 //   Belfry width         largeurClocher   0 .. 12 m     defaut 0 (deduite des baies)
@@ -61,11 +66,14 @@ namespace cgarchi
 // sous la couverture ; les autres pieces sont les memes, hors des corniches et des
 // contreforts qui les portent : la tablette touche les chevrons, ou la tuile sans eux.
 //
-// Ridge tiles = Yes : tuiles faitieres sur la nef et le clocher-mur, tuiles d'aretier et chapeau sur
-// le toit de la tour. No : aretes vives ; les autres pieces sont les memes.
+// Sanctuary = Square : salle de la largeur et de la profondeur d'Apse diameter, sous un berceau ; Apse windows = 1 : a l'est ;
+// 2 : aux flancs ; 3 : une par mur. Apse : mur en demi-cercle et cul-de-four. Sanctuary steps : marches sous l'arc triomphal.
 //
-// Cornices = Yes : tablette de pierre sur modillons sous l'egout de la nef et de
-// l'abside, et chaperon sur les rampants du clocher-mur. String courses = Yes :
+// Ridge tiles = Yes : tuiles faitieres sur la nef, le sanctuaire carre et le clocher-mur, tuiles d'aretier et chapeau sur
+// le toit en pavillon de la tour. No : aretes vives ; les autres pieces sont les memes.
+//
+// Cornices = Arcaded : tablette de pierre chanfreinee sur une petite arcature double, portee par des corbeaux, sous l'egout de la nef et du
+// sanctuaire carre ; Corbels : sur des modillons, comme toujours a l'abside ; et chaperon sur les rampants du clocher-mur. String courses = Yes :
 // bandeaux de pierre a l'appui des fenetres et des baies de cloches. Opening surrounds = Yes :
 // jambages et arc a claveaux autour des memes baies, dehors, mais non du portail. Quoins = Yes :
 // chaines de pierre aux angles libres : ceux du clocher et, sans contrefort, ceux de la nef. Une piece qui
@@ -74,7 +82,8 @@ namespace cgarchi
 //
 // Portal columns = Yes : dans chaque ressaut du portail et de chaque cote, une colonnette sur
 // socle, une imposte continue et une archivolte ; le passage garde ses cotes. Sans effet si
-// Portal orders = 0. Tympanum = Yes : linteau a la naissance du cintre, et tympan au-dessus ; le
+// Portal orders = 0. Gabled portal = Yes : avant-corps a pignon devant le portail, la fenetre de facade montee d'autant. Corner buttresses = Yes :
+// contreforts de facade en equerre avec ceux des flancs, hors de la tour. Tympanum = Plain ou Yes, celui-ci sur deux corbeaux : linteau a la naissance du cintre, et tympan au-dessus ; le
 // passage n'a plus que les trois quarts de sa hauteur, et l'un et l'autre sont omis s'il lui
 // restait moins de 1,9 m (Portal width sous 1,27 m environ).
 //
@@ -91,7 +100,7 @@ namespace cgarchi
 // le verre, le fer et le bronze, les couleurs unies. Le volume est toujours le meme ; de Yes ou Textured a No,
 // deux parements sont decoupes autrement (convention RM-20).
 //
-// Bell openings, Bell opening width et Belfry width sont sans effet si Belfry =
+// Spire ne joue que sur une tour. Bell openings, Bell opening width et Belfry width sont sans effet si Belfry =
 // None. Un reel est ecrit par ShortestFloatText (parameterized_tholos.h) : aux
 // defauts, la derivation est celle de `cgarchi-cli grammar
 // romanesque-church/v2`, au bit pres. Le maillage est en metres : +X a l'est,
@@ -131,16 +140,21 @@ public:
 		int   segments           = 96;
 		int   roofFraming        = 0;     // 0 : oui, 1 : non
 		int   ridgeTiles         = 0;     // 0 : oui, 1 : non
-		int   cornices           = 0;     // 0 : oui, 1 : non
+		int   cornices           = 0;     // 0 : beauvaisine, 1 : non, 2 : modillons
 		int   stringCourses      = 0;     // 0 : oui, 1 : non
 		int   openingSurrounds   = 0;     // 0 : oui, 1 : non
 		int   quoins             = 0;     // 0 : oui, 1 : non
 		int   portalColumns      = 0;     // 0 : oui, 1 : non
-		int   tympanum           = 0;     // 0 : oui, 1 : non
+		int   tympanum           = 0;     // 0 : oui, 1 : non, 2 : nu
 		int   doorLeaves         = 0;     // 0 : ouverts, 1 : fermes, 2 : non
 		int   glazing            = 0;     // 0 : oui, 1 : non
 		int   bells              = 0;     // 0 : oui, 1 : non
 		int   materials          = 0;     // 0 : oui, 1 : non, 2 : textures
+		int   sanctuary          = 0;     // 0 : carre, 1 : rond
+		int   sanctuarySteps     = 2;
+		int   spire              = 0;     // 0 : pierre, 1 : pavillon, 2 : batiere
+		int   cornerButtresses   = 0;     // 0 : oui, 1 : non
+		int   gabledPortal       = 1;     // 0 : oui, 1 : non
 	};
 
 	// Reglage numerique : nom du parametre de la forme, nom dans la grammaire,

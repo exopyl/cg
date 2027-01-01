@@ -283,9 +283,9 @@ TEST (TEST_cggraph_nodes_catalog, the_native_only_entries_are_named_one_by_one)
 		if (std::string (entry.category) == "Image") ++images;
 	}
 
-	// 25 cgmesh + 5 gothiques + 4 classiques + 3 romanes : 36 par l'adaptateur generique,
+	// 25 cgmesh + 5 gothiques + 4 classiques + 4 romanes : 37 par l'adaptateur generique,
 	// la fenetre gothique par son descripteur ecrit a la main.
-	EXPECT_EQ (shapes, 37u);
+	EXPECT_EQ (shapes, 38u);
 	EXPECT_EQ (profiles, 5u);
 	// HUIT depuis le selecteur de profil, qui rejoint ceux de maillage et de
 	// contours : flow.select.mesh et flow.select.contours
@@ -322,10 +322,10 @@ TEST (TEST_cggraph_nodes_catalog, the_native_only_entries_are_named_one_by_one)
 	// sont portables : cgarchi est lie par maker et compile entierement sous
 	// Emscripten. Les ROSES GOTHIQUES (shape.gothic.rose_window,
 	// shape.gothic.rose_zones), l'EGLISE GOTHIQUE (shape.gothic.church), la THOLOS (shape.classical.tholos), l'EGLISE, la
-	// BASILIQUE et l'EGLISE VOUTEE ROMANES (shape.romanesque.church, shape.romanesque.basilica,
-	// shape.romanesque.vaulted) le sont pour la meme raison.
-	EXPECT_EQ (portable.size (), 73u);
-	EXPECT_EQ (Catalog ().size (), 80u);
+	// BASILIQUE, l'EGLISE VOUTEE et l'EGLISE DE PROVENCE ROMANES (shape.romanesque.church, shape.romanesque.basilica,
+	// shape.romanesque.vaulted, shape.romanesque.provence) le sont pour la meme raison.
+	EXPECT_EQ (portable.size (), 74u);
+	EXPECT_EQ (Catalog ().size (), 81u);
 }
 
 TEST (TEST_cggraph_nodes_catalog, every_entry_either_carries_a_caveat_or_declares_it_has_none)

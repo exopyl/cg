@@ -10,6 +10,12 @@
   <aside class="panel" id="panel">
     <div id="pageControls">
       <section class="group">
+        <label class="lbl" for="model">Modèle</label>
+        <select id="model"></select>
+        <p id="modelRegion" aria-live="polite"></p>
+        <p class="hint-sm" id="modelNote"></p>
+      </section>
+      <section class="group">
         <div class="btnrow" id="views">
           <button data-view="west">Façade</button>
           <button data-view="east">Chevet</button>
@@ -18,10 +24,13 @@
       </section>
       <section class="group legend" id="legend" hidden></section>
       <section class="group">
-        <p class="hint-sm">Basilique romane charpentée, en mètres : une nef à grandes arcades
-          et fenêtres hautes, deux bas-côtés sous appentis, une abside voûtée en
-          cul-de-four, sans copier un édifice précis. L'intérieur est construit,
+        <p class="hint-sm">Par défaut, basilique romane charpentée du Beauvaisis, en mètres, dans l'esprit de
+          la Basse-Œuvre de Beauvais, sans la copier : une nef élancée à grandes arcades et
+          fenêtres hautes, deux bas-côtés sous appentis, une abside voûtée en cul-de-four,
+          relevée de deux marches. L'intérieur est construit,
           charpente comprise.</p>
+        <p class="hint-sm">Choisir un modèle règle toutes les dimensions et le décor ; les travées, les
+          vantaux, les vitrages, la finesse et les matières restent.</p>
         <p class="hint-sm"><code>Roof framing</code> : fermes de la nef et demi-fermes des
           bas-côtés, à contrefiche, au droit des piles, pannes et chevrons ; <code>No</code>, rien sous les
           tuiles. <code>Ridge tiles</code> : tuiles faîtières sur la nef ; <code>No</code>, arête vive.</p>
@@ -35,15 +44,19 @@
         <p class="hint-sm"><code>Door leaves</code> : deux vantaux de bois au portail, à pentures
           de fer, ouverts (<code>Open</code>) contre le mur intérieur, ou d'équerre si une pile ou un bois
           les arrête, et omis s'ils n'ont pas la place de pivoter, ou fermés (<code>Closed</code>) ;
-          <code>Glazing</code> : vitrages translucides et barlotières de fer dans les fenêtres. Absents
-          par défaut.</p>
+          <code>Glazing</code> : vitrages translucides et barlotières de fer dans les fenêtres.
+          <code>Tympanum</code> : linteau et tympan sous le cintre du portail, omis s'il restait
+          moins de 1,9 m de passage. Absents par défaut.</p>
         <p class="hint-sm">La nef compte <code>Bays</code> travées de
           <code>Bay length</code> ; <code>Pier width</code> est la largeur des piles.
           <code>Pilaster projection</code>, <code>Impost projection</code> et
           <code>Buttress projection</code> à 0 : ni dosserets, ni tailloirs, ni
-          contreforts.</p>
+          contreforts. <code>Sanctuary steps</code> : marches qui montent à l'abside, de 0,16 m
+          chacune ; 0, aucune.</p>
         <p class="hint-sm"><code>Clerestory sill</code> est l'appui des fenêtres hautes,
-          au-dessus du toit des bas-côtés. <code>Roof slope</code> de 0,32 à 0,49
+          au-dessus du toit des bas-côtés, et de celle de la façade ; <code>Window ratio</code>, leur
+          hauteur comptée en largeurs. <code>Lower window ratio</code> : celle des fenêtres des
+          bas-côtés et de l'abside, plus courtes. <code>Roof slope</code> de 0,32 à 0,49
           correspond aux toits de tuiles (18 à 26°) ; plus de pente relève ce toit, et
           demande des fenêtres et des murs plus hauts.</p>
         <p class="hint-sm"><code>Materials</code> : <code>Textured</code>, une image par matière, à

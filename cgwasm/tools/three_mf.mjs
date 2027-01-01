@@ -80,7 +80,7 @@ export function threeMfFailures(label, bytes, expected, stl) {
   if (triangles !== expected.triangles) fail(`${triangles} triangles, ${expected.triangles} annoncés`);
   if (expected.matters?.map((m) => `${m.label} ${m.triangles}`).join() !== colors.map((c, i) => `${c} ${perColor[i]}`).join()) fail("matières autres que celles annoncées");
   for (let k = 0; k < 3; k++) {
-    if (Math.fround(lo[k]) + Number(items[0][2 + k]) !== 0) fail(`sommet le plus bas de l'axe ${k} hors du plateau`);
+    if (Math.fround(lo[k]) + Math.fround(items[0][2 + k]) !== 0) fail(`sommet le plus bas de l'axe ${k} hors du plateau`);
     if (!(Math.abs(hi[k] - lo[k] - expected.extentMm[k]) < 1e-3)) fail(`dimension ${k}`);
   }
   if (stl) {

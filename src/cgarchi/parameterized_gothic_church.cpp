@@ -48,6 +48,8 @@ const std::vector<Church::FloatRange> &Church::FloatRanges ()
 		{"Buttress projection", "contrefort", &S::buttressProjection, 1.4f, 3.f},
 		{"Flyer soffit level", "teteArc", &S::flyerSoffit, 0.25f, 0.8f},
 		{"Flyer top level", "teteRampant", &S::flyerTop, 0.5f, 1.05f},
+		{"Lower flyer soffit level", "teteArcBas", &S::lowerFlyerSoffit, -0.2f, 0.4f},
+		{"Lower flyer top level", "teteRampantBas", &S::lowerFlyerTop, 0.1f, 0.7f},
 		{"Flyer slope", "rampant", &S::flyerSlope, 0.5f, 0.71f},
 		{"Flyer pier ratio", "culee", &S::flyerPier, 0.45f, 0.95f},
 		{"Roof slope", "comble", &S::roofSlope, 1.19f, 2.15f},
@@ -69,7 +71,10 @@ const std::vector<Church::IntRange> &Church::IntRanges ()
 const std::vector<Church::EnumRange> &Church::EnumRanges ()
 {
 	static const std::vector<EnumRange> ranges = {
-		{"Lancets", "lancettes", &S::lancets, {"By width", "Two", "Four"}, {"0", "2", "4"}},
+		{"Flyer tiers", "batteries", &S::flyerTiers, {"One", "Two"}, {"1", "2"}},
+		{"Nave piers", "piles", &S::piers, {"Four columns", "One shaft", "Round"}, {"cantonnee", "colonnette", "ronde"}},
+		{"West front", "facade", &S::westFront, {"Plain", "Gabled porch"}, {"nue", "pignon"}},
+		{"Lancets", "lancettes", &S::lancets, {"By width", "Two", "Four", "Single"}, {"0", "2", "4", "1"}},
 		{"Glazing", "vitrages", &S::glazing, {"Yes", "No"}, {"oui", "non"}},
 		{"Roof framing", "charpente", &S::roofFraming, {"Yes", "No"}, {"oui", "non"}},
 		{"Materials", "materiaux", &S::materials, {"Yes", "No", "Textured"}, {"oui", "non", "textures"}},
@@ -126,8 +131,9 @@ std::vector<Parameter> Church::GetParameters ()
 	};
 	for (const char *name : {"Nave width", "Nave height ratio", "Bays", "Bay length ratio", "Aisle width ratio", "Arch pointedness",
 	                         "Arcade pointedness", "Arcade springing level", "Triforium floor level", "Clerestory sill level", "Nave wall top level",
-	                         "Clerestory sill slope height", "Lancets", "Glazing",
-	                         "Aisle wall thickness", "Buttress projection", "Flyer soffit level", "Flyer top level", "Flyer slope", "Flyer pier ratio",
+	                         "Clerestory sill slope height", "Nave piers", "West front", "Lancets", "Glazing",
+	                         "Aisle wall thickness", "Buttress projection", "Flyer soffit level", "Flyer top level", "Flyer tiers", "Lower flyer soffit level",
+	                         "Lower flyer top level", "Flyer slope", "Flyer pier ratio",
 	                         "Roof slope", "Roof framing", "Web rise", "Web thickness", "Segments", "Materials"})
 		add (name);
 	return parameters;

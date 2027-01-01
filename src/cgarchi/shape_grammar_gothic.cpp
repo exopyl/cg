@@ -214,6 +214,12 @@ void DoPlate (const TerminalCall &call, PieceOutput &out)
 		for (const Point2 &r : Points (call, "renfoncements"))
 			plate.recesses.push_back ({{r[0] - half, r[1]}, {r[0] + half, r[1]}, {r[0] + half, r[1] + height}, {r[0] - half, r[1] + height}});
 	}
+	if (Group (call, {"oculus", "rayonOculus"}))
+	{
+		const double radius = Positive (call, "rayonOculus");
+		for (const Point2 &centre : Points (call, "oculus"))
+			plate.holes.push_back (gothic::CircleOutline (centre, radius, segments));
+	}
 	const Matter matter = MatterArgument (call, 1);
 	EmitPlate (call, out, plate, place, matter, Matter::CutStone);
 }
@@ -222,14 +228,12 @@ void DoRing (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
 	const std::string &face = call.positional.at (0).string;
-	const double at = Value (call, "position"), axis = Value (call, "axe"), foot = Value (call, "pied"), springing = Value (call, "naissance");
+	if (face != "nord" && face != "sud" && face != "est" && face != "ouest")
+		Refuse (call, "face \"" + face + "\" inconnue (nord, sud, est, ouest)");
+	const gothic::PlatePlace place = PlaceOf (call, face);
+	const double axis = Value (call, "axe"), foot = Value (call, "pied"), springing = Value (call, "naissance");
 	const double half = Positive (call, "ouverture") / 2.0, radius = Positive (call, "rayon"), width = Positive (call, "largeur");
 	const int segments = Segments (call);
-	double sense = 1.0;
-	if (face == "nord")
-		sense = -1.0;
-	else if (face != "sud")
-		Refuse (call, "face \"" + face + "\" inconnue (nord, sud)");
 	gothic::PiercedPlate plate;
 	plate.depth1 = Positive (call, "epaisseur");
 	plate.outer = Geometry (call, [&] {
@@ -244,7 +248,7 @@ void DoRing (const TerminalCall &call, PieceOutput &out)
 		return band;
 	});
 	const Matter matter = MatterArgument (call, 1);
-	EmitPlate (call, out, plate, [=] (double u, double z, double w) { return Point3 {u, at + sense * w, z}; }, matter, matter);
+	EmitPlate (call, out, plate, place, matter, matter);
 }
 
 void DoFlyer (const TerminalCall &call, PieceOutput &out)
@@ -256,10 +260,14 @@ void DoFlyer (const TerminalCall &call, PieceOutput &out)
 	const int segments = Segments (call);
 	if (sense != 1.0 && sense != -1.0)
 		Refuse (call, "sens ni -1 ni 1");
-	if (!(head < pier) || !(centre <= head - grip) || !(std::fabs (centre + radius - pier) <= 1e-6))
+	const bool raised = Given (call, "retombee");
+	if (!(head < pier) || !(centre <= (raised ? head : head - grip)) || (raised ? !(radius > pier - centre) : !(std::fabs (centre + radius - pier) <= 1e-6)))
 		Refuse (call, "arc qui ne va pas de la tete a la culee");
 	const auto at = [&] (double r) { return Point2 {r, springing + std::sqrt (std::max (0.0, radius * radius - (r - centre) * (r - centre)))}; };
-	const double sweep = std::acos ((head - centre) / radius);
+	const Point2 foot = raised ? at (pier) : Point2 {pier, springing};
+	if (raised && !(std::fabs (foot[1] - Value (call, "retombee")) <= 1e-6))
+		Refuse (call, "retombee hors de l'arc");
+	const double last = raised ? std::acos ((pier - centre) / radius) : 0.0, sweep = std::acos ((head - centre) / radius) - last;
 	const int n = gothic::ArcSegments (sweep, segments);
 	gothic::PiercedPlate plate;
 	plate.depth0 = -thickness / 2.0;
@@ -267,14 +275,14 @@ void DoFlyer (const TerminalCall &call, PieceOutput &out)
 	plate.outer = {at (head - grip), at (head)};
 	for (int j = 1; j < n; ++j)
 	{
-		const double angle = sweep * (n - j) / n;
+		const double angle = last + sweep * (n - j) / n;
 		plate.outer.push_back ({centre + radius * std::cos (angle), springing + radius * std::sin (angle)});
 	}
-	plate.outer.push_back ({pier, springing});
+	plate.outer.push_back (foot);
 	for (const Point2 &p : plate.outer)
 		if (!(top - slope * (p[0] - head) > p[1]))
 			Refuse (call, "dessus sous l'intrados");
-	plate.outer.push_back ({pier + grip, springing});
+	plate.outer.push_back ({pier + grip, foot[1]});
 	plate.outer.push_back ({pier + grip, top - slope * (pier + grip - head)});
 	plate.outer.push_back ({head, top});
 	plate.outer.push_back ({head - grip, top + slope * grip});
@@ -326,6 +334,13 @@ void DoPier (const TerminalCall &call, PieceOutput &out)
 	p.springing = Value (call, "naissance");
 	p.abacusHalf = Value (call, "demiTailloir");
 	p.chamfer = Value (call, "biseau");
+	if (Given (call, "colonnes"))
+	{
+		const double columns = Value (call, "colonnes");
+		if (columns != 4.0 && columns != 1.0 && columns != 0.0 && columns != -1.0)
+			Refuse (call, "colonnes autres que 4, 1, 0 ou -1");
+		p.columns = static_cast<int> (columns);
+	}
 	const Matter matter = MatterArgument (call, 0);
 	for (const gothic::Solid &s : Geometry (call, [&] { return gothic::CompoundPier (p); }))
 		EmitFacets (out, s.points, s.triangles, matter);
@@ -522,6 +537,42 @@ void DoGlazing (const TerminalCall &call, PieceOutput &out)
 		EmitPlate (call, out, plates[i], place, i == 0 ? glass : iron, i == 0 ? glass : iron);
 }
 
+// Faces d'une rose ou d'un disque : celles d'un mur droit.
+gothic::PlatePlace RoundPlace (const TerminalCall &call)
+{
+	const std::string &face = call.positional.at (0).string;
+	if (face != "nord" && face != "sud" && face != "est" && face != "ouest")
+		Refuse (call, "face \"" + face + "\" inconnue (nord, sud, est, ouest)");
+	return PlaceOf (call, face);
+}
+
+void DoRose (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const gothic::PlatePlace place = RoundPlace (call);
+	const Point2 centre = {Value (call, "axe"), Value (call, "hauteur")};
+	const double radius = Positive (call, "rayon"), grip = Positive (call, "prise"), depth = Positive (call, "epaisseur");
+	const int segments = Segments (call);
+	const Matter matter = MatterArgument (call, 1);
+	EmitPlate (call, out, Geometry (call, [&] { return gothic::RoseTracery (centre, radius, grip, depth, segments); }), place, matter, matter);
+}
+
+void DoDisc (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const gothic::PlatePlace place = RoundPlace (call);
+	const Point2 centre = {Value (call, "axe"), Value (call, "hauteur")};
+	const double radius = Positive (call, "rayon");
+	const int segments = Segments (call);
+	gothic::PiercedPlate plate;
+	plate.depth1 = Positive (call, "epaisseur");
+	plate.outer = gothic::CircleOutline (centre, radius, segments);
+	if (Given (call, "rayonInterieur"))
+		plate.holes.push_back (gothic::CircleOutline (centre, Positive (call, "rayonInterieur"), segments));
+	const Matter matter = MatterArgument (call, 1);
+	EmitPlate (call, out, plate, place, matter, matter);
+}
+
 void DoTimber (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -601,7 +652,8 @@ LibraryDeclaration GothicLibrary ()
 	                                  Key ("brisure", "ratio", false), Key ("arcades", "m", false, kPolygon), Key ("ouvertureArcade", "m", false),
 	                                  Key ("rayonArcade", "m", false), Key ("centre", "m", false), Key ("azimut", "deg", false),
 	                                  Key ("renfoncements", "m", false, kPolygon), Key ("largeurRenfoncement", "m", false),
-	                                  Key ("hauteurRenfoncement", "m", false), Key ("profondeurRenfoncement", "m", false)},
+	                                  Key ("hauteurRenfoncement", "m", false), Key ("profondeurRenfoncement", "m", false),
+	                                  Key ("oculus", "m", false, kPolygon), Key ("rayonOculus", "m", false)},
 	                                 DoPlate));
 	l.terminals.push_back (Terminal ("rouleau", 2,
 	                                 {Key ("position", "m"), Key ("epaisseur", "m"), Key ("axe", "m"), Key ("pied", "m"), Key ("naissance", "m"),
@@ -610,7 +662,7 @@ LibraryDeclaration GothicLibrary ()
 	l.terminals.push_back (Terminal ("arcboutant", 1,
 	                                 {Key ("axe", "m"), Key ("epaisseur", "m"), Key ("origine", "m"), Key ("sens", "1"), Key ("tete", "m"), Key ("culee", "m"),
 	                                  Key ("centre", "m"), Key ("naissance", "m"), Key ("rayon", "m"), Key ("rampant", "m"), Key ("pente", "ratio"),
-	                                  Key ("prise", "m"), Key ("segments", "1")},
+	                                  Key ("prise", "m"), Key ("segments", "1"), Key ("retombee", "m", false)},
 	                                 DoFlyer));
 	l.terminals.push_back (Terminal ("croupe", 1,
 	                                 {Key ("ouest", "m"), Key ("centre", "m"), Key ("demiLargeur", "m"), Key ("egout", "m"), Key ("pente", "ratio"),
@@ -620,7 +672,7 @@ LibraryDeclaration GothicLibrary ()
 	                                 {Key ("x", "m"), Key ("y", "m"), Key ("noyau", "m"), Key ("colonne", "m"), Key ("demiPile", "m"), Key ("ouest", "m"),
 	                                  Key ("est", "m"), Key ("sol", "m"), Key ("socle", "m"), Key ("glacis", "m"), Key ("plinthe", "m"), Key ("debordSocle", "m"),
 	                                  Key ("debordPlinthe", "m"), Key ("base", "m"), Key ("empattement", "m"), Key ("corbeille", "m"), Key ("tailloir", "m"),
-	                                  Key ("naissance", "m"), Key ("demiTailloir", "m"), Key ("biseau", "m")},
+	                                  Key ("naissance", "m"), Key ("demiTailloir", "m"), Key ("biseau", "m"), Key ("colonnes", "1", false)},
 	                                 DoPier));
 	l.terminals.push_back (Terminal ("faisceau", 1,
 	                                 {Key ("x", "m"), Key ("y", "m"), Key ("azimut", "deg"), Key ("dosseret", "m", true, kPolygon),
@@ -660,6 +712,14 @@ LibraryDeclaration GothicLibrary ()
 	};
 	l.terminals.push_back (window ("remplage", 2, {"meneau", "profondeurMeneau", "meneauSecond", "profondeurSecond"}, DoTracery));
 	l.terminals.push_back (window ("vitrage", 3, {"epaisseur", "hauteurBarre", "epaisseurBarre", "priseBarre", "pasBarres"}, DoGlazing));
+	l.terminals.push_back (Terminal ("rose", 2,
+	                                 {Key ("position", "m"), Key ("epaisseur", "m"), Key ("axe", "m"), Key ("hauteur", "m"), Key ("rayon", "m"), Key ("prise", "m"),
+	                                  Key ("segments", "1")},
+	                                 DoRose));
+	l.terminals.push_back (Terminal ("disque", 2,
+	                                 {Key ("position", "m"), Key ("epaisseur", "m"), Key ("axe", "m"), Key ("hauteur", "m"), Key ("rayon", "m"),
+	                                  Key ("segments", "1"), Key ("rayonInterieur", "m", false)},
+	                                 DoDisc));
 	l.terminals.push_back (Terminal ("bois", 1,
 	                                 {Key ("position", "m"), Key ("epaisseur", "m"), Key ("contour", "m", true, kPolygon), Key ("contourInterieur", "m", false, kPolygon),
 	                                  Key ("fil", "ratio", false, kPolygon), Key ("centre", "m", false), Key ("azimut", "deg", false)},

@@ -111,7 +111,7 @@ function ordinary(Module, id) {
 
 export function printExportFailures(Module, name, tooWideApse) {
   if (typeof Module.exportPrint !== "function") return [`${name} : binding exportPrint absent du module`];
-  const failures = [], id = Module.createShape(name);
+  const failures = [], id = Module.createShape(name), dressed = name === "Romanesque Provencal Church";   // murs de pierre taillée
   Module.setParam(id, "Materials", 2);
   const print = (...args) => {
     try { return Module.exportPrint(id, "piece", ...args); } catch (e) { return { thrown: String(e), bytes: [], triangles: 0, extentMm: [] }; }
@@ -152,9 +152,9 @@ export function printExportFailures(Module, name, tooWideApse) {
   if (tiled.stones !== undefined || bare.stones !== undefined) failures.push(`${name} : cotes de pierres sans pierres`);
   const near = (x, y) => Math.abs(x - y) < 1e-9;
   for (const [label, r, relief, bounded, joint, widened] of [["1/100", stony, 0.21, false, 0.2, true], ["tout", both, 0.21, false, 0.2, true],
-    ["1/200", thin, 0.155, true, 0.2, true], ["1/50", wide, 0.32, false, 0.36, false]]) {
+    ["1/200", thin, 0.155, true, 0.2, true], ["1/50", wide, 0.32, false, dressed ? 0.2 : 0.36, dressed]]) {
     const s = r.stones;
-    if (!(s?.count > 1000 && near(s.reliefMm, relief) && s.reliefBounded === bounded && near(s.jointMm, joint) && s.jointWidened === widened))
+    if (!(s?.count > 1000 && near(s.reliefMm, relief) && s.reliefBounded === bounded && near(s.jointMm, joint) && s.dressed === dressed && s.jointWidened === widened))
       failures.push(`${name}, pierres, ${label} : cotes ${JSON.stringify(s)}`);
   }
   const all = readGlb(bothGlb.bytes);

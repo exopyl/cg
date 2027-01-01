@@ -1,7 +1,7 @@
 #pragma once
 
 // ============================================================================
-//  Bibliotheque de grammaire `roman` : eglise, basilique et eglise voutee romanes
+//  Bibliotheque de grammaire `roman` : eglises romanes
 // ============================================================================
 //
 // Declaree hors du noyau des grammaires (shape_grammar_core_library.h), qui
@@ -12,7 +12,9 @@
 //   data/grammar_romanesque_basilica.grammar (romanesque-basilica/v2),
 //       romanesque_basilica_implementation.md, RB-n ;
 //   data/grammar_romanesque_vaulted.grammar (romanesque-vaulted/v2),
-//       romanesque_vaulted_implementation.md, RV-n.
+//       romanesque_vaulted_implementation.md, RV-n ;
+//   data/grammar_romanesque_provence.grammar (romanesque-provence/v2),
+//       romanesque_provence_implementation.md, RP-n.
 //
 // Repere de l'eglise : +X a l'est (chevet), +Y au nord, Z vertical, sol a
 // z = 0, longueurs en metres. La grammaire calcule les cotes ; les terminaux
@@ -31,13 +33,15 @@
 //                      position m, epaisseur m, segments 1
 //                      [, fenetres polygone m, largeurFenetre m,
 //                         hauteurFenetre m, ebrasement ratio, tableau ratio
-//                         [, nombreFenetres 1][, ecartFenetres m]]
+//                         [, nombreFenetres 1][, ecartFenetres m]
+//                         [, fenetresHautes 1, hauteurFenetreHaute m]]
 //                      [, cloches polygone m, largeurCloche m, hauteurCloche m]
 //                      [, arcades polygone m, largeurArcade m, hauteurArcade m
 //                         [, ecartArcades m]]
+//                      [, oculus polygone m, rayonOculus m[, nombreOculus 1]]
 //                      [, largeurPortail m, hauteurPortail m, ressauts 1,
 //                         ressaut m[, ecartPortail m]]
-//                      [, abside m] [, sousToit m]
+//                      [, abside m] [, sousToit m] [, exterieur 1]
 //                      [, horsToit polygone m, nombreHorsToit 1] }
 //                         mur droit perce (StraightWallMesh, romanesque_wall.h).
 //                         `face` : cote du parement exterieur, "nord", "sud",
@@ -48,11 +52,14 @@
 //                         `fenetres`, `cloches`, `arcades` : un point (axe,
 //                         appui) par baie, droite pour les deux dernieres ; `nombreFenetres`, de 0 au nombre de points :
 //                         seuls les premiers sont perces (tous par defaut ; une
-//                         liste vide n'est pas du langage). Portail d'axe u = 0, au
+//                         liste vide n'est pas du langage) ; `fenetresHautes`, de 0 au nombre de points : les premieres
+//                         fenetres, de hauteur `hauteurFenetreHaute`, les autres de `hauteurFenetre`. `oculus` : un point, (axe, centre),
+//                         d'un jour rond et droit de rayon `rayonOculus` ; `nombreOculus` : 1 (defaut), ou 0, mur plein. Portail d'axe u = 0, au
 //                         pied du mur ; les cotes sont celles du passage.
 //                         Matieres : parement exterieur, tranches et pied en
 //                         moellon ; parement interieur en `interieur` ; joues,
 //                         ressauts et passage des baies en pierre taillee.
+//                         `exterieur` : 0 (defaut), ou 1, la pierre taillee y remplace partout le moellon.
 //                         `abside` > 0 : le parement exterieur est en enduit a
 //                         moins de `abside` du portail, le long d'un cintre aux
 //                         segments du couronnement (OffsetArch) ; 0 : nulle
@@ -69,16 +76,16 @@
 //                         groupe est refuse.
 //   roman.abside { rayon m, epaisseur m, hauteur m, centre m, fenetres 1,
 //                  pas deg, appui m, largeurFenetre m, hauteurFenetre m,
-//                  ebrasement ratio, tableau ratio, segments 1[, ecartFenetres m][, centreY m] }
+//                  ebrasement ratio, tableau ratio, segments 1[, ecartFenetres m][, centreY m][, exterieur 1] }
 //                         mur en demi-cylindre, `fenetres` baies espacees de
 //                         `pas`, symetriques autour de l'axe (ApseWallMesh).
-//                         Moellon, enduit dedans, baies en pierre taillee.
+//                         Moellon, ou pierre taillee si `exterieur` = 1 ; enduit dedans, baies en pierre taillee.
 //   roman.couronnement { rayon m, epaisseur m, naissance m, sommet m,
-//                        pente ratio, debord m, tuile m, centre m, segments 1[, centreY m] }
+//                        pente ratio, debord m, tuile m, centre m, segments 1[, centreY m][, exterieur 1] }
 //                         massif du chevet, de la naissance du cul-de-four au
 //                         demi-cone du toit : section tournee sur un demi-tour
 //                         (RevolveSection). Lit de pose, parement et abouts en
-//                         moellon, toit (dessous du debord, egout, pan) en
+//                         moellon, ou en pierre taillee si `exterieur` = 1 ; toit (dessous du debord, egout, pan) en
 //                         tuile, cul-de-four en enduit.
 //   roman.prisme (matiere) { section polygone m, debut m, fin m [, deroule 1] }
 //                         prisme d'axe X d'une section (y, z). `deroule` : 1, voute ou arc, l'image des
@@ -164,6 +171,10 @@
 //                         parement, le panneau est perpendiculaire a l'axe de la baie, d'azimut `azimut` autour
 //                         de (centre, centreY) ; les deux ensemble, et la seulement. Bois : fil vertical si
 //                         `debout` vaut 1, sinon le long du mur.
+//   roman.arcature (face, matiere) { position m, contour polygone m, saillie m }
+//                         dalle plaquee sur un parement, de `saillie` vers le dehors : `contour` (u, z) simple, 256
+//                         sommets au plus, de sens quelconque, dont le bas peut etre echancre de petits arcs.
+//                         `face` et `position` comme roman.mur ; l'abside est refusee.
 //   roman.assise (matiere) { dessous polygone m, dessus polygone m, pied m, tete m[, arete m] }
 //                         pierre horizontale entre deux contours (x, y) de memes sommets, 256 au plus, aux
 //                         aretes paralleles deux a deux : `dessous` a `pied`, `dessus` a `arete` (defaut :
@@ -190,13 +201,14 @@
 //                         bout droit. Tuile ; image : RidgeUv, l'axe d'un couvrant sur la crete, V du premier point au second.
 //   roman.sol { ouest m, est m, demiLargeur m, rayon m, centre m,
 //               tourOuest m, demiTour m, epaisseur m, segments 1
-//               [, axeLateral m, rayonLateral m] }
+//               [, axeLateral m, rayonLateral m | , profondeur m] }
 //                         dalle d'un seul tenant, dessus a z = 0 : rectangle,
 //                         demi-disque du chevet de centre (centre, 0), et
 //                         rectangle de la tour si tourOuest < ouest ; demiTour a
 //                         1 mm de demiLargeur : meme largeur, sans ressaut. `axeLateral`, `rayonLateral`, ensemble :
 //                         deux demi-disques de plus, de centres (centre, -axeLateral) et (centre, axeLateral), d'un seul
-//                         contour avec celui du chevet, qu'ils le coupent ou non.
+//                         contour avec celui du chevet, qu'ils le coupent ou non. `profondeur` : au lieu du demi-disque, un rectangle
+//                         de demi-largeur `rayon`, jusqu'a x = centre + profondeur.
 //                         Dallage.
 //
 // `centreY`, en metres : ordonnee de l'axe vertical d'un chevet, d'abscisse `centre` ; 0 (defaut) : l'axe de la nef. La piece est
@@ -256,6 +268,9 @@ std::string_view RomanesqueBasilicaGrammarText ();
 // Texte de data/grammar_romanesque_vaulted.grammar, embarque a la construction.
 std::string_view RomanesqueVaultedGrammarText ();
 
+// Texte de data/grammar_romanesque_provence.grammar, embarque a la construction.
+std::string_view RomanesqueProvenceGrammarText ();
+
 // Grammaire `text` chargee contre un registre qui ne contient que `roman` ;
 // `source` nomme le document dans les erreurs. Leve GrammarError.
 std::shared_ptr<const GrammarTree> LoadRomanGrammar (std::string_view text, const std::string &source);
@@ -268,6 +283,9 @@ std::shared_ptr<const GrammarTree> RomanesqueBasilicaGrammar ();
 
 // Grammaire romanesque-vaulted/v2 embarquee, chargee une fois.
 std::shared_ptr<const GrammarTree> RomanesqueVaultedGrammar ();
+
+// Grammaire romanesque-provence/v2 embarquee, chargee une fois.
+std::shared_ptr<const GrammarTree> RomanesqueProvenceGrammar ();
 
 // Plages de faces et matiere des pieces de `roman` parmi `parts` ; vide si l'instance
 // a un parametre `materiaux` qui vaut "non". Leve std::invalid_argument

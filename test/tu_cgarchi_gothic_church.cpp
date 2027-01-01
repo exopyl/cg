@@ -603,7 +603,12 @@ TEST (TEST_cgarchi_gothic_church, each_refusal_names_its_setting_and_has_an_admi
 		{{{"elancement", "1.9"}, {"travee", "0.59"}, {"basCote", "0.45"}, {"brisure", "1"}, {"chapiteau", "0.24"}, {"triforium", "0.51"}, {"appui", "0.68"},
 		  {"arase", "1.12"}, {"glacis", "1.7"}}, "appui", "fenetres hautes sans hauteur sous la voute", {{"glacis", "1.2"}}},
 		{With (kLongpont, {{"teteArc", "0.7"}, {"teteRampant", "1.05"}}), "teteRampant", "arc-boutant plus haut que la corniche", {{"teteRampant", "1"}}},
-		{{{"lancettes", "3"}}, "lancettes", "nombre de lancettes autre que 2 et 4", {{"lancettes", "2"}}},
+		{{{"batteries", "2"}, {"teteArcBas", "0"}, {"teteRampantBas", "0.1"}}, "teteRampantBas", "dessus de l'arc-boutant du bas trop bas pour son arc", {{"teteRampantBas", "0.3"}}},
+		{{{"batteries", "2"}, {"brisure", "0.8"}, {"teteArcBas", "-0.2"}}, "teteArcBas", "arc-boutant du bas qui entre dans le toit du bas-cote", {{"teteArcBas", "0"}}},
+		{{{"batteries", "2"}, {"teteRampantBas", "0.6"}}, "teteRampantBas", "arc-boutant du bas qui touche celui du haut", {{"teteRampantBas", "0.3"}}},
+		{{{"facade", "pignon"}, {"bombement", "0"}, {"largeur", "14.1"}, {"brisure", "0.9"}, {"triforium", "0.47"}, {"appui", "0.63"}, {"arase", "1.07"}, {"basCote", "0.41"}, {"travee", "0.39"},
+		  {"chapiteau", "0.25"}, {"teteArc", "0.6"}, {"teteRampant", "0.95"}, {"elancement", "1.53"}}, "elancement", "rose trop basse pour le porche", {{"elancement", "1.8"}}},
+		{{{"lancettes", "3"}}, "lancettes", "nombre de lancettes autre que 1, 2 et 4", {{"lancettes", "2"}}},
 	};
 	const auto tree = sg::GothicChurchGrammar ();
 	std::set<std::string> motifs;
@@ -1087,6 +1092,9 @@ TEST (TEST_cgarchi_gothic_library, a_terminal_refuses_what_it_cannot_build)
 	const std::string dalle = "position = 0 m\nepaisseur = 1 m\ncontour = polygone u [0, 9, 9, 0] h [0, 0, 8, 8] m\nsegments = 32 1\n";
 	const std::string rouleau = "position = 0 m\nepaisseur = 1 m\naxe = 0 m\npied = 0 m\nnaissance = 3 m\nouverture = 4 m\nrayon = 4 m\nlargeur = 0.3 m\nsegments = 32 1\n";
 	const std::string arc = "axe = 0 m\nepaisseur = 1 m\norigine = 0 m\ntete = 0.9 m\nculee = 5.6 m\ncentre = -0.04 m\nnaissance = 15.2 m\nrayon = 5.64 m\npente = 0.625 ratio\nprise = 0.1 m\nsegments = 32 1\n";
+	const std::string rond = "position = 0 m\naxe = 0 m\nhauteur = 9 m\nrayon = 4 m\nsegments = 32 1\n";
+	const std::string biais = "axe = 0 m\nepaisseur = 1 m\norigine = 0 m\nsens = 1 1\ntete = 0.9 m\nculee = 5.3 m\ncentre = 0.9 m\nnaissance = 15.2 m\nrayon = 4.9 m\nrampant = 22 m\n"
+	                          "pente = 0.625 ratio\nprise = 0.1 m\nsegments = 32 1\n";   // naissance : niveau du centre
 	const std::string toit = "centre = 9 m\ndemiLargeur = 6 m\negout = 20 m\npente = 1.6 ratio\nepaisseur = 0.25 m\n";
 	const std::string pile = "x = 0 m\ny = 0 m\nnoyau = 0.6 m\ndemiPile = 0.93 m\nouest = 9 m\nsol = -0.1 m\nsocle = 0.65 m\nglacis = 0.8 m\nplinthe = 1 m\n"
 	                         "debordSocle = 0.19 m\ndebordPlinthe = 0.14 m\nbase = 1.15 m\nempattement = 0.12 m\ntailloir = 6.6 m\nnaissance = 7 m\nbiseau = 0.08 m\n";
@@ -1166,7 +1174,22 @@ TEST (TEST_cgarchi_gothic_library, a_terminal_refuses_what_it_cannot_build)
 		{"faisceau(\"moellon\")", faisceau + "rayon = 0.11 m\npied = 0.45 m\nsol = 0.4 m\n", "niveaux qui ne montent pas", ""},
 		{"faisceau(\"moellon\")", faisceau + "rayon = 0.11 m\npied = 0.45 m\n", "placement non admis", " @ (1, 0, 0)"},
 		{"rouleau(\"nord\", \"moellon\")", rouleau, "", ""},
-		{"rouleau(\"est\", \"moellon\")", rouleau, "face \"est\" inconnue", ""},
+		{"rouleau(\"est\", \"moellon\")", rouleau, "", ""},
+		{"rouleau(\"plan\", \"moellon\")", rouleau, "face \"plan\" inconnue", ""},
+		{"dalle(\"sud\", \"moellon\")", dalle + "oculus = polygone u [4] h [4] m\nrayonOculus = 2 m\n", "", ""},
+		{"dalle(\"sud\", \"moellon\")", dalle + "oculus = polygone u [4] h [4] m\n", "groupe incomplet", ""},
+		{"dalle(\"sud\", \"moellon\")", dalle + "oculus = polygone u [1] h [4] m\nrayonOculus = 2 m\n", "hors du mur", ""},
+		{"rose(\"ouest\", \"moellon\")", rond + "epaisseur = 0.4 m\nprise = 0.06 m\n", "", ""},
+		{"rose(\"pan\", \"moellon\")", rond + "epaisseur = 0.4 m\nprise = 0.06 m\n", "face \"pan\" inconnue", ""},
+		{"rose(\"ouest\", \"moellon\")", rond + "epaisseur = 0.4 m\nprise = 0 m\n", "prise", ""},
+		{"disque(\"ouest\", \"verre\")", rond + "epaisseur = 0.01 m\n", "", ""},
+		{"disque(\"ouest\", \"moellon\")", rond + "epaisseur = 0.1 m\nrayonInterieur = 3.5 m\n", "", ""},
+		{"disque(\"ouest\", \"moellon\")", rond + "epaisseur = 0.1 m\nrayonInterieur = 4 m\n", "hors du mur", ""},
+		{"arcboutant(\"moellon\")", biais + "retombee = 17.356386 m\n", "", ""},
+		{"arcboutant(\"moellon\")", biais + "retombee = 17 m\n", "retombee hors de l'arc", ""},
+		{"arcboutant(\"moellon\")", biais, "ne va pas de la tete a la culee", ""},
+		{"pile(\"moellon\")", pile + "colonne = 0.2 m\nest = 9 m\ncorbeille = 5.8 m\ndemiTailloir = 1.06 m\ncolonnes = 0 1\n", "", ""},
+		{"pile(\"moellon\")", pile + "colonne = 0.2 m\nest = 9 m\ncorbeille = 5.8 m\ndemiTailloir = 1.06 m\ncolonnes = 2 1\n", "colonnes autres que", ""},
 		{"arcboutant(\"moellon\")", arc + "sens = 1 1\nrampant = 23 m\n", "", ""},
 		{"arcboutant(\"moellon\")", arc + "sens = 2 1\nrampant = 23 m\n", "sens ni -1 ni 1", ""},
 		{"arcboutant(\"moellon\")", arc + "sens = 1 1\nrampant = 20.8 m\n", "dessus sous l'intrados", ""},

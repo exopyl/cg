@@ -36,6 +36,7 @@ struct Facet
 	double            area;
 	Matter            matter;
 	std::string       terminal;
+	bool              bay = false;   // joue, ressaut ou passage d'une baie
 };
 
 struct Model
@@ -67,7 +68,7 @@ inline Model ModelOf (const std::shared_ptr<const sg::GrammarTree> &tree, const 
 		}
 		for (std::size_t f = 0; f < piece.f.size (); ++f)
 		{
-			Facet facet {{piece.v[piece.f[f][0]], piece.v[piece.f[f][1]], piece.v[piece.f[f][2]]}, {}, 0.0, m.matters.back ()[f], part.terminal};
+			Facet facet {{piece.v[piece.f[f][0]], piece.v[piece.f[f][1]], piece.v[piece.f[f][2]]}, {}, 0.0, m.matters.back ()[f], part.terminal, tag && !tag->roles.empty () && tag->roles[f] == cgarchi::romanesque::WallFace::Bay};
 			facet.n = Cross (Sub (facet.p[1], facet.p[0]), Sub (facet.p[2], facet.p[0]));
 			const double l = Length (facet.n);
 			for (double &c : facet.n)

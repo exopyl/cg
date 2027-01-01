@@ -31,6 +31,7 @@
 #include <cgarchi/shape_grammar_core.h>
 #include <cgarchi/shape_grammar_roman.h>
 
+#include "romanesque_church_forms.h"
 #include "romanesque_fitting_checks.h"
 #include "romanesque_matter_checks.h"
 #include "romanesque_mesh_checks.h"
@@ -46,7 +47,7 @@ namespace
 sg::MeshSink Derived (const sg::GrammarParameters &params, bool basilica = false)
 {
 	sg::MeshSink sink;
-	sg::Derive (sg::Instantiate (basilica ? sg::RomanesqueBasilicaGrammar () : sg::RomanesqueChurchGrammar (), params), sink);
+	sg::Derive (sg::Instantiate (basilica ? sg::RomanesqueBasilicaGrammar () : sg::RomanesqueChurchGrammar (), basilica ? params : rc::RoundChurch (params)), sink);
 	return sink;
 }
 
@@ -179,6 +180,30 @@ std::vector<Laid> StonesOf (const Relief &r)
 	return stones;
 }
 
+// Mur de moellon ou de pierre taillee, hors interieur et tableaux.
+bool ShowsStones (const sg::RomanPiece &tag, std::size_t f)
+{
+	return !tag.roles.empty () && (tag.matters[f] == rc::Matter::Rubble || tag.matters[f] == rc::Matter::CutStone) && tag.roles[f] != rq::WallFace::Inner && tag.roles[f] != rq::WallFace::Bay;
+}
+
+// Matiere des pierres des murs.
+rc::Matter WallMatter (const Relief &r)
+{
+	for (const sg::MeshPart &part : r.before.Parts ())
+		for (std::size_t f = 0; f < TagOf (part).matters.size (); ++f)
+			if (ShowsStones (TagOf (part), f))
+				return TagOf (part).matters[f];
+	return rc::Matter::Rubble;
+}
+
+Relief Provencal (const char *facade)
+{
+	Relief r;
+	sg::Derive (sg::Instantiate (sg::RomanesqueProvenceGrammar (), {{"travees", "2"}, {"segments", "64"}, {"facade", facade}}), r.before);
+	r.report = sg::AddStoneRelief (r.before, {}, r.after);
+	return r;
+}
+
 struct Faults
 {
 	std::size_t stones = 0, open = 0, floating = 0, astray = 0, inBay = 0, unplaced = 0, whole = 0;
@@ -204,6 +229,7 @@ Faults FaultsOf (const Relief &r, double sag = 0.003)
 		}
 	const std::vector<rc::Facet> facets = BodiesOf (r.before);
 	const rc::UpRay body (facets);
+	const rc::Matter walls = WallMatter (r);
 	const auto fault = [&faults] (std::size_t &sort, const char *what, const V3 &p) {
 		if (sort++ == 0)
 			faults.first += std::string (what) + " en " + std::to_string (p[0]) + " " + std::to_string (p[1]) + " " + std::to_string (p[2]) + " ; ";
@@ -231,7 +257,7 @@ Faults FaultsOf (const Relief &r, double sag = 0.003)
 				clear = clear && (d > -kEmbed + 0.005 || In (body, p));   // tout le dos est dans le mur
 				continue;
 			}
-			if (s.matter != rc::Matter::Rubble || In (body, under))
+			if (s.matter != walls || In (body, under))
 				continue;
 			// Hors du mur : a un angle, il n'y a plus rien au-dela ; dans une baie, il y a un jambage de chaque cote.
 			const V3 along = {-s.normal[1], s.normal[0], 0.0};
@@ -524,9 +550,9 @@ Cover CoverOf (const Relief &r)
 		for (std::size_t f = 0; f < facets.size (); ++f)
 		{
 			facets[f].matter = tag.matters[f];
-			const bool wall = !tag.roles.empty () && tag.matters[f] == rc::Matter::Rubble && tag.roles[f] != rq::WallFace::Inner && tag.roles[f] != rq::WallFace::Bay;
+			const bool wall = ShowsStones (tag, f);
 			const auto *cylinder = std::get_if<rq::CylinderUv> (&tag.uv.surfaces.at (tag.uv.ofFace[f]));
-			const bool round = cylinder && cylinder->side == 1 && tag.matters[f] == rc::Matter::Rubble && (wall || part.terminal == "roman.couronnement");
+			const bool round = cylinder && cylinder->side == 1 && tag.matters[f] != rc::Matter::Tile && (wall || part.terminal == "roman.couronnement");
 			if ((round || (!cylinder && (wall || buttress))) && std::fabs (facets[f].n[2]) < 1e-6)
 			{
 				faces.push_back (facets[f]);
@@ -538,7 +564,7 @@ Cover CoverOf (const Relief &r)
 	const std::vector<rc::Facet> bodies = BodiesOf (r.before);
 	const rc::UpRay body (bodies);
 	const std::vector<Laid> stones = StonesOf (r);
-	const double margin = r.report.sizes.rubbleJoint + r.report.sizes.detail + 0.004, ahead = r.report.sizes.relief + 0.0045;
+	const double margin = std::max (r.report.sizes.rubbleJoint, r.report.sizes.cutJoint) + r.report.sizes.detail + 0.004, ahead = r.report.sizes.relief + 0.0045;
 	// Une piece ecartee du mur ne cache pas : la pierre comble l'intervalle.
 	const auto covered = [&] (const V3 &p, const V3 &n) { return In (solid, Moved (p, ahead, n)) && In (solid, Moved (p, 0.005, n)); };
 	const auto onFace = [&faces] (const rc::Facet &like, const V3 &p) {
@@ -609,6 +635,35 @@ TEST (TEST_cgarchi_romanesque_stone_relief, no_stone_is_missing_where_the_wall_s
 		const Cover cover = CoverOf (Reliefed (Small ({{"clocher", belfry}})));
 		EXPECT_GT (cover.sampled, 1000u);
 		EXPECT_GT (cover.round, 300u);
+		EXPECT_EQ (cover.bare, 0u) << cover.first;
+	}
+}
+
+TEST (TEST_cgarchi_romanesque_stone_relief, no_cut_stone_is_missing_on_the_provencal_walls)
+{
+	const Cover cover = CoverOf (Provencal ("nue"));
+	EXPECT_GT (cover.sampled, 1000u);
+	EXPECT_GT (cover.round, 300u);
+	EXPECT_EQ (cover.bare, 0u) << cover.first;
+}
+
+// Eglise des defauts : murs droits, batiere et fleche de pierre du Beauvaisis.
+const std::vector<sg::GrammarParameters> kSquare = {
+    {{"chevet", "carre"}},
+    {{"chevet", "carre"}, {"clocher", "tour"}},
+    {{"chevet", "carre"}, {"clocher", "tour"}, {"fleche", "batiere"}},
+    {{"chevet", "carre"}, {"clocher", "aucun"}, {"pignonPortail", "oui"}}};
+
+TEST (TEST_cgarchi_romanesque_stone_relief, no_stone_is_missing_on_the_church_of_the_beauvaisis)
+{
+	for (const sg::GrammarParameters &params : kSquare)
+	{
+		SCOPED_TRACE (params.size () > 1 ? params.rbegin ()->second + " " + params.at ("clocher") : "defauts");
+		const Relief r = Reliefed (Small (params));
+		ExpectSound (r);
+		const Cover cover = CoverOf (r);
+		EXPECT_GT (cover.sampled, 1000u);
+		EXPECT_EQ (cover.round, 0u);
 		EXPECT_EQ (cover.bare, 0u) << cover.first;
 	}
 }
@@ -1037,6 +1092,43 @@ TEST (TEST_cgarchi_romanesque_stone_relief, holds_on_the_vaulted_church)
 		r.report = sg::AddStoneRelief (r.before, {}, r.after);
 		ExpectSound (r, 0.0041);   // abside de 3,3 m de rayon : 4,0 mm de fleche au 64e de tour
 		EXPECT_GT (r.report.stones, 5000u);
+	}
+}
+
+TEST (TEST_cgarchi_romanesque_stone_relief, holds_on_the_provencal_church)
+{
+	for (const char *facade : {"saintGabriel", "nue"})
+	{
+		SCOPED_TRACE (facade);
+		const Relief r = Provencal (facade);
+		EXPECT_EQ (WallMatter (r), rc::Matter::CutStone);
+		ExpectSound (r, 0.0045);   // abside de 3,55 m de rayon : 4,3 mm de fleche au 64e de tour
+		EXPECT_GT (r.report.stones, 4000u);
+	}
+}
+
+// Joints annonces : ceux de la pierre des murs, 5 mm pour la pierre taillee et 18 pour le moellon, ou le detail s'il est plus large.
+TEST (TEST_cgarchi_romanesque_stone_relief, the_joint_announced_is_that_of_the_walls)
+{
+	const auto announced = [] (const Relief &model, double scale) {
+		sg::MeshSink out;
+		return sg::AddStoneRelief (model.before, {scale, 0.2}, out);
+	};
+	const Relief cut = Provencal ("nue"), rubble = Reliefed (Small ({}));
+	struct Case
+	{
+		const Relief *model;
+		double scale;
+		bool dressed;
+		double joint;
+		bool widened;
+	};
+	for (const Case &c : {Case {&cut, 20, true, 0.005, false}, {&cut, 50, true, 0.010, true}, {&rubble, 50, false, 0.018, false}, {&rubble, 100, false, 0.020, true}})
+	{
+		const sg::StoneReliefReport r = announced (*c.model, c.scale);
+		EXPECT_EQ (r.dressed, c.dressed);
+		EXPECT_NEAR (r.joint, c.joint, 1e-9);
+		EXPECT_EQ (r.jointWidened, c.widened);
 	}
 }
 

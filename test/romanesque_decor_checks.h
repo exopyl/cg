@@ -25,6 +25,7 @@ namespace romanesque_checks
 inline constexpr const char *kMoulding = "roman.moulure";
 inline constexpr const char *kCorbel = "roman.corbeau";
 inline constexpr const char *kRing = "roman.anneau";
+inline constexpr const char *kArcading = "roman.arcature";
 
 inline constexpr const char *kVoussoir = "roman.claveau";
 inline constexpr const char *kJambStone = "roman.piedroit";
@@ -38,7 +39,7 @@ inline bool IsDressing (const std::string &terminal)
 
 inline bool IsDecor (const std::string &terminal)
 {
-	return terminal == kMoulding || terminal == kCorbel || terminal == kRing || IsDressing (terminal);
+	return terminal == kMoulding || terminal == kCorbel || terminal == kRing || terminal == kArcading || IsDressing (terminal);
 }
 
 inline constexpr const char *kCourse = "roman.assise";      // socle, imposte
@@ -53,6 +54,18 @@ inline bool IsPortalPiece (const std::string &terminal)
 {
 	return terminal == kCourse || terminal == kTurned || terminal == kCapital || terminal == kArchivolt || terminal == kLintel || terminal == kTympanum;
 }
+
+// Fleche de pierre d'une tour : une assise a fruit, haute de plus d'un metre ; elle est de la maconnerie.
+inline bool IsSpire (const Piece &piece)
+{
+	if (piece.terminal != kCourse)
+		return false;
+	const Bounds b = BoundsOf (piece);
+	return b.hi[2] - b.lo[2] > 1.0;
+}
+
+// Sol releve ou marche du sanctuaire : une assise de dallage.
+inline bool IsPaving (const Piece &piece, Matter matter) { return piece.terminal == kCourse && matter == Matter::Paving; }
 
 struct DecorFaults
 {
@@ -165,6 +178,8 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 		}
 		else if (IsRidgePiece (piece, from->matter) || (piece.terminal == "roman.prisme" && from->matter == Matter::Tile))
 			into (tiles);
+		else if (IsPaving (piece, from->matter) || IsSpire (piece))
+			into (masonry);
 		else if (IsPortalPiece (piece.terminal))
 			into (decor);
 		else if (piece.terminal == kTimber)
@@ -180,6 +195,7 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 	}
 	const UpRay inMasonry (masonry), inStraight (straight), inTiles (tiles), inTimbers (timbers), inDecor (decor);
 	const std::vector<ApseRoof> roofs = ApseRoofs (m);
+	const bool round = roofs.front ().rim > 0.0;
 	const auto everywhere = [] (const V3 &, const V3 &) { return true; };
 	const auto solid = [&] (const V3 &q) { return inMasonry.From (q).winding > 0 || inMasonry.From ({q[0] + 1e-4, q[1] + 2e-4, q[2]}).winding > 0; };
 	DecorFaults faults;
@@ -189,10 +205,10 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 		++faults.pieces;
 		const std::string &terminal = part.piece->terminal;
 		// Une pierre plaquee au mur de l'abside entre dans ce mur ; ailleurs, elle le touche.
-		const bool inApse = IsDressing (terminal) && std::any_of (part.piece->v.begin (), part.piece->v.end (), [&] (const V3 &p) { return p[0] > roofs.front ().centre + 0.1; });
+		const bool inApse = round && IsDressing (terminal) && std::any_of (part.piece->v.begin (), part.piece->v.end (), [&] (const V3 &p) { return p[0] > roofs.front ().centre + 0.1; });
 		const bool cap = terminal == "roman.prisme", curved = terminal == kRing || terminal == kCorbel || inApse;
-		// Contacts par normale : -x, +x, -y, +y ; ou vers l'axe de l'abside.
-		std::array<std::size_t, 4> contacts {};
+		// Aire au contact par normale : -x, +x, -y, +y.
+		std::array<double, 4> contacts {};
 		// Points d'une pierre d'encadrement ou d'angle, au contact ou non, par plan : normale et position, en mm.
 		std::map<std::array<long, 2>, std::array<std::size_t, 2>> planes;
 		std::size_t touching = 0;
@@ -225,7 +241,7 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 				{
 					++touching;
 					if (side (facet.n) >= 0)
-						++contacts[static_cast<std::size_t> (side (facet.n))];
+						contacts[static_cast<std::size_t> (side (facet.n))] += facet.area / static_cast<double> (points.size ());
 				}
 				// Dans la piece, a 3 mm sous la face ; pour une moulure droite, convexe, vers le
 				// milieu de sa section, et plus encore loin de ses bouts, qui peuvent etre a onglet :
@@ -327,19 +343,26 @@ inline double BellsAbove (const Model &m)
 	return m.values.count ("largeurClocher") != 0 ? FloorOf (m) - 0.35 : 1e9;
 }
 
+// Hauteur des fenetres de l'abside, en largeurs : celle des fenetres basses, si l'edifice les distingue des hautes.
+inline double ApseWindowRatio (const Model &m)
+{
+	return m.values.at (m.values.count ("elancementBas") != 0 ? "elancementBas" : "elancement");
+}
+
 // Baies lues sur les murs : un appui est une face de pierre taillee tournee vers le haut, bordee par le
 // nu exterieur ; la clef est le premier sommet de l'intrados au-dessus de son milieu.
 inline std::vector<Opening> OpeningsOf (const Model &m)
 {
 	std::vector<Opening> openings;
 	const ApseRoof roof (m);
-	// Le dehors est du cote oppose a l'axe de l'edifice ; pour les murs de la tour, a celui de son toit, ou de son cone, la piece
-	// tournee la plus haute de toutes.
+	// Le dehors est du cote oppose a l'axe de l'edifice ; pour les murs de la tour, a celui de son toit : pavillon, cone, la piece
+	// tournee la plus haute de toutes, fleche de pierre ou toit a deux versants.
 	double tower = 0.0, summit = -1e9;
 	for (const Piece &piece : m.pieces)
 	{
 		const Bounds b = BoundsOf (piece);
-		const bool spire = piece.terminal == "roman.pyramide" || (piece.terminal == "roman.tournee" && b.hi[2] > summit);
+		const bool west = (b.lo[0] + b.hi[0]) / 2.0 < -roof.centre;
+		const bool spire = piece.terminal == "roman.pyramide" || (b.hi[2] > summit && (piece.terminal == "roman.tournee" || (west && (IsSpire (piece) || piece.terminal == "roman.prisme"))));
 		summit = std::max (summit, b.hi[2]);
 		if (spire)
 			tower = (b.lo[0] + b.hi[0]) / 2.0;
@@ -368,7 +391,7 @@ inline std::vector<Opening> OpeningsOf (const Model &m)
 			for (int k = 0; k < n; ++k)
 			{
 				const double a = (k - (n - 1) / 2.0) * 3.14159265358979323846 / (n + 1);
-				openings.push_back ({{roof.centre + r * std::cos (a), axis + r * std::sin (a), sill}, {-std::sin (a), std::cos (a), 0.0}, {std::cos (a), std::sin (a), 0.0}, w, w * m.values.at ("elancement"), OffsetOf (m, "brisureFenetres", w), apses});
+				openings.push_back ({{roof.centre + r * std::cos (a), axis + r * std::sin (a), sill}, {-std::sin (a), std::cos (a), 0.0}, {std::cos (a), std::sin (a), 0.0}, w, w * ApseWindowRatio (m), OffsetOf (m, "brisureFenetres", w), apses});
 			}
 			++apses;
 			continue;
@@ -464,6 +487,7 @@ inline Portal PortalOf (const Model &m)
 struct ClearBays
 {
 	std::size_t bays = 0, rays = 0, stopped = 0, unframed = 0;   // bays : fenetres et baies de cloches ; unframed : celles sans claveau a leur clef
+	std::size_t shaded = 0;                                      // rayons d'une fenetre de mur gouttereau arretes au-dessus de `eaves`, et non comptes dans `stopped`
 	std::size_t portalRays = 0, portalStopped = 0;               // a travers le passage, et devant les ressauts
 	double      portalWidth = 0.0, portalHeight = 0.0;           // au nu exterieur
 	std::size_t tympanumRays = 0, tympanumLeaks = 0;             // au-dessus du linteau du portail ; ceux qui passent
@@ -481,8 +505,9 @@ struct ClearBays
 // arretent tous, hors de leurs jeux de pose, joints des planches compris : ceux-la ont leurs propres rayons. Ceux de l'ouverture
 // du portail au nu exterieur s'arretent a ce nu : derriere lui sont ses ressauts ; l'imposte, qui en
 // deborde, n'y compte pas. Dans un passage a linteau, rien n'arrete ceux du dessous, tout arrete ceux du dessus.
-inline ClearBays LookThroughBays (const Model &m)
+inline ClearBays LookThroughBays (const Model &m, double eaves = 1e9)
 {
+	const double nave = (m.values.count ("longueur") != 0 ? m.values.at ("longueur") : m.values.at ("travee") * m.values.at ("travees")) / 2.0;   // demi-longueur
 	ClearBays clear;
 	const double depth = 0.5 + m.values.at ("epaisseur"), facets = std::ceil (m.values.at ("segments") / 8.0) * 2.0;   // d'un cintre
 	const auto is = [&m] (const char *name, const char *value) { return m.choices.count (name) != 0 && m.choices.at (name) == value; };
@@ -567,10 +592,12 @@ inline ClearBays LookThroughBays (const Model &m)
 			}
 		}
 	};
-	const auto look = [&] (const Opening &o, double reach, int across, std::size_t &rays, std::size_t &hits, double lintel = 1e9, bool imposts = true) {
+	const auto look = [&] (const Opening &o, double reach, int across, std::size_t &rays, std::size_t &hits, double lintel = 1e9, bool imposts = true, std::array<double, 2> corbels = {1e9, 1e9}, double under = 1e9) {
 		gather (o, reach, imposts);
 		cast (o, across, [&] (double z, const V3 &q, const V3 &in) {
 			const bool hit = stopped (q, in, reach, Fitting::Structure);
+			if (z > corbels[0] && z < lintel && std::fabs (q[1]) > corbels[1])
+				return;   // devant un corbeau du linteau
 			if (z > lintel)
 			{
 				++clear.tympanumRays;
@@ -578,13 +605,16 @@ inline ClearBays LookThroughBays (const Model &m)
 				return;
 			}
 			++rays;
-			hits += hit ? 1 : 0;
+			clear.shaded += hit && q[2] > under ? 1 : 0;
+			hits += hit && !(q[2] > under) ? 1 : 0;
 		});
 	};
 	for (const Opening &o : OpeningsOf (m))
 	{
 		++clear.bays;
-		look (o, depth, 12, clear.rays, clear.stopped);
+		// Mur gouttereau de la nef : face au nord ou au sud, entre les deux pignons.
+		const bool gutter = std::fabs (o.out[1]) > 0.5 && std::fabs (o.foot[0]) < nave;
+		look (o, depth, 12, clear.rays, clear.stopped, 1e9, true, {1e9, 1e9}, gutter ? eaves : 1e9);
 		const bool bells = o.foot[2] > ridge;
 		const bool glass = std::any_of (near.begin (), near.end (), [] (const Seen &s) { return s.facet->matter == Matter::Glass; });
 		clear.bellBays += bells ? 1 : 0;
@@ -607,14 +637,19 @@ inline ClearBays LookThroughBays (const Model &m)
 	const Portal portal = PortalOf (m);
 	clear.portalWidth = portal.mouth.width;
 	clear.portalHeight = portal.mouth.height;
-	double lintel = 1e9;
+	double lintel = 1e9, bracket = 1e9, between = 1e9;   // `bracket` : dessous des corbeaux du linteau ; `between` : demi-largeur libre entre eux
 	for (const Piece &p : m.pieces)
 		if (p.terminal == kLintel)
-			for (const V3 &v : p.v)
-				lintel = std::min (lintel, v[2]);
-	clear.headroom = std::min (lintel, portal.passage.height);
+			lintel = BoundsOf (p).lo[2];
+	for (const Piece &p : m.pieces)
+		if (const Bounds b = BoundsOf (p); p.terminal == kMoulding && std::fabs (b.hi[2] - lintel) < 1e-3 && b.lo[0] > portal.passage.foot[0] && b.hi[0] < portal.passage.foot[0] + m.values.at ("epaisseur"))
+		{
+			bracket = b.lo[2];
+			between = std::min (std::fabs (b.lo[1]), std::fabs (b.hi[1]));
+		}
+	clear.headroom = std::min ({lintel, bracket, portal.passage.height});
 	look (portal.mouth, 0.4 - 1e-3, 60, clear.portalRays, clear.portalStopped, 1e9, false);
-	look (portal.passage, depth, 12, clear.portalRays, clear.portalStopped, lintel);
+	look (portal.passage, depth, 12, clear.portalRays, clear.portalStopped, lintel, true, {bracket, between - 1e-3});
 	if (is ("vantaux", "ouverts"))
 	{
 		// Jusqu'au parement interieur, tout le passage ; au-dela, sur la longueur d'un vantail, la voie.
@@ -687,7 +722,7 @@ inline PortalFaults PortalFaultsOf (const Model &m)
 {
 	// Seules comptent, pour des rayons verticaux, les faces a l'aplomb du portail.
 	std::array<double, 2> low {1e9, 1e9}, high {-1e9, -1e9};
-	const auto isPortal = [&m] (std::size_t i) { return IsPortalPiece (m.pieces[i].terminal) && !IsRidgeCap (m.pieces[i], m.matters[i].front ()); };
+	const auto isPortal = [&m] (std::size_t i) { return IsPortalPiece (m.pieces[i].terminal) && !IsRidgeCap (m.pieces[i], m.matters[i].front ()) && !IsPaving (m.pieces[i], m.matters[i].front ()) && !IsSpire (m.pieces[i]); };
 	for (std::size_t i = 0; i < m.pieces.size (); ++i)
 		if (isPortal (i))
 			for (const V3 &v : m.pieces[i].v)

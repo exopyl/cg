@@ -78,6 +78,7 @@
 #include <cgarchi/parameterized_gothic_church.h>        // ParameterizedGothicChurch (shapeError, regenerate)
 #include <cgarchi/parameterized_romanesque_basilica.h> // ParameterizedRomanesqueBasilica (shapeError)
 #include <cgarchi/parameterized_romanesque_church.h>   // ParameterizedRomanesqueChurch (shapeError)
+#include <cgarchi/parameterized_romanesque_provence.h> // ParameterizedRomanesqueProvence (shapeError)
 #include <cgarchi/parameterized_romanesque_vaulted.h>  // ParameterizedRomanesqueVaulted (shapeError)
 #include <cgarchi/romanesque_materials.h>               // FlattenTexturedMatters (exportObj)
 #include <cgarchi/romanesque_print.h>                   // RomanesquePrintable, BuildPrintFile (exportPrint)
@@ -332,7 +333,8 @@ std::string shapeWarnings(int id)
 
 // Message d'echec de la derniere generation de la forme `id` ("" si elle a reussi,
 // ou si la forme ne rend pas d'erreur) : Classical Column, Classical Colonnade,
-// Greek Temple, Tholos, Romanesque Church, Romanesque Basilica, Romanesque Vaulted Church, Gothic Church, Gothic Rose Window et Gothic Rose Zones capturent l'echec de
+// Greek Temple, Tholos, Romanesque Church, Romanesque Basilica, Romanesque Vaulted Church,
+// Romanesque Provencal Church, Gothic Church, Gothic Rose Window et Gothic Rose Zones capturent l'echec de
 // construction et rendent un maillage vide ; ce message en nomme la cause (combinaison
 // absente des donnees de la source, bloc en lacune, refus de la grammaire de la
 // tholos, d'une eglise ou de la basilique, combinaison hors du domaine faisable de la rose).
@@ -355,6 +357,8 @@ std::string shapeError(int id)
         return gothic->LastError();
     if (const auto* vaulted = dynamic_cast<const cgarchi::ParameterizedRomanesqueVaulted*>(obj))
         return vaulted->LastError();
+    if (const auto* provence = dynamic_cast<const cgarchi::ParameterizedRomanesqueProvence*>(obj))
+        return provence->LastError();
     if (const auto* rose = dynamic_cast<const cgarchi::ParameterizedGothicRoseBase*>(obj))
         return rose->LastError();
     return std::string();
@@ -788,7 +792,7 @@ emscripten::val exportGlb(int id, const std::string& base)
 //               minDetail mm. La reponse rend la valeur appliquee, meme sur un refus ; elle manque si la valeur est
 //               inconnue. La page y reconnait un module d'un autre age qu'elle ; une valeur qui n'est pas un texte vient
 //               d'une page d'un autre age que le module, et est refusee.
-//   stones    : { count, reliefMm, reliefBounded, jointMm, jointWidened }, cotes imprimees (StoneReliefSizes)
+//   stones    : { count, reliefMm, reliefBounded, dressed, jointMm, jointWidened }, cotes imprimees (StoneReliefReport)
 //   matters   : 3mf seul, [{ name, label, triangles, pieces, objectTriangles }] (PrintMatter), dans l'ordre du fichier
 //   notes     : ce que l'export a retire ou change, une phrase par ecart (PrintFile::notes) ; absent s'il n'y en a pas
 //   bytes     : Uint8Array COPIE dans le tas JS ; vide si refuse
@@ -851,8 +855,9 @@ emscripten::val exportPrint(int id, const std::string& base, const std::string& 
                 stones.set("count", static_cast<double>(file.stones->stones));
                 stones.set("reliefMm", sizes.relief * 1000.0 / scale);
                 stones.set("reliefBounded", sizes.reliefBounded);
-                stones.set("jointMm", sizes.rubbleJoint * 1000.0 / scale);
-                stones.set("jointWidened", sizes.jointWidened);
+                stones.set("dressed", file.stones->dressed);
+                stones.set("jointMm", file.stones->joint * 1000.0 / scale);
+                stones.set("jointWidened", file.stones->jointWidened);
                 out.set("stones", stones);
             }
             if (!file.notes.empty())

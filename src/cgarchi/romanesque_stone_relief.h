@@ -9,8 +9,8 @@
 // src/cgarchi/docs/romanesque_print_relief.md.
 //
 // Parement : faces verticales de meme matiere et de meme plan, toutes pieces confondues, ou d'un
-// meme cylindre. Recoivent un relief les murs de moellon, hors interieur et tableaux des baies, l'abside et les
-// contreforts de pierre taillee. Rien d'autre n'est suppose de l'edifice.
+// meme cylindre. Recoivent un relief les murs, de moellon ou de pierre taillee, hors interieur et tableaux des baies, l'abside
+// et les contreforts de pierre taillee. Rien d'autre n'est suppose de l'edifice.
 //
 // Le mur ne change pas : chaque pierre de la table (romanesque_stones.h) est un tronc de pyramide ferme, en saillie,
 // qui entre dans le mur. Sa place est celle qu'elle a dans l'image. Sur un cylindre, elle est pliee aux
@@ -50,6 +50,9 @@ StoneReliefSizes SizeStoneRelief (const PrintReliefOptions &options);
 struct StoneReliefReport
 {
 	StoneReliefSizes sizes;
+	bool             dressed = false;       // aucun parement de moellon
+	double           joint = 0.0;           // des murs : de moellon, ou de pierre taillee si `dressed`
+	bool             jointWidened = false;  // plus large que dans l'image
 	std::size_t      panels = 0;      // parements a pierres
 	std::size_t      stones = 0;      // pierres posees
 	std::size_t      hidden = 0;      // omises, cachees par une autre piece

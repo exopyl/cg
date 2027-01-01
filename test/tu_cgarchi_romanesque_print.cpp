@@ -26,11 +26,13 @@
 
 #include <cgarchi/parameterized_romanesque_basilica.h>
 #include <cgarchi/parameterized_romanesque_church.h>
+#include <cgarchi/parameterized_romanesque_provence.h>
 #include <cgarchi/parameterized_romanesque_vaulted.h>
 #include <cgarchi/romanesque_print.h>
 #include <cgarchi/shape_grammar_core_language.h>
 #include <cgarchi/shape_grammar_roman.h>
 
+#include "romanesque_church_forms.h"
 #include "../src/cgmesh/mesh.h"
 #include "../src/cgmesh/mesh_io.h"
 #include "../src/cgmesh/vmeshes.h"
@@ -43,6 +45,7 @@ using cgarchi::PrintFormat;
 using cgarchi::PrintOptions;
 using Church = cgarchi::ParameterizedRomanesqueChurch;
 using Basilica = cgarchi::ParameterizedRomanesqueBasilica;
+using Provence = cgarchi::ParameterizedRomanesqueProvence;
 using Vaulted = cgarchi::ParameterizedRomanesqueVaulted;
 
 namespace
@@ -206,6 +209,7 @@ void RefusesWithoutTouchingTheShape (float tooWideApse)
 TEST (TEST_cgarchi_romanesque_print, the_church_is_exported_and_left_alone) { ExportsWithoutTouchingTheShape<Church> (); }
 TEST (TEST_cgarchi_romanesque_print, the_basilica_is_exported_and_left_alone) { ExportsWithoutTouchingTheShape<Basilica> (); }
 TEST (TEST_cgarchi_romanesque_print, the_vaulted_church_is_exported_and_left_alone) { ExportsWithoutTouchingTheShape<Vaulted> (); }
+TEST (TEST_cgarchi_romanesque_print, the_provencal_church_is_exported_and_left_alone) { ExportsWithoutTouchingTheShape<Provence> (); }
 
 // Les pierres s'ajoutent aux tuiles ou s'en passent ; la forme n'est pas touchee.
 TEST (TEST_cgarchi_romanesque_print, stones_are_exported_with_or_without_tiles)
@@ -311,7 +315,9 @@ void ExportsItsMatters (const Labels &objects, const Labels &painted, typename S
 
 TEST (TEST_cgarchi_romanesque_print, the_church_3mf_has_an_object_per_matter)
 {
-	ExportsItsMatters<Church> ({"Dallage", "Moellon", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e", "Verre", "Fer", "Bronze"}, {"Enduit"});
+	// La voute du sanctuaire carre est un volume d'enduit ; sans elle, l'enduit n'est qu'un parement.
+	ExportsItsMatters<Church> ({"Dallage", "Moellon", "Enduit", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e", "Verre", "Fer", "Bronze"}, {});
+	ExportsItsMatters<Church> ({"Dallage", "Moellon", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e", "Verre", "Fer", "Bronze"}, {"Enduit"}, romanesque_checks::RoundSettings (Church::Settings ()));
 }
 TEST (TEST_cgarchi_romanesque_print, the_basilica_3mf_has_an_object_per_matter)
 {
@@ -321,6 +327,27 @@ TEST (TEST_cgarchi_romanesque_print, the_basilica_3mf_has_an_object_per_matter)
 TEST (TEST_cgarchi_romanesque_print, the_vaulted_church_3mf_has_an_object_per_matter)
 {
 	ExportsItsMatters<Vaulted> ({"Dallage", "Moellon", "Enduit", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e", "Verre", "Fer"}, {});
+}
+
+// Aucun enduit dans la nef : il n'est qu'un parement de l'abside, sans objet a lui.
+TEST (TEST_cgarchi_romanesque_print, the_provencal_church_3mf_has_an_object_per_matter)
+{
+	for (const int facade : {0, 1})
+	{
+		Provence::Settings s;
+		s.facade = facade;
+		s.glazing = 1 - facade;
+		std::vector<std::string> matters = {"Dallage", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e", "Fer"};
+		if (s.glazing == 0)
+			matters.insert (matters.end () - 1, "Verre");
+		ExportsItsMatters<Provence> (matters, {"Enduit"}, s);
+		Provence shape;
+		shape.SetSettings (s);
+		shape.Regenerate ();
+		PrintOptions o;
+		o.stones = true;
+		EXPECT_EQ (ReadStl (BuildPrintFile (shape, PrintFormat::Stl, o, "piece").bytes).openEdges, 0u);
+	}
 }
 
 TEST (TEST_cgarchi_romanesque_print, the_vaulted_church_with_a_tower_is_closed_and_has_its_bronze)
@@ -515,6 +542,7 @@ TEST (TEST_cgarchi_romanesque_print, the_main_matter_of_a_piece)
 TEST (TEST_cgarchi_romanesque_print, the_church_refuses_and_is_left_alone) { RefusesWithoutTouchingTheShape<Church> (5.9f); }
 TEST (TEST_cgarchi_romanesque_print, the_basilica_refuses_and_is_left_alone) { RefusesWithoutTouchingTheShape<Basilica> (9.0f); }
 TEST (TEST_cgarchi_romanesque_print, the_vaulted_church_refuses_and_is_left_alone) { RefusesWithoutTouchingTheShape<Vaulted> (5.5f); }
+TEST (TEST_cgarchi_romanesque_print, the_provencal_church_refuses_and_is_left_alone) { RefusesWithoutTouchingTheShape<Provence> (6.0f); }
 
 // Les reglages exportes sont ceux que Regenerate bornerait, sans que la forme soit bornee.
 TEST (TEST_cgarchi_romanesque_print, settings_are_clamped_in_the_export_only)

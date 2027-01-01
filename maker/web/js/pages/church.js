@@ -1,14 +1,16 @@
 // ===========================================================================
 //  Page « Eglise romane » : petite eglise rurale, derivee de la grammaire
-//  romanesque-church/v2 embarquee dans le module. Une seule forme, donc pas de
-//  liste.
+//  romanesque-church/v2 embarquee dans le module. Une seule forme ; la liste
+//  « Modele » en change les reglages.
 // ===========================================================================
 
 import { createShell, runPage } from "../shell.js";
 import { showLegend } from "../legend.js";
 import { mountPrintExport } from "../print_export.js";
+import { CHURCHES } from "../church_models.js";
+import { mountModelList } from "../model_list.js";
 
-const SHAPE = "Romanesque Church";
+const CHURCH = CHURCHES.church;
 
 // Materials : 0 couleurs unies, 1 modele uni, 2 textures.
 const TEXTURED = 2;
@@ -23,11 +25,11 @@ const VIEWS = {
 
 // Matieres (romanesque_materials.h) : nom du materiau -> libelle et emploi.
 const MATTERS = {
-  pierre_taillee: "Pierre taillée : contreforts, portail et son tympan, arc, baies, corniches, bandeaux, chaînes d'angle",
+  pierre_taillee: "Pierre taillée : contreforts, portail et son tympan, arc, baies, corniches, bandeaux, chaînes d'angle, flèche",
   moellon: "Moellon : murs, dehors",
   enduit: "Enduit : murs et voûte, dedans",
   tuile: "Tuile : toits, faîtières et arêtiers",
-  dallage: "Dallage : sol",
+  dallage: "Dallage : sol, marches du sanctuaire",
   bois: "Bois : charpente de la nef, vantaux, moutons des cloches, plancher et beffroi de la tour",
   verre: "Verre : fenêtres",
   fer: "Fer : pentures et gonds, barlotières, battants",
@@ -37,7 +39,7 @@ const MATTERS = {
 runPage(async () => {
   const ctx = await createShell({
     title: "Église romane",
-    subtitle: "petite église rurale · nef unique, abside semi-circulaire",
+    subtitle: "petite église rurale du Beauvaisis · nef unique, sanctuaire carré voûté",
     view: VIEWS.west,
     creaseAngle: 22,
   });
@@ -60,13 +62,14 @@ runPage(async () => {
       ctx.viewer.resetView();
     });
 
-  const id = ctx.Module.createShape(SHAPE);
+  const id = ctx.Module.createShape(CHURCH.shape);
   if (id < 0) {
     ctx.setStatus("église romane absente du catalogue : module WASM antérieur à la page ?");
     return;
   }
   // La page s'ouvre sur le modele texture ; la query string l'emporte.
   ctx.Module.setParam(id, "Materials", TEXTURED);
-  // Deep-link : ?Belfry=1&Bays=5&Materials=1 (un ENUM se donne par son indice).
-  ctx.setShape(id, SHAPE, { deepLink: true });
+  mountModelList(ctx, id, CHURCH);
+  // Deep-link : ?modele=defaut&Belfry=1&Bays=5&Materials=1 (un ENUM se donne par son indice).
+  ctx.setShape(id, CHURCH.shape, { deepLink: true });
 });

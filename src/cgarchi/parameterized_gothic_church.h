@@ -35,12 +35,17 @@ namespace cgarchi
 //   Buttress projection      contrefort   1,4 .. 3 m        defaut 1,8
 //   Flyer soffit level       teteArc      0,25 .. 0,8       defaut 0,5     de la naissance de la voute (0) a sa clef (1)
 //   Flyer top level          teteRampant  0,5 .. 1,05       defaut 0,85    de meme
+//   Flyer tiers              batteries    One (1), Two (2)
+//   Lower flyer soffit level teteArcBas   -0,2 .. 0,4       defaut -0,17   de meme ; sans effet avec une batterie
+//   Lower flyer top level    teteRampantBas 0,1 .. 0,7      defaut 0,23    de meme
 //   Flyer slope              rampant      0,5 .. 0,71       defaut 0,625
 //   Flyer pier ratio         culee        0,45 .. 0,95      defaut 0,49    en portees d'arc-boutant
 //   Roof slope               comble       1,19 .. 2,15      defaut 1,6
 //   Web rise                 bombement    0 .. 0,5 m        defaut 0,5     fleche de la ligne de clef
 //   Web thickness            voutain      0,1 .. 0,2 m      defaut 0,12
-//   Lancets                  lancettes    By width (0), Two (2), Four (4)
+//   Nave piers               piles        Four columns (cantonnee), One shaft (colonnette), Round (ronde)
+//   West front               facade       Plain (nue), Gabled porch (pignon)
+//   Lancets                  lancettes    By width (0), Two (2), Four (4), Single (1)
 //   Glazing                  vitrages     Yes (oui), No (non) ; defaut No
 //   Roof framing             charpente    Yes (oui), No (non)
 //   Materials                materiaux    Yes (oui), No (non), Textured (textures)
@@ -77,12 +82,17 @@ public:
 		float buttressProjection = 1.8f;
 		float flyerSoffit        = 0.5f;
 		float flyerTop           = 0.85f;
+		float lowerFlyerSoffit   = -0.17f;
+		float lowerFlyerTop      = 0.23f;
 		float flyerSlope         = 0.625f;
 		float flyerPier          = 0.49f;
 		float roofSlope          = 1.6f;
 		float webRise            = 0.5f;
 		float webThickness       = 0.12f;
 		int   segments           = 32;
+		int   flyerTiers         = 0;     // 0 : une batterie, 1 : deux
+		int   piers              = 0;     // 0 : cantonnees, 1 : a une colonnette, 2 : rondes
+		int   westFront          = 0;     // 0 : nue, 1 : a pignon
 		int   lancets            = 0;     // 0 : selon la largeur, 1 : deux, 2 : quatre
 		int   glazing            = 1;     // 0 : oui, 1 : non
 		int   roofFraming        = 0;     // 0 : oui, 1 : non

@@ -31,6 +31,7 @@ struct Choice
 	const char *grammar;   // valeur de la grammaire
 };
 const std::vector<Choice> kYesNo = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kCornices = {{"Yes", "oui"}, {"No", "non"}, {"Arches", "arceaux"}};
 const std::vector<Choice> kAisleVaults = {{"Half-barrel", "demiBerceaux"}, {"Groin", "aretes"}, {"Groin with ribs", "aretesDoubleaux"}};
 const std::vector<Choice> kBelfries = {{"None", "aucun"}, {"Tower", "tour"}};
 const std::vector<Choice> kSpires = {{"Cone", "cone"}, {"Pyramid roof", "pavillon"}};
@@ -52,7 +53,7 @@ const std::vector<EnumSetting> kEnums = {
 	{"Belfry", "clocher", &S::belfry, kBelfries},
 	{"Spire", "fleche", &S::spire, kSpires},
 	{"Bells", "cloches", &S::bells, kYesNo},
-	{"Cornices", "corniche", &S::cornices, kYesNo},
+	{"Cornices", "corniche", &S::cornices, kCornices},
 	{"Facade", "facade", &S::facade, kFacades},
 	{"Opening surrounds", "encadrements", &S::openingSurrounds, kYesNo},
 	{"Door leaves", "vantaux", &S::doorLeaves, kLeaves},

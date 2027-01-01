@@ -1,0 +1,860 @@
+# Eglise romane de Provence a nef unique : berceau brise sur doubleaux a deux ressauts et pilastres, niches plates entre les
+# pilastres, contreforts au droit des doubleaux, toit de tuiles pose sur la maconnerie, abside ronde au sol releve ; facade de
+# Saint-Gabriel pres de Tarascon, ou mur nu a portail et oculus. Ni charpente, ni colonne engagee, ni clocher.
+#
+# Langage .grammar (src/cgarchi/docs/temple_grammar_language.md), bibliotheque `roman` (shape_grammar_roman.h). Registre des
+# conventions (RP-n) et sources : src/cgarchi/docs/romanesque_provence_implementation.md.
+#
+# Repere : +X a l'est (chevet), +Y au nord, Z vertical, sol a z = 0, centre de la nef dans oeuvre a l'origine, longueurs en metres.
+#
+# Ordre des pieces : sol et marches du portail, murs (dedans, puis dehors ; sud, nord), berceau, doubleaux et pilastres (d'ouest en est),
+# facade et son decor, mur est, abside, couronnement, sanctuaire, toit, crete, corniches, contreforts, bandeau, linteau et tympan, vantaux,
+# vitrages.
+
+grammar romanesque-provence/v2
+uses roman
+
+param largeur real 4..12 m = 5.9 "largeur de la nef, entre les naissances du berceau"
+param travees int 2..6 = 3 "travees ; une niche par travee de chaque cote, une fenetre au sud"
+param travee real 3.5..7 m = 5.7 "longueur d'une travee, d'axe en axe des doubleaux"
+param imposte real 4..14 m = 8.6 "naissance du berceau, dessus du bandeau"
+param clef real 6..18 m = 12.1 "clef du berceau, sous la voute ; en plein cintre si elle est a une demi-largeur de la naissance"
+param faite real 7..20 m = 12.8 "faite du toit, dessus de la tuile"
+param pente real 0.4..0.6 = 0.532 "pente du toit, hauteur sur longueur"
+param niche real 0..1.6 m = 0.75 "profondeur des niches, au moins 0,3 m ; 0 : murs lisses"
+param murFond real 0.5..2 m = 1.3 "epaisseur du mur au fond des niches"
+param largeurNiche real 1.5..6 m = 3.8 "largeur des niches ; sans effet si niche = 0"
+param imposteNiche real 2..10 m = 5.6 "naissance de l'arc des niches et de celui des fenetres du sud"
+param pilastre real 0.1..0.9 m = 0.65 "saillie des pilastres et des doubleaux, en deux ressauts a partir de 0,4 m"
+param demiDoubleau real 0.2..0.7 m = 0.5 "demi-largeur des pilastres et des doubleaux"
+param contrefort real 0..2.5 m = 1.5 "saillie des contreforts, au moins 0,1 m ; 0 : aucun"
+param largeurContrefort real 0.5..2 m = 1.3 "largeur des contreforts ; sans effet si contrefort = 0"
+param abside real 2..10 m = 4.7 "diametre de l'abside dans oeuvre"
+param hauteurAbside real 2..10 m = 5.25 "naissance du cul-de-four, comptee du sol de la nef"
+param marches int 0..6 = 5 "marches de 0,2 m devant l'abside ; 0 : sol de plain-pied"
+param fenetre real 0.2..1.2 m = 0.5 "largeur du jour des fenetres"
+param elancement real 1.5..5 = 3.6 "hauteur du jour des fenetres, en largeurs"
+param facade enum { saintGabriel, nue } = saintGabriel "facade a deux arcs, portail a fronton et oculus a anneaux, ou mur nu a portail et oculus"
+param vantaux enum { ouverts, fermes, non } = ouverts "vantaux de bois a pentures de fer, au portail ; ouverts : rabattus contre la facade, ou d'equerre dans une nef etroite"
+param vitrages enum { oui, non } = non "vitrages et barlotieres de fer dans les fenetres, vitrage dans l'oculus"
+param materiaux enum { oui, non, textures } = oui "une matiere par face ; non : modele uni ; textures : avec leurs images"
+param segments int 32..512 = 96 "segments d'un tour complet, portes au multiple de 8 superieur"
+
+# Cotes fixes.
+let tuile = 0.2
+let avantToit = 0.35
+let rive = 0.25
+let debordAbside = 0.35
+let murBout = 1.2                   # facade et mur est
+let murAbside = 1.2
+let ebrasement = 1.7
+let tableau = 0.3
+let ancrage = 0.1                   # pied des murs a niches, dans la dalle
+let prise = 0.05                    # d'un doubleau dans la voute, de la voute et des niches dans le mur de fond
+let jeu = 0.1
+let arrondi = 0.000001
+let norme(a, b) = sqrt(a * a + b * b)
+
+# Plan.
+let avecNiches = niche > 0
+let yInt = largeur / 2
+let yNiche = yInt + niche
+let yExt = yNiche + murFond
+let xInt = travees * travee / 2
+let xExt = xInt + murBout
+let axe(k) = (k + 0.5 - travees / 2) * travee
+let axeDoubleau(k) = (k - travees / 2) * travee
+
+# Toit : plan de son dessous, sur la maconnerie.
+let zToit = faite - tuile
+let sousTuile(y) = zToit - pente * y
+let secante = sqrt(1 + pente * pente)
+
+# Berceau : deux arcs de rayon rNef, de centres a cNef au-dela de l'axe ; les doubleaux ont les memes centres.
+let fleche = clef - imposte
+let rNef = (fleche * fleche + yInt * yInt) / (2 * yInt)
+let cNef = max(0, rNef - yInt)
+# Point du cercle unite d'angle a, donne par t = tan (a / 2) : ni sinus, ni cosinus.
+let cs(t) = (1 - t * t) / (1 + t * t)
+let sn(t) = 2 * t / (1 + t * t)
+let n = 2 * max(4, round(segments / 16))               # facettes d'un demi-arc
+let montee(r) = sqrt(max(0, r * r - cNef * cNef))
+let tClef(r) = montee(r) / (r + cNef)
+let yArc(r, t) = r * cs(t) - cNef
+let zArc(r, t) = imposte + r * sn(t)
+# Epaisseur de maconnerie, perpendiculaire au toit, entre le berceau et la tuile, la ou elle est la plus faible.
+let garni = if rNef * pente / secante > cNef then (zToit + pente * cNef - imposte - rNef * secante) / secante else (zToit - clef) / secante
+
+# Fenetres : leur cintre a le centre de l'arc de la niche.
+let demiJour = fenetre / 2
+let hFenetre = elancement * fenetre
+let elargissement = demiJour * (ebrasement - 1)
+let demiEbrase = demiJour + elargissement
+let appui = imposteNiche + demiJour - hFenetre
+
+# Corniche a petits corbeaux, aux rapports de Montmajour : hauteur du corbeau, puis tablette, entraxe et saillie.
+let hCorbeau = 0.4
+let epTablette = 0.35 * hCorbeau
+let pasCorbeaux = 1.2 * hCorbeau
+let saillieTablette = 0.66 * hCorbeau
+let saillieCorbeau = 0.22
+let demiCorbeau = 0.1
+let jeuDecor = 0.05
+let zTablette = sousTuile(yExt) - saillieTablette * pente - epTablette
+
+let hBandeau = 0.25
+let passageMin = 1.9                # sous un linteau, ou du sol a la naissance du cul-de-four
+
+require not avecNiches or niche >= 0.3 - arrondi : niche "niches trop peu profondes : les creuser a 0,3 m au moins, ou les supprimer (niche = 0)"
+require contrefort == 0 or contrefort >= 0.1 - arrondi : contrefort "contreforts trop minces : leur donner 0,1 m de saillie au moins, ou les supprimer (contrefort = 0)"
+
+# Voute : P1 et P2.
+require fleche >= yInt - arrondi : clef "voute plus basse que le plein cintre : monter la clef (clef) ou baisser la naissance (imposte)"
+require garni >= 0.2 - arrondi : faite "moins de 0,20 m de maconnerie entre la voute et la tuile : monter le faite (faite) ou baisser la clef (clef)"
+
+# Niches et fenetres : P3 a P8. Le produit des bornes tient les fenetres hors des contreforts.
+require not avecNiches or largeurNiche + 2 * demiDoubleau <= travee + arrondi : largeurNiche "niches trop larges entre les pilastres : les reduire (largeurNiche) ou allonger les travees (travee)"
+require not avecNiches or imposteNiche + largeurNiche / 2 + jeu <= imposte - hBandeau + arrondi : imposteNiche "niches prises dans le bandeau : les baisser (imposteNiche), les reduire (largeurNiche) ou monter la naissance du berceau (imposte)"
+require demiEbrase + jeu <= (if avecNiches then largeurNiche / 2 else travee / 2 - demiDoubleau) + arrondi : fenetre "fenetres trop larges pour la niche ou la travee : les reduire (fenetre) ou elargir les niches (largeurNiche)"
+require imposteNiche + demiEbrase + jeu <= min(imposte - hBandeau, zTablette - hCorbeau) + arrondi : imposteNiche "fenetres prises dans le bandeau ou la corniche : les baisser (imposteNiche) ou monter le toit (faite)"
+require appui - elargissement >= 2 * jeu - arrondi : elancement "fenetres trop pres du sol : les raccourcir (elancement) ou les monter (imposteNiche)"
+
+# Abside : P9 a P14. Sous la naissance du berceau, son toit est toujours sous celui de la nef.
+let rAbside = abside / 2
+let rAbsideExt = rAbside + murAbside
+let zAbside = max(hauteurAbside + rAbside * secante + 0.3, hauteurAbside + rAbsideExt * pente + tuile + 0.1)
+let zAppuiAbside = hauteurAbside - 0.3 - elargissement - hFenetre
+let hMarche = 0.2
+let giron = 0.32
+let hSol = marches * hMarche
+require abside + 2 * jeu <= largeur + arrondi : abside "abside aussi large que la nef : la reduire (abside) ou elargir la nef (largeur)"
+require rAbsideExt + debordAbside <= yExt + arrondi : abside "abside plus large que le mur est : la reduire (abside) ou epaissir les murs (murFond, niche)"
+require hauteurAbside + rAbside + jeu <= imposte + arrondi : hauteurAbside "arc de l'abside plus haut que la naissance du berceau : baisser l'abside (hauteurAbside) ou monter le berceau (imposte)"
+require demiEbrase + jeu <= 0.7071 * rAbside + arrondi : fenetre "fenetre trop large pour l'abside : la reduire (fenetre) ou elargir l'abside (abside)"
+require hauteurAbside - hSol >= passageMin - arrondi : marches "cul-de-four trop bas au-dessus du sol de l'abside : oter des marches (marches) ou le monter (hauteurAbside)"
+require zAppuiAbside - elargissement >= hSol + 2 * jeu - arrondi : marches "fenetre de l'abside trop pres de son sol : oter des marches (marches), la raccourcir (elancement) ou monter l'abside (hauteurAbside)"
+
+# Facade. Ses cotes sont des fractions de `corps`, la largeur de Saint-Gabriel rapportee a celle de l'edifice : sa largeur hors oeuvre,
+# sans depasser ce que permettent le pignon et la clef de la voute, ou s'ouvre l'oculus.
+let avecDecor = facade == "saintGabriel"
+let hPignon = 0.4                   # au-dessus de la tuile
+let zPignon = faite + hPignon
+let corps = min(2 * yExt, min(zPignon / 1.32, clef / 1.21))
+let epAvant = murBout / 2
+let demiArc = 0.265 * corps
+let zNaissanceArc = 0.53 * corps
+let zCorniche = 0.92 * corps
+let ecartHaut = 0.1 * (2 * demiArc)                     # rayon de 0,6 ouverture
+let hArcHaut = sqrt(demiArc * (demiArc + 2 * ecartHaut))
+let pliArc = 0.01                   # jambage de l'arc haut
+let zOculus = 1.04 * corps
+let rOculus = 0.04 * corps
+let rAnneaux = 0.105 * corps
+let demiPortail = max(0.6, 0.0875 * corps)
+let zNaissance = max(1.95, 0.21 * corps)                 # dessous du linteau
+let hPortail = zNaissance + demiPortail
+let xPorte = if avecDecor then -xExt + epAvant else -xExt   # nu du mur qui porte la porte
+let epPorte = -xInt - xPorte
+require not avecDecor or corps >= 6.5 - arrondi : facade "edifice trop petit pour le portail a colonnes : facade = nue, ou elargir la nef (largeur) et monter la voute (clef, faite)"
+
+# Portail a colonnes.
+let diametre = 0.0447 * corps
+let rFut = diametre / 2
+let demiDe = 0.65 * diametre        # socle et de du chapiteau
+let yColonne = 0.175 * corps
+let hColonne = 0.42 * corps
+let hEntablement = 0.065 * corps
+let xColonne = xPorte - demiDe
+let hSocle = 0.25 * diametre
+let hBase = 0.4 * diametre
+let hChapiteau = 1.1 * diametre
+let hDe = 0.25 * diametre
+let bord = 0.2 * diametre           # de la corniche sur la frise
+let hTable = 0.25 * hEntablement
+let demiFronton = yColonne + demiDe + bord
+let avantFrise = xPorte - 2 * demiDe
+let tan40 = 0.8391
+let bande = 0.16 * demiFronton      # rampant du fronton, mesure sur sa base
+let nMarchesPortail = if avecDecor then 3 else 0
+let hMarchePortail = 0.16
+let epSol = if avecDecor then nMarchesPortail * hMarchePortail else 0.2
+let margeBout = 0.5
+let marge = max(contrefort + 0.2, margeBout)
+
+# Linteau et tympan, dans la profondeur de la porte.
+let retraitLinteau = 0.05
+let epLinteau = 0.3
+let retraitTympan = 0.04            # du nu du linteau
+let epTympan = 0.15
+let hLinteau = 0.4 * demiPortail    # source [F], dans l'axe
+let aboutLinteau = 0.7 * hLinteau   # source [F]
+let priseLinteau = 0.1
+let priseTympan = 0.05
+
+# Contreforts : retraite, puis glacis sous la corniche.
+let retraite = 0.1 * contrefort
+let saillieHaute = contrefort - retraite
+let zContrefort = min(imposte + 0.9, zTablette - 0.15)
+let zGlacis = zContrefort - 0.8 / 1.35 * saillieHaute
+let zRetraite = min(3.5, 0.5 * zGlacis)
+# Largeur otee aux corbeaux par un contrefort qui monte jusqu'a eux.
+let largeurAppui = if contrefort > 0 and zContrefort + jeuDecor > zTablette - hCorbeau then largeurContrefort else 0
+let debutTravee(k) = if k == 0 then max(-xInt, -xExt + largeurAppui) else axeDoubleau(k) + largeurAppui / 2
+let finTravee(k) = if k == travees - 1 then xExt - largeurAppui else axeDoubleau(k + 1) - largeurAppui / 2
+let nCorbeaux(k) = max(1, round((finTravee(k) - debutTravee(k)) / pasCorbeaux))
+let xCorbeau(k, i) = debutTravee(k) + (i + 0.5) * (finTravee(k) - debutTravee(k)) / nCorbeaux(k)
+
+# Corniche de l'abside, omise si la fenetre monte jusqu'a elle.
+let priseAbside = 0.05              # dans le mur de l'abside, plus que la fleche de ses facettes
+let aboutAnneau = 0.005             # des bouts d'une moulure de l'abside dans le mur est
+let zEgoutAbside = zAbside - rAbsideExt * pente - tuile
+let zTabletteAbside = zEgoutAbside - saillieTablette * pente - epTablette
+let cornicheAbside = zAppuiAbside + hFenetre + jeuDecor <= zTabletteAbside - hCorbeau
+let nCorbeauxAbside = max(1, round(3.14159265 * rAbsideExt / pasCorbeaux))
+
+# Pilastres et doubleaux : un ressaut, ou deux.
+let deuxRessauts = pilastre >= 0.4
+let saillieUn = if deuxRessauts then pilastre / 2 else pilastre
+let demiDeux = 0.6 * demiDoubleau
+
+# Sol releve de l'abside, du nu de son arc au fond ; marches devant lui, dans la nef.
+let priseSol = 0.05                  # dans les murs, plus que la fleche de leurs facettes
+let piedSol = 0.07                   # dans la dalle, hors du plan du pied des murs
+let nSol = 16                        # facettes d'un quart du bord courbe
+let xSol = xInt + 0.05
+let demiSol = rAbside + priseSol
+
+# Vantaux du portail, sous le linteau. Un vantail se decrit par s, compte de sa rive vers l'autre vantail, et par la
+# profondeur q, comptee du dehors de ses planches vers ses traverses ; trois poses le placent, autour
+# d'un gond d'axe a 0,02 m en deca du parement interieur et a 0,01 m du jour, dans le nu du jambage.
+let xDedans = -xInt                  # parement interieur, ou pivotent les vantaux
+let jeuVantail = 0.01                # entre un vantail et le jambage ou le linteau
+let largeurVantail = demiPortail - jeuVantail - 0.003
+let hVantail = zNaissance - jeuVantail
+let largeurPlanche = 0.2
+let nPlanches = max(2, round(largeurVantail / largeurPlanche))
+let epPlanche = 0.035
+let rainure = 0.012                  # devant la languette d'un joint, large de 0,002 m
+let epBois = 0.085                   # planche et traverse
+let hTraverse = 0.14
+let retraitTraverse = 0.03           # du bord du vantail au bout d'une traverse
+let zTraverseBasse = 0.2             # dans l'axe de la traverse, comme la suivante
+let zTraverseHaute = hVantail - 0.2
+let nTraverses = 1 + max(1, round(zTraverseHaute - zTraverseBasse))
+let zTraverse(k) = zTraverseBasse + (zTraverseHaute - zTraverseBasse) * k / (nTraverses - 1)
+let prisePiece = 0.003               # d'une traverse, d'une bande ou d'une barre dans ce qui la porte
+let hPenture = 0.05
+let epPenture = 0.008                # hors du bois
+let rOeil = 0.014
+let priseGond = 0.12                 # dans le jambage
+# Poses : rabattu contre le parement interieur, si le vantail peut y tourner ; sinon d'equerre, si rien ne l'arrete. Son coin le plus loin
+# du gond, avec `jeuDecor` de libre, decrit un cercle de rayon `rayonVantail`.
+let axeRabattu = 0.03                # de la rive au jour
+let axeDroit = 0.04                  # de la rive au parement interieur
+let yGond = demiPortail + 0.01
+let rayonVantail = norme(largeurVantail + 0.02 + jeuDecor, 0.099 + jeuDecor)
+let placeRabattu = yGond + rayonVantail <= yInt + arrondi
+let poseVantail = if vantaux == "non" then 0 else if vantaux == "fermes" then 1 else if placeRabattu then 2 else 3
+
+# Vitrages : un panneau par fenetre, au bout de la part droite de son epaisseur, et des barlotieres devant.
+let avecVitrages = vitrages == "oui"
+let epVerre = 0.01
+let priseVerre = 0.02                # dans les jambages et le cintre
+let priseBarre = 0.04
+let profondeurVerre(e) = tableau * e - 0.02
+let hBarre = 0.03
+let epBarre = 0.012
+let pasBarres = 0.5
+let nBarres = max(1, round(hFenetre / pasBarres) - 1)
+let panneauMax = 1                   # source [T] : au-dela, un montant de fer dans l'axe
+let facettesRond = 16                # d'un quart de cercle : anneaux et vitrage de l'oculus
+
+axiom Eglise
+
+Eglise --> {
+    Sol
+    Emmarchement
+    Niches("sud", -yNiche - prise)
+    Niches("nord", yNiche + prise)
+    MurSud
+    MurNord
+    Berceau
+    for k in 1 .. travees - 1 : Travure(axeDoubleau(k))
+    Facade
+    Decor
+    Chevet
+    Sanctuaire
+    Toit
+    Corniches
+    Contreforts
+    Bandeau(-1)
+    Bandeau(1)
+    Tympan
+    Vantaux
+    Vitrages
+}
+
+Sol --> roman.sol {
+    ouest = -xExt - margeBout m
+    est = xExt + margeBout m
+    demiLargeur = yExt + marge m
+    rayon = rAbsideExt + margeBout m
+    centre = xExt m
+    tourOuest = -xExt - margeBout m
+    demiTour = yExt + marge m
+    epaisseur = epSol m
+    segments = segments 1
+}
+
+# Le bord de la dalle est la derniere marche.
+Emmarchement : avecDecor --> for k in 1 .. nMarchesPortail - 1 : roman.assise("dallage") {
+    dessous = polygone u [-xExt - margeBout - k * giron, -xExt - margeBout - (k - 1) * giron, -xExt - margeBout - (k - 1) * giron, -xExt - margeBout - k * giron] h [-demiArc, -demiArc, demiArc, demiArc] m
+    dessus = polygone u [-xExt - margeBout - k * giron, -xExt - margeBout - (k - 1) * giron, -xExt - margeBout - (k - 1) * giron, -xExt - margeBout - k * giron] h [-demiArc, -demiArc, demiArc, demiArc] m
+    pied = -epSol m
+    tete = -k * hMarchePortail m
+}
+
+# Mur dedans, perce des niches, sous le lit de pose du berceau.
+Niches(cote: str, y: num) : avecNiches --> roman.mur(cote, "pierre_taillee") {
+    contour = polygone u [-xInt - 0.02, xInt + 0.02, xInt + 0.02, -xInt - 0.02] h [-ancrage, -ancrage, imposte, imposte] m
+    position = y m
+    epaisseur = niche + prise m
+    segments = segments 1
+    exterieur = 1 1
+    arcades = polygone u [each k in 0 .. travees - 1 : axe(k)] h [each k in 0 .. travees - 1 : -ancrage / 2] m
+    largeurArcade = largeurNiche m
+    hauteurArcade = imposteNiche + largeurNiche / 2 + ancrage / 2 m
+}
+
+MurSud --> roman.mur("sud", "pierre_taillee") {
+    contour = polygone u [-xInt, xInt, xInt, -xInt] h [0, 0, sousTuile(yExt), sousTuile(yExt)] m
+    contourInterieur = polygone u [-xInt, xInt, xInt, -xInt] h [0, 0, sousTuile(yNiche), sousTuile(yNiche)] m
+    position = -yExt m
+    epaisseur = murFond m
+    segments = segments 1
+    exterieur = 1 1
+    fenetres = polygone u [each k in 0 .. travees - 1 : axe(k)] h [each k in 0 .. travees - 1 : appui] m
+    largeurFenetre = fenetre m
+    hauteurFenetre = hFenetre m
+    ebrasement = ebrasement ratio
+    tableau = tableau ratio
+}
+
+MurNord --> roman.mur("nord", "pierre_taillee") {
+    contour = polygone u [-xInt, xInt, xInt, -xInt] h [0, 0, sousTuile(yExt), sousTuile(yExt)] m
+    contourInterieur = polygone u [-xInt, xInt, xInt, -xInt] h [0, 0, sousTuile(yNiche), sousTuile(yNiche)] m
+    position = yExt m
+    epaisseur = murFond m
+    segments = segments 1
+    exterieur = 1 1
+}
+
+# Voute et garni d'un seul tenant. Section : intrados du nord au sud, lit de pose sud, flanc dans le mur, dessous de la tuile du sud au
+# nord, flanc, lit de pose nord.
+let yFlanc = yNiche + prise
+let zFlanc = sousTuile(yFlanc) - prise
+Berceau --> roman.prisme("pierre_taillee") {
+    section = polygone u [each k in 0 .. n : yArc(rNef, tClef(rNef) * k / n), each k in 1 .. n : -yArc(rNef, tClef(rNef) * (n - k) / n), -yFlanc, -yFlanc, -yNiche, 0, yNiche, yFlanc, yFlanc] h [each k in 0 .. n : zArc(rNef, tClef(rNef) * k / n), each k in 1 .. n : zArc(rNef, tClef(rNef) * (n - k) / n), imposte, zFlanc, sousTuile(yNiche), zToit, sousTuile(yNiche), zFlanc, imposte] m
+    debut = -xInt - 0.03 m
+    fin = xInt + 0.03 m
+    deroule = 1 1
+}
+
+Travure(x: num) --> {
+    Rouleau(x, demiDoubleau, rNef - saillieUn, rNef + prise)
+    SecondRouleau(x)
+    Pilastre(x, -1)
+    Pilastre(x, 1)
+}
+
+SecondRouleau(x: num) : deuxRessauts --> Rouleau(x, demiDeux, rNef - pilastre, rNef - saillieUn + prise)
+
+# Doubleau de demi-largeur d, entre les rayons ra et rb.
+Rouleau(x: num, d: num, ra: num, rb: num) --> roman.prisme("pierre_taillee") {
+    section = polygone u [each k in 0 .. n : yArc(ra, tClef(ra) * k / n), each k in 1 .. n : -yArc(ra, tClef(ra) * (n - k) / n), each k in 0 .. n : -yArc(rb, tClef(rb) * k / n), each k in 1 .. n : yArc(rb, tClef(rb) * (n - k) / n)] h [each k in 0 .. n : zArc(ra, tClef(ra) * k / n), each k in 1 .. n : zArc(ra, tClef(ra) * (n - k) / n), each k in 0 .. n : zArc(rb, tClef(rb) * k / n), each k in 1 .. n : zArc(rb, tClef(rb) * (n - k) / n)] m
+    debut = x - d m
+    fin = x + d m
+    deroule = 1 1
+}
+
+Pilastre(x: num, c: num) --> {
+    Bloc(x - demiDoubleau, x + demiDoubleau, c, yInt - saillieUn, yInt, 0, imposte)
+    SecondPilastre(x, c)
+}
+
+SecondPilastre(x: num, c: num) : deuxRessauts --> Bloc(x - demiDeux, x + demiDeux, c, yInt - pilastre, yInt - saillieUn, 0, imposte)
+
+# Bloc entre les distances ya et yb de l'axe de la nef, du cote c.
+Bloc(xa: num, xb: num, c: num, ya: num, yb: num, za: num, zb: num) --> roman.boite("pierre_taillee") {
+    x0 = xa m
+    x1 = xb m
+    y0 = min(c * ya, c * yb) m
+    y1 = max(c * ya, c * yb) m
+    z0 = za m
+    z1 = zb m
+}
+
+# Facade de Saint-Gabriel : une couche avant, percee des deux arcs, devant celle qui porte la porte et l'oculus.
+Facade : avecDecor --> {
+    roman.mur("ouest", "pierre_taillee") {
+        contour = polygone u [-yExt, yExt, yExt, 0, -yExt] h [0, 0, zPignon - pente * yExt, zPignon, zPignon - pente * yExt] m
+        position = -xExt m
+        epaisseur = epAvant m
+        segments = segments 1
+        exterieur = 1 1
+        arcades = polygone u [0] h [zCorniche] m
+        largeurArcade = 2 * demiArc m
+        hauteurArcade = pliArc + hArcHaut m
+        ecartArcades = ecartHaut m
+        largeurPortail = 2 * demiArc m
+        hauteurPortail = zNaissanceArc + demiArc m
+        ressauts = 0 1
+        ressaut = 0.1 m
+    }
+    MurPorte
+}
+
+Facade --> MurPorte
+
+MurPorte --> roman.mur("ouest", "pierre_taillee") {
+    contour = polygone u [-yExt, yExt, yExt, 0, -yExt] h [0, 0, zPignon - pente * yExt, zPignon, zPignon - pente * yExt] m
+    position = xPorte m
+    epaisseur = epPorte m
+    segments = segments 1
+    exterieur = 1 1
+    oculus = polygone u [0] h [zOculus] m
+    rayonOculus = rOculus m
+    largeurPortail = 2 * demiPortail m
+    hauteurPortail = hPortail m
+    ressauts = 0 1
+    ressaut = 0.1 m
+}
+
+Decor : avecDecor --> {
+    roman.moulure("ouest", "pierre_taillee") {
+        position = -xExt m
+        section = polygone u [0, 0.08, 0.28, 0.28, 0] h [zCorniche - 0.4, zCorniche - 0.4, zCorniche - 0.17, zCorniche - 0.03, zCorniche] m
+        debut = -yExt m
+        fin = yExt m
+    }
+    Anneau(rOculus + 0.1 * (rAnneaux - rOculus), rOculus + 0.55 * (rAnneaux - rOculus), 0.07)
+    Anneau(rOculus + 0.55 * (rAnneaux - rOculus), rAnneaux, 0.14)
+    Colonne(-1)
+    Colonne(1)
+    Bloc(avantFrise, xPorte, 1, -yColonne - demiDe, yColonne + demiDe, hColonne, hColonne + hEntablement - hTable)
+    Bloc(avantFrise - bord, xPorte, 1, -demiFronton, demiFronton, hColonne + hEntablement - hTable, hColonne + hEntablement)
+    Fronton
+}
+
+# Anneau plat de l'oculus, en deux moities jointes dans son plan horizontal.
+Anneau(ra: num, rb: num, s: num) --> DemiAnneau(ra, rb, s, 1) DemiAnneau(ra, rb, s, -1)
+
+DemiAnneau(ra: num, rb: num, s: num, c: num) --> roman.arcature("ouest", "pierre_taillee") {
+    position = xPorte m
+    contour = polygone u [each j in 0 .. facettesRond : ra * cs(j / facettesRond), each j in 1 .. facettesRond : -ra * cs(1 - j / facettesRond), each j in 0 .. facettesRond : -rb * cs(j / facettesRond), each j in 1 .. facettesRond : rb * cs(1 - j / facettesRond)] h [each j in 0 .. facettesRond : zOculus + c * ra * sn(j / facettesRond), each j in 1 .. facettesRond : zOculus + c * ra * sn(1 - j / facettesRond), each j in 0 .. facettesRond : zOculus + c * rb * sn(j / facettesRond), each j in 1 .. facettesRond : zOculus + c * rb * sn(1 - j / facettesRond)] m
+    saillie = s m
+}
+
+# Colonne lisse devant le mur de la porte : socle, base, fut, chapiteau sous la frise.
+Colonne(c: num) --> {
+    Bloc(xColonne - demiDe, xColonne + demiDe, c, yColonne - demiDe, yColonne + demiDe, 0, hSocle)
+    roman.tournee("pierre_taillee") {
+        section = polygone u [0, 1.24 * rFut, 1.28 * rFut, 1.24 * rFut, 1.1 * rFut, 1.1 * rFut, 1.18 * rFut, 1.1 * rFut, 0] h [hSocle, hSocle, hSocle + 0.2 * hBase, hSocle + 0.4 * hBase, hSocle + 0.48 * hBase, hSocle + 0.68 * hBase, hSocle + 0.82 * hBase, hSocle + hBase, hSocle + hBase] m
+        x = xColonne m
+        y = c * yColonne m
+        segments = segments 1
+    }
+    roman.tournee("pierre_taillee") {
+        section = polygone u [0, rFut, rFut, 0] h [hSocle + hBase, hSocle + hBase, hColonne - hChapiteau - hDe, hColonne - hChapiteau - hDe] m
+        x = xColonne m
+        y = c * yColonne m
+        segments = segments 1
+    }
+    roman.chapiteau("pierre_taillee") {
+        x = xColonne m
+        y = c * yColonne m
+        astragale = polygone u [1.02 * rFut, 1.13 * rFut, 1.13 * rFut, 1.01 * rFut] h [hColonne - hChapiteau - hDe, hColonne - hChapiteau - hDe + 0.05 * diametre, hColonne - hChapiteau - hDe + 0.12 * diametre, hColonne - hChapiteau - hDe + 0.17 * diametre] m
+        demiCote = demiDe m
+        de = hColonne - hDe m
+        tete = hColonne m
+        segments = segments 1
+    }
+}
+
+# Rampants en debord sur un champ.
+Fronton --> {
+    roman.prisme("pierre_taillee") {
+        section = polygone u [-demiFronton, 0, demiFronton, demiFronton - bande, 0, bande - demiFronton] h [hColonne + hEntablement, hColonne + hEntablement + demiFronton * tan40, hColonne + hEntablement, hColonne + hEntablement, hColonne + hEntablement + (demiFronton - bande) * tan40, hColonne + hEntablement] m
+        debut = avantFrise - bord m
+        fin = xPorte m
+    }
+    roman.prisme("pierre_taillee") {
+        section = polygone u [bande - demiFronton, demiFronton - bande, 0] h [hColonne + hEntablement, hColonne + hEntablement, hColonne + hEntablement + (demiFronton - bande) * tan40] m
+        debut = avantFrise + bord m
+        fin = xPorte m
+    }
+}
+
+# L'arc du mur est a le diametre et la naissance de l'abside, dont il fait la partie droite.
+Chevet --> {
+    roman.mur("est", "pierre_taillee") {
+        contour = polygone u [-yExt, yExt, yExt, 0, -yExt] h [0, 0, sousTuile(yExt), zToit, sousTuile(yExt)] m
+        position = xExt m
+        epaisseur = murBout m
+        segments = segments 1
+        exterieur = 1 1
+        largeurPortail = abside m
+        hauteurPortail = hauteurAbside + rAbside m
+        ressauts = 0 1
+        ressaut = 0.1 m
+    }
+    roman.abside {
+        rayon = rAbside m
+        epaisseur = murAbside m
+        hauteur = hauteurAbside m
+        centre = xExt m
+        fenetres = 1 1
+        pas = 90 deg
+        appui = zAppuiAbside m
+        largeurFenetre = fenetre m
+        hauteurFenetre = hFenetre m
+        ebrasement = ebrasement ratio
+        tableau = tableau ratio
+        segments = segments 1
+        exterieur = 1 1
+    }
+    roman.couronnement {
+        rayon = rAbside m
+        epaisseur = murAbside m
+        naissance = hauteurAbside m
+        sommet = zAbside m
+        pente = pente ratio
+        debord = debordAbside m
+        tuile = tuile m
+        centre = xExt m
+        segments = segments 1
+        exterieur = 1 1
+    }
+}
+
+# Aucune face n'est dans le plan d'une autre.
+Sanctuaire : marches > 0 --> {
+    for k in 1 .. marches - 1 : Marche(k)
+    roman.assise("dallage") {
+        dessous = polygone u [xSol, each k in 0 .. nSol : xExt + demiSol * sn(k / nSol), each k in 1 .. nSol : xExt + demiSol * sn(1 - k / nSol), xSol] h [-demiSol, each k in 0 .. nSol : -demiSol * cs(k / nSol), each k in 1 .. nSol : demiSol * cs(1 - k / nSol), demiSol] m
+        dessus = polygone u [xSol, each k in 0 .. nSol : xExt + demiSol * sn(k / nSol), each k in 1 .. nSol : xExt + demiSol * sn(1 - k / nSol), xSol] h [-demiSol, each k in 0 .. nSol : -demiSol * cs(k / nSol), each k in 1 .. nSol : demiSol * cs(1 - k / nSol), demiSol] m
+        pied = -piedSol m
+        tete = hSol m
+    }
+}
+
+# Marche k, de l'ouest : son bout est est dans la suivante ou dans le sol.
+let demiMarche(k) = demiSol + 0.003 * (marches - k)
+Marche(k: num) --> roman.assise("dallage") {
+    dessous = polygone u [xSol - (marches - k) * giron, xSol - (marches - k - 1) * giron + priseSol, xSol - (marches - k - 1) * giron + priseSol, xSol - (marches - k) * giron] h [-demiMarche(k), -demiMarche(k), demiMarche(k), demiMarche(k)] m
+    dessus = polygone u [xSol - (marches - k) * giron, xSol - (marches - k - 1) * giron + priseSol, xSol - (marches - k - 1) * giron + priseSol, xSol - (marches - k) * giron] h [-demiMarche(k), -demiMarche(k), demiMarche(k), demiMarche(k)] m
+    pied = -piedSol - 0.003 * (marches - k) m
+    tete = k * hMarche m
+}
+
+# Le toit s'arrete contre le pignon ouest ; crete de pierre.
+Toit --> {
+    roman.prisme("tuile") {
+        section = polygone u [-yExt - avantToit, 0, yExt + avantToit, yExt + avantToit, 0, -yExt - avantToit] h [sousTuile(yExt + avantToit), zToit, sousTuile(yExt + avantToit), sousTuile(yExt + avantToit) + tuile, faite, sousTuile(yExt + avantToit) + tuile] m
+        debut = -xInt m
+        fin = xExt + rive m
+    }
+    roman.prisme("pierre_taillee") {
+        section = polygone u [-0.15, 0.15, 0.1, -0.1] h [faite - 0.15, faite - 0.15, faite + 0.2, faite + 0.2] m
+        debut = -xInt - 0.02 m
+        fin = xExt + rive + 0.02 m
+    }
+}
+
+Corniches --> {
+    Corniche("sud", -yExt)
+    Corniche("nord", yExt)
+    CornicheAbside
+}
+
+Corniche(cote: str, y: num) --> {
+    roman.moulure(cote, "pierre_taillee") {
+        position = y m
+        section = polygone u [0, saillieTablette, saillieTablette, 0] h [zTablette, zTablette, zTablette + epTablette, sousTuile(yExt)] m
+        debut = -xInt m
+        fin = xExt m
+    }
+    for k in 0 .. travees - 1 : CorbeauxTravee(cote, y, k)
+}
+
+CorbeauxTravee(cote: str, y: num, k: num) --> for i in 0 .. nCorbeaux(k) - 1 : roman.moulure(cote, "pierre_taillee") {
+    position = y m
+    section = polygone u [0, saillieCorbeau, saillieCorbeau, 0.3 * saillieCorbeau, 0] h [zTablette, zTablette, zTablette - 0.35 * hCorbeau, zTablette - hCorbeau, zTablette - hCorbeau] m
+    debut = xCorbeau(k, i) - demiCorbeau m
+    fin = xCorbeau(k, i) + demiCorbeau m
+}
+
+CornicheAbside : cornicheAbside --> {
+    roman.anneau("pierre_taillee") {
+        section = polygone u [rAbsideExt - priseAbside, rAbsideExt + saillieTablette, rAbsideExt + saillieTablette, rAbsideExt, rAbsideExt - priseAbside] h [zTabletteAbside, zTabletteAbside, zTabletteAbside + epTablette, zEgoutAbside, zEgoutAbside] m
+        centre = xExt - aboutAnneau m
+        segments = segments 1
+    }
+    for i in 0 .. nCorbeauxAbside - 1 : roman.corbeau("pierre_taillee") {
+        section = polygone u [rAbsideExt - priseAbside, rAbsideExt + saillieCorbeau, rAbsideExt + saillieCorbeau, rAbsideExt + 0.3 * saillieCorbeau, rAbsideExt - priseAbside] h [zTabletteAbside, zTabletteAbside, zTabletteAbside - 0.35 * hCorbeau, zTabletteAbside - hCorbeau, zTabletteAbside - hCorbeau] m
+        centre = xExt m
+        azimut = (i + 0.5) * 180 / nCorbeauxAbside - 90 deg
+        largeur = 2 * demiCorbeau m
+    }
+}
+
+# Au droit des doubleaux et des murs de bout.
+Contreforts : contrefort > 0 --> {
+    PaireContreforts(-xExt + largeurContrefort / 2)
+    for k in 1 .. travees - 1 : PaireContreforts(axeDoubleau(k))
+    PaireContreforts(xExt - largeurContrefort / 2)
+}
+
+PaireContreforts(x: num) --> Contrefort("sud", -1, x) Contrefort("nord", 1, x)
+
+Contrefort(cote: str, c: num, x: num) --> {
+    Bloc(x - largeurContrefort / 2, x + largeurContrefort / 2, c, yExt, yExt + contrefort, 0, zRetraite)
+    Bloc(x - largeurContrefort / 2, x + largeurContrefort / 2, c, yExt, yExt + saillieHaute, zRetraite, zGlacis)
+    roman.moulure(cote, "pierre_taillee") {
+        position = c * yExt m
+        section = polygone u [0, saillieHaute, 0] h [zGlacis, zGlacis, zContrefort] m
+        debut = x - largeurContrefort / 2 m
+        fin = x + largeurContrefort / 2 m
+    }
+}
+
+# Bandeau d'imposte du cote c, d'un bout a l'autre de la nef, ressauts des pilastres compris.
+Bandeau(c: num) --> {
+    for k in 0 .. travees - 1 : Quart(if c > 0 then "sud" else "nord", c * yInt, if k == 0 then -xInt else axeDoubleau(k) + demiDoubleau, if k == travees - 1 then xInt else axeDoubleau(k + 1) - demiDoubleau, if k == 0 then 0 else -1, if k == travees - 1 then 0 else -1)
+    for k in 1 .. travees - 1 : BandeauPilastre(c, axeDoubleau(k))
+}
+
+BandeauPilastre(c: num, x: num) --> {
+    Retours(c, x, demiDoubleau, yInt - saillieUn, yInt)
+    BandeauFace(c, x)
+}
+
+BandeauFace(c: num, x: num) : deuxRessauts --> {
+    Quart(if c > 0 then "sud" else "nord", c * (yInt - saillieUn), x - demiDoubleau, x - demiDeux, 1, -1)
+    Quart(if c > 0 then "sud" else "nord", c * (yInt - saillieUn), x + demiDeux, x + demiDoubleau, -1, 1)
+    Retours(c, x, demiDeux, yInt - pilastre, yInt - saillieUn)
+    Quart(if c > 0 then "sud" else "nord", c * (yInt - pilastre), x - demiDeux, x + demiDeux, 1, 1)
+}
+
+BandeauFace(c: num, x: num) --> Quart(if c > 0 then "sud" else "nord", c * (yInt - saillieUn), x - demiDoubleau, x + demiDoubleau, 1, 1)
+
+# Sur les deux flancs d'un ressaut de demi-largeur d, de ya, son front, a yb.
+Retours(c: num, x: num, d: num, ya: num, yb: num) --> {
+    Quart("ouest", x - d, min(c * ya, c * yb), max(c * ya, c * yb), c, -c)
+    Quart("est", x + d, min(c * ya, c * yb), max(c * ya, c * yb), c, -c)
+}
+
+# Quart de rond sous un listel.
+Quart(face: str, position: num, debut: num, fin: num, oa: num, ob: num) --> roman.moulure(face, "pierre_taillee") {
+    position = position m
+    section = polygone u [0, 0.02, 0.07, 0.1066, 0.12, 0.12, 0] h [imposte - hBandeau, imposte - hBandeau, imposte - 0.2272, imposte - 0.165, imposte - 0.08, imposte, imposte] m
+    debut = debut m
+    fin = fin m
+    ongletDebut = oa 1
+    ongletFin = ob 1
+}
+
+Tympan --> {
+    roman.linteau("ouest", "pierre_taillee") {
+        position = xPorte m
+        axe = 0 m
+        naissance = zNaissance m
+        rayon = demiPortail m
+        milieu = hLinteau m
+        about = aboutLinteau m
+        encastrement = priseLinteau m
+        profondeur = retraitLinteau m
+        epaisseur = epLinteau m
+    }
+    roman.tympan("ouest", "pierre_taillee") {
+        position = xPorte m
+        axe = 0 m
+        naissance = zNaissance m
+        rayon = demiPortail m
+        milieu = hLinteau m
+        about = aboutLinteau m
+        encastrement = priseTympan m
+        profondeur = retraitLinteau + retraitTympan m
+        epaisseur = epTympan m
+        segments = segments 1
+    }
+}
+
+# Vantaux, du sud au nord.
+Vantaux : poseVantail == 1 --> {
+    Vantail("ouest", xDedans + 0.006 - epBois, -(demiPortail - jeuVantail), 1)
+    Vantail("ouest", xDedans + 0.006 - epBois, demiPortail - jeuVantail, -1)
+    Gonds
+}
+
+Vantaux : poseVantail == 2 --> {
+    Vantail("est", xDedans + 0.034 + epBois, -(demiPortail + axeRabattu), -1)
+    Vantail("est", xDedans + 0.034 + epBois, demiPortail + axeRabattu, 1)
+    Gonds
+}
+
+Vantaux : poseVantail == 3 --> {
+    Vantail("nord", epBois + 0.004 - demiPortail, xDedans + axeDroit, 1)
+    Vantail("sud", demiPortail - 0.004 - epBois, xDedans + axeDroit, 1)
+    Gonds
+}
+
+# Vantail vu sur `face`, planches a `position` : le point s est a u0 + g s le long du mur.
+Vantail(face: str, position: num, u0: num, g: num) --> {
+    for i in 0 .. nPlanches - 1 : Bois(face, position, u0, g, i * largeurVantail / nPlanches + 0.001, (i + 1) * largeurVantail / nPlanches - 0.001, 0.015, hVantail, 0, epPlanche, 1)
+    for i in 1 .. nPlanches - 1 : Languette(face, position, u0, g, i * largeurVantail / nPlanches)
+    for k in 0 .. nTraverses - 1 : Traverse(face, position, u0, g, zTraverse(k))
+    Penture(face, position, u0, g, zTraverseBasse)
+    Penture(face, position, u0, g, zTraverseHaute)
+}
+
+# Ferme le joint de deux planches, prise de 0,003 m dans l'une et l'autre, au fond d'une rainure.
+Languette(face: str, position: num, u0: num, g: num, s: num) --> Bois(face, position, u0, g, s - 0.001 - prisePiece, s + 0.001 + prisePiece, 0.015 + prisePiece, hVantail - prisePiece, rainure, epPlanche - 0.005, 1)
+
+Traverse(face: str, position: num, u0: num, g: num, z: num) --> Bois(face, position, u0, g, retraitTraverse, largeurVantail - retraitTraverse, z - hTraverse / 2, z + hTraverse / 2, epPlanche - prisePiece, epBois, 0)
+
+# De s0 a s1, de q0 a q1.
+Bois(face: str, position: num, u0: num, g: num, s0: num, s1: num, z0: num, z1: num, q0: num, q1: num, debout: num) --> roman.panneau(face, "bois") {
+    position = position m
+    u0 = min(u0 + g * s0, u0 + g * s1) m
+    u1 = max(u0 + g * s0, u0 + g * s1) m
+    pied = z0 m
+    tete = z1 m
+    profondeur = q0 m
+    epaisseur = q1 - q0 m
+    debout = debout 1
+}
+
+# Bande de fer sur les planches, bande sur la traverse, qui mene a l'oeil, dans l'axe du gond.
+Penture(face: str, position: num, u0: num, g: num, z: num) --> {
+    Fer(face, position, u0 + g * 0.005, u0 + g * 0.8 * largeurVantail, z - hPenture / 2, z + hPenture / 2, -epPenture, prisePiece)
+    Fer(face, position, u0 - g * 0.02, u0 + g * 0.7 * largeurVantail, z - hPenture / 2, z + hPenture / 2, epBois - prisePiece, epBois + 0.012)
+}
+
+Fer(face: str, position: num, ua: num, ub: num, z0: num, z1: num, p0: num, p1: num) --> roman.panneau(face, "fer") {
+    position = position m
+    u0 = min(ua, ub) m
+    u1 = max(ua, ub) m
+    pied = z0 m
+    tete = z1 m
+    profondeur = p0 m
+    epaisseur = p1 - p0 m
+}
+
+# OEil d'une penture, et gond scelle dans le jambage, dessous ; les memes pour les trois poses.
+Gonds --> {
+    PaireGonds(zTraverseBasse)
+    PaireGonds(zTraverseHaute)
+}
+
+PaireGonds(z: num) --> Gond(-1, z) Gond(1, z)
+
+Gond(c: num, z: num) --> {
+    roman.tournee("fer") {
+        section = polygone u [0, rOeil, rOeil, 0] h [z - 0.045, z - 0.045, z + 0.045, z + 0.045] m
+        x = xDedans + 0.02 m
+        y = c * (demiPortail + 0.01) m
+        segments = 16 1
+    }
+    Fer("ouest", xDedans, c * (demiPortail + 0.002), c * (demiPortail + 0.018), z - 0.075, z - 0.04, -priseGond, 0.032)
+}
+
+Vitrages : avecVitrages --> {
+    for k in 0 .. travees - 1 : Vitrage(axe(k))
+    roman.arcature("ouest", "verre") {
+        position = xPorte + epPorte / 2 m
+        contour = polygone u [each j in 0 .. facettesRond - 1 : (rOculus + priseVerre) * cs(j / facettesRond), each j in 0 .. facettesRond - 1 : -(rOculus + priseVerre) * sn(j / facettesRond), each j in 0 .. facettesRond - 1 : -(rOculus + priseVerre) * cs(j / facettesRond), each j in 0 .. facettesRond - 1 : (rOculus + priseVerre) * sn(j / facettesRond)] h [each j in 0 .. facettesRond - 1 : zOculus + (rOculus + priseVerre) * sn(j / facettesRond), each j in 0 .. facettesRond - 1 : zOculus + (rOculus + priseVerre) * cs(j / facettesRond), each j in 0 .. facettesRond - 1 : zOculus - (rOculus + priseVerre) * sn(j / facettesRond), each j in 0 .. facettesRond - 1 : zOculus - (rOculus + priseVerre) * cs(j / facettesRond)] m
+        saillie = epVerre m
+    }
+    VitrageAbside
+}
+
+Vitrage(u: num) --> {
+    roman.panneau("sud", "verre") {
+        position = -yExt m
+        u0 = u - demiJour - priseVerre m
+        u1 = u + demiJour + priseVerre m
+        pied = appui - priseVerre m
+        tete = appui + hFenetre + priseVerre m
+        profondeur = profondeurVerre(murFond) m
+        epaisseur = epVerre m
+        axe = u m
+        naissance = imposteNiche m
+        rayon = demiJour + priseVerre m
+        segments = segments 1
+    }
+    for k in 1 .. nBarres : roman.panneau("sud", "fer") {
+        position = -yExt m
+        u0 = u - demiJour - priseBarre m
+        u1 = u + demiJour + priseBarre m
+        pied = appui + hFenetre * k / (nBarres + 1) - hBarre / 2 m
+        tete = appui + hFenetre * k / (nBarres + 1) + hBarre / 2 m
+        profondeur = profondeurVerre(murFond) - epBarre m
+        epaisseur = epBarre + prisePiece m
+        axe = u m
+        naissance = imposteNiche m
+        rayon = demiJour + priseBarre m
+        segments = segments 1
+    }
+    Montant(u)
+}
+
+# Sa face avant et son dos ne sont pas dans les plans de ceux des barlotieres qu'il croise.
+Montant(u: num) : fenetre > panneauMax --> Fer("sud", -yExt, u - hBarre / 2, u + hBarre / 2, appui - priseBarre, appui + hFenetre + priseBarre, profondeurVerre(murFond) - epBarre + 0.003, profondeurVerre(murFond) + prisePiece / 2)
+
+# Le meme, plan, dans la fenetre de l'abside.
+VitrageAbside --> {
+    roman.panneau("abside", "verre") {
+        position = rAbsideExt m
+        u0 = -demiJour - priseVerre m
+        u1 = demiJour + priseVerre m
+        pied = zAppuiAbside - priseVerre m
+        tete = zAppuiAbside + hFenetre + priseVerre m
+        profondeur = profondeurVerre(murAbside) m
+        epaisseur = epVerre m
+        axe = 0 m
+        naissance = zAppuiAbside + hFenetre - demiJour m
+        rayon = demiJour + priseVerre m
+        segments = segments 1
+        centre = xExt m
+        azimut = 0 deg
+    }
+    for k in 1 .. nBarres : roman.panneau("abside", "fer") {
+        position = rAbsideExt m
+        u0 = -demiJour - priseBarre m
+        u1 = demiJour + priseBarre m
+        pied = zAppuiAbside + hFenetre * k / (nBarres + 1) - hBarre / 2 m
+        tete = zAppuiAbside + hFenetre * k / (nBarres + 1) + hBarre / 2 m
+        profondeur = profondeurVerre(murAbside) - epBarre m
+        epaisseur = epBarre + prisePiece m
+        axe = 0 m
+        naissance = zAppuiAbside + hFenetre - demiJour m
+        rayon = demiJour + priseBarre m
+        segments = segments 1
+        centre = xExt m
+        azimut = 0 deg
+    }
+    MontantAbside
+}
+
+MontantAbside : fenetre > panneauMax --> roman.panneau("abside", "fer") {
+    position = rAbsideExt m
+    u0 = -hBarre / 2 m
+    u1 = hBarre / 2 m
+    pied = zAppuiAbside - priseBarre m
+    tete = zAppuiAbside + hFenetre + priseBarre m
+    profondeur = profondeurVerre(murAbside) - epBarre + 0.003 m
+    epaisseur = epBarre - prisePiece / 2 m
+    centre = xExt m
+    azimut = 0 deg
+}

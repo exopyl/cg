@@ -1,7 +1,7 @@
 #pragma once
 
 // ============================================================================
-//  Supports gothiques : pile cantonnee, colonnette, table
+//  Supports gothiques : pile cantonnee ou ronde, colonnette, table
 // ============================================================================
 //
 // Longueurs en metres, Z vertical, calcul en double. Chaque piece est un volume ferme,
@@ -49,6 +49,7 @@ struct PierSettings
 	double base = 0.0, spread = 0.0;                    // dessus du pied des futs ; leur debord
 	double bell = 0.0, abacus = 0.0, springing = 0.0;   // bas de la corbeille, bas et dessus du tailloir
 	double abacusHalf = 0.0, chamfer = 0.0;             // demi-cote du tailloir ; biseau, a 45 degres
+	int    columns = 4;                                 // 4 ; 1 ou -1 : une seule, vers +Y ou vers -Y ; 0 : aucune, et `column` ne sert pas
 };
 
 // Base, noyau, colonnes, tailloir, dans cet ordre.

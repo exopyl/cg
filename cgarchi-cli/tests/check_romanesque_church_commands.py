@@ -4,7 +4,7 @@
     python cgarchi-cli/tests/check_romanesque_church_commands.py <cgarchi-cli> [--timeout <s>]
 
 `grammar romanesque-church/v2 --glb` rend `ok` pour les trois clochers, avec le
-nombre de pieces et de faces des defauts, et un GLB d'une primitive par matiere,
+nombre de pieces et de faces des defauts, pour chaque detail du Beauvaisis change seul, et un GLB d'une primitive par matiere,
 materiaux nommes ; `materiaux=non` rend le modele uni, d'une seule primitive ; `materiaux=textures`, les memes faces
 avec des UV et un PNG par matiere qui a une image ; `faitieres=non` retire les tuiles faitieres et d'aretier ; `corniche=non`, `bandeaux=non`, `encadrements=non`, `chaines=non`,
 `colonnettes=non` et `tympan=non` retirent le decor, chacun le sien ; `vantaux=non`, `vitrages=non` et `cloches=non`, leurs
@@ -30,32 +30,38 @@ import zipfile
 
 GRAMMAR = "romanesque-church/v2"
 # clocher -> (pieces, faces) aux defauts (romanesque_church_implementation.md, par. 2).
-DEFAULTS = {"mur": (670, 26030), "tour": (852, 30262), "aucun": (538, 21456)}
+DEFAULTS = {"mur": (738, 26168), "tour": (887, 29374), "aucun": (606, 21594)}
+# Le meme, sans les details du Beauvaisis : (pieces, faces), pour tous les comptes qui suivent, hors PLAIN et VARIANTS.
+ROUND = ("chevet=rond", "fleche=pavillon", "contrefortsAngle=non", "marches=0", "tympan=nu", "corniche=modillons")
+ROUNDED = {"mur": (670, 26038), "tour": (852, 30270), "aucun": (538, 21464)}
+# Un detail a la fois : reglages -> (pieces, faces).
+VARIANTS = {("chevet=rond",): (696, 29074), ("corniche=modillons",): (712, 22200), ("marches=0",): (736, 26128), ("contrefortsAngle=non",): (736, 26144), ("tympan=nu",): (736, 26136),
+            ("pignonPortail=oui",): (739, 26388), ("clocher=tour", "fleche=batiere"): (894, 29810), ("clocher=tour", "fleche=pavillon"): (920, 30400)}
 # De meme, sans tuiles faitieres, comme tous les comptes qui suivent, hors PLAIN.
-NO_RIDGES = {"mur": (646, 24590), "tour": (796, 27858), "aucun": (515, 20076)}
+NO_RIDGES = {"mur": (646, 24598), "tour": (796, 27866), "aucun": (515, 20084)}
 # clocher -> (pieces, faces) sans vantaux, sans vitrages, sans cloches, sans aucun des trois.
-NO_DOORS = {"mur": (610, 23950), "tour": (760, 27218), "aucun": (479, 19436)}
-NO_GLAZING = {"mur": (622, 23198), "tour": (772, 26466), "aucun": (491, 18684)}
-NO_BELLS = {"mur": (640, 22390), "tour": (758, 25274), "aucun": (515, 20076)}
-UNFURNISHED = {"mur": (580, 20358), "tour": (698, 23242), "aucun": (455, 18044)}
+NO_DOORS = {"mur": (610, 23958), "tour": (760, 27226), "aucun": (479, 19444)}
+NO_GLAZING = {"mur": (622, 23206), "tour": (772, 26474), "aucun": (491, 18692)}
+NO_BELLS = {"mur": (640, 22398), "tour": (758, 25282), "aucun": (515, 20084)}
+UNFURNISHED = {"mur": (580, 20366), "tour": (698, 23250), "aucun": (455, 18052)}
 NO_FITTINGS = ("vantaux=non", "vitrages=non", "cloches=non")
 # De meme, sans vantaux, vitrages ni cloches :
 # clocher -> (pieces, faces) sans l'un des six decors, sans la pierre des baies et des angles, sans le portail, sans aucun. Sans clocher,
 # un contrefort est a chaque angle : aucune chaine.
 NO_CORNICES = {"mur": (519, 18944), "tour": (635, 21772), "aucun": (392, 16574)}
-NO_COURSES = {"mur": (544, 19484), "tour": (656, 22264), "aucun": (419, 17138)}
-NO_SURROUNDS = {"mur": (262, 15198), "tour": (306, 16922), "aucun": (227, 14300)}
-NO_QUOINS = {"mur": (552, 19798), "tour": (630, 21882), "aucun": (455, 18044)}
-NO_COLUMNS = {"mur": (560, 16546), "tour": (678, 19430), "aucun": (435, 14232)}
-NO_TYMPANUM = {"mur": (578, 20258), "tour": (696, 23142), "aucun": (453, 17944)}
-NO_DRESSINGS = {"mur": (234, 14638), "tour": (238, 15562), "aucun": (227, 14300)}
-NO_PORTAL = {"mur": (558, 16446), "tour": (676, 19330), "aucun": (433, 14132)}
+NO_COURSES = {"mur": (544, 19492), "tour": (656, 22272), "aucun": (419, 17146)}
+NO_SURROUNDS = {"mur": (262, 15206), "tour": (306, 16930), "aucun": (227, 14308)}
+NO_QUOINS = {"mur": (552, 19806), "tour": (630, 21890), "aucun": (455, 18052)}
+NO_COLUMNS = {"mur": (560, 16554), "tour": (678, 19438), "aucun": (435, 14240)}
+NO_TYMPANUM = {"mur": (578, 20266), "tour": (696, 23150), "aucun": (453, 17952)}
+NO_DRESSINGS = {"mur": (234, 14646), "tour": (238, 15570), "aucun": (227, 14308)}
+NO_PORTAL = {"mur": (558, 16454), "tour": (676, 19338), "aucun": (433, 14140)}
 UNDECORATED = {"mur": (107, 8278), "tour": (111, 9202), "aucun": (106, 8012)}
 NO_DECOR = ("corniche=non", "bandeaux=non", "encadrements=non", "chaines=non", "colonnettes=non", "tympan=non")
 # clocher -> (pieces, faces) sans decor ni charpente.
 BARE = {"mur": (19, 7222), "tour": (23, 8146), "aucun": (18, 6956)}
 # faces sans materiaux.
-PLAIN = {"mur": 25922, "tour": 30160, "aucun": 21354}
+PLAIN = {"mur": 26060, "tour": 29272, "aucun": 21492}
 MATTERS = ["bois", "dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
 
 
@@ -66,9 +72,16 @@ def matters(params: tuple[str, ...]) -> list[str]:
 
 
 # parametres refuses -> sujet.
-REFUSALS = {("abside=6",): "abside", ("travees=10", "fenetre=1"): "fenetre", ("portail=4",): "portail",
+REFUSALS = {("abside=6",): "abside", ("hauteurAbside=6",): "hauteurAbside", ("pignonPortail=oui", "ressauts=3", "portail=1.2"): "pignonPortail",
+            ("marches=2", "hauteurAbside=2.2", "fenetresAbside=0"): "marches", ("travees=10", "fenetre=1"): "fenetre", ("portail=4",): "portail",
             ("largeur=3", "epaisseur=0.5", "hauteur=3", "pente=0.2", "ressauts=0", "fenetreFacade=non", "abside=2",
              "hauteurAbside=1.5", "fenetresAbside=0", "appui=1", "portail=1.5"): "portail"}
+
+
+def rounded(params: tuple[str, ...]) -> tuple[str, ...]:
+    """`params`, et les valeurs de ROUND des reglages qu'il ne nomme pas."""
+    named = {p.split("=")[0] for p in params}
+    return params + tuple(p for p in ROUND if p.split("=")[0] not in named)
 
 
 def run(exe: str, timeout: float, glb: str, params: tuple[str, ...]) -> tuple[int, dict]:
@@ -161,8 +174,8 @@ def check_print(exe: str, args: argparse.Namespace, out: str, check) -> None:
     report = j.get("print_relief", {})
     faces, size = stl_size(stl)
     check("%s --print-relief tuiles : %s triangles de tuiles, STL au 1/100 en mm" % (GRAMMAR, report.get("triangles")),
-          code == 0 and report.get("panels") == 52 and faces == j.get("faces") == DEFAULTS["mur"][1] + report.get("triangles", 0)
-          and 199.0 < size[0] < 201.5 and 114.0 < size[2] < 118.0, "code %s, %s, %s" % (code, j, size))
+          code == 0 and report.get("panels") == 6 and faces == j.get("faces") == DEFAULTS["mur"][1] + report.get("triangles", 0)
+          and 221.0 < size[0] < 223.0 and 114.0 < size[2] < 118.0, "code %s, %s, %s" % (code, j, size))
     for kind in ("pierres", "tout"):
         code, j = command(exe, args.timeout, "--stl", stl, "--print-relief", kind)
         both = j.get("print_relief", {})
@@ -170,12 +183,12 @@ def check_print(exe: str, args: argparse.Namespace, out: str, check) -> None:
         tiles = report.get("triangles", 0) if kind == "tout" else 0
         faces, size = stl_size(stl)
         check("%s --print-relief %s : %s pierres" % (GRAMMAR, kind, stones.get("stones")),
-              code == 0 and both.get("kind") == kind and both.get("triangles", 0) == tiles and stones.get("panels") == 20
+              code == 0 and both.get("kind") == kind and both.get("triangles", 0) == tiles and stones.get("panels") == 27
               and faces == DEFAULTS["mur"][1] + tiles + stones.get("triangles", 0) and 80000 < stones.get("triangles", 0) < 120000
-              and 199.0 < size[0] < 201.5, "code %s, %s, %s" % (code, both, size))
+              and 221.0 < size[0] < 223.0, "code %s, %s, %s" % (code, both, size))
     code, j = command(exe, args.timeout, "--stl", smooth, "--print-scale", "50")
     faces, size = stl_size(smooth)
-    check("%s --stl sans --glb, au 1/50" % GRAMMAR, code == 0 and "print_relief" not in j and faces == DEFAULTS["mur"][1] and 398.0 < size[0] < 400.0,
+    check("%s --stl sans --glb, au 1/50" % GRAMMAR, code == 0 and "print_relief" not in j and faces == DEFAULTS["mur"][1] and 443.0 < size[0] < 445.0,
           "code %s, %s, %s" % (code, j, size))
     again = os.path.join(out, "encore.glb")
     command(exe, args.timeout, "--glb", again, "--stl", smooth)
@@ -187,7 +200,7 @@ def check_print(exe: str, args: argparse.Namespace, out: str, check) -> None:
     objects, items, corner = three_mf(packed) if os.path.exists(packed) else ({}, 0, [])
     found = {m["label"]: m["object_triangles"] for m in report.get("matters", []) if m["pieces"]}
     check("%s --3mf : un objet par matiere principale, posee sur le plateau" % GRAMMAR,
-          code == 0 and items == 1 and corner == [0.0, 0.0, 0.0] and len(objects) == 8 and objects == found
+          code == 0 and items == 1 and corner == [0.0, 0.0, 0.0] and len(objects) == 9 and objects == found
           and sum(objects.values()) == sum(m["triangles"] for m in report["matters"]) == stl_size(smooth)[0], "code %s, %s, %s" % (code, objects, report))
     with open(plain, "rb") as a, open(together, "rb") as b:
         check("%s : GLB inchange par --3mf" % GRAMMAR, a.read() == b.read(), "octets differents")
@@ -232,15 +245,15 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="cgarchi_cli_eglise_") as out:
         # Portail haut, sans fenetre : a 0,6 m des bois.
-        cases = [((), DEFAULTS["mur"]), (("portail=3", "fenetreFacade=non", *NO_DECOR, *NO_FITTINGS, "faitieres=non"), (107, 8112))]
-        cases += [(("clocher=" + b,), n) for b, n in DEFAULTS.items()]
+        cases = [((), DEFAULTS["mur"]), (rounded(("portail=3", "fenetreFacade=non", *NO_DECOR, *NO_FITTINGS, "faitieres=non")), (107, 8112)), *VARIANTS.items()]
+        cases += [(("clocher=" + b,), n) for b, n in DEFAULTS.items()] + [(rounded(("clocher=" + b,)), n) for b, n in ROUNDED.items()]
         for extra, counts in [((), NO_RIDGES), (("vantaux=non",), NO_DOORS), (("vitrages=non",), NO_GLAZING), (("cloches=non",), NO_BELLS)]:
-            cases += [(("clocher=" + b, *extra, "faitieres=non"), n) for b, n in counts.items()]
+            cases += [(rounded(("clocher=" + b, *extra, "faitieres=non")), n) for b, n in counts.items()]
         for extra, counts in [((), UNFURNISHED), (("corniche=non",), NO_CORNICES), (("bandeaux=non",), NO_COURSES),
                               (("encadrements=non",), NO_SURROUNDS), (("chaines=non",), NO_QUOINS),
                               (("colonnettes=non",), NO_COLUMNS), (("tympan=non",), NO_TYMPANUM),
                               (("encadrements=non", "chaines=non"), NO_DRESSINGS), (("colonnettes=non", "tympan=non"), NO_PORTAL), (NO_DECOR, UNDECORATED)]:
-            cases += [(("clocher=" + b, *extra, *NO_FITTINGS, "faitieres=non"), n) for b, n in counts.items()]
+            cases += [(rounded(("clocher=" + b, *extra, *NO_FITTINGS, "faitieres=non")), n) for b, n in counts.items()]
         for i, (params, (pieces, faces)) in enumerate(cases):
             glb = os.path.join(out, "ok%d.glb" % i)
             code, j = run(exe, args.timeout, glb, params)
@@ -257,7 +270,7 @@ def main() -> int:
                   "code %s, %s, %s" % (code, j, textures(glb)))
         for belfry, (pieces, faces) in BARE.items():
             glb = os.path.join(out, "nue_%s.glb" % belfry)
-            code, j = run(exe, args.timeout, glb, ("clocher=" + belfry, "charpente=non", *NO_DECOR, *NO_FITTINGS, "faitieres=non"))
+            code, j = run(exe, args.timeout, glb, rounded(("clocher=" + belfry, "charpente=non", *NO_DECOR, *NO_FITTINGS, "faitieres=non")))
             check("%s clocher=%s charpente=non, sans decor, faitieres, vantaux, vitrages ni cloches : %d pieces, %d faces, sans bois" % (GRAMMAR, belfry, pieces, faces),
                   code == 0 and j.get("pieces") == pieces and j.get("faces") == faces
                   and primitive_materials(glb) == [m for m in MATTERS if m != "bois"],

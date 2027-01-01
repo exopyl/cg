@@ -5,7 +5,7 @@
 
 `grammar gothic-church/v2` ecrit en un appel un GLB, un STL et un 3MF, avec le nombre de
 pieces attendu, une primitive par matiere et l'encombrement connu, aux defauts, pour la nef
-elancee et pour les prereglages de Soissons et de Longpont ; `charpente=non` retire le bois et lui seul ; `lancettes` change le compte des remplages, `vitrages=oui` ajoute verre et fer ; `materiaux=non` rend le modele uni ; un refus de la grammaire rend sa categorie et
+elancee et pour les prereglages de Soissons, de Longpont et de la facade de Braisne ; `charpente=non` retire le bois et lui seul ; `lancettes` change le compte des remplages, `vitrages=oui` ajoute verre et fer ; `materiaux=non` rend le modele uni ; un refus de la grammaire rend sa categorie et
 son sujet (code 1), comme un relief demande a l'export (code 1), et `--view element` est refusee
 (code 2), sans fichier. Le STL et le 3MF sont la piece imprimee : sans vitrages ni charpente, voutains et toit de la nef
 epaissis au 1/200, chaque ecart sous `print.notes` ; le GLB garde le modele demande. Le nombre de faces n'est pas compare a une valeur ecrite ici. Les
@@ -28,9 +28,11 @@ MATTERS = ["ardoise", "bois", "dallage", "enduit", "moellon", "pierre_taillee"]
 STONES = ["Ardoise", "Dallage", "Enduit", "Moellon", "Pierre taillée"]   # de la piece imprimee
 SLENDER = ("elancement=2.5", "travee=0.583", "basCote=0.583", "chapiteau=0.25", "triforium=0.42", "teteArc=0.31", "teteRampant=0.51")
 SOISSONS = ("largeur=12.5", "elancement=2.368", "basCote=0.455", "brisureArcades=0.78", "chapiteau=0.3", "triforium=0.455", "appui=0.605", "glacis=1.7", "arase=1.065",
-            "teteArc=0.59", "teteRampant=0.94", "rampant=0.7")
-LONGPONT = ("largeur=13.4", "elancement=2.0075", "travee=0.445", "brisureArcades=0.93", "chapiteau=0.32", "triforium=0.485", "arase=1.035", "contrefort=3", "teteArc=0.29",
-            "teteRampant=0.55", "rampant=0.51", "culee=0.648", "bombement=0")
+            "piles=colonnette", "lancettes=2", "contrefort=2.3", "teteArc=0.59", "teteRampant=0.94", "batteries=2", "rampant=0.7", "culee=0.82")
+LONGPONT = ("largeur=13.4", "elancement=2.0075", "travee=0.445", "brisureArcades=0.93", "chapiteau=0.32", "triforium=0.485", "arase=1.035", "piles=ronde", "lancettes=2",
+            "contrefort=3", "teteArc=0.77", "teteRampant=1.01", "batteries=2", "teteArcBas=0.29", "teteRampantBas=0.55", "rampant=0.51", "culee=0.648", "bombement=0")
+BRAISNE = ("largeur=10", "elancement=1.78", "travee=0.55", "basCote=0.55", "brisureArcades=0.77", "chapiteau=0.26", "triforium=0.485", "appui=0.68", "arase=1.04", "piles=ronde",
+           "facade=pignon", "lancettes=1", "teteArc=0.6", "teteRampant=0.9", "rampant=0.68", "comble=1.43", "bombement=0.03")
 
 
 def timbers_of(bays: int, rafters: int = 10) -> int:
@@ -57,8 +59,10 @@ def pieces_of(bays: int) -> int:
 
 # parametres -> pieces.
 PIECES = {(): pieces_of(7) + timbers_of(7), SLENDER: pieces_of(7) + timbers_of(7, 12),
-          SOISSONS: pieces_of(7) + timbers_of(7) + 2,    # aucun second chevron pris dans les murs de bout
-          LONGPONT: pieces_of(7) + timbers_of(7) + 74,   # trois faux entraits aux 74 fermes et chevrons-fermes
+          # deux lancettes, 16 arcs-boutants de plus ; colonnes des 12 piles et des 4 demi-piles ; aucun second chevron pris dans les murs de bout
+          SOISSONS: pieces_of(7) + timbers_of(7) - 2 * 20 + 16 - 3 * 12 - 2 * 4 + 2,
+          LONGPONT: pieces_of(7) + timbers_of(7) - 2 * 20 + 16 - 4 * 12 - 3 * 4 + 74,   # de meme ; trois faux entraits aux 74 fermes et chevrons-fermes
+          BRAISNE: pieces_of(7) + timbers_of(7) - 158,   # compte : facade ouvragee, mais ni remplages, ni premiers arcs-boutants, ni charpente de bas-cote a la premiere travee
           ("travees=3",): pieces_of(3) + timbers_of(3),
           ("travees=9", "segments=64"): pieces_of(9) + timbers_of(9),
           ("lancettes=2",): pieces_of(7) + timbers_of(7) - 2 * 20,   # 20 fenetres hautes, un ordre au lieu de deux

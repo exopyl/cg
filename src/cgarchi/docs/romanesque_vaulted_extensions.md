@@ -16,10 +16,10 @@ Dépôt : **[V]** lu dans le code ; **[M]** calculé ou exécuté pour ce plan (
 |---|---|---|
 | D1 | **Les quatre ajouts sont inactifs par défaut.** Aux défauts, GLB identique à l'octet | Contrainte de la demande. Activer un ajout par défaut est un choix soumis au § 8 |
 | D2 | Trois réglages de brisure, séparés : fenêtres, portail, grandes arcades. Même convention que `brisure` (rayon / largeur ; 0,5 = plein cintre ; 1 = tiers-point) | En Anjou-Poitou l'usage diffère selon la baie : grandes arcades fin XIIe s., portails vers 1150, fenêtres sans date [T, README § 8.3] |
-| D3 | Restent en plein cintre : arc triomphal, arcs des absidioles, baies de cloches, arcatures de façade, arêtes et leurs doubleaux | Arcs du chevet : même cintre que leur cul-de-four, sphérique. Arcatures en plein cintre à Cluny [T, README l. 2059] ; pour le Poitou, convention |
+| D3 | Restent en plein cintre : arc triomphal, arcs des absidioles, baies de cloches, arcatures de façade, arêtes et leurs doubleaux | Arcs du chevet : même cintre que leur cul-de-four, sphérique. Arcatures en plein cintre à Cluny [T, README l. 2061] ; pour le Poitou, convention |
 | D4 | Arcs brisés d'une même baie : **centres communs**, rayons décalés (arcs parallèles), et non homothétiques | Épaisseur constante des claveaux et des ressauts ; au plein cintre, redonne les arcs concentriques actuels |
 | D5 | Les terminaux reçoivent l'**écart `c` du centre à l'axe, en mètres**, pas la brisure | Deux arcs parallèles ont le même `c` et des brisures différentes. À 0,5, `c = h (2 x 0,5 - 1) = 0` exactement [M] : la valeur 0 prend le chemin actuel |
-| D6 | Arc brisé : nombre **pair** de claveaux, joint vertical à la clef | README l. 1526-1527 [T] |
+| D6 | Arc brisé : nombre **pair** de claveaux, joint vertical à la clef | README l. 1528-1529 [T] |
 | D7 | Façade poitevine : un seul réglage à deux choix, écrit **dans la grammaire seule**, avec les terminaux existants | Essai exécuté [M] : aucune pièce ouverte, 0 m2 coplanaire visible, aucune pièce flottante, avec et sans tour |
 | D8 | La façade poitevine est admise avec la tour : registre haut et portail sur la tour, registre bas sur les bouts des bas-côtés | Rien ne l'interdit géométriquement [M] : pas de refus à motiver |
 | D9 | Absidioles : murs et toits **interpénétrés** avec ceux de l'abside, sans opération booléenne | Aux défauts, les murs se recouvrent de 0,45 m [M] : c'est le massif commun de trois absides de front. Les vides ne sont jamais entamés (V35) |
@@ -39,7 +39,7 @@ Huit de plus : 37, puis **40, 41, 44, 45** à la fin des lots A, B, C et D. Nouv
 | A | Arcade pointedness | `brisureArcades` | 0,5..1 | 0,5 | après Arcade springing |
 | A | Window pointedness | `brisureFenetres` | 0,5..1 | 0,5 | après Window splay |
 | A | Portal pointedness | `brisurePortail` | 0,5..1 | 0,5 | après Portal orders |
-| B | Facade | `facade` : `nue` (Plain), `poitevine` (Poitevin) | choix | `nue` | dans « Finitions », après Cornices |
+| B | Facade | `facade` : `nue` (Plain), `poitevine` (Poitevin) | choix | `poitevine` (`nue` à la livraison du lot B ; R1c) | dans « Finitions », après Cornices |
 | C | Aisle apses | `absidioles` : `oui`, `non` | choix | `non` | après Apse windows |
 | C | Aisle apse diameter | `absidiole` | 1,2..4 m | 2,4 | suivant ; sans effet si `non` |
 | C | Aisle apse height | `hauteurAbsidioles` | 2..12 m | 6,6 | suivant ; sans effet si `non` |
@@ -365,7 +365,7 @@ Ordre conseillé : A, B, C, D. Chaque lot se livre seul ; une formule qui croise
 | RV-39 | Colonnettes d'arcature engagées à mi-fût ; celles du portail dégagées | portail [T] ; arcature : convention |
 | RV-40 | Absidioles de 2,4 m, naissance à 6,6 m, une fenêtre, arc en retrait de 0,25 m | **convention** ; 1 à 3 fenêtres et toit sous la corniche voisine [T] |
 | RV-41 | Plaque d'enduit de 0,04 m dans l'absidiole, qui avance de 2 mm dans le passage de l'arc | convention de maillage |
-| RV-47 | Fenêtre d'absidiole descendue de 0,29 m aux défauts, pour que son encadrement tienne sous la corniche | convention |
+| RV-47 | Fenêtre d'absidiole descendue de 0,29 m aux défauts, pour que son encadrement tienne sous la corniche : 0,32 m y sont réservés à un modillon, quelle que soit sa hauteur (RV-53) | convention |
 | RV-51 | Fenêtre d'absidiole dans 60° de part et d'autre de l'axe, au lieu de 45° à l'abside, et pas plus large que l'arc | convention : ouvre les absidioles étroites ; une absidiole n'a qu'une fenêtre, sans voisine |
 | RV-42 | Hauteur des voûtes d'arêtes déduite du toit | **convention** ; Saint-Savin : clef des bas-côtés vers 12 m, naissance de la nef à 13,9 [F] ; ici 12,08 et 12,6 |
 | RV-52 | Voûtes d'arêtes à doubleaux baissées de 5 mm sous les tailloirs quand les deux dessus sont à moins de 2 mm | convention : ni source ni réglage ; 2 mm sépare les plans au rendu, 5 mm ne se voit pas |
@@ -376,6 +376,10 @@ Ordre conseillé : A, B, C, D. Chaque lot se livre seul ; une formule qui croise
 | RV-50 | Doubleau en plein cintre, naissant avec la voûte, quelle que soit la brisure de la nef | D3 ; profil des doubleaux de bas-côté non sourcé |
 | RV-45 | Pas de jambage de moins de 0,06 m (arc brisé presque aussi haut que sa baie) : ses pierres seraient des lames | convention ; un plein cintre, dont le jambage fait au moins 0,075 m, n'est pas touché |
 | RV-46 | Claveaux de tête d'un arc brisé plus larges à l'extrados que leurs voisins | lits normaux à l'intrados et joint de clef vertical [T] ; pierres égales à l'intrados : convention |
+| RV-53 | Corniche de pierre tendre : modillons de 0,25 m de haut et 0,17 m de saillie, tablette en saillie de 0,21 m | saillie faible en Île-de-France et en Poitou (README, l. 4374 [T]), hauteur prise dans les blocs de 0,22 à 0,33 m ; cotes : convention (RR-3). Aucune valeur ne rend les anciens modillons de Vézelay, 0,32 m : exception à l'identité, qui se juge à `corniche = non` |
+| RV-54 | `corniche=arceaux` : corbeaux épannelés de 0,20 m, entraxe de 0,56 à 0,85 m ajusté à la travée, et de l'un à l'autre une dalle de 0,405 × 0,14 m taillée en plein cintre | Notre-Dame-la-Grande (README, l. 4760 [T, F]), sans cotes ; **toutes les cotes : convention** (RR-7) |
+| RV-55 | Arceaux aux seuls murs des bas-côtés ; l'abside, les absidioles ou des murs à fenêtres trop hautes gardent les modillons | convention : `roman.arcature` est droit ; une finition ne refuse aucun réglage |
+| RV-56 | Ni linteau ni tympan, à tout réglage | README, l. 3782 [T] |
 
 ### Réserves
 

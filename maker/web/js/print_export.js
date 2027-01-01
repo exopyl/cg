@@ -64,7 +64,7 @@ const size = (x) => x.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximu
 // Compte rendu des pierres posees ; vide sans elles. Les joints de la pierre taillee n'y sont pas.
 export function describeStones(stones) {
   if (!stones) return "";
-  const text = `${french(stones.count)} pierres, saillie de ${size(stones.reliefMm)} mm, joints des moellons de ${size(stones.jointMm)} mm` +
+  const text = `${french(stones.count)} pierres, saillie de ${size(stones.reliefMm)} mm, joints des ${stones.dressed ? "pierres taillées" : "moellons"} de ${size(stones.jointMm)} mm` +
                (stones.jointWidened ? ", élargis au détail minimal" : "");
   return stones.reliefBounded ? `${text}. Attention : saillie plus fine que le détail minimal, les pierres risquent de ne pas s'imprimer` : text;
 }

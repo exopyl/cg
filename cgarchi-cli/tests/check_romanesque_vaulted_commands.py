@@ -25,14 +25,16 @@ import tempfile
 GRAMMAR = "romanesque-vaulted/v2"
 MATTERS = ["bois", "dallage", "enduit", "fer", "moellon", "pierre_taillee", "tuile", "verre"]
 TOWER_MATTERS = ["bois", "bronze"] + MATTERS[1:]
-BARE = ("corniche=non", "encadrements=non", "vantaux=non", "vitrages=non")
+NUE = ("facade=nue",)
+BARE = NUE + ("corniche=non", "encadrements=non", "vantaux=non", "vitrages=non")
 BARE_MATTERS = ["dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
 # parametres -> pieces : 12 hors files (sol, 6 murs, abside, couronnement, 3 voutes), 23 par ligne de
 # piles, dont 2 tailloirs, contreforts de 2 pieces, une paire par ligne et par bout et 4 en facade,
 # toit, et une tuile faitiere par 0,7 m de faite, au plus pres. Finitions, aux defauts : corniches 84, encadrements 450,
-# vantaux 46, vitrages 90.
+# vantaux 46, vitrages 90. Facade poitevine, le defaut : 107. Un reglage qui ne nomme pas de facade est joue a facade nue (faced).
 PIECES = {
-    (): 173 + 84 + 450 + 46 + 90,
+    (): 173 + 84 + 450 + 46 + 90 + 107,
+    ("corniche=arceaux",): 996,
     ("vantaux=fermes",): 173 + 84 + 450 + 46 + 90,
     # Dix-huit fenetres de 15 claveaux en plein cintre, de 16 puis de 18 en arc brise ; un vantail en tiers-point a une traverse de moins.
     ("brisureFenetres=0.71",): 843 + 18,
@@ -83,7 +85,12 @@ BOUNDS = ([-13.3, -8.4, -0.2], [16.6, 8.4, 17.532])
 REFUSALS = {("abside=8",): "abside", ("pente=0.6",): "pente", ("basCote=4.4",): "appui", ("naissance=13.5",): "pente",
             ("brisureArcades=1",): "arcade", ("facade=poitevine", "portail=4"): "appuiFacade", ("pile=0.8",): "pile", ("absidioles=oui", "absidiole=2.6"): "absidiole", ("absidioles=oui", "absidiole=1.85"): "absidiole",
             ("voutesBasCotes=aretes", "basCote=4.7"): "basCote", ("voutesBasCotes=aretes", "brisureArcades=0.71"): "arcade", ("voutesBasCotes=aretes", "appui=8.4"): "appui",
-            ("absidioles=oui", "hauteurAbsidioles=7.5"): "hauteurAbsidioles", ("clocher=tour", "baies=3"): "baie", ("clocher=tour", "largeurClocher=9.6"): "largeurClocher"}
+            ("absidioles=oui", "hauteurAbsidioles=7.55"): "hauteurAbsidioles", ("clocher=tour", "baies=3"): "baie", ("clocher=tour", "largeurClocher=9.6"): "largeurClocher"}
+
+
+def faced(params: tuple[str, ...]) -> tuple[str, ...]:
+    """`params`, a facade nue s'il ne nomme ni facade ni corniche a arceaux ; les defauts restent les defauts."""
+    return params if not params or "corniche=arceaux" in params or any(p.startswith("facade=") for p in params) else params + NUE
 
 
 def run(exe: str, timeout: float, glb: str, params: tuple[str, ...], extra: tuple[str, ...] = ()) -> tuple[int, dict]:
@@ -139,8 +146,8 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="cgarchi_cli_voutee_") as out:
         faces = 0
-        cases = [(params, pieces, MATTERS) for params, pieces in PIECES.items()]
-        cases += [(params, pieces, BARE_MATTERS if "cloches=non" in params else TOWER_MATTERS) for params, pieces in TOWER_PIECES.items()]
+        cases = [(faced(params), pieces, MATTERS) for params, pieces in PIECES.items()]
+        cases += [(faced(params), pieces, BARE_MATTERS if "cloches=non" in params else TOWER_MATTERS) for params, pieces in TOWER_PIECES.items()]
         cases += [(BARE + params, pieces, BARE_MATTERS) for params, pieces in BARE_PIECES.items()]
         for i, (params, pieces, matters) in enumerate(cases):
             glb = os.path.join(out, "ok%d.glb" % i)

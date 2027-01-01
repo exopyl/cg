@@ -29,6 +29,7 @@ struct Union
 	std::vector<double> voids;          // volumes des vides clos, m3, decroissants
 	V3                  folded {};      // la premiere cellule d'enroulement negatif
 	V3                  apart {};       // une cellule du plus petit morceau
+	V3                  hollow {};      // une cellule du plus grand vide clos
 };
 
 // Colonnes au pas `step` ; dans chacune, l'enroulement cumule des faces donne les intervalles pleins, comptes en
@@ -192,7 +193,17 @@ inline Union UnionOf (const std::vector<Facet> &facets, double step, const std::
 			for (std::size_t i = 0; i < spans[c].size (); ++i)
 				volume[root (first[c] + i)] += static_cast<double> (spans[c][i].to - spans[c][i].from) * step * step * step;
 		if (outside)
+		{
 			volume[root (first[1] - 1)] = 0.0;
+			double most = 0.0;
+			for (std::size_t c = 0; c < spans.size (); ++c)
+				for (std::size_t i = 0; i < spans[c].size (); ++i)
+					if (const double v = volume[root (first[c] + i)]; v > most)
+					{
+						most = v;
+						result.hollow = centre (c, spans[c][i].from);
+					}
+		}
 		else
 		{
 			double least = 1e9;

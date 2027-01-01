@@ -12,10 +12,10 @@ Statuts des résultats de ce document : [M] mesuré, [H] hypothèse.
 
 ## 1. Contrat
 
-Une basilique à trois vaisseaux charpentés, sans transept ni clocher, dans l'esprit des Xe-XIe s. ; elle ne reproduit
+Une basilique à trois vaisseaux charpentés, sans transept ni clocher, dans l'esprit des Xe-XIe s. et des basiliques du Beauvaisis ; elle ne reproduit
 aucun édifice. Elle comprend une dalle de sol, deux murs de nef ouverts de grandes arcades en plein cintre et percés de
 fenêtres hautes, deux bas-côtés sous appentis, une façade et un mur est à épaules, un portail à ressauts, un arc triomphal, une
-abside voûtée en cul-de-four, des dosserets et des tailloirs, une charpente apparente, des solins et des contreforts plats ; en option, des corniches à modillons, des bandeaux, des encadrements de fenêtres et des chaînes d'angle, deux vantaux au portail et des vitrages.
+abside voûtée en cul-de-four, des dosserets et des tailloirs, une charpente apparente, des solins, des contreforts plats et un sanctuaire relevé de deux marches ; en option, un linteau et un tympan au portail, des corniches à modillons, des bandeaux, des encadrements de fenêtres et des chaînes d'angle, deux vantaux au portail et des vitrages.
 
 - Chaque pièce est un volume fermé, à normales sortantes. Les pièces se touchent par des faces opposées ou se pénètrent
   franchement ; elles ne sont pas fusionnées.
@@ -36,15 +36,15 @@ vers le bas-côté, tailloir) ; contreforts, par paires sud-nord d'ouest
 en est ; toit de la nef ; appentis et solin sud ; appentis et solin nord ; charpente de la nef, dans l'ordre de l'église ;
 charpente du bas-côté sud, puis nord (demi-fermes d'ouest en est : entrait, arbalétrier, contrefiche, chantignoles ; muraillère, pannes,
 chevrons) ; décor : corniches de la nef, des bas-côtés et de l'abside, bandeaux de la nef, des bas-côtés et de l'abside,
-encadrements (fenêtres hautes, façade, bas-côtés, murs de bout, abside), chaînes de la nef et des bas-côtés ; tuiles faîtières de la nef, d'ouest en est ; vantaux sud et nord, leurs gonds ; vitrages, dans l'ordre des encadrements.
+encadrements (fenêtres hautes, façade, bas-côtés, murs de bout, abside), chaînes de la nef et des bas-côtés ; tuiles faîtières de la nef, d'ouest en est ; vantaux sud et nord, leurs gonds ; vitrages, dans l'ordre des encadrements ; linteau et tympan ; marches d'ouest en est, puis sol du sanctuaire.
 
-Aux défauts [M] : 385 pièces, 17 096 faces, 9 242 sommets (16 986 faces sans matériaux) ; encombrement
-x −14,40..18,80 ; y ± 11,00 ; z −0,20..15,44. Tuiles faîtières : 40, de 60 faces ; `faitieres = non` : 345 pièces, 14 696 faces. La charpente compte 295 pièces, de 12 faces : nef, 4 fermes de 9 pièces, faîtage, 4 pannes, 104 chevrons ;
+Aux défauts [M] : 387 pièces, 17 260 faces, 9 328 sommets (17 150 faces sans matériaux) ; encombrement
+x −14,40..18,80 ; y ± 11,00 ; z −0,20..18,94. Tuiles faîtières : 40, de 60 faces ; `faitieres = non` : 347 pièces, 14 860 faces. Sanctuaire : une marche et le sol, 164 faces ; `marches = 0` : 385 pièces, 17 096 faces. La charpente compte 295 pièces, de 12 faces : nef, 4 fermes de 9 pièces, faîtage, 4 pannes, 104 chevrons ;
 par bas-côté, 4 demi-fermes de 5 pièces, muraillère, 2 pannes, 52 chevrons. Décor, absent aux défauts : corniches, 206 pièces
-et 3 750 faces ; bandeaux, 50 et 1 074 ; les deux, 641 pièces et 21 920 faces en tout ;
-encadrements, 700 pièces et 10 752 faces ; chaînes, 40 et 800 ; les quatre, 1 127 pièces et 29 552 faces en tout, les fenêtres latérales des bas-côtés restant nues (RB-31) ;
-vantaux, absents aux défauts, 46 pièces et 864 faces ; vitrages, 112 et 3 920 ; les deux, 543 pièces et 21 880 faces en tout. `charpente = non` : 90 pièces, 13 556 faces,
-même encombrement. Nombre de pièces hors charpente et faîtières : 14, plus 3 par pile libre (2 `(travees − 1)` piles) et
+et 3 750 faces ; bandeaux, 50 et 1 074 ; les deux, 643 pièces et 22 084 faces en tout ;
+encadrements, 676 pièces et 10 464 faces ; chaînes, 76 et 1 520 ; les quatre, 1 387 pièces et 33 908 faces en tout ; linteau et tympan, 2 et 100 ;
+vantaux, absents aux défauts, 46 pièces et 864 faces ; vitrages, 134 et 4 320 ; les deux, 567 pièces et 22 444 faces en tout. `charpente = non` : 92 pièces, 13 720 faces,
+même encombrement. Nombre de pièces hors charpente et faîtières : 14, plus `marches`, plus 3 par pile libre (2 `(travees − 1)` piles) et
 2 par ligne de contreforts (`travees + 1` lignes) ; 2 de moins par pile sans dosseret, 1 de moins sans tailloir.
 
 ## 3. Plan et coupe cotés, valeurs par défaut
@@ -69,17 +69,17 @@ Plan (moitié nord, x vers l'est) :
 Coupe transversale (moitié, y vers la droite) :
 
 ```
- z 15,36  faite, dessus
- z 15,16  .  faite, dessous
+ z 18,86  faite, dessus
+ z 18,66  .  faite, dessous
              `  .
- z 13,00          `|  dessus du mur de nef, nu exterieur
- z 11,26           =  sommet du jour
- z  9,10           =  appui des fenetres hautes
+ z 16,50          `|  dessus du mur de nef, nu exterieur
+ z 13,78           =  sommet du jour
+ z 10,90           =  appui des fenetres hautes
  z  8,64           |`  appentis, dessus au nu du mur
  z  8,44           |  `  .  appentis, dessous
  z  6,40           |        `  |  dessus du mur de bas-cote
  z  5,90          ( )          |  clef des arcades
- z  5,56           :           =  sommet du jour
+ z  5,20           :           =  sommet du jour
  z  3,85          [_]          |  naissance, dessus du tailloir
  z  3,40           #           =  appui du bas-cote
  z  0,00  _________#___________|___
@@ -92,12 +92,13 @@ Coupe transversale (moitié, y vers la droite) :
 | Clef des arcades | 5,90 | `naissance + (travee − pile) / 2` |
 | Dessous de l'appentis au nu du mur de nef, `zAppui` | 8,44 | `hauteurBasCote + (basCote + epaisseur) × pente` |
 | Solin, au nu du mur | 8,59..8,76 | `zAppui + 0,15` à `zAppui + 0,32` |
-| Dessus des murs de nef, au nu extérieur / intérieur | 13,00 / 13,36 | `hauteur`, + `epaisseur × pente` |
-| Entrait de nef, dessous / dessus | 12,55 / 12,80 | dessus : dessous de la tuile au nu intérieur − 0,52 × `√(1 + pente²)` |
+| Dessus des murs de nef, au nu extérieur / intérieur | 16,50 / 16,86 | `hauteur`, + `epaisseur × pente` |
+| Entrait de nef, dessous / dessus | 16,05 / 16,30 | dessus : dessous de la tuile au nu intérieur − 0,52 × `√(1 + pente²)` |
 | Entrait de bas-côté, dessous / dessus | 5,95 / 6,20 | même règle, au nu intérieur du mur de bas-côté |
-| Faîte, dessous / dessus | 15,16 / 15,36 | `hauteur + (largeur / 2 + epaisseur) × pente`, + 0,20 |
-| Appui de la fenêtre de façade | 9,10 | `appuiHaut` |
+| Faîte, dessous / dessus | 18,66 / 18,86 | `hauteur + (largeur / 2 + epaisseur) × pente`, + 0,20 |
+| Appui des fenêtres hautes et de celle de la façade ; sommet de leur jour | 10,90 ; 13,78 | `appuiHaut` |
 | Sommet du portail, passage / arc extérieur | 4,00 / 4,44 | `2 × portail`, + `ressauts × 0,22` |
+| Sol du sanctuaire ; giron des marches | 0,32 ; 0,32 | `marches × 0,16` |
 | Naissance / clef du cul-de-four, clef de l'arc | 6,00 / 9,50, 9,25 | `hauteurAbside`, + rayon |
 
 ## 4. Registre des conventions
@@ -108,19 +109,21 @@ Numérotation propre à la basilique ; les règles communes à l'église gardent
 
 | N° | Valeur | Source |
 |---|---|---|
-| RB-1 | Trois vaisseaux charpentés, un rang d'arcades en plein cintre, fenêtres hautes, bas-côtés en appentis | R l. 1810 [F], l. 201 [T] |
+| RB-1 | Trois vaisseaux charpentés, un rang d'arcades en plein cintre, fenêtres hautes, bas-côtés en appentis | La Basse-Œuvre de Beauvais : R l. 1928-1930 [T, F], l. 318 [T] |
 | RB-2 | Façade ouest : la section des trois vaisseaux | R § 0.1 n° 6 [T] |
 | RB-3 | Solin au contact de l'appentis et du mur, parallèle à la pente | R § 0.4 [T] ; ses cotes : RB-14 |
 | RB-4 | Piles carrées ; tailloir d'une assise, en saillie sur le nu de l'arcade | R § 7.1 [T] ; cotes : RB-6, RB-13. Le chanfrein que R décrit n'est pas construit |
 | RB-5 | Pignons sans croupe | R § 7.1 [T] |
 | RB-6 | Pile de 1,1 m sur 0,9 ; travée de 5,2 m ; arcades de 4,1 m, naissance à 3,85 m, clef à 5,9 m | FB : pile 0,95 × 1,1, travée 5,3, ouverture 3,8, naissance 3,7, clef 5,8. Ces lectures, à ± 10 à 15 %, ne concordent pas entre elles : travée moins ouverture donne une pile de 1,5 m, naissance plus demi-ouverture une clef à 5,6 m. La pile suit sa lecture directe |
 | RB-7 | Nef de 9 m, bas-côtés de 4,2 m dans œuvre ; murs de bas-côté de 6,4 m | FB : 9 (une demi-nef doublée), 4,3 et 6,7 ; R donne 6 m de haut |
-| RB-8 | Une abside en cul-de-four | R l. 201 [T], donnée comme probable ; nombre fixé par l'utilisateur |
+| RB-8 | Une abside en cul-de-four | R l. 318 [T], donnée comme probable ; nombre fixé par l'utilisateur |
+| RB-37 | Nef élancée : entrait à 1,75 fois la largeur de la nef au moins, murs de la nef 2,4 à 2,8 fois plus hauts que ceux des bas-côtés. Aux défauts, 1,78 et 2,58 [M] ; murs de 16,5 m, fenêtres hautes : RB-11 | R § 7.1 [F] ; lectures et sources : `regional_churches_plan.md`, R1a ; cotes exactes : convention |
+| RB-38 | Linteau et tympan du portail, absents aux défauts : règles de l'église (`romanesque_church_implementation.md`), omis si le passage serait plus bas que 1,9 m | comme l'église |
 | RB-23 | Fermes de la nef et couverture : RM-27 et RM-28, entrait retroussé et deux pannes par versant compris ; comble à deux versants à entrait sur la nef, appentis sur les bas-côtés | Choisy II, p. 25 du PDF, fig. 3 [F] ; VLD III, CHARPENTE, p. 3-5 |
 | RB-24 | Demi-ferme d'appentis au droit de chaque pile : entrait et arbalétrier, du mur de nef au mur de bas-côté | Choisy II, fig. 3 [F] ; contrefiche : RB-35 ; cotes : RM-28 à RM-31 |
 | RB-27 | Ni corniche ni bandeau aux défauts : les monuments romans des bords de l'Oise « ne présentent ni corniches ni bandeaux saillants » [T], et la Basse-Œuvre n'a au pignon que des croix et « quelques imbrications » [T]. Aucun texte lu ne décrit ses égouts ; ses « cordons de brique » [T] ne sont pas construits. Quand ils sont demandés, profils et cotes de l'église : RM-35 à RM-40 | VLD IV, CORNICHE, p. 323 ; VLD VII, PIGNON, p. 133 ; cordons : R, « Matériaux, appareil, décor » (VLD V, ÉGLISE, p. 163) |
 | RB-30 | Ni encadrement ni chaîne aux défauts : la Basse-Œuvre a des murs nus, et les jambages des Xe et XIe s. sont « dépourvus de toute décoration » [T]. Quand ils sont demandés, formes et cotes de l'église : RM-41 à RM-46. Les claveaux de pierre alternés de briques de la Basse-Œuvre [T] et [F] ne sont pas construits | VLD V, FENÊTRE, p. 371-372 ; VLD III, CLAVEAU, p. 252-253, fig. 2 |
-| RB-32 | Ni vantaux ni vitrages aux défauts, pour que l'édifice reste celui des lots précédents. Vantaux : RM-56 à RM-58, toujours cintrés, le portail n'ayant ni linteau ni tympan | Choisy II et VLD IX : RM-56 |
+| RB-32 | Ni vantaux ni vitrages aux défauts, pour que l'édifice reste celui des lots précédents. Vantaux : RM-56 à RM-58, cintrés, ou droits sous le linteau si `tympan = oui` | Choisy II et VLD IX : RM-56 |
 | RB-33 | Vitrages : RM-59 et RM-63, absents aux défauts, ce que VLD V dit de la plupart des églises de la date de la Basse-Œuvre. **Écart :** les fenêtres hautes sont vitrées comme les basses, barlotières dehors, alors que « généralement les fenêtres hautes sont vitrées du dehors » | VLD V, FENÊTRE, p. 370, du VIIIe au XIe s., « les vitraux étaient une exception » ; p. 379 [T] |
 | RB-35 | Contrefiche oblique de chaque demi-ferme : du dessus de l'entrait, dans l'angle du mur de nef et sans corbeau, elle monte vers le bas-côté et porte sous l'arbalétrier, au tiers de la portée depuis ce mur | Choisy II, p. 7, fig. 3 [F] : basilique à cinq nefs des premiers siècles, non romane ; même tracé dans ses quatre demi-fermes, à 42 ou 43 degrés mesurés sur la gravure, tête à 0,33 à 0,36 de la portée. Le texte, p. 6-7, n'en parle pas. L'inclinaison suit ici la pente : 39 degrés aux défauts, 22 à 0,2, 67 à 1,2. **Sans source :** 0,16 × 0,18 m ; bouts pris de 0,05 m ; écartée de 0,10 m d'un tailloir placé entre les deux bois ; course horizontale de 0,20 m au moins ; omise des deux côtés si les bois sont à moins de 0,60 m l'un de l'autre, comptés au nu du mur même quand un tailloir en éloigne le pied. Dans un bas-côté étroit à fort tailloir, elle peut donc se réduire à un moignon : 0,40 m de face haute pour 0,16 m d'épaisseur, avec 1,5 m de bas-côté, 0,58 m de dosseret et de tailloir et une pente de 0,55. **Encore absents :** corbeaux sous les deux bouts des entraits des bas-côtés et de la nef, poinçon qui descend sous l'entrait de la nef, couronnement au-dessus du faîte, corbelets d'égout, pannes bien plus serrées (9 ou 10 par versant de bas-côté), doubles bas-côtés |
 | RB-36 | Tuiles faîtières : RM-64 et RM-66, sur la nef, seul faîte. Les appentis finissent contre le mur de nef, sous leur solin, et le demi-cône de l'abside contre le mur est | VLD V, FAÎTIÈRE, p. 360 [T] |
@@ -131,12 +134,12 @@ Numérotation propre à la basilique ; les règles communes à l'église gardent
 |---|---|
 | RB-9 | Cinq travées ; une fenêtre haute et une fenêtre basse dans l'axe de chaque arcade |
 | RB-10 | Pente unique de 0,4 (RM-2), choix de l'utilisateur ; FB donne 0,87 pour la nef et 0,69 pour l'appentis |
-| RB-11 | Murs de nef de 13 m et fenêtres hautes à 9,1 m : baissés pour la pente de 0,4 ; FB donne environ 15 m et 10,9 m |
+| RB-11 | Fenêtres hautes : appui à 10,9 m, lu sur FB, jour de 3,2 largeurs. « Les appuis les moins relevés » (R l. 1723 [T]) ; Choisy II, p. 191, fig. 3 B, les pose presque au ras de l'appentis. Ici restent 2,26 m de mur nu, du dessus de la tuile à l'appui : l'appentis, de pente 0,4 (RB-10), monte moins haut que le sien. **Lectures divergentes** du mur de nef : 16,5 m dans R (l. 1930 [F]), environ 15 m dans FB et à la relecture de la figure ; 16,5 est gardé. L'élancement est déduit de la place sous l'égout ; la hauteur d'abside de 6 m n'a pas de source régionale |
 | RB-12 | Épaisseur commune des murs, 0,9 m (FB : 0,85 et 1,0) ; elle est donc aussi celle des piles |
 | RB-13 | Dosserets de 0,15 m vers la nef et vers le bas-côté, à 0,20 m des bords de la pile, jusqu'à 0,20 m sous le toit ; 0 : aucun. Choix de l'utilisateur : sur FB, seule la pile du bout en a. Tailloir : 0,25 m de haut, 0,08 m de saillie sur la pile et ses dosserets ; aucun sur les demi-piles des bouts |
 | RB-14 | Solin : 0,12 m de saillie, 0,05 m de prise dans le mur, de 0,15 à 0,32 m au-dessus du dessous de l'appentis au nu du mur, arrêté à 0,05 m des nus de la façade et du mur est |
 | RB-15 | Pied des murs de nef à 0,10 m dans la dalle, seuil des arcades à 0,05 m sous le sol : l'ouverture descend au dallage |
-| RB-16 | Fenêtres d'un seul modèle, jour de 0,9 × 2,16 m, ébrasement 1,7 (RM-9) ; une dans l'axe de chaque bas-côté, à l'ouest et à l'est ; celle de la façade à l'appui des fenêtres hautes |
+| RB-16 | Fenêtres d'une seule largeur, 0,9 m, et d'un seul ébrasement, 1,7 (RM-9) ; hautes et façade : 2,16 m de jour ; bas-côtés, murs de bout et abside : élancement propre, 2,0, soit 1,80 m ; une dans l'axe de chaque bas-côté, à l'ouest et à l'est ; celle de la façade à l'appui des fenêtres hautes |
 | RB-17 | Abside de 7 m, naissance à 6 m ; arc triomphal, toit et fenêtres : règles RM-8 et RM-9 |
 | RB-18 | Portail de 2 m, deux ressauts (RM-10) ; contreforts des murs de bas-côté, couverture, débords, dalle : RM-7, RM-12, RM-14 ; les deux toits latéraux débordent comme celui de la nef |
 | RB-19 | Tolérances : contrainte satisfaite à 1 µm près ; dosserets, tailloirs et contreforts saillent d'au moins 0,01 m, ou il n'y en a pas (RM-15) |
@@ -147,13 +150,14 @@ Numérotation propre à la basilique ; les règles communes à l'église gardent
 | RB-26 | Dosserets arrêtés sous les entraits, qu'ils portent ; sans charpente, sous les toits (RB-13). Implantation, encastrements, chevrons, bois : RM-29 à RM-34 |
 | RB-28 | Corniches sous les égouts de la nef, des bas-côtés et de l'abside ; modillons de la nef répartis d'axe en axe des piles, ceux des bas-côtés entre contreforts, qui montent alors sous la tablette |
 | RB-29 | Bandeaux à l'appui des fenêtres. Celui des bas-côtés tourne sur la façade, arrêté à 0,05 m de l'arc extérieur du portail ou d'un seul tenant au-dessus de lui, et sur le mur est, jusqu'au mur de l'abside ; si quelque chose en saille à sa hauteur, à 0,05 m près, il s'arrête à 0,05 m de cette saillie : bandeau, 0,14 m du nu (cas des défauts, les deux bandeaux étant décalés de 0,185 m) ; corniche, 0,27 m ; toit, 0,35 m. Plus haut que l'égout de l'abside, il va jusqu'à la pente de son toit, ou d'un bout à l'autre au-dessus de son sommet. Contreforts trop bas : règle RM-40 ; quand il s'arrête contre leurs joues, ses retours commencent à l'angle du mur. Celui de la nef tourne sur la façade s'il passe au-dessus du portail ; il est omis à moins de 0,05 m du solin |
-| RB-31 | Une taille d'encadrement par étage sur les murs latéraux, sous leur corniche, une par étage sur les murs de bout, où C7 et C8 lui laissent toujours sa place sous les rampants ; celle des bas-côtés aux murs de bout tient compte du portail et du toit de l'abside. Aux défauts, avec `corniche = oui`, les fenêtres latérales des bas-côtés n'ont pas la place d'un encadrement, leur cintre étant à 0,07 m des modillons : `appuiBasCote` = 3,2 m la leur rend. Chaînes aux quatre angles de la nef, au-dessus du solin ; à l'ouest, à 0,05 m d'un portail qui monte plus haut que lui, C18 leur laissant au moins 0,25 m ; à l'est, à 0,05 m du toit de l'abside ; et, si `saillie = 0`, à ceux des bas-côtés |
+| RB-31 | Une taille d'encadrement par étage sur les murs latéraux, sous leur corniche, une par étage sur les murs de bout, où C7 et C8 lui laissent toujours sa place sous les rampants ; celle des bas-côtés aux murs de bout tient compte du portail et du toit de l'abside. Avec `corniche = oui` et `elancementBas = 2.4`, les fenêtres latérales des bas-côtés n'ont pas la place d'un encadrement, leur cintre étant à 0,07 m des modillons ; aux défauts, elles l'ont. Chaînes aux quatre angles de la nef, au-dessus du solin ; à l'ouest, à 0,05 m d'un portail qui monte plus haut que lui, C18 leur laissant au moins 0,25 m ; à l'est, à 0,05 m du toit de l'abside ; et, si `saillie = 0`, à ceux des bas-côtés |
 | RB-34 | Place des vantaux ouverts, celle de RM-58, dont la course évite aussi, à 0,05 m près, le dosseret de la première pile et son tailloir, s'il n'est pas au-dessus du vantail : rabattus contre la façade si toute la course est libre ; d'équerre si elle ne l'est que jusque-là ; omis sinon |
+| RB-39 | Marches de 0,16 m sur 0,32 m de giron, de 0 à 3, d'un bord à l'autre de l'arc triomphal : la première est à 0,05 m dans l'arc, et le sol recule d'un giron par marche ; si le mur est trop mince, le sol commence à 0,10 m de son nu extérieur et les marches avancent dans la nef. Sol de l'abside d'un seul tenant, à leur hauteur. Dallage ; pièces prises de 0,05 m dans les murs et de 0,07 m dans la dalle |
 
 ## 5. Contraintes
 
 Notations : `e` épaisseur, `p` pente, `jeu` = 0,1, `o = travee − pile`, `yExt = largeur / 2 + e`,
-`g = fenetre × (ebrasement − 1) / 2`, `hF = elancement × fenetre`, `dE = fenetre / 2 + g`, `rExt = abside / 2 + e`,
+`g = fenetre × (ebrasement − 1) / 2`, `hF = elancement × fenetre`, `hB = elancementBas × fenetre`, `dE = fenetre / 2 + g`, `rExt = abside / 2 + e`,
 `s = dosseret + imposte`. Chacune est tolérée à `arrondi` près.
 
 | N° | Condition | Sujet du refus |
@@ -166,7 +170,7 @@ Notations : `e` épaisseur, `p` pente, `jeu` = 0,1, `o = travee − pile`, `yExt
 | C5 | `appuiHaut ≥ zAppui + 0,32 + jeu` | `appuiHaut` |
 | C6 | `appuiHaut − g ≥ clef + 2 jeu` | `appuiHaut` |
 | C7 | `appuiHaut + hF + g + 2 jeu ≤ hauteur` | `hauteur` |
-| C8 | `appuiBasCote + hF + g + 2 jeu ≤ hauteurBasCote` | `hauteurBasCote` |
+| C8 | `appuiBasCote + hB + g + 2 jeu ≤ hauteurBasCote` | `hauteurBasCote` |
 | C9 | `appuiBasCote − g ≥ 2 jeu` | `appuiBasCote` |
 | C10 | `2 dE + 2 jeu ≤ travee` | `fenetre` |
 | C11 | `dE + jeu ≤ travee / 2 − (pile / 2 − 0,20)`, si dosseret | `fenetre` |
@@ -181,6 +185,9 @@ Notations : `e` épaisseur, `p` pente, `jeu` = 0,1, `o = travee − pile`, `yExt
 | C21 | fenêtre de bas-côté, même règle avec les demi-fermes | `fenetre` |
 | C22 | `naissance + jeu ≤` dessous des entraits de bas-côté, ou tailloir entre eux et les arbalétriers, à `jeu` des deux, si `imposte > 0` | `naissance` |
 | C23 | `clef + jeu ≤` dessous de la muraillère | `naissance` |
+
+| C24 | `hauteurAbside − 0,16 × marches ≥ 1,9`, si `marches > 0` | `marches` |
+| C25 | appui des fenêtres de l'abside − `g ≥ 0,16 × marches + 2 jeu`, si `marches > 0` et fenêtres | `marches` |
 
 C20 à C23 ne valent que si `charpente = oui`. L'arc triomphal et la fenêtre de façade sont tenus loin des bois par C7, C8, C15.
 C19 manquait à l'étude : sans elle, un tailloir saillant sous un appentis raide en traverse la couverture. Le pignon au-dessus de la
@@ -215,11 +222,12 @@ La pile est ce qui reste du mur : ses joues sont en pierre taillée, ses deux nu
 ### 6.2 Clés ajoutées à `roman.mur`
 
 - `arcades`, `largeurArcade`, `hauteurArcade` : groupe de baies droites, comme `cloches`, qui reste libre pour un clocher-mur.
+- `fenetresHautes`, `hauteurFenetreHaute` : les premières fenêtres de la liste ont cette hauteur, les autres `hauteurFenetre` ; à la façade, celle de la nef.
 - `sousToit` : hauteur sous laquelle le parement extérieur est en enduit ; 0 : nulle part. La ligne va d'un about du pied à
   l'autre ; elle ajoute 2 sommets et 4 faces, sans changer le volume. Elle est refusée avec `abside` > 0, qui partage déjà ce
   parement.
 
-Les deux sont facultatives. Les GLB de l'église, trois clochers avec et sans matériaux, sont identiques à l'octet avant et
+Toutes sont facultatives. Les GLB de l'église, trois clochers avec et sans matériaux, sont identiques à l'octet avant et
 après leur ajout [M, sha256, `cgarchi-cli` Release].
 
 ### 6.3 Coordonnées de texture et images
@@ -235,7 +243,7 @@ Celles de l'église : `romanesque_church_implementation.md`, § 5.3, étirements
 | Bay length | `travee` | 2 à 8 m | 5,2 |
 | Bays | `travees` | 2 à 12 | 5 |
 | Wall thickness | `epaisseur` | 0,5 à 2 m | 0,9 |
-| Nave wall height | `hauteur` | 6 à 25 m | 13 |
+| Nave wall height | `hauteur` | 6 à 25 m | 16,5 |
 | Aisle wall height | `hauteurBasCote` | 3 à 14 m | 6,4 |
 | Roof slope | `pente` | 0,2 à 1,2 | 0,4 |
 | Pier width | `pile` | 0,5 à 3 m | 1,1 |
@@ -246,12 +254,15 @@ Celles de l'église : `romanesque_church_implementation.md`, § 5.3, étirements
 | Apse height | `hauteurAbside` | 1,5 à 14 m | 6 |
 | Apse windows | `fenetresAbside` | 0 à 3 | 3 |
 | Window width | `fenetre` | 0,15 à 2 m | 0,9 |
-| Window ratio | `elancement` | 1 à 4 | 2,4 |
-| Clerestory sill | `appuiHaut` | 2 à 20 m | 9,1 |
+| Window ratio | `elancement` | 1 à 4 ; fenêtres hautes et façade | 3,2 |
+| Lower window ratio | `elancementBas` | 1 à 4 ; bas-côtés, murs de bout, abside | 2 |
+| Clerestory sill | `appuiHaut` | 2 à 20 m | 10,9 |
 | Aisle window sill | `appuiBasCote` | 0,5 à 12 m | 3,4 |
 | Window splay | `ebrasement` | 1 à 2,5 | 1,7 |
 | Portal width | `portail` | 0,8 à 4 m | 2 |
 | Portal orders | `ressauts` | 0 à 3 | 2 |
+| Tympanum | `tympan` | `oui`, `non` ; omis si le passage serait trop bas | `non` |
+| Sanctuary steps | `marches` | 0 à 3 | 2 |
 | Door leaves | `vantaux` | `ouverts`, `fermes`, `non` ; ouverts, omis faute de place pour pivoter | `non` |
 | Glazing | `vitrages` | `oui`, `non` | `non` |
 | Buttress projection | `saillie` | 0 : aucun, ou 0,01 à 1 m | 0,3 |
@@ -268,19 +279,19 @@ Un réel non fini reprend son défaut, une valeur hors bornes est ramenée à la
 à 0,01 m. Un refus vide le maillage ; `LastError ()` en donne « catégorie (sujet) : message ».
 
 Beaucoup de cotes se tiennent : relever la pente ou élargir un bas-côté monte l'appentis, et demande de relever `appuiHaut`,
-puis `hauteur`. Aux défauts, `appuiHaut` peut descendre de 0,24 m et la pente monter à 0,447 sans autre changement.
+puis `hauteur`. Aux défauts, `appuiHaut` peut descendre à 8,86 m et la pente monter à 1,05 sans autre changement [M].
 
 ## 8. Contrôles
 
-`test/tu_cgarchi_romanesque_basilica.cpp` (34 tests, dont le balayage en 8 parties), `cgarchi-cli/tests/check_romanesque_basilica_commands.py`
-(25 contrôles, hors CI), `test/tu_cgarchi_romanesque_uv.cpp` (avec l'église), `cgwasm/tools/check_module.mjs` (matières et refus de la forme dans `maker.wasm`, CI). Contrôles
+`test/tu_cgarchi_romanesque_basilica.cpp` (37 tests, dont le balayage en 8 parties), `cgarchi-cli/tests/check_romanesque_basilica_commands.py`
+(28 contrôles, hors CI), `test/tu_cgarchi_romanesque_uv.cpp` (avec l'église), `cgwasm/tools/check_module.mjs` (matières et refus de la forme dans `maker.wasm`, CI). Contrôles
 communs avec l'église : `test/romanesque_mesh_checks.h`, `test/romanesque_matter_checks.h`.
 
 - Mur à arcades : volume et aires de parement analytiques, avec et sans `sousToit` ; mêmes baies que `cloches` ; clés
   incomplètes ou impossibles refusées.
 - Fermeture de chaque pièce, aucune superposition coplanaire, symétrie nord-sud des sommets et des matières, rien au-dessus du
   dessous des toits ; douze jeux de réglages.
-- Cotes par défaut, une arcade ouverte jusqu'au sol et deux fenêtres par travée et par côté, effet de chacun des 33 réglages.
+- Cotes par défaut, une arcade ouverte jusqu'au sol et deux fenêtres par travée et par côté, effet de chacun des 36 réglages.
 - Matières vues, par un rayon vertical depuis des points espacés de 0,3 m au plus : pas de moellon dans la nef, les bas-côtés
   ni l'abside, pas d'enduit dehors ni sous le ciel ; limites entre enduit et moellon toujours cachées. Ces contrôles sont vus en
   échec sur un parement mal rangé et sur un modèle privé d'un appentis.
@@ -296,9 +307,13 @@ communs avec l'église : `test/romanesque_mesh_checks.h`, `test/romanesque_matte
 - Contrefiches, 21 jeux de réglages et tout le balayage : chaque demi-ferme est retrouvée sur le maillage, et la sienne jugée contre son entrait et son arbalétrier mesurés. Tracé, section, bouts pris
   dans les deux bois ; par des points sur chaque face, dans aucune autre pièce, mur excepté sous le dessus de l'entrait ; absente si, et seulement si, il y a moins de 0,60 m au nu du mur entre
   les deux bois, des deux côtés. Vu en échec sur une contrefiche montée, glissée, ou changée de ferme.
-- Un refus par contrainte (29), sujet et motif compris ; limites exactes de C1, C7, C8 et C14, cotes au dixième.
-- Balayage, en 8 parties indépendantes : bornes de chaque réglage, puis 1 500 tirages à graine fixe ; 203 maillages, dont 161 avec charpente, 195 avec décor et 167 avec des encadrements,
-  tous fermés, 1 345 refus, tous des contraintes de la grammaire [M].
+- Coupe : rapports de RB-37 mesurés sur le maillage ; vus en échec sur une nef de 13 m.
+- Sanctuaire : hauteur et giron de chaque marche lus dans l'axe, sol continu d'un mur à l'autre par plus de 1 000 points, pour 0 à 3 marches et deux finesses ; sans ces pièces, l'édifice est identique.
+- Linteau et tympan : contrôles de l'église, douze réglages, pour les trois états des vantaux ; vu en échec sur un tympan monté de 0,1 m.
+- Avec `hauteur=13 appuiHaut=9.1 elancementBas=2.4 marches=0 tympan=non`, GLB identique à l'octet à celui d'avant ces réglages, sans et avec tout le décor [M].
+- Un refus par contrainte (31), sujet et motif compris ; limites exactes de C1, C7, C8 et C14, cotes au dixième.
+- Balayage, en 8 parties indépendantes : bornes de chaque réglage, puis 1 500 tirages à graine fixe ; 460 maillages, dont 366 avec charpente, 447 avec décor et 383 avec des encadrements,
+  tous fermés, 1 092 refus, tous des contraintes de la grammaire [M].
 
 Aucun nombre de faces n'est figé dans les tests.
 
@@ -307,9 +322,9 @@ Aucun nombre de faces n'est figé dans les tests.
 - Charpente : mêmes limites que l'église, épaisseur des murs comprise ; tailloir réglé plus haut que les entraits : il reste contre la pile, sans dosseret sous lui. Demi-fermes : ce que la figure de Choisy montre encore et que le modèle n'a pas est en RB-35.
 - Tuiles faîtières : mêmes limites que l'église.
 - Pile sans chanfrein ; demi-piles des bouts sans dosseret, alors que FB montre une pile de bout cruciforme.
-- Un seul modèle de fenêtre, une seule épaisseur de mur, une seule pente.
-- Le mur nu entre arcades et fenêtres hautes, environ 3 m aux défauts, ne porte ni tribune ni bandeau : le décor est extérieur.
-- Décor : mêmes limites que l'église ; bandeau du mur est interrompu à 0,14 m de l'abside aux défauts, sans raccord avec le sien (RB-29) ; rien sur le pignon est au-dessus. Encadrements dehors seulement ; portail et arcades nus ; avec une corniche, fenêtres latérales des bas-côtés nues aux défauts (RB-31).
+- Une seule largeur de fenêtre, une seule épaisseur de mur, une seule pente.
+- Le mur nu entre arcades et fenêtres hautes, environ 6 m aux défauts, ne porte ni tribune ni bandeau : le décor est extérieur.
+- Décor : mêmes limites que l'église ; bandeau du mur est interrompu à 0,14 m de l'abside aux défauts, sans raccord avec le sien (RB-29) ; rien sur le pignon est au-dessus. Encadrements dehors seulement ; portail et arcades nus.
 - Vantaux et vitrages : mêmes limites que l'église. Aucune porte secondaire. Fenêtres hautes vitrées comme les basses (RB-33).
 - Le jeu minimal de 0,10 m est géométrique : un réglage admis n'est pas forcément constructible ni vraisemblable.
 - Joint du mur d'abside et du couronnement, triangles de la face cachée du couronnement, `meshData` et textures :
@@ -318,7 +333,7 @@ Aucun nombre de faces n'est figé dans les tests.
 
 ## 10. À reporter dans debt_cgarchi.md
 
-- conventions RB-9 à RB-22, RB-25, RB-26, RB-28, RB-29, RB-31 et RB-34 sans source, RB-35 en partie, et RB-6, RB-7 lues sur une seule gravure : à confronter à un relevé de la Basse-Œuvre ;
+- conventions RB-9 à RB-22, RB-25, RB-26, RB-28, RB-29, RB-31, RB-34 et RB-39 sans source, RB-35 en partie, et RB-6, RB-7 lues sur une seule gravure : à confronter à un relevé de la Basse-Œuvre ;
 - une centaine de lignes (estimation) de `let` et de `require` communes aux deux grammaires, faute d'inclusion dans le langage ;
 - enveloppes `ParameterizedRomanesqueChurch` et `ParameterizedRomanesqueBasilica` : bornage, écriture des paramètres et
   capture des refus écrits deux fois ;
@@ -360,3 +375,4 @@ Prédictions de l'étude (§ 6.3) :
 - **2026-12-29** — Course des vantaux mesurée contre les piles et les entraits ; joints des planches fermés (journal de l'église).
 - **2026-12-29** — Contrefiches des demi-fermes et tuiles faîtières, présentes par défaut (RB-35, RB-36 ; journal de l'église).
 - **2026-12-30** — Verre translucide (RM-68 ; journal de l'église).
+- **2027-01-01** — Lot R1a, basilique du Beauvaisis : mur de nef à 16,5 m, fenêtres hautes à 10,9 m et de rapport 3,2, fenêtres basses de rapport 2,0, sanctuaire relevé de deux marches, tympan en option. Journal dans `regional_churches_plan.md`.

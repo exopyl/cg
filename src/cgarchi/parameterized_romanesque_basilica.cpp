@@ -40,7 +40,7 @@ constexpr const char *kLeafValues[] = {"ouverts", "fermes", "non"};
 constexpr int kLastLeaf = 2;
 
 // De meme pour `Ridge tiles` et `faitieres`, `Cornices` et `corniche`, `String courses` et `bandeaux`, `Opening surrounds` et
-// `encadrements`, `Quoins` et `chaines`, `Glazing` et `vitrages`.
+// `encadrements`, `Quoins` et `chaines`, `Tympanum` et `tympan`, `Glazing` et `vitrages`.
 const std::vector<std::string> kDecorChoices = {"Yes", "No"};
 constexpr const char *kDecorValues[] = {"oui", "non"};
 constexpr int kLastDecor = 1;
@@ -65,6 +65,7 @@ const std::vector<Basilica::FloatRange> &Basilica::FloatRanges ()
 		{"Apse height", "hauteurAbside", &S::apseHeight, 1.5f, 14.f},
 		{"Window width", "fenetre", &S::windowWidth, 0.15f, 2.f},
 		{"Window ratio", "elancement", &S::windowRatio, 1.f, 4.f},
+		{"Lower window ratio", "elancementBas", &S::lowerWindowRatio, 1.f, 4.f},
 		{"Clerestory sill", "appuiHaut", &S::clerestorySill, 2.f, 20.f},
 		{"Aisle window sill", "appuiBasCote", &S::aisleWindowSill, 0.5f, 12.f},
 		{"Window splay", "ebrasement", &S::windowSplay, 1.f, 2.5f},
@@ -80,6 +81,7 @@ const std::vector<Basilica::IntRange> &Basilica::IntRanges ()
 		{"Bays", "travees", &S::bays, 2, 12},
 		{"Apse windows", "fenetresAbside", &S::apseWindows, 0, 3},
 		{"Portal orders", "ressauts", &S::portalOrders, 0, 3},
+		{"Sanctuary steps", "marches", &S::sanctuarySteps, 0, 3},
 		{"Segments", "segments", &S::segments, 32, 512},
 	};
 	return ranges;
@@ -107,6 +109,7 @@ void ClampRomanesqueBasilicaSettings (Basilica::Settings &s)
 	s.stringCourses = std::clamp (s.stringCourses, 0, kLastDecor);
 	s.openingSurrounds = std::clamp (s.openingSurrounds, 0, kLastDecor);
 	s.quoins = std::clamp (s.quoins, 0, kLastDecor);
+	s.tympanum = std::clamp (s.tympanum, 0, kLastDecor);
 	s.doorLeaves = std::clamp (s.doorLeaves, 0, kLastLeaf);
 	s.glazing = std::clamp (s.glazing, 0, kLastDecor);
 }
@@ -125,6 +128,7 @@ shape_grammar::GrammarParameters RomanesqueBasilicaGrammarParameters (const Basi
 	params["bandeaux"] = kDecorValues[std::clamp (s.stringCourses, 0, kLastDecor)];
 	params["encadrements"] = kDecorValues[std::clamp (s.openingSurrounds, 0, kLastDecor)];
 	params["chaines"] = kDecorValues[std::clamp (s.quoins, 0, kLastDecor)];
+	params["tympan"] = kDecorValues[std::clamp (s.tympanum, 0, kLastDecor)];
 	params["vantaux"] = kLeafValues[std::clamp (s.doorLeaves, 0, kLastLeaf)];
 	params["vitrages"] = kDecorValues[std::clamp (s.glazing, 0, kLastDecor)];
 	return params;
@@ -160,9 +164,10 @@ std::vector<Parameter> Basilica::GetParameters ()
 		Parameter::MakeEnum ("Opening surrounds", &s.openingSurrounds, kDecorChoices),
 		Parameter::MakeEnum ("Quoins", &s.quoins, kDecorChoices),
 		real ("Pier width"), real ("Arcade springing"), real ("Pilaster projection"), real ("Impost projection"),
-		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"),
-		real ("Window width"), real ("Window ratio"), real ("Clerestory sill"), real ("Aisle window sill"), real ("Window splay"),
+		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"), integer ("Sanctuary steps"),
+		real ("Window width"), real ("Window ratio"), real ("Lower window ratio"), real ("Clerestory sill"), real ("Aisle window sill"), real ("Window splay"),
 		real ("Portal width"), integer ("Portal orders"),
+		Parameter::MakeEnum ("Tympanum", &s.tympanum, kDecorChoices),
 		Parameter::MakeEnum ("Door leaves", &s.doorLeaves, kLeafChoices),
 		Parameter::MakeEnum ("Glazing", &s.glazing, kDecorChoices),
 		real ("Buttress projection"),

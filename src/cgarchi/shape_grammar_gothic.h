@@ -14,6 +14,7 @@
 //                         [baies m, arcs m, brisure ratio]
 //                         [arcades m, ouvertureArcade m, rayonArcade m]
 //                         [renfoncements m, largeurRenfoncement m, hauteurRenfoncement m, profondeurRenfoncement m]
+//                         [oculus m, rayonOculus m]
 //                         [centre m] [azimut deg] }
 //                         dalle percee (gothic_plate.h), de la face `position` vers l'interieur sur
 //                         `epaisseur`. Contour (u, z) ; contourInterieur : celui de l'autre face.
@@ -21,7 +22,8 @@
 //                         brisure : rayon sur largeur, 1 pour l'arc equilateral. arcades : (axe,
 //                         naissance) des entailles du premier cote du contour, horizontal, de
 //                         l'ouest vers l'est. renfoncements : (axe, bas) de rectangles borgnes de la face
-//                         interieure. Bords des baies et des renfoncements de pierre taillee.
+//                         interieure. oculus : centres (u, z) de trous ronds de rayon `rayonOculus`. Bords des baies, des
+//                         oculus et des renfoncements de pierre taillee.
 //     face  sud, nord     mur le long de x, y = position au nu exterieur ; u = x
 //           ouest, est    mur le long de y, x = position au nu exterieur ; u = y
 //           plan          dalle horizontale, z = position dessus ; (u, z) = (x, y)
@@ -33,14 +35,15 @@
 //   rouleau(face, matiere) { position m, epaisseur m, axe m, pied m, naissance m, ouverture m,
 //                         rayon m, largeur m, segments 1 }
 //                         rouleau d'arcade : bande de `largeur` autour d'une baie de largeur
-//                         `ouverture`, du pied au sommet ; faces sud et nord.
+//                         `ouverture`, du pied au sommet ; faces sud, nord, est et ouest.
 //
 //   arcboutant(matiere) { axe m, epaisseur m, origine m, sens 1, tete m, culee m, centre m,
-//                         naissance m, rayon m, rampant m, pente ratio, prise m, segments 1 }
+//                         naissance m, rayon m, rampant m, pente ratio, prise m, segments 1 [, retombee m] }
 //                         arc-boutant dans le plan x = axe ; recul r compte de y = origine vers
 //                         `sens` (-1 ou 1). Intrados : cercle de centre (centre, naissance) et de
 //                         rayon `rayon`, qui atteint la culee a la naissance. Dessus : `rampant` a
-//                         r = tete, en descente de `pente`. Il entre de `prise` a ses deux bouts.
+//                         r = tete, en descente de `pente`. Il entre de `prise` a ses deux bouts. retombee : hauteur
+//                         de l'intrados a la culee, pour un arc qui l'atteint au-dessus de son centre.
 //
 //   croupe(matiere)     { ouest m, centre m, demiLargeur m, egout m, pente ratio, epaisseur m }
 //                         toit de la nef : deux versants de x = ouest a `centre`, puis trois pans et deux
@@ -49,14 +52,14 @@
 //
 //   pile(matiere)       { x m, y m, noyau m, colonne m, demiPile m, ouest m, est m, sol m, socle m,
 //                         glacis m, plinthe m, debordSocle m, debordPlinthe m, base m, empattement m,
-//                         corbeille m, tailloir m, naissance m, demiTailloir m, biseau m }
+//                         corbeille m, tailloir m, naissance m, demiTailloir m, biseau m [, colonnes 1] }
 //                         pile cantonnee (gothic_support.h) : noyau et colonnes, rayons `noyau` et
 //                         `colonne`, hors tout 2 demiPile. sol, socle, glacis, plinthe, base, corbeille,
 //                         tailloir, naissance : niveaux, de bas en haut ; les futs posent sur la plinthe et
 //                         debordent de `empattement` a leur pied, jusqu'a `base` ; tailloir : son dessous ;
 //                         naissance : son dessus. ouest, est : limites de la pile, distances a son axe ;
 //                         au-dela, elle est coupee d'aplomb (demi-pile adossee). Sept pieces, une de moins
-//                         par colonne coupee.
+//                         par colonne coupee. colonnes : 4 (defaut) ; 1 ou -1, une seule, vers +Y ou -Y ; 0, aucune.
 //
 //   faisceau(matiere)   { x m, y m, azimut deg, dosseret m, colonnettes m, rayon m, empattement m,
 //                         evasement m, demiTable m, fond m, avant m, biseau m, pied m, base m, corbeille m,
@@ -104,6 +107,13 @@
 //                         vitrage de la meme fenetre : un panneau d'epaisseur `epaisseur`, dont `position` est la face avant, et ses
 //                         barlotieres, a `pasBarres` au plus l'une de l'autre, dont une a la naissance ; derriere le verre si `sens`
 //                         vaut 1, devant s'il vaut -1. Pieces : le panneau, puis les barres de bas en haut.
+//
+//   rose(face, matiere) { position m, epaisseur m, axe m, hauteur m, rayon m, prise m, segments 1 }
+//                         remplage de la rose a douze divisions de Braisne (RoseTracery, gothic_tracery.h), de centre (axe, hauteur) et de
+//                         rayon `rayon`, celui de l'oculus du mur, ou il entre de `prise`. Faces sud, nord, est et ouest.
+//
+//   disque(face, matiere) { position m, epaisseur m, axe m, hauteur m, rayon m, segments 1 [, rayonInterieur m] }
+//                         disque, ou anneau autour d'un oculus. Memes faces.
 //
 //   bois(face)          { position m, epaisseur m, contour m [, contourInterieur m] [, fil ratio] [, centre m, azimut deg] }
 //                         piece de charpente, en bois : dalle pleine, aux faces de `dalle`. contourInterieur : coupe d'onglet.

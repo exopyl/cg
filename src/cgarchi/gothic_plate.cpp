@@ -49,7 +49,9 @@ double PointSegment (const Point2 &p, const Point2 &a, const Point2 &b)
 
 double SegmentDistance (const Point2 &a, const Point2 &b, const Point2 &c, const Point2 &d)
 {
-	if ((Cross (a, b, c) > 0.0) != (Cross (a, b, d) > 0.0) && (Cross (c, d, a) > 0.0) != (Cross (c, d, b) > 0.0))
+	// Deux segments alignes et disjoints ont des produits nuls, de signe livre a l'arrondi : leurs boites les departagent.
+	const auto meet = [&] (std::size_t k) { return std::max (a[k], b[k]) + kMinGap >= std::min (c[k], d[k]) && std::max (c[k], d[k]) + kMinGap >= std::min (a[k], b[k]); };
+	if (meet (0) && meet (1) && (Cross (a, b, c) > 0.0) != (Cross (a, b, d) > 0.0) && (Cross (c, d, a) > 0.0) != (Cross (c, d, b) > 0.0))
 		return 0.0;
 	return std::min ({PointSegment (a, c, d), PointSegment (b, c, d), PointSegment (c, a, b), PointSegment (d, a, b)});
 }

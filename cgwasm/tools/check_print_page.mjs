@@ -32,6 +32,7 @@ const stones = { count: 6819, reliefMm: 0.21, reliefBounded: false, jointMm: 0.2
 assert.equal(describeStones(undefined), "");
 assert.equal(plain(describeStones(stones)), "6 819 pierres, saillie de 0,21 mm, joints des moellons de 0,20 mm, élargis au détail minimal");
 assert.equal(plain(describeStones({ ...stones, reliefMm: 0.32, jointMm: 0.36, jointWidened: false })), "6 819 pierres, saillie de 0,32 mm, joints des moellons de 0,36 mm");
+assert.equal(plain(describeStones({ ...stones, dressed: true })), "6 819 pierres, saillie de 0,21 mm, joints des pierres taillées de 0,20 mm, élargis au détail minimal");
 assert.equal(plain(describeStones({ ...stones, reliefMm: 0.155, reliefBounded: true })),
   "6 819 pierres, saillie de 0,155 mm, joints des moellons de 0,20 mm, élargis au détail minimal. " +
   "Attention : saillie plus fine que le détail minimal, les pierres risquent de ne pas s'imprimer");

@@ -25,7 +25,7 @@ Le GLB reste à la taille de l'édifice, en mètres. La réponse JSON donne sous
 les triangles et le ressaut imprimé (`lap_mm`), avec `lap_bounded` si celui-ci est plus petit que le détail demandé. Avec des pierres,
 `print_relief.stones` donne les parements, les pierres posées, cachées (`hidden`) et les fragments omis (`dropped`), les triangles, la saillie et le
 joint imprimés (`relief_mm`, `joint_mm`), avec `relief_bounded` si la saillie est plus petite que le détail et `joint_widened` si les
-joints des moellons sont plus larges que ceux de l'image. `3mf.matters` donne les matières du 3MF : clé, nom, triangles de cette couleur,
+joints sont plus larges que ceux de l'image ; ces joints sont ceux du moellon, ou de la pierre taillée si aucun mur n'est de moellon. `3mf.matters` donne les matières du 3MF : clé, nom, triangles de cette couleur,
 pièces de l'objet et leurs triangles.
 
 Une option hors de ses bornes, non finie, donnée deux fois ou sans effet est refusée (code 2), sans fichier ; une grammaire sans
@@ -33,7 +33,7 @@ toit de tuiles, ou sans mur de pierre, aussi (code 1), comme le relief des pierr
 
 Dans `maker`, les pages `church.html`, `basilica.html` et `vaulted.html` ont un groupe « Export pour impression 3D »
 (`maker/web/js/print_export.js`) : relief des tuiles, relief des pierres, tous deux cochés au départ, échelle, détail minimal, STL, GLB ou 3MF. Avec des pierres, le
-nom du fichier finit par `-pierres` ou `-tout`, et le compte rendu en donne le nombre, la saillie et les joints des moellons imprimés, avec un avertissement si la
+nom du fichier finit par `-pierres` ou `-tout`, et le compte rendu en donne le nombre, la saillie et les joints des murs imprimés, de moellon ou, sans aucun moellon, de pierre taillée, avec un avertissement si la
 saillie est plus fine que le détail. Au-delà de D = 40 mm (PR-27), l'export est refusé tant que les pierres sont cochées. Le binding `exportPrint` de `cgwasm/wasm_api.cpp`
 passe par `BuildPrintFile` (`src/cgarchi/romanesque_print.h`), qui dérive la forme une seconde fois par `RomanesquePrintable::DeriveForPrint`, sans
 toucher au maillage affiché. Son argument `relief` vaut `aucun`, `tuiles`, `pierres` ou `tout`. Un refus revient avec son motif, sans fichier.
@@ -140,7 +140,7 @@ Aucune n'a de source. Hauteurs perpendiculaires au pan ou au mur, comptées du t
 | PR-20 | Fruit : dessus rentré de la moitié de la saillie ou du quart du joint, le plus petit des deux ; aucun si une arête s'y retournerait. Angles à pan coupé si 0,41 fois leur rayon atteint D |
 | PR-21 | Claveaux, piédroits et harpes : face avancée de la saillie plus 2 mm. Ils restent devant les pierres, de 18 à 22 mm |
 | PR-22 | Contour rentré de 2 mm à un bord libre. À l'abside, 2 mm aussi du mur coupé à la profondeur du dos des pierres : leur flanc suit le rayon, le jambage d'une baie son axe. Au bord d'une baie, la pierre recule alors de 30 mm fois la tangente de l'angle de ce bord, 13 mm pour une baie de 1,2 m dans une abside de 1,5 m de rayon. Contour prolongé de la saillie moins 2 mm à un angle saillant, sauf où une autre matière affleure |
-| PR-23 | Reçoivent des pierres : les faces verticales de moellon des murs, hors intérieur et tableaux (sauf avec `materiaux=non`, § 8) ; le mur et le couronnement de l'abside ; les boîtes de pierre taillée d'au moins 1 m de haut (contreforts, dosserets). Le reste, claveaux, corniches, bandeaux, linteau, portail, est lisse : chaque pièce est une pierre |
+| PR-23 | Reçoivent des pierres : les faces verticales des murs, de moellon ou de pierre taillée (`exterieur = 1`, en Provence), hors intérieur et tableaux (sauf avec `materiaux=non`, § 8) ; le mur et le couronnement de l'abside ; les boîtes de pierre taillée d'au moins 1 m de haut (contreforts, dosserets). Le reste, claveaux, corniches, bandeaux, linteau, portail, est lisse : chaque pièce est une pierre |
 | PR-24 | Pierre omise si sa part visible, hors des bandes d'angle, disparaît à une érosion de 10 mm. Cache une pièce pleine à 5 mm du mur et à 4,5 mm au-delà de la saillie |
 | PR-25 | Fragment omis s'il ne contient pas un disque de diamètre D, 1 mm au moins ; pierre percée coupée d'aplomb, d'un joint, au milieu de son premier trou ; moellon refendu réuni si le dessus d'une moitié a moins de D de haut. Contour d'un fragment simplifié à 0,4 mm, et privé de ses languettes de moins de 2 mm de large s'il ne peut être construit avec elles |
 | PR-26 | Abside : arêtes prises parmi celles du mur, aussi espacées que possible sans que la flèche d'une facette passe 2 mm ; une facette du mur plus large est gardée, et sa flèche avec elle. Dernière facette de moins de 40 mm réunie à la précédente. Un sommet proche d'une arête y est ramené : à moins de 1 mm, ou du quart de D sous 4 mm, 0,25 mm au moins |
@@ -171,7 +171,18 @@ Avec `pierres`, puis `tout`, mêmes réglages :
 La durée avec relief comprend l'écriture du STL. Église par défaut, triangles de tuiles selon le détail au 1/100 : 356 962 à 0,05 mm, 287 266 à
 0,1 mm, 217 700 à 0,4 mm.
 
-Dans `maker`, matières texturées, mêmes réglages : du clic au résultat affiché, Chrome sans fenêtre, le même jour.
+Aux défauts régionaux du 2027-01-01 (`regional_churches_plan.md`), mêmes échelle et détail, GLB et STL écrits ensemble :
+
+| Variante | Triangles, sans, `tuiles`, `pierres`, `tout` | Pierres avec `tout` | GLB, STL avec `tout` | Durée, sans puis `tout` |
+|---|---|---|---|---|
+| Église, `clocher=mur` | 26 168, 259 608, 116 120, 349 608 | 7 406 | 16,9, 17,5 Mo | 0,14, 1,1 s |
+| Église, `clocher=tour` | 29 374, 268 600, 136 190, 375 488 | 8 822 | 18,3, 18,8 Mo | 0,15, 1,2 s |
+| Basilique | 17 260, 930 488, 407 548, 1 320 820 | 30 799 | 64,0, 66,0 Mo | 0,14, 2,4 s |
+| Église voûtée | 86 122, 741 316, 380 710, 1 035 976 | 23 132 | 49,5, 51,8 Mo | 0,18, 3,8 s |
+
+Les deux tableaux qui précèdent et ceux du § 4 sont ceux des défauts du 2026-12-30.
+
+Dans `maker`, matières texturées, réglages du 2026-12-30 : du clic au résultat affiché, Chrome sans fenêtre, le même jour.
 
 | Page, relief | STL | GLB | Durée, STL puis GLB | Tas WebAssembly, avant puis après les deux |
 |---|---|---|---|---|

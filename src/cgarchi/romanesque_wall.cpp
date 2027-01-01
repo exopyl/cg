@@ -157,6 +157,28 @@ Loop StageContour (const ArchedBay &bay, const BayStage &s, bool sillUnderArch)
 	return c;
 }
 
+// Contour direct d'un oculus ; symetrique, au bit pres, par rapport a ses deux axes.
+Loop OculusContour (const Oculus &o)
+{
+	const int half = o.segments / 2;
+	Loop c;
+	for (int j = 0; j < o.segments; ++j)
+	{
+		const Point2 p = UnitArch (j % half, half);
+		const double side = j < half ? 1.0 : -1.0;
+		c.push_back ({o.axis + side * o.radius * p[0], o.level + side * o.radius * p[1]});
+	}
+	return c;
+}
+
+void RequireOculus (const Oculus &o)
+{
+	if (!std::isfinite (o.axis) || !std::isfinite (o.level) || !std::isfinite (o.radius) || !(o.radius > 0.0))
+		Refuse ("oculus mal defini");
+	if (o.segments < 8 || o.segments % 4 != 0)
+		Refuse ("segments d'un oculus : multiple de 4 attendu, 8 au moins");
+}
+
 void RequireBay (const ArchedBay &bay, double thickness)
 {
 	if (!std::isfinite (bay.axis) || !std::isfinite (bay.springing) || bay.archSegments < 2 || bay.stages.size () < 2)
@@ -565,6 +587,8 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 	}
 	for (const ArchedBay &bay : wall.bays)
 		RequireBay (bay, wall.thickness);
+	for (const Oculus &oculus : wall.oculi)
+		RequireOculus (oculus);
 	if (wall.door)
 	{
 		RequireBay (*wall.door, wall.thickness);
@@ -601,6 +625,11 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 		frontHoles.push_back (Shifted (StageContour (bay, bay.stages.front (), false), bay.axis));
 		backHoles.push_back (Shifted (StageContour (bay, bay.stages.back (), false), bay.axis));
 	}
+	for (const Oculus &oculus : wall.oculi)
+	{
+		frontHoles.push_back (OculusContour (oculus));
+		backHoles.push_back (frontHoles.back ());
+	}
 	RequireFit (frontLoop, frontHoles, "exterieur");
 	RequireFit (backLoop, backHoles, "interieur");
 	if (!(Area (wall.outer) > 0.0) || !(Area (wall.inner) > 0.0) || !(Area (frontLoop) > 0.0) || !(Area (backLoop) > 0.0))
@@ -630,6 +659,26 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 		backFace.loops.push_back (backHoles[b]);
 		frontFace.ids.push_back (rings.front ());
 		backFace.ids.push_back (rings.back ());
+	}
+	// La bande d'un oculus se deroule de facette en facette, U suivant la profondeur, depuis son point le plus bas.
+	for (std::size_t o = wall.bays.size (); o < frontHoles.size (); ++o)
+	{
+		const Loop &hole = frontHoles[o];
+		const Indices near = addLoop (hole, 0.0), far = addLoop (hole, wall.thickness);
+		const std::size_t n = hole.size (), lowest = 3 * n / 4;
+		for (std::size_t k = 0; k < n; ++k)
+		{
+			const std::size_t i = (lowest + k) % n, j = (i + 1) % n;
+			solid.Band ({near[j], near[i]}, {far[j], far[i]}, false);
+			const Point3 &a = solid.positions[near[i]];
+			const Point3 along = Minus (solid.positions[near[j]], a);
+			const double chord = std::sqrt (along[0] * along[0] + along[1] * along[1] + along[2] * along[2]);
+			solid.Unfold (AffineUv {a, {0.0, -static_cast<double> (k) * chord}, inward, {-along[0] / chord, -along[1] / chord, -along[2] / chord}});
+		}
+		frontFace.loops.push_back (hole);
+		backFace.loops.push_back (hole);
+		frontFace.ids.push_back (near);
+		backFace.ids.push_back (far);
 	}
 	solid.Mark (WallFace::Bay);
 	const auto adder = [&] (double w) { return [&solid, &place, w] (const Point2 &p) { return solid.Add (place (p[0], p[1], w)); }; };

@@ -18,6 +18,8 @@
 // etages de meme profondeur et de demi-largeurs differentes donnent la face
 // plane d'un ressaut.
 //
+// Un oculus est un cylindre droit d'un parement a l'autre, de matiere de baie.
+//
 // Le maillage est ferme et oriente vers l'exterieur, sans operation booleenne
 // 3D : parements triangules autour des baies, bandes des baies et des bords.
 // Registre des conventions : src/cgarchi/docs/
@@ -99,6 +101,16 @@ ArchedBay StraightBay (double axis, double sill, double halfWidth, double height
 ArchedBay RecessedPortal (double axis, double foot, double halfWidth, double height, int orders, double step,
                           double thickness, int archSegments, double centerOffset = 0.0);
 
+// Jour rond, de contour polygonal regulier a `segments` sommets, le rang 0 dans le plan de
+// l'axe, du cote des u croissants.
+struct Oculus
+{
+	double axis = 0.0;        // u
+	double level = 0.0;       // z du centre
+	double radius = 0.0;
+	int    segments = 96;     // multiple de 4, >= 8
+};
+
 // Mur droit. Les contours sont dans le plan (u, z), sens direct, de meme nombre
 // de sommets ; leur arete 0 -> 1 est le pied, horizontal. Deux contours
 // differents donnent un mur a dessus incline.
@@ -108,6 +120,7 @@ struct StraightWall
 	std::vector<Point2>      inner;       // parement interieur, w = thickness
 	double                   thickness = 0.0;
 	std::vector<ArchedBay>   bays;
+	std::vector<Oculus>      oculi;
 	std::optional<ArchedBay> door;        // baie qui touche le pied : entaille du contour
 
 	// Lignes qui partagent un parement en deux roles : lignes brisees simples,

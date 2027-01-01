@@ -36,7 +36,7 @@ namespace cgarchi
 //   Arcade springing     arcade           2 .. 15 m     defaut 9,6
 //   Arcade pointedness   brisureArcades   0,5 .. 1      defaut 0,5 ; comme Vault pointedness
 //   Impost projection    imposte          0 .. 0,3 m    defaut 0,08 ; 0 : aucun
-//   Column diameter      colonne          0,2 .. 0,6 m  defaut 0,5
+//   Column diameter      colonne          0,2 .. 0,6 m  defaut 0,4
 //   Apse diameter        abside           2 .. 9 m      defaut 4,6
 //   Apse height          hauteurAbside    2 .. 14 m     defaut 8,4
 //   Apse windows         fenetresAbside   0 .. 3        defaut 3
@@ -59,8 +59,8 @@ namespace cgarchi
 //   Bell opening width   baie             0,3 .. 2 m    defaut 1,4
 //   Belfry width         largeurClocher   0 .. 12 m     defaut 0 (murs dans le prolongement de ceux de la nef)
 //   Bells                cloches          Yes (oui), No (non)
-//   Cornices             corniche         Yes (oui), No (non)
-//   Facade               facade           Plain (nue), Poitevin (poitevine)
+//   Cornices             corniche         Yes (oui), No (non), Arches (arceaux)
+//   Facade               facade           Plain (nue), Poitevin (poitevine) ; defaut Poitevin
 //   Opening surrounds    encadrements     Yes (oui), No (non) ; autour des fenetres
 //   Door leaves          vantaux          Open (ouverts), Closed (fermes), None (non)
 //   Glazing              vitrages         Yes (oui), No (non)
@@ -84,6 +84,9 @@ namespace cgarchi
 //
 // Aisle apses = Yes : une absidiole au bout de chaque bas-cote, ouverte par un arc, avec une fenetre aux cotes des autres si Apse
 // windows n'est pas nul ; elle remplace la fenetre est du bas-cote. Aisle apse diameter et height sont sans effet sinon.
+//
+// Cornices = Arches : aux bas-cotes, de petits pleins cintres entre des corbeaux en tetes epannelees, sous la tablette ; les modillons faute
+// de place. L'abside et les absidioles gardent leurs modillons.
 //
 // Facade = Poitevin : deux registres d'arcatures sur colonnettes, des bandeaux, et un portail a colonnettes, imposte et archivoltes ;
 // sous Belfry = Tower, leur milieu est sur la tour. Un registre ou un bandeau sans place est omis, aucun reglage n'est refuse.
@@ -128,7 +131,7 @@ public:
 		float arcadeSpringing    = 9.6f;
 		float arcadePointedness  = 0.5f;
 		float impostProjection   = 0.08f;
-		float columnDiameter     = 0.5f;
+		float columnDiameter     = 0.4f;
 		float apseDiameter       = 4.6f;
 		float apseHeight         = 8.4f;
 		int   apseWindows        = 3;
@@ -151,8 +154,8 @@ public:
 		float bellOpeningWidth   = 1.4f;
 		float belfryWidth        = 0.f;   // 0 : deduite de la nef
 		int   bells              = 0;     // 0 : oui, 1 : non
-		int   cornices           = 0;     // 0 : oui, 1 : non
-		int   facade             = 0;     // 0 : nue, 1 : poitevine
+		int   cornices           = 0;     // 0 : oui, 1 : non, 2 : arceaux
+		int   facade             = 1;     // 0 : nue, 1 : poitevine
 		int   openingSurrounds   = 0;     // 0 : oui, 1 : non
 		int   doorLeaves         = 0;     // 0 : ouverts, 1 : fermes, 2 : non
 		int   glazing            = 0;     // 0 : oui, 1 : non

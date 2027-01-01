@@ -427,6 +427,8 @@ void FindFaces (const Part &part, std::size_t index, std::vector<Sheet> &sheets)
 		return;
 	const RomanPiece &piece = *part.piece;
 	const bool buttress = part.source->terminal == "roman.boite" && part.hi[2] - part.lo[2] >= kLeastButtress;
+	// Une colonne ou un arc de pierre taillee n'est pas appareille : chaque piece est une pierre.
+	const bool dressed = !piece.roles.empty () || part.source->terminal == "roman.couronnement";
 	for (std::size_t f = 0; f < part.faces.size (); ++f)
 	{
 		std::array<Point3, 3> p;
@@ -439,15 +441,16 @@ void FindFaces (const Part &part, std::size_t index, std::vector<Sheet> &sheets)
 		const WallFace role = piece.roles.empty () ? WallFace::Outer : piece.roles[f];
 		Sheet wanted;
 		wanted.matter = piece.matters[f];
+		const bool stone = wanted.matter == Matter::Rubble || (dressed && wanted.matter == Matter::CutStone);
 		const auto *cylinder = std::get_if<romanesque::CylinderUv> (&surface);
-		if (cylinder && wanted.matter == Matter::Rubble && cylinder->side == 1 && cylinder->alongSlope == 1.0 && role == WallFace::Outer)
+		if (cylinder && stone && cylinder->side == 1 && cylinder->alongSlope == 1.0 && role == WallFace::Outer)
 		{
 			wanted.round = true;
 			wanted.cylinder = *cylinder;
 		}
 		else if (std::holds_alternative<romanesque::PlaneUv> (surface))
 		{
-			const bool wall = wanted.matter == Matter::Rubble && !piece.roles.empty () && role != WallFace::Inner && role != WallFace::Bay;
+			const bool wall = stone && !piece.roles.empty () && role != WallFace::Inner && role != WallFace::Bay;
 			if (!wall && !(buttress && wanted.matter == Matter::CutStone))
 				continue;
 			const Point3 n = Unit (cross);
@@ -1042,6 +1045,9 @@ StoneReliefReport AddStoneRelief (const MeshSink &in, const PrintReliefOptions &
 		if (sheet.round)
 			ClearBays (sheet, parts);
 	}
+	report.dressed = !sheets.empty () && std::none_of (sheets.begin (), sheets.end (), [] (const Sheet &s) { return s.matter == Matter::Rubble; });
+	report.joint = report.dressed ? sizes.cutJoint : sizes.rubbleJoint;
+	report.jointWidened = report.dressed ? sizes.cutJoint > romanesque::BondOf (Matter::CutStone).joint + 1e-12 : sizes.jointWidened;
 	std::vector<Contours> bands (sheets.size ());
 	for (std::size_t i = 0; i < sheets.size (); ++i)
 		for (std::size_t j = i + 1; j < sheets.size (); ++j)

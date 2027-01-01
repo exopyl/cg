@@ -27,7 +27,7 @@ namespace cgarchi
 //   Bays                 travees          2 .. 12       defaut 5
 //   Pier width           pile             0,5 .. 3 m    defaut 1,1
 //   Wall thickness       epaisseur        0,5 .. 2 m    defaut 0,9
-//   Nave wall height     hauteur          6 .. 25 m     defaut 13
+//   Nave wall height     hauteur          6 .. 25 m     defaut 16,5
 //   Aisle wall height    hauteurBasCote   3 .. 14 m     defaut 6,4
 //   Roof slope           pente            0,2 .. 1,2    defaut 0,4
 //   Roof framing         charpente        Yes (oui), No (non)
@@ -43,12 +43,15 @@ namespace cgarchi
 //   Apse height          hauteurAbside    1,5 .. 14 m   defaut 6
 //   Apse windows         fenetresAbside   0 .. 3        defaut 3
 //   Window width         fenetre          0,15 .. 2 m   defaut 0,9
-//   Window ratio         elancement       1 .. 4        defaut 2,4
-//   Clerestory sill      appuiHaut        2 .. 20 m     defaut 9,1
+//   Window ratio         elancement       1 .. 4        defaut 3,2 ; fenetres hautes et de la facade
+//   Lower window ratio   elancementBas    1 .. 4        defaut 2 ; bas-cotes et abside
+//   Clerestory sill      appuiHaut        2 .. 20 m     defaut 10,9
 //   Aisle window sill    appuiBasCote     0,5 .. 12 m   defaut 3,4
 //   Window splay         ebrasement       1 .. 2,5      defaut 1,7
 //   Portal width         portail          0,8 .. 4 m    defaut 2
 //   Portal orders        ressauts         0 .. 3        defaut 2
+//   Tympanum             tympan           Yes (oui), No (non) ; defaut No
+//   Sanctuary steps      marches          0 .. 3        defaut 2 ; 0 : sol de plain-pied
 //   Door leaves          vantaux          Open (ouverts), Closed (fermes), None (non) ; defaut None
 //   Glazing              vitrages         Yes (oui), No (non) ; defaut No
 //   Buttress projection  saillie          0 .. 1 m      defaut 0,3 ; 0 : aucun
@@ -74,7 +77,11 @@ namespace cgarchi
 // bas-cotes. Une piece qui rencontrerait une baie, un toit ou une autre piece est omise ;
 // aucun reglage n'est refuse a cause d'elles.
 //
-// Door leaves : deux vantaux de bois au portail, sous son cintre. Open : rabattus contre
+// Tympanum = Yes : linteau et tympan de pierre sous le cintre du portail, omis si le passage libre serait plus bas que
+// 1,9 m. Sanctuary steps : marches de 0,16 m sous l'arc triomphal, et sol de l'abside releve d'autant ; refusees si les fenetres ou le
+// cul-de-four de l'abside sont trop bas pour elles.
+//
+// Door leaves : deux vantaux de bois au portail, sous son cintre ou son linteau. Open : rabattus contre
 // le mur interieur ou, faute de place, d'equerre avec lui ; omis s'ils n'ont place ni l'un ni l'autre. Glazing = Yes :
 // un vitrage opaque et ses barlotieres dans chaque fenetre ; celles de l'abside n'en ont pas si son mur est
 // trop courbe pour un panneau plan.
@@ -106,7 +113,7 @@ public:
 		int   bays               = 5;
 		float pierWidth          = 1.1f;
 		float wallThickness      = 0.9f;
-		float naveWallHeight     = 13.f;
+		float naveWallHeight     = 16.5f;
 		float aisleWallHeight    = 6.4f;
 		float roofSlope          = 0.4f;
 		float arcadeSpringing    = 3.85f;
@@ -116,12 +123,14 @@ public:
 		float apseHeight         = 6.f;
 		int   apseWindows        = 3;
 		float windowWidth        = 0.9f;
-		float windowRatio        = 2.4f;
-		float clerestorySill     = 9.1f;
+		float windowRatio        = 3.2f;
+		float lowerWindowRatio   = 2.f;
+		float clerestorySill     = 10.9f;
 		float aisleWindowSill    = 3.4f;
 		float windowSplay        = 1.7f;
 		float portalWidth        = 2.f;
 		int   portalOrders       = 2;
+		int   sanctuarySteps     = 2;
 		float buttressProjection = 0.3f;
 		int   segments           = 96;
 		int   roofFraming        = 0;     // 0 : oui, 1 : non
@@ -130,6 +139,7 @@ public:
 		int   stringCourses      = 1;     // 0 : oui, 1 : non
 		int   openingSurrounds   = 1;     // 0 : oui, 1 : non
 		int   quoins             = 1;     // 0 : oui, 1 : non
+		int   tympanum           = 1;     // 0 : oui, 1 : non
 		int   doorLeaves         = 2;     // 0 : ouverts, 1 : fermes, 2 : non
 		int   glazing            = 1;     // 0 : oui, 1 : non
 		int   materials          = 0;     // 0 : oui, 1 : non, 2 : textures

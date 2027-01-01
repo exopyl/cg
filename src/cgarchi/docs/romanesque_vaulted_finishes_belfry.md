@@ -50,7 +50,7 @@ Après correction, plus aucune arête rentrante. Les 22° restants de l'église 
 
 | Grammaire | Forme | Domaine | Défaut |
 |---|---|---|---|
-| `corniche` | Cornices | oui (Yes), non (No) | oui |
+| `corniche` | Cornices | oui (Yes), arceaux (Arches), non (No) | oui |
 | `encadrements` | Opening surrounds | oui, non | oui |
 | `vantaux` | Door leaves | ouverts (Open), fermes (Closed), non (None) | ouverts |
 | `vitrages` | Glazing | oui, non | oui |
@@ -64,10 +64,10 @@ Pièces, ajoutées **après** les faîtières dans cet ordre, donc rangs de la v
 | Vantaux | `roman.panneau`, `roman.tournee` | bois, fer | 46 |
 | Vitrages | `roman.panneau` | verre, fer | 90 |
 
-Total : 173 + 670 = **843 pièces**, 72 186 faces.
+Total : 173 + 670 = **843 pièces**, 72 186 faces, à façade nue. La façade poitevine, le défaut, en ajoute 107 : 950 pièces, 86 122 faces.
 
 Formules propres à cette église (le reste vient de la basilique) :
-- `zTablette = hauteur − 0,31 pente − epTablette` : la tablette touche la tuile, faute de chevrons.
+- `zTablette = hauteur − 0,21 pente − epTablette`, `epTablette = max(0,2 ; (avantToit − 0,21) pente + 0,1)`, 0,237 m aux défauts : la tablette touche la tuile, faute de chevrons.
 - Largeur des encadrements : entre les contreforts de façade, et hors du portail et du toit de l'abside. Faute de place, les pierres raccourcissent, puis l'encadrement est omis.
 - Vantaux ouverts : rabattus si `rabattuVantail ≤ largeur/2` et s'ils évitent le socle et le tailloir de la première pile ; sinon d'équerre ; sinon omis.
 - Aucun `require` nouveau.
@@ -188,9 +188,9 @@ Rayons verticaux sous les voûtes : mêmes comptes avec et sans tour (11 226 end
 ## 7. Registre, limites, réserves, questions
 
 **Conventions, à la suite de RV-21**
-- RV-22 cotes de la corniche, des encadrements, des vantaux et des vitrages reprises de l'église (RM-35 à RM-46, RM-56 à RM-59) ; hauteur 0,52 m, comme les bas-côtés de Vézelay [T].
+- RV-22 cotes des encadrements, des vantaux et des vitrages reprises de l'église (RM-35 à RM-46, RM-56 à RM-59) ; celles de la corniche sont en RV-53.
 - RV-23 finitions actives par défaut ; vitrage plus courant à l'époque gothique [T].
-- RV-24 têtes de contreforts à 0,165 m sous la tablette.
+- RV-24 têtes de contreforts à 0,2 m sous la tablette.
 - RV-25 tour ouest dans l'axe ; fenêtre de façade reportée sur elle ; pas de contreforts centraux.
 - RV-26 côté égal à la largeur hors œuvre de la nef ; épaisseur des murs commune.
 - RV-27 deux baies de 1,4 m, trumeau de 0,45 ; élancement 2,7 pris à Spire [F].

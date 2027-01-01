@@ -31,12 +31,16 @@ struct Choice
 const std::vector<Choice> kFacadeWindows = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kRoofFramings = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kRidgeTiles = {{"Yes", "oui"}, {"No", "non"}};
-const std::vector<Choice> kCornices = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kCornices = {{"Arcaded", "beauvaisine"}, {"No", "non"}, {"Corbels", "modillons"}};
 const std::vector<Choice> kStringCourses = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kOpeningSurrounds = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kQuoins = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kPortalColumns = {{"Yes", "oui"}, {"No", "non"}};
-const std::vector<Choice> kTympanums = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kTympanums = {{"Yes", "oui"}, {"No", "non"}, {"Plain", "nu"}};
+const std::vector<Choice> kSanctuaries = {{"Square", "carre"}, {"Apse", "rond"}};
+const std::vector<Choice> kSpires = {{"Stone", "pierre"}, {"Pavilion", "pavillon"}, {"Saddleback", "batiere"}};
+const std::vector<Choice> kCornerButtresses = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kGabledPortals = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kDoorLeaves = {{"Open", "ouverts"}, {"Closed", "fermes"}, {"None", "non"}};
 const std::vector<Choice> kGlazings = {{"Yes", "oui"}, {"No", "non"}};
 const std::vector<Choice> kBells = {{"Yes", "oui"}, {"No", "non"}};
@@ -90,6 +94,7 @@ const std::vector<Church::IntRange> &Church::IntRanges ()
 	static const std::vector<IntRange> ranges = {
 		{"Bays", "travees", &S::bays, 1, 10},
 		{"Apse windows", "fenetresAbside", &S::apseWindows, 0, 3},
+		{"Sanctuary steps", "marches", &S::sanctuarySteps, 0, 3},
 		{"Portal orders", "ressauts", &S::portalOrders, 0, 3},
 		{"Bell openings", "baies", &S::bellOpenings, 1, 3},
 		{"Segments", "segments", &S::segments, 32, 512},
@@ -125,6 +130,10 @@ void ClampRomanesqueChurchSettings (Church::Settings &s)
 	s.doorLeaves   = std::clamp (s.doorLeaves, 0, LastOf (kDoorLeaves));
 	s.glazing      = std::clamp (s.glazing, 0, LastOf (kGlazings));
 	s.bells        = std::clamp (s.bells, 0, LastOf (kBells));
+	s.sanctuary    = std::clamp (s.sanctuary, 0, LastOf (kSanctuaries));
+	s.spire        = std::clamp (s.spire, 0, LastOf (kSpires));
+	s.cornerButtresses = std::clamp (s.cornerButtresses, 0, LastOf (kCornerButtresses));
+	s.gabledPortal = std::clamp (s.gabledPortal, 0, LastOf (kGabledPortals));
 }
 
 shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church::Settings &s)
@@ -148,6 +157,10 @@ shape_grammar::GrammarParameters RomanesqueChurchGrammarParameters (const Church
 	params["vantaux"]       = GrammarChoice (kDoorLeaves, s.doorLeaves);
 	params["vitrages"]      = GrammarChoice (kGlazings, s.glazing);
 	params["cloches"]       = GrammarChoice (kBells, s.bells);
+	params["chevet"]        = GrammarChoice (kSanctuaries, s.sanctuary);
+	params["fleche"]        = GrammarChoice (kSpires, s.spire);
+	params["contrefortsAngle"] = GrammarChoice (kCornerButtresses, s.cornerButtresses);
+	params["pignonPortail"] = GrammarChoice (kGabledPortals, s.gabledPortal);
 	return params;
 }
 
@@ -179,16 +192,18 @@ std::vector<Parameter> Church::GetParameters ()
 		Parameter::MakeEnum ("String courses", &s.stringCourses, Labels (kStringCourses)),
 		Parameter::MakeEnum ("Opening surrounds", &s.openingSurrounds, Labels (kOpeningSurrounds)),
 		Parameter::MakeEnum ("Quoins", &s.quoins, Labels (kQuoins)),
-		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"),
+		Parameter::MakeEnum ("Sanctuary", &s.sanctuary, Labels (kSanctuaries)),
+		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"), integer ("Sanctuary steps"),
 		real ("Window width"), real ("Window ratio"), real ("Window sill"), real ("Window splay"),
 		Parameter::MakeEnum ("Facade window", &s.facadeWindow, Labels (kFacadeWindows)),
 		real ("Portal width"), integer ("Portal orders"),
 		Parameter::MakeEnum ("Portal columns", &s.portalColumns, Labels (kPortalColumns)),
 		Parameter::MakeEnum ("Tympanum", &s.tympanum, Labels (kTympanums)),
+		Parameter::MakeEnum ("Gabled portal", &s.gabledPortal, Labels (kGabledPortals)),
 		Parameter::MakeEnum ("Door leaves", &s.doorLeaves, Labels (kDoorLeaves)),
 		Parameter::MakeEnum ("Glazing", &s.glazing, Labels (kGlazings)),
-		real ("Buttress projection"),
-		Parameter::MakeEnum ("Belfry", &s.belfry, Labels (kBelfries)),
+		real ("Buttress projection"), Parameter::MakeEnum ("Corner buttresses", &s.cornerButtresses, Labels (kCornerButtresses)),
+		Parameter::MakeEnum ("Belfry", &s.belfry, Labels (kBelfries)), Parameter::MakeEnum ("Spire", &s.spire, Labels (kSpires)),
 		integer ("Bell openings"), real ("Bell opening width"), real ("Belfry width"),
 		Parameter::MakeEnum ("Bells", &s.bells, Labels (kBells)),
 		integer ("Segments"),

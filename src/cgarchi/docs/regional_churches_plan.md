@@ -1,10 +1,10 @@
 # Églises régionales : plan, conventions et journal
 
-Sources : `C:\home\doc\papers\Architecture\Roman\README.md` (**R**) et `…\Gothic\README.md` (**G**), lus le 2027-01-01, cités par ligne ; audits roman (écarts E1 à E11) et gothique (D1 à D7) du même jour.
+Sources : `C:\home\doc\papers\Architecture\Roman\README.md` (**R**) et `…\Gothic\README.md` (**G**), lus le 2027-01-01, cités par ligne (**R** dans son état de 13 h 47 ce jour-là) ; audits roman (écarts E1 à E11) et gothique (D1 à D7) du même jour.
 Statuts des sources : [T] texte, [F] mesuré sur figure, [D] déduit. Statuts de ce plan : **[V]** lu dans le dépôt ou la source, **[M]** mesuré par `cgarchi-cli` sur une copie, **[H]** supposé.
 Base du dépôt : `8d94e42`. Lignes des grammaires : à cette base.
 
-**État** : plan à valider, rien d'implémenté. R1 et R2 sont assez détaillés pour commencer ; les lots suivants sont cadrés seulement.
+**État** : R1a, R1b et R1c implémentés, revus et exposés ; R1d implémenté, retouché après revue (§ 9) : modèles d'édifices, région dans chaque page, accueil groupé, contrôle des règles copiées. R2a à R2d implémentés (§ 9) : l'église de Provence a sa grammaire, sa page et trois modèles, retouchés après revue ; conventions et cotes dans `romanesque_provence_implementation.md`. R3 implémenté (§ 9) : piles et doubles arcs-boutants de Soissons et de Longpont, façade à pignon et lancettes simples de Braisne, options de l'église gothique ; conventions GE-79 à GE-88 dans `gothic_church_plan.md`. Les lots suivants sont cadrés seulement.
 
 ## 1. Décisions
 
@@ -17,14 +17,14 @@ Base du dépôt : `8d94e42`. Lignes des grammaires : à cette base.
 | 5. Modèles | Tables JavaScript, une par page, fonctions communes dans un module. Contrôle par script Node contre le module, comme pour le gothique | Table C++ partagée avec la CLI : pas de besoin démontré (Rs-7) |
 | 6. Anciennes valeurs | Toute option neuve a une valeur qui rend l'ancien modèle **à l'octet près** : preuve de non-régression | Remplacer les anciennes règles : plus rien à comparer |
 
-Duplication mesurée [M] (règles et `let` au texte identique) : rurale et basilique 172 `let` et 40 règles, environ 283 lignes ; rurale et voûtée 157 et 24, environ 137 lignes ; basilique et voûtée 123 et 14, environ 65 lignes ; avec le gothique, 1 règle au plus. Une grammaire provençale sans décor intérieur en recopierait de l'ordre de 100 à 150 lignes [H].
+Duplication mesurée [M] (règles et `let` au texte identique) : rurale et basilique 172 `let` et 40 règles, environ 283 lignes ; rurale et voûtée 157 et 24, environ 137 lignes ; basilique et voûtée 123 et 14, environ 65 lignes ; avec le gothique, 1 règle au plus. Grammaire provençale, mesurée à la fin de R2b : 58 `let` et 9 règles communs avec la rurale, 59 et 9 avec la basilique, 56 et 8 avec la voûtée ; 114 lignes distinctes sur 852.
 
 ## 2. Région des églises existantes
 
 | Église | Région de référence | Preuve | Emprunts à une autre école |
 |---|---|---|---|
-| Rurale | **Beauvaisis, Île-de-France** | salle unique, charpente apparente, sanctuaire seul voûté (R 319-320 [T]) ; clocher-mur à Rue-Saint-Pierre, Oise (R 3301 [T]) ; portail à linteau (R 3772-3782) | corniche aux cotes de **Vézelay** (RM-36) ; baies de cloches au rapport de **Spire** (RM-4a) ; tour sous pavillon plat de tuile, type du **Lyonnais** (R 3321) alors que le centre de Paris couvre de pierre (R 3317) |
-| Basilique | **Beauvaisis** | modèle déclaré, la Basse-Œuvre (RB-1, R 318, 1924-1929) | aucun ; mais mur de nef trop bas pour son propre modèle (E1) |
+| Rurale | **Beauvaisis, Île-de-France** | salle unique, charpente apparente, sanctuaire seul voûté (R 319-320 [T]) ; clocher-mur à Rue-Saint-Pierre, Oise (R 3303 [T]) ; portail à linteau (R 3774-3784) | corniche aux cotes de **Vézelay** (RM-36) ; baies de cloches au rapport de **Spire** (RM-4a) ; tour sous pavillon plat de tuile, type du **Lyonnais** (R 3323) alors que le centre de Paris couvre de pierre (R 3319) |
+| Basilique | **Beauvaisis** | modèle déclaré, la Basse-Œuvre (RB-1, R 318, 1926-1931) | aucun ; mais mur de nef trop bas pour son propre modèle (E1) |
 | Voûtée | **Poitou** | demi-berceaux montant à la nef, toit unique, Vieux-Parthenay | arcature au pas de **Tuscania**, Latium ; baies de cloches de **Spire** ; corniche de **Vézelay** |
 | Gothique | **Île-de-France, Picardie**, le « type de base » (G 3374-3389) | élévation à trois étages, arcs-boutants ; piles cantonnées de Chartres, Reims, Amiens | arcs-boutants d'**Eu** (Normandie) et de **Langres** (Champagne) ; sans conséquence de forme, à signaler dans la page |
 
@@ -32,34 +32,34 @@ Duplication mesurée [M] (règles et `let` au texte identique) : rurale et basil
 
 | Écart | Décision | Motif |
 |---|---|---|
-| E1, mur de nef de la basilique | **adopter** | la Basse-Œuvre elle-même : environ 16,5 m et 6 m, rapport 2,7 (R 1928 [F]) ; les rapports allemands et toscans n'y sont pour rien |
-| E2, colonne engagée d'un tiers | **rejeter** | « au moins d'un tiers » (R 3616 [T]) : la moitié convient ; le tiers juste est un fait de Vézelay |
-| E3, colonne de 0,33 à 0,40 m | **adopter** : 0,40 | donné comme général (R 3617 [T]) |
-| E4, fermes à 2,50 m | **rejeter** par défaut | Messine et Tuscania ; contre-exemple de 5,25 m au Mans (R 3895) |
-| E5, marches du sanctuaire | **adopter**, 2 marches | général (R 300) ; 2 ou 3 au plus dans une paroisse (R 4568 [T]) |
+| E1, mur de nef de la basilique | **adopter** | la Basse-Œuvre elle-même : environ 16,5 m et 6 m, rapport 2,7 (R 1930 [F]) ; les rapports allemands et toscans n'y sont pour rien |
+| E2, colonne engagée d'un tiers | **rejeter** | « au moins d'un tiers » (R 3618 [T]) : la moitié convient ; le tiers juste est un fait de Vézelay |
+| E3, colonne de 0,33 à 0,40 m | **adopter** : 0,40 | donné comme général (R 3619 [T]) |
+| E4, fermes à 2,50 m | **rejeter** par défaut | Messine et Tuscania ; contre-exemple de 5,25 m au Mans (R 3897) |
+| E5, marches du sanctuaire | **adopter**, 2 marches | général (R 300) ; 2 ou 3 au plus dans une paroisse (R 4570 [T]) |
 | E6, linteau et tympan de la basilique | **option, à `non`** | attesté en Beauvaisis, mais les portes des Xe et XIe s. y sont nues (RB-30) |
-| E6, appliqué à la voûtée | **interdit** | Poitou : ni linteau ni tympan (R 3780 [T]) |
+| E6, appliqué à la voûtée | **interdit** | Poitou : ni linteau ni tympan (R 3782 [T]) |
 | E7, voûte de 0,20 à 0,25 m | **rejeter** | porche de Vézelay (R 209 [F]) ; garder 0,30, au registre |
-| E8, contreforts d'angle en équerre | **adopter** à la rurale | Allonne est dans l'Oise (R 3728 [T]) |
-| E9, modillons au pas de 0,50 m | **rejeter** ; corriger la **hauteur et la saillie** | blocs de 0,49 à 0,65 m de long et saillie faible en Île-de-France et en Poitou (R 4372 [T]) : le pas de 0,60 est le bon, les autres cotes sont bourguignonnes |
+| E8, contreforts d'angle en équerre | **adopter** à la rurale | Allonne est dans l'Oise (R 3730 [T]) |
+| E9, modillons au pas de 0,50 m | **rejeter** ; corriger la **hauteur et la saillie** | blocs de 0,49 à 0,65 m de long et saillie faible en Île-de-France et en Poitou (R 4374 [T]) : le pas de 0,60 est le bon, les autres cotes sont bourguignonnes |
 | E10, fenêtres basses courtes, hautes longues | **adopter** à la basilique | « habituellement » (R 581 [T]) |
-| E11, deux corbeaux sous le linteau | **adopter** à la rurale | général (R 1704, 4395 [T]) |
-| Pente de 0,4 | **garder** | choix de l'utilisateur (RM-2, RB-10) ; pentes faibles jusque vers 1150, Nord compris (R 3446 [T]) |
+| E11, deux corbeaux sous le linteau | **adopter** à la rurale | général (R 1706, 4397 [T]) |
+| Pente de 0,4 | **garder** | choix de l'utilisateur (RM-2, RB-10) ; pentes faibles jusque vers 1150, Nord compris (R 3452 [T]) |
 
 ## 3. Enrichissements par église
 
 | Église | Détail | Source | Par défaut |
 |---|---|---|---|
-| Rurale | sanctuaire **carré** voûté en berceau | « carrés généralement » R 320 [T] ; R 2771 | **oui** ; `rond` reste |
-| | flèche de pierre à quatre pans | R 3317 [T] ; pente R 3355 [D] | oui si `clocher=tour` ; choix `batiere` (R 3278 [T]) et `pavillon` |
-| | corniche beauvaisine à petite arcature | Francastel, R 4381 [F] | oui ; `modillons` reste |
-| | portail à pignon | Villers-Saint-Paul, R 3749 [F] | non : début du XIIe s., plus tard que la nef |
+| Rurale | sanctuaire **carré** voûté ; berceau : convention RR-1 | « carrés généralement » R 320 [T] ; R 2773 | **oui** ; `rond` reste |
+| | flèche de pierre à quatre pans | R 3319 [T] ; pente R 3357 [D] | oui si `clocher=tour` ; choix `batiere` (R 3280 [T]) et `pavillon` |
+| | corniche beauvaisine à petite arcature | Francastel, R 4383 [F] | oui ; `modillons` reste |
+| | portail à pignon | Villers-Saint-Paul, R 3751 [F] ; le pignon est cité parmi les traits du portail beauvaisin, avec bâtons rompus et méandres (R 3781 [T]) | non : aucune source ne le dit général, un seul exemple est coté, et les ornements qui l'accompagnent ne sont pas construits. La date n'est pas le motif : la corniche de Francastel, retenue, est aussi du début du XIIe s. |
 | | contreforts d'angle, marches, corbeaux de linteau | § 2 | oui |
 | Basilique | nef haute, fenêtres par étage, 2 marches | § 2 | oui |
 | | linteau et tympan | § 2 | non |
-| Voûtée | façade poitevine (existe déjà) | R 3780, 5180 | **oui** |
-| | corniche à arceaux sur têtes | Notre-Dame-la-Grande, R 4758 [T, F], sans cotes | non : cotes de convention, tête épannelée |
-| | cône et pinacles | centre de Périgueux, qui comprend le Poitou (R 3312) | inchangé |
+| Voûtée | façade poitevine (existe déjà) | R 3782, 5182 | **oui** |
+| | corniche à arceaux sur têtes | Notre-Dame-la-Grande, R 4760 [T, F], sans cotes | non : cotes de convention, tête épannelée |
+| | cône et pinacles | centre de Périgueux, qui comprend le Poitou (R 3314) | inchangé |
 | Gothique | D1 à D7 (lot en cours chez le développeur) ; façade à pignon en R3 | audit | oui |
 
 Écartés ici : billettes sur plusieurs rangs, bâtons rompus appuyés, corbeaux à copeaux à la rurale (Poitou, Normandie, Auvergne).
@@ -71,7 +71,7 @@ Duplication mesurée [M] (règles et `let` au texte identique) : rurale et basil
 | Beauvaisis, Île-de-France | deux grammaires existantes | **R1** | – |
 | Poitou | voûtée ; modèle Notre-Dame-la-Grande | **R1** | sculpture, tourelles d'angle |
 | Languedoc | modèle Carcassonne de la voûtée | **R1** | clef du bas-côté infidèle |
-| **Provence**, nef unique | grammaire neuve | **R2** : la mieux cotée, sept coupes et une façade (R 4888-4955, 5053-5086) | abside à pans, sources en désaccord |
+| **Provence**, nef unique | grammaire neuve | **R2** : la mieux cotée, sept coupes et une façade (R 4890-4957, 5055-5088) | abside à pans, sources en désaccord |
 | Toscane | modèle Santi Apostoli de la basilique | **R1** en volume ; fidèle après R4 | colonnes |
 | Allemagne charpentée | modèle Paulinzella de la basilique | **R4** | colonnes à chapiteau cubique, plafond, pente d'appentis, transept pour le chevet |
 | Cistercienne | grammaire neuve | après **transept** (R6) | façade extérieure : seul l'intérieur d'Eberbach est coté |
@@ -81,7 +81,7 @@ Duplication mesurée [M] (règles et `let` au texte identique) : rurale et basil
 | Périgord, Angoumois | grammaire neuve | après **coupole sur pendentifs** ; une file de coupoles se passe de transept | façade cotée |
 | Rhin | grammaire neuve | après transept ; voûte d'arêtes bombée, travée double | façade cotée |
 | Lombardie | – | **insuffisant** pour l'extérieur ; demande ogives et tribune | façade, travée entière |
-| Gothique, Soissonnais | modèle, puis façade de Braisne | **R3** | seconde batterie d'arcs |
+| Gothique, Soissonnais (Soissons, Longpont) et Laonnais (Braisne) | modèles, puis façade de Braisne | **R3** | seconde batterie d'arcs |
 | Gothique, petite église | grammaire neuve (Pont-sur-Yonne, G 3732-3766) | **R5** | – |
 | Gothique, Champagne | modèle de Reims (G 3190-3229) | après R3 | tuile à crochet, chevet |
 | Gothique, Angleterre | grammaire neuve (G 4093-4209) | après transept et chevet plat | – |
@@ -102,15 +102,16 @@ Fichiers : `grammar_romanesque_basilica.grammar`, `parameterized_romanesque_basi
 | Objet | Valeur |
 |---|---|
 | `hauteur` | 13 → **16.5** |
-| `appuiHaut` | 9.1 → **12.4** |
-| `elancementBas` (neuf, 1..4) | **2.0** ; fenêtres des bas-côtés ; `elancement` ne règle plus que les hautes |
-| `marches` (neuf, 0..3) | **2**, de 0,16 m, giron 0,32 m ; `roman.boite` dans l'arc triomphal, sol de l'abside relevé d'autant |
+| `appuiHaut` | 9.1 → **10.9** ; relevé sur la figure et appuis « les moins relevés » (RB-11) |
+| `elancement` | 2.4 → **3.2** |
+| `elancementBas` (neuf, 1..4) | **2.0** ; fenêtres des bas-côtés, des murs de bout et de l'abside ; `elancement` ne règle plus que les hautes et celle de la façade |
+| `marches` (neuf, 0..3) | **2**, de 0,16 m, giron 0,32 m ; `roman.assise("dallage")` dans l'arc triomphal, sol de l'abside relevé d'autant |
 | `tympan` (neuf, oui/non) | **non** ; règles de la rurale |
 
 Critères :
 - [M] à refaire sur le GLB : faîte à 18,94 m ± 0,01 ; (entrait ≥ 1,75 × nef) et (mur de nef / mur de bas-côté entre 2,4 et 2,8). L'audit donne 1,78 ; les défauts donnent 2,58.
 - Accepté avec tout le décor actif [M : 34 976 triangles sans les marches].
-- Identité : `hauteur=13 appuiHaut=9.1 elancementBas=2.4 marches=0 tympan=non` rend le GLB de la base à l'octet près.
+- Identité : `hauteur=13 appuiHaut=9.1 elancement=2.4 elancementBas=2.4 marches=0 tympan=non` rend le GLB de la base à l'octet près.
 
 Cas négatifs : `hauteur=13` seul échoue au critère de rapport ; `marches=3` avec un cul-de-four trop bas est refusé avec motif.
 
@@ -129,13 +130,13 @@ Notations : a = `abside`/2 = 2,25 ; e = `epaisseur` ; p = `pente` ; zN = `hauteu
    - Pierre : `roman.assise("pierre_taillee")`, du carré de demi-côté s = `demiClocher` à un carré de 0,05 m, hauteur `1,8 (s − 0,05)`, soit 0,9 fois le côté et 61°. Essayé : pièce fermée, acceptée [M].
    - Bâtière : deux murs-pignons à l'est et à l'ouest, toit de pente p.
    - `pavillon` : règle actuelle.
-3. **`corniche` enum { beauvaisine, modillons, non } = beauvaisine.** Hauteur de corbeau k = 0,25 m ; arcature 1,45 k = 0,36 ; tablette 0,85 k = 0,21 ; entraxe 3,2 k = 0,80, ajusté à la travée ; saillie totale 0,85 k = 0,21 (R 4381 [F]).
+3. **`corniche` enum { beauvaisine, modillons, non } = beauvaisine.** Hauteur de corbeau k = 0,25 m ; arcature 1,45 k = 0,36 ; tablette 0,85 k = 0,21 ; entraxe 3,2 k = 0,80, ajusté à la travée ; saillie totale 0,85 k = 0,21 (R 4383 [F]).
    - Arcature : une dalle percée de deux petits arcs entre deux corbeaux. Essayer `roman.mur` mince avec `cloches` ; si le nombre de triangles dépasse le critère, un arc par intervalle.
    - `modillons` : pas de 0,60 gardé ; hauteur 0,32 → 0,25 et saillie 0,31 → 0,21, saillie faible de la pierre tendre. Le chevet rond garde les modillons.
 4. **`contrefortsAngle` oui/non = oui** : deux contreforts de façade, en équerre avec ceux des flancs, mêmes cotes. Sans effet si `saillie=0` ; omis avec `clocher=tour` s'ils touchent la tour.
 5. **`marches` 0..3 = 2**, comme en R1a.
 6. **Corbeaux de linteau** : deux, sous les bouts du linteau, avec `tympan=oui` ; saillie de 0,10 m, le passage libre restant ≥ 1,9 m, sinon omis.
-7. **`pignonPortail` oui/non = non** : avant-corps de Villers : largeur 3 fois `portail`, sommet à 3,08 fois, pente 0,9 ; refusé s'il touche la fenêtre de façade ou un contrefort.
+7. **`pignonPortail` oui/non = non** : avant-corps de Villers : largeur 3 fois `portail`, sommet à 3,08 fois, pente 0,9 ; refusé s'il dépasse la façade. Les contreforts d'angle qu'il atteindrait sont omis.
 
 Critères :
 - GLB par défaut : chevet à plan carré (emprise est de 2a + e, égale en x à 4,5 + 0,9 m ± 0,01) ; aucune tuile sur la tour avec `clocher=tour` ; flèche de hauteur 0,9 côté ± 2 %.
@@ -157,26 +158,35 @@ Cas négatifs : `chevet=carre` avec `hauteurAbside=6` refusé ; `fleche=pavillon
 Critères :
 - 90 000 triangles au plus aux défauts ; 86 122 avec les deux premiers changements [M].
 - Aucune pièce `roman.linteau` ni `roman.tympan`, à tout réglage : test qui échoue si on en pose une.
-- `facade=nue colonne=0.5 corniche=non` identique à la base à l'octet près.
+- `facade=nue colonne=0.5 corniche=non` identique à la base à l'octet près, sans et avec `absidioles=oui`. **Exclus nommément** : les modillons, dont les cotes changent sans valeur de retour.
 
 ### R1d. Modèles régionaux et région visible (M)
 
-Fichiers : `maker/web/js/church_models.js` (neuf : `modelValues`, `modelOf`, repris de `gothic_church.js`), trois tables, pages `church.js`, `basilica.js`, `vaulted.js`, `index.html`, `parametric_shape.cpp` (notes), `src/cgarchi/README.md`, script `check_church_models.mjs`, test C++ d'identité des règles copiées.
+Fichiers : `maker/web/js/church_models.js` (fonctions communes, dont celles de `gothic_church.js`, et les trois tables), `maker/web/js/model_list.js` (la liste d'une page), pages `church`, `basilica`, `vaulted` et `index.html`, `cgwasm/tools/check_church_models.mjs`, `cgwasm/tools/check_shared_rules.mjs`, `build.yml`, `src/cgarchi/README.md`, `maker/ANALYSE.md`. Ni grammaire ni C++.
 
-Modèles, tous acceptés par la CLI [M] :
+**Valeurs d'un modèle.** Une cote vient de R (§ 18.2, 18.6 et 18.8, d'après Dehio), ou s'en déduit [D]. Un réglage sans cote garde le défaut de l'église ; si la grammaire refuse ce défaut, il prend la valeur admise la plus proche, à 0,1 m près (RR-13). Une cote égale au défaut est déclarée aussi. Le modèle se dit approché ; la page distingue les cotes relevées, les cotes déduites, qu'elle nomme, les réglages sans cote dont le défaut est refusé, avec leur valeur, et les autres, au défaut. Restent libres : `travees` (aucune source ne les compte pour ces édifices ; en Provence, elles sont comptées et le modèle les règle), vantaux, vitrages, cloches, `segments`, `materiaux`.
 
-| Page | Modèle | Région | Réglages | Écart connu |
-|---|---|---|---|---|
-| Voûtée | Notre-Dame-la-Grande | Poitou | `largeur=5.9 basCote=2.8 naissance=9.3 brisure=0.5 pente=0.625 hauteur=11.2 arcade=6.6 appui=3.2 appuiFacade=5.6 hauteurAbside=5.9 voutesBasCotes=aretesDoubleaux facade=poitevine` | sommet 16,30 pour 15,6 ; 112 330 triangles |
-| Voûtée | Saint-Nazaire de Carcassonne | Languedoc | `largeur=7.3 basCote=2.9 naissance=10.7 brisure=0.71 pente=0.51 hauteur=12.5 arcade=7.5 appui=4 appuiFacade=6.5 hauteurAbside=6.5 facade=nue` | clef du bas-côté |
-| Basilique | Santi Apostoli | Toscane | `largeur=5.9 basCote=2.9 travee=3.45 travees=8 pile=0.6 epaisseur=0.6 hauteur=12.3 hauteurBasCote=7 naissance=5.2 abside=5 hauteurAbside=6 fenetre=0.5 appuiHaut=9.3 appuiBasCote=4 portail=1.5 pente=0.38` | faîte 13,93 pour 13,6 ; piles au lieu de colonnes |
-| Basilique | Paulinzella, **en R4 seulement** | Allemagne | `largeur=7.7 basCote=4 travee=4.5 travees=8 pile=0.9 epaisseur=1 hauteur=17.9 hauteurBasCote=9.5 pente=0.7 naissance=6.3 abside=6 hauteurAbside=8 fenetre=1 elancement=2.9 appuiHaut=13.5 appuiBasCote=5 portail=1.8` | piles, pas de transept ni de plafond |
+| Page | Modèle | Région | Source | Cotes des sources | Sans cote, défaut refusé | Écart connu |
+|---|---|---|---|---|---|---|
+| Rurale | Église rurale du Beauvaisis (`defaut`) | Beauvaisis | — | — | — | — |
+| Basilique | Basilique charpentée du Beauvaisis (`defaut`) | Beauvaisis | — | — | — | — |
+| Voûtée | Église voûtée du Poitou (`defaut`) | Poitou | — | — | — | — |
+| Voûtée | Notre-Dame-la-Grande, Poitiers (`notre-dame-la-grande`) | Poitou | Dehio et Bezold, pl. 124 | `largeur=5.9 basCote=2.8 travee=4.6 epaisseur=1.175 hauteur=11.2 pente=0.625 naissance=9.3 brisure=0.5 voutesBasCotes=aretesDoubleaux arcade=6.6 corniche=arceaux` | `hauteurAbside=7.1 appuiFacade=6.5` | ni coupole de croisée, ni chéneau ; travées égales, quand la source va de 4,0 à 5,3 ; pas de rang d'arcs au-dessus du portail, faute de place ; clef des bas-côtés 9,3 pour 8,45 ; faîte 16,5 pour 15,6, le chéneau de la source reculant le pied du toit |
+| Voûtée | Saint-Nazaire, Carcassonne (`saint-nazaire`) | Languedoc | Dehio et Bezold, pl. 122 | `largeur=7.3 basCote=2.9 epaisseur=1.325 hauteur=12.4 pente=0.51 naissance=10.7 brisure=0.777 facade=nue` | `arcade=8.8 appui=5 appuiFacade=7.9` | clef des bas-côtés 10,7 pour 12,6 ; piles toutes carrées, une ronde au moins dans R § BASE (fig. 7) ; façade nue par convention |
+| Basilique | Santi Apostoli, Florence (`santi-apostoli`) | Toscane | Dehio et Bezold, pl. 72 | `largeur=5.9 basCote=2.9 travee=3.45 epaisseur=0.55 hauteur=12.3 pente=0.38 naissance=5.2 pile=0.5 dosseret=0` | `abside=5.3 appuiHaut=8.9` | piles au lieu de colonnes ; clef des arcades 6,68 pour 6,8 ; faîte 13,9 pour 13,6 |
+| Provençale | Saint-Gabriel, Tarascon (`defaut`) | Provence | Dehio et Bezold, pl. 93 et 95, et MacGibbon, fig. 73 | `largeur=5.9 travees=3 imposte=8.6 clef=12.1 faite=12.8 pente=0.532 niche=0.75 murFond=1.3 imposteNiche=5.6 largeurNiche=3.8 pilastre=0.65 contrefort=1.5 largeurContrefort=1.3 abside=4.7 hauteurAbside=5.25 marches=5 facade=saintGabriel` | — | voir `romanesque_provence_implementation.md`, § 3 |
+| Provençale | Les Saintes-Maries-de-la-Mer (`saintes-maries`) | Provence | Dehio et Bezold, pl. 93 et 96 | `largeur=8.8 travees=6 travee=6.3 imposte=8.8 clef=13.9 faite=15.2 pente=0.532 niche=0.55 murFond=1.4 contrefort=1.1 largeurContrefort=1.6 abside=6.4 facade=nue` | — | niches, pilastres, fenêtres, hauteur de l'abside et marches de Saint-Gabriel ; ni crypte, ni fortification, ni colonnettes ; façade nue, faute de relevé |
+| Provençale | Montmajour, église abbatiale (`montmajour`) | Provence | Dehio et Bezold, pl. 96 | `largeur=11.5 imposte=9.7 clef=16.3 faite=17.5 pente=0.51 niche=1.05 murFond=1.5 contrefort=1.25 abside=9.2 hauteurAbside=4.9 facade=nue` | — | travées, niches, pilastres, largeur des contreforts, fenêtres et marches de Saint-Gabriel ; façade nue, faute de relevé |
+| Basilique | Paulinzella, **en R4 seulement** | Allemagne | R § 18.7 | vide 7,7, bas-côté 4,0, travée 4,5, imposte 6,3, appui haut 13,5, mur 17,9 | à chercher en R4 | piles, pas de transept ni de plafond |
 
-Un modèle fixe aussi les options de région (corniche, flèche, chevet) ; restent libres : `Segments`, `Materials`, vantaux, vitrages, cloches.
+Déductions [D] : épaisseur des murs, égale partout, de la largeur hors œuvre (16,2, 18,4 et 13,9 m) ; `brisure` de Carcassonne, de la clef à 16,0 m, et son égout, du faîte à 17,3 m ; `arcade` de Notre-Dame, de l'imposte des bas-côtés ; `travee` de Notre-Dame, prise dans l'intervalle de 4,0 à 5,3 m ; `hauteur` de Santi Apostoli, du dessus de l'entrait à 12,0 m ; sa `pile`, de la clef des arcades à 6,8 m, qui demanderait 0,25 m : la borne du domaine, 0,5 m, est gardée.
+En Provence : `murFond` de la largeur hors œuvre ; `largeurNiche` de la clef des niches, à 7,5 m ; `pilastre` du vide de 4,6 m ; `hauteurAbside` de Saint-Gabriel, de la clef à 6,6 m du sol relevé. Abside de Montmajour, sans cote : 0,80 `W`, comme à Saint-Gabriel, dans la règle de 0,75 à 0,93 `W` (R § 17.5), soit 9,2 m ; naissance à 4,9 m, pour que l'arc, à 9,5 m, passe sous celle du berceau, à 9,7. Aux Saintes-Maries, 6,4 m est relevé : 0,73 `W`, juste sous la règle, et la cote l'emporte ; à Cannes, 4,4 m relevés font 0,75 `W`.
+Église rurale : **aucun édifice**. R cote en Beauvaisis un portail (Villers-Saint-Paul), un contrefort (Allonne), une corniche (Francastel) et un clocher (Morienval), jamais une église entière à nef unique. La page garde la liste, avec la seule église par défaut.
 
-Accueil : groupes « Églises romanes » et « Églises gothiques », région sous chaque titre. Textes : « Église rurale du Beauvaisis », « Basilique charpentée du Beauvaisis », « Église voûtée du Poitou », « Église gothique d'Île-de-France ».
+Accueil : groupes « Églises romanes », « Églises gothiques » et « Autres générateurs », région sous chaque titre d'église. Textes : « Église rurale du Beauvaisis », « Basilique charpentée du Beauvaisis », « Église voûtée du Poitou », « Église gothique d'Île-de-France ».
 
-Critères : chaque modèle est dérivé par le module sans refus, reconnu par `modelOf` ; chaque carte d'église porte une région ; le test d'identité compare les règles d'une liste nommée et échoue si l'une est changée dans une seule grammaire. Cas négatif : un modèle à un réglage inconnu fait échouer le script.
+Critères : chaque modèle est construit par le module sans refus, fermé, reconnu par `modelOf`, avec son sommet au faîte annoncé à 0,06 m près ; chaque réglage libre, changé, le reste ; un réglage sans cote est refusé à son défaut et 0,1 m plus près de lui ; titres, régions, planches et valeurs des tables sont ceux du tableau ci-dessus, défauts compris ; chaque page monte sa liste et lit `?modele=` ; chaque carte d'église porte une région. Cas négatifs : tables altérées, à chaque exécution du script.
+Règles copiées : `check_shared_rules.mjs` compare tout nom (`let` ou règle) défini dans plusieurs grammaires romanes, et échoue si son texte change dans une seule ; les noms qui diffèrent à dessein sont déclarés, avec leurs accords. Sur ces 146 noms, 111 ont un texte propre à chaque grammaire : ils ne sont pas protégés, et le message du contrôle les compte. R2 ajoute sa grammaire à `GRAMMARS`.
 
 ### R2a. Oculus dans `roman.mur` (M)
 
@@ -187,7 +197,7 @@ Critères : mur fermé ; aire percée égale à celle du polygone à 10⁻⁶ pr
 
 ### R2b. Église provençale à nef unique, gros œuvre (L)
 
-Grammaire neuve `romanesque-provence/v2`, `uses roman`. Modèle : Saint-Gabriel (R 5053-5086, façade R 4888-4955). Repère et conventions des autres romanes.
+Grammaire neuve `romanesque-provence/v2`, `uses roman`. Modèle : Saint-Gabriel (R 5055-5088, façade R 4890-4957). Repère et conventions des autres romanes.
 
 | Réglage | Défaut | Domaine | Source |
 |---|---|---|---|
@@ -207,7 +217,7 @@ Grammaire neuve `romanesque-provence/v2`, `uses roman`. Modèle : Saint-Gabriel 
 | `facade` | saintGabriel | nue, saintGabriel | R2c |
 | `vantaux`, `vitrages`, `materiaux`, `segments` | ouverts, non, oui, 96 | comme ailleurs | – |
 
-**Formules.** h = W/2, f = `clef` − `imposte`, r = (f² + h²)/(2h) = 3,551, c = r − h = 0,601. Intrados : `z(y) = imposte + sqrt(r² − (|y| + c)²)`. Flèche 0,593 W, dans 0,57 à 0,61 (R 5073).
+**Formules.** h = W/2, f = `clef` − `imposte`, r = (f² + h²)/(2h) = 3,551, c = r − h = 0,601. Intrados : `z(y) = imposte + sqrt(r² − (|y| + c)²)`. Flèche 0,593 W, dans 0,57 à 0,61 (R 5075).
 Plan : yInt = 2,95 ; yNiche = yInt + `niche` = 3,70 ; yExt = yNiche + `murFond` = 5,00. Dessous de tuile : `T(y) = faite − 0,2 − pente × |y|`.
 
 **Pièces** (ordre : sol, murs, voûte, doubleaux, façade, chevet, toit, contreforts, bandeaux, baies) :
@@ -217,7 +227,7 @@ Plan : yInt = 2,95 ; yNiche = yInt + `niche` = 3,70 ; yExt = yNiche + `murFond` 
 4. Bandeau d'imposte : `roman.moulure` sur la face intérieure (`"sud"` à +yInt, `"nord"` à −yInt), interrompu par les pilastres, qu'il contourne par ses onglets.
 5. Contreforts au droit des doubleaux et des bouts : retraite de 0,15 à 3,5 m, glacis de 8,7 à 9,5 m.
 6. Abside : `roman.abside` et `roman.couronnement` ronds, une fenêtre axiale ; mur est de 1,2 m, qui donne la partie droite (3,6 de profondeur pour 2,35 de rayon). Sol relevé et emmarchement en `roman.boite`.
-7. Toit de tuile posé sur la maçonnerie, arrêté au pignon ouest ; **crête de pierre**, pas de faîtières ; corniche à petits corbeaux de Montmajour : tablette 0,35, entraxe 1,2, saillie 0,66 de la hauteur du corbeau (R 4385).
+7. Toit de tuile posé sur la maçonnerie, arrêté au pignon ouest ; **crête de pierre**, pas de faîtières ; corniche à petits corbeaux de Montmajour : tablette 0,35, entraxe 1,2, saillie 0,66 de la hauteur du corbeau (R 4387).
 8. Nef sans décor ; aucun clocher.
 
 **Contraintes** : `f ≥ h` (plein cintre au moins) ; garni perpendiculaire au toit `(faite − 0,2 + pente × c − imposte − r sqrt(1 + pente²)) / sqrt(1 + pente²) ≥ 0,20` ; niche entière sous le bandeau ; trumeau entre niches ≥ largeur du pilastre ; fenêtre entière dans sa niche ; abside sous le pignon et moins large que W.
@@ -228,9 +238,9 @@ Non couvert par ce prototype : `niche = 0` (Cannes essayée avec des niches de 0
 Critères :
 - W, imposte, clef et faîte mesurés sur le maillage à 1 % des valeurs 5,9, 8,6, 12,1, 12,8.
 - **Aucune pièce en bois autre que les vantaux** ; aucune colonne engagée.
-- Trois autres modèles sans refus : Saintes-Maries (`largeur=8.8 imposte=8.8 clef=13.9 faite=15.2 travees=6 travee=6.3 niche=0.55 murFond=1.4`), Montmajour (`largeur=11.5 imposte=9.7 clef=16.3 faite=17.5 pente=0.51 niche=1.05 murFond=1.5`), petite église de Cannes (`largeur=5.9 travees=4 niche=0 murFond=1 contrefort=0 pilastre=0.12 abside=4.4`, hauteurs de la loi 1,45, 2,05 et 2,2 W).
+- Trois autres modèles sans refus : Saintes-Maries (`largeur=8.8 imposte=8.8 clef=13.9 faite=15.2 travees=6 travee=6.3 niche=0.55 murFond=1.4`), Montmajour (`largeur=11.5 imposte=9.7 clef=16.3 faite=17.5 pente=0.51 niche=1.05 murFond=1.5 abside=9.2 hauteurAbside=4.9`), petite église de Cannes (`largeur=5.9 travees=4 niche=0 murFond=1 contrefort=0 pilastre=0.12 abside=4.4`, hauteurs de la loi 1,45, 2,05 et 2,2 W).
 - 40 000 triangles au plus aux défauts.
-- Symétrie nord-sud : **exclue nommément pour les fenêtres**, au sud seulement (R 4992-5020 [T]) ; vérifiée sur toutes les autres pièces.
+- Symétrie nord-sud : **exclue nommément pour les fenêtres**, au sud seulement (R 4994-5022 [T]) ; vérifiée sur toutes les autres pièces.
 
 Cas négatifs : `faite=12.3` refusé ; une ferme ajoutée fait échouer le test du bois ; `clef=11.4` refusé.
 
@@ -265,7 +275,7 @@ Critères : 38 formes ; catégorie romane à 4 ; les quatre modèles reconnus ; 
 
 | Lot | Contenu | Éléments neufs | Dépend de | Effort |
 |---|---|---|---|---|
-| **R3** | Gothique régional : modèle de Longpont ou Soissons ; **façade à pignon de Braisne** (Soissonnais, G 3781-3802) | façade ; domaines D2, D3 | lot gothique en cours | L |
+| **R3** | Gothique régional : modèle de Longpont ou Soissons ; **façade à pignon de Braisne** (école du Laonnais, G 3382 ; G 3781-3802) | façade ; domaines D2, D3 | lot gothique en cours | L |
 | **R4** | Basiliques charpentées d'ailleurs : colonnes et chapiteau cubique ou à corbeille, plafond, pente d'appentis séparée, bandes lombardes ; Toscane et Allemagne fidèles | supports ; aucun terminal [H] | R1a, R1d | L |
 | **R5** | Petite église gothique (Pont-sur-Yonne) | grammaire neuve, règles à une nef | R3 | L |
 | **R6** | Transept et croisée | raccord de quatre vaisseaux, toits croisés ; en roman d'abord | R1 | XL |
@@ -288,31 +298,38 @@ Différence avec l'ordre annoncé : les modèles d'édifices viennent avec R1, p
 
 | N° | Convention |
 |---|---|
-| RR-1 | Sanctuaire carré de la rurale : profondeur égale à la largeur, massif plein au-dessus de la voûte |
-| RR-2 | Flèche de pierre à 61° : pente de Brantôme et de Thaon (R 3355) ; celle de Morienval, à quatre pans, est restituée et non mesurable (R 3338) |
-| RR-3 | Hauteur de corbeau de 0,25 m : Francastel ne donne que des rapports ; prise dans les blocs de 0,22 à 0,33 m |
+| RR-1 | Sanctuaire carré de la rurale : voûte **en berceau** plein cintre, la source disant seulement « voûtés » (R 320 [T]) ; profondeur égale à la largeur ; massif plein au-dessus de la voûte |
+| RR-2 | Flèche de pierre à 61° : pente de Brantôme et de Thaon (R 3357) ; celle de Morienval, à quatre pans, est restituée et non mesurable (R 3340) |
+| RR-3 | Hauteur de corbeau de 0,25 m : Francastel ne donne que des rapports ; prise dans les blocs de 0,22 à 0,33 m ; détail des cotes sans source : RM-69 |
 | RR-4 | Baies de cloches au rapport de Spire : gardé faute de mesure en Île-de-France ou en Poitou ; emprunt déclaré dans la page |
 | RR-5 | Pas de l'arcature poitevine : valeur de Tuscania gardée, requalifiée en convention |
-| RR-6 | Élancement de 2,0 des fenêtres basses de la basilique ; marches de 0,16 × 0,32 m |
-| RR-7 | Corniche poitevine à arceaux : toutes les cotes ; têtes épannelées |
-| RR-8 | Travées provençales égales ; largeur et épaisseur des ressauts du doubleau |
-| RR-9 | Taille et appui des fenêtres provençales ; fenêtres dans les niches du sud |
-| RR-10 | Abside provençale ronde au-dehors : Saint-Gabriel est à pans, et les sources divergent sur la généralité (R 2770) |
-| RR-11 | Oculus de Saint-Gabriel remonté à 10,4 m ; brisure 0,6 de l'arc haut ; colonnes lisses |
+| RR-6 | Élancement de 2,0 des fenêtres basses de la basilique, abside et murs de bout compris ; marches de 0,16 × 0,32 m, comme à la rurale ; 1,9 m au moins du sol relevé à la naissance de la voûte ou du cul-de-four, sinon les marches sont refusées |
+| RR-7 | Corniche poitevine à arceaux : toutes les cotes ; têtes épannelées ; aux murs des bas-côtés seulement, l'abside gardant ses modillons |
+| RR-8 | Travées provençales égales ; ressauts du doubleau : deux à partir de 0,4 m de saillie, chacun de la moitié, le second large de 0,6 fois le premier ; pilastres arrêtés à l'imposte (RP-1 à RP-3) |
+| RR-9 | Taille et appui des fenêtres provençales, cintre concentrique à l'arc de la niche ; fenêtres dans les niches du sud (RP-4) |
+| RR-10 | Abside provençale ronde au-dehors : Saint-Gabriel est à pans, et les sources divergent sur la généralité (R 2772) |
+| RR-11 | Oculus de Saint-Gabriel remonté à 10,4 m : ses anneaux vont de 9,35 à 11,45 m, au-dessus de la corniche (9,2) et sous la clef de l'arc haut (12,34) ; brisure 0,6 de l'arc haut ; colonnes lisses (RP-11, RP-14) |
 | RR-12 | Massifs latéraux de la façade lus comme les contreforts |
+| RR-13 | Modèles d'édifices, réglages sans cote : le défaut de l'église, ou, s'il est refusé, la valeur admise la plus proche à 0,1 m près. Façade nue à Carcassonne : l'arcature est un trait du Poitou, R ne décrit pas cette façade. Corniche de Notre-Dame-la-Grande : les sources se contredisent, arceaux sur têtes pour Viollet-le-Duc (SCULPTURE, fig. 34), corniche supprimée au profit d'un chéneau pour Choisy (II, p. 173) et la coupe de Dehio ; les arceaux sont gardés, la grammaire n'ayant pas de chéneau |
+| RR-14 | Façade de Saint-Gabriel rapportée à une largeur bornée par le faîte et la clef de la voûte, pour tenir sur un autre édifice ; refusée sous 6,5 m ; porte de 1,2 × 1,95 m au moins (RP-10, RP-13) |
+| RR-15 | Contreforts provençaux : retraite, glacis et hauteur rapportés aux cotes de Saint-Gabriel ; corbeaux de la corniche de 0,4 m de haut, interrompus là seulement où un contrefort les atteint (RP-5, RP-6) |
+| RR-16 | Marches provençales : sanctuaire 0,2 × 0,32 m, portail 0,16 × 0,32 m ; pignon 0,4 m au-dessus de la tuile ; crête de pierre (RP-8, RP-9, RP-12, RP-16) |
+| RR-17 | Murs provençaux en grand appareil, dehors (R § 17.3 [T]), dedans et dans leurs tranches ; l'image de la pierre taillée, commune aux romanes, tient lieu de cet appareil, dont la hauteur d'assise n'est pas donnée ; abside enduite dedans (RP-18) |
+| RR-18 | R3 : options de la grammaire gothique, non une grammaire neuve, car la coupe est la même. Soissons et Longpont : Soissonnais. Braisne : école du Laonnais, d'après Choisy (G l. 3382), ce que dit la page ; sa rose dans une baie ronde va dans ce sens, le Soissonnais la fait ogivale (G l. 3090). Les deux arcs superposés ne sont propres à aucune des deux (G l. 3114) ; la pile ronde de Longpont est une exception, due à des influences parisiennes (l. 3258). Soissons et Longpont gardent la façade nue : G n'a pas de relevé des leurs |
+| RR-19 | Modèle de Braisne : façade relevée par G § 13.5 ; hauteurs, travée, piles, arc-boutant et lancettes mesurés pour ce lot sur Dehio, pl. 365 et 381, à 0,2 m près ; là où la grammaire refuse la mesure, la valeur admise la plus proche (RR-13) ; clef abaissée de 0,3 m par compromis avec l'arase ; écarts au § 4 de `gothic_church_plan.md` et dans la page. Transept, tour-lanterne et chevet de l'édifice : absents |
 
 ## 8. Réserves
 
 | N° | Réserve | Sens du biais | Levée |
 |---|---|---|---|
-| Rs-1 | Coplanarités de la coupe provençale non contrôlées | minorant de l'effort | test du dépôt sur R2b |
-| Rs-2 | Découpage de `StraightWallMesh` : accepte-t-il un trou rond sans réécriture ? | minorant | première tâche de R2a |
+| Rs-1 | ~~Coplanarités de la coupe provençale non contrôlées~~ | – | **levée** : aucune superposition vue aux réglages des tests ni sur les maillages du balayage |
+| Rs-2 | ~~Découpage de `StraightWallMesh` : accepte-t-il un trou rond sans réécriture ?~~ | – | **levée** : le trou s'ajoute aux contours percés des deux parements |
 | Rs-3 | Triangles de la corniche beauvaisine | minorant | mesure sur une travée avant de généraliser |
 | Rs-4 | Cotes [F] lues sur gravures, 2 à 5 %, 10 à 15 % à la Basse-Œuvre | les deux | aucune ; tolérances en conséquence |
 | Rs-5 | Place des cloches et du plancher sous la flèche de pierre | minorant | dérivation de `clocher=tour` avec `cloches=oui` |
-| Rs-6 | Lot gothique en cours : ses défauts et domaines changent ; R3 se cadre après | inconnu | commit de ce lot |
+| Rs-6 | ~~Lot gothique en cours : ses défauts et domaines changent ; R3 se cadre après~~ | – | **levée** : R3 part du lot G0 livré |
 | Rs-7 | Modèles invisibles de la CLI | – | demande d'un utilisateur de la CLI |
-| Rs-8 | Duplication de la grammaire provençale estimée, non mesurée | inconnu | même mesure, à la fin de R2b |
+| Rs-8 | ~~Duplication de la grammaire provençale estimée, non mesurée~~ | – | **levée** : 114 lignes sur 852 (§ 1) |
 
 ## 9. Journal de prédictions
 
@@ -320,3 +337,65 @@ Causes : 1 existant non vérifié ; 2 instrument biaisé ; 3 environnement non v
 
 | Étape | Prédiction | Instrument | Résultat | Écart | Cause |
 |---|---|---|---|---|---|
+| R1a | Faîte à 18,94 m ; entrait ≥ 1,75 fois la nef ; murs dans un rapport de 2,4 à 2,8 | tests de la basilique, sur le maillage | 18,94 ; 1,78 ; 2,58 | aucun | – |
+| R1a | Marches en `roman.boite` | lecture de la bibliothèque | `roman.boite` n'a que la pierre taillée, et son relief la taillerait en moellons : `roman.assise("dallage")` | terminal changé | 1 |
+| R1a | `hauteur=13` seul échoue au rapport | `cgarchi-cli` | refusé avant toute mesure : les fenêtres hautes, à 12,4 m, sortent du mur. Le rapport échoue avec `hauteur=13 appuiHaut=9.1` | cas négatif remplacé | 1 |
+| R1a | Un élancement par étage suffit | dérivation | la façade a des fenêtres des deux étages : deux clés facultatives ajoutées à `roman.mur` | + 2 clés | 1 |
+| R1a | Identité à l'octet avec les anciennes valeurs | `cmp` des GLB, sans et avec tout le décor | identiques | aucun | – |
+| R1c | 86 122 triangles aux défauts | `cgarchi-cli` | 950 pièces, 86 122 faces ; `corniche=arceaux` : 996 et 89 498 | aucun | – |
+| R1c | `facade=nue colonne=0.5 corniche=non` identique à la base | `cmp` des GLB | identique | aucun | – |
+| R1c | Aucun terminal neuf pour les arceaux | lecture de la bibliothèque | un `roman.mur` mince n'a pas d'échancrure ouverte en bas, et une boîte n'a pas d'arc : `roman.arcature`, dalle droite à contour quelconque, que R1b reprend | + 1 terminal | 1 |
+| R1c | Les tests ne changent que par leurs comptes | suite de la voûtée | la corniche moins haute déplace aussi trois bornes : `appui` 8,2267 → 8,3320 et 9,4067 → 9,5120 sous des voûtes d'arêtes, `hauteurAbsidioles` 7,4473 → 7,5173. Plus large ou plus haut qu'avant, jamais moins | bornes desserrées | 1 |
+| R1c | Corbeille des chapiteaux inchangée | test des UV | à 0,40 m de colonne sous le même tailloir, l'image s'étire jusqu'à 2,035 au lieu de 1,548 | limite du test relevée, en dette | 1 |
+| R1b | Aucun terminal neuf | lecture de la bibliothèque | l'arcature et le pignon reprennent `roman.arcature` de R1c ; la dalle du chevet carré demande une clé facultative `profondeur` à `roman.sol` | + 1 clé | 1 |
+| R1b | Identité avec les anciennes valeurs, `corniche=non` | `cmp` des GLB, six groupes | identique, à condition d'une valeur neuve `tympan=nu`, sans les corbeaux du linteau | + 1 valeur | 1 |
+| R1b | 45 000 triangles au plus | `cgarchi-cli` | 738 pièces, 26 168 faces ; tour à flèche de pierre : 887 et 29 374 | aucun | – |
+| R1b | Hauteur de flèche `1,8 (s − 0,05)`, soit 0,9 côté ± 2 % | maillage | 0,879 aux défauts, hors tolérance : la formule devient `1,8 s` | formule corrigée | 1 |
+| R1b | Pignon de portail refusé avec une fenêtre de façade basse | dérivation | la fenêtre est toujours posée au-dessus du pignon ; les refus sont : pignon plus large ou plus haut que la façade, ou trop petit pour ses ressauts | cas négatif remplacé | 1 |
+| R1b | Voûte et flancs sans recouvrement | balayage | les bouts du berceau étaient dans le plan de ceux des flancs : il s'arrête à leurs parements | corrigé | 1 |
+| R1b | Rs-3, triangles de la corniche beauvaisine | maillage | 4 888 faces avec le chaperon, 3 968 de plus que les modillons | réserve levée | – |
+| R1b | Rs-5, cloches sous la flèche de pierre | tests de la tour | plancher, beffroi et cloches inchangés ; la flèche pose au-dessus | réserve levée | – |
+| R1a, R1b, R1c | Règles neuves gardées par les tests | 16 mutations des grammaires (4, 8 et 4) | 15 rouges ; survivait la pente du pignon de portail, mesurée depuis : rouge | 1 contrôle | 1 |
+| R1a, revue | Fenêtres hautes à 12,4 m | Choisy II, p. 191, fig. 3 B | 3,76 m de mur nu sur l'appentis, quand la figure pose les appuis presque à son ras et que R 1723 [T] les dit « les moins relevés » : `appuiHaut` 10,9, `elancement` 3,2 ; restent 2,26 m, dus à l'appentis de pente 0,4 | 2 défauts changés | 1 |
+| R1a, revue | Mur de nef de 16,5 m | figure relue par le relecteur | il y lit environ 15 m, contre 16,5 dans R 1930 [F] : la valeur de R est gardée, l'écart est noté (RB-11) | non tranché | – |
+| R1c, revue | Anciennes valeurs identiques à l'octet, quel que soit le reste | `cmp`, avec `absidioles=oui` | **différent** : la fenêtre d'absidiole réservait la hauteur d'un modillon, passée de 0,32 à 0,25 m. Réserve propre de 0,32 m ; six jeux identiques, dont cinq à absidioles | corrigé | 1 |
+| R1b, R1c, revue | Toute option neuve a une valeur de retour (décision 6) | lecture | **exception** : les modillons des deux églises gardent leurs cotes neuves (0,25 m de haut, 0,17 de saillie), sans valeur qui rende les anciennes, celles de Vézelay ; l'identité se juge à `corniche=non` | assumé | – |
+| R1c, revue | Une travée courte retombe sur des modillons | dérivation | seuil de 0,45 m jamais atteint : à la travée la plus courte, 2,5 m, l'entraxe est de 0,57 m au moins. Seuil retiré | règle morte ôtée | 5 |
+| R1b, revue | La corniche est gardée par les tests | mutations du relecteur | arcature, chanfrein et corbeau manquant passaient : cotes et corbeaux jugés travée par travée | tests refaits | 5 |
+| R1b, R1c, revue | Les règles signalées par la revue sont gardées | 9 jeux de mutations des grammaires et de `roman.arcature` | les neuf rouges, chaque mutation dans sa suite : arcature, chanfrein, corbeau manquant ou doublé, contrefort contre le pignon, arcature devant une fenêtre et faîte du sanctuaire compris | aucun | – |
+| R1, intégration | `material_groups.mjs` n'admet de dallage qu'au sol | `check_module.mjs`, trois formes | les marches et le sol du sanctuaire montent à 0,48 m : admis dans sa seule emprise, calculée des réglages ; hors d'elle, refus vu | contrôle précisé | 1 |
+| R1, revue | Contenu de R inchangé | 33 passages cités, relus | identiques ; seules les lignes au-delà de 1052 descendent de 2 | renvois corrigés | 3 |
+| R1d | Réglages du plan acceptés tels quels | README relu, module | quinze des valeurs prévues n'avaient pas de cote : sept n'étaient pas nécessaires et reviennent au défaut (`travees`, `portail`, `fenetre`…), sept suivent RR-13, et `pile` se déduit | tables refaites | 1 |
+| R1d | `brisure=0.71` à Carcassonne | R § 18.2 | clef à 15,65 m pour 16,0 : c'était le défaut de la grammaire ; 0,777 rend la cote | corrigé | 1 |
+| R1d | Épaisseur des murs au défaut | largeurs hors œuvre de R | 15,5 m pour 16,2 et 17,1 pour 18,4 : épaisseur déduite | corrigé | 1 |
+| R1d | Test C++ d'identité des règles copiées | pas de compilation dans ce lot | script Node, sans module ni compilation : 261 noms identiques, 146 différences déclarées | instrument changé | – |
+| R1d | Chaque page romane a ses édifices | R relu | rien d'assez coté pour l'église rurale : liste à un modèle | page sans édifice | 1 |
+| R1d, revue | Les écarts des modèles sont tous dits | R relu (§ 18.6, BASE fig. 7, Choisy II p. 173) | tus : coupole de croisée, chéneau, travées inégales, pile ronde de Carcassonne, façade nue par convention, clef des arcades de Santi Apostoli | notes refaites | 1 |
+| R1d, revue | `check_church_models.mjs` voit toute table fausse | altérations du relecteur | verts : région, titre ou planche faux, trois réglages libres retirés, liste non montée, adresse non lue ; tableau du plan comparé en entier, page simulée, faîte comparé au maillage | contrôle complété | 5 |
+| R2a | Un trou rond demande peut-être de réécrire le découpage du mur (Rs-2) | tests du mur | non : un contour de plus par parement et une bande. Murs existants : 9 GLB d'églises identiques à l'octet | réserve levée | – |
+| R2a | Image de la bande juste | suite des UV | en miroir : V suivait le mauvais sens | corrigé | 1 |
+| R2b | 40 000 triangles au plus | tests | 229 pièces, 17 640 faces ; Saintes-Maries 407 et 16 146 | aucun | – |
+| R2b | Cotes à 1 %, sur trois églises | rayons dans le maillage | tenues : nef, imposte, clef, faîte, pente, niches, pilastres, contreforts | aucun | – |
+| R2b | Pilastres 1 mm sous l'imposte | test des coplanarités | l'imposte juste suffit, le doubleau naît dans son plan, et aucun jour ne reste | cote du plan abandonnée | 6 |
+| R2b | Marches en `roman.boite` | R1a | même écart qu'en R1a : `roman.assise("dallage")` | terminal changé | 1 |
+| R2b | `clef=11.4` et `faite=12.3` refusés ; ferme ajoutée vue | tests | refusés par leur motif ; tout bois hors des vantaux est vu | aucun | – |
+| R2b | Abside sous le pignon : une contrainte | échantillon du domaine | toujours vraie, comme celles des fenêtres entre contreforts et des contreforts trop saillants : trois contraintes retirées | règles mortes ôtées | 5 |
+| R2b | Corbeaux interrompus par les contreforts | images des modèles | aux Saintes-Maries et à Montmajour, les contreforts s'arrêtent plus bas, et la file restait trouée : elle ne l'est que s'ils l'atteignent | corrigé, test ajouté | 5 |
+| R2c | Anneaux en archivoltes | lecture de la bibliothèque | une archivolte est un demi-cercle posé sur sa naissance : deux `roman.arcature` par anneau | terminal changé | 1 |
+| R2c | Cotes à 2 % de L | rayons dans le maillage | tenues | aucun | – |
+| R2c | Oculus à 10,4 m | maillage et image | anneaux de 9,35 à 11,45 m, 0,15 m au-dessus de la corniche, 0,9 m sous la clef de l'arc haut | aucun | – |
+| R2c | Façade en fractions de la largeur hors œuvre | balayage | sur un édifice large et bas, l'oculus sortait au-dessus de la voûte : largeur bornée par le faîte et la clef (RR-14) | formule changée | 1 |
+| R2d | Quatre modèles reconnus | `check_church_models.mjs` | trois dans la page ; la petite église de Cannes, aux hauteurs déduites, reste dans les tests | écart assumé | – |
+| R2d | 38 formes, 37 inchangées | empreintes des maillages, module refait | identiques | aucun | – |
+| R2d | Export 3MF jugé par `three_mf.mjs` | `check_module.mjs` | translation comparée en double précision à un sommet arrondi : rouge dès que la cote n'est pas représentable, sur un fichier juste. Les deux sont arrondis | contrôle corrigé | 2 |
+| R2, revue | Murs en moellon, par convention (RR-17) | R § 17.3 [T] | contredit la source, qui dit « grand appareil » : clé `exterieur` de `roman.mur`, `roman.abside` et `roman.couronnement`, absente ailleurs ; les neuf autres GLB sont identiques à l'octet | matière changée, RR-17 réécrite | 1 |
+| R2, revue | Seuils des UV desserrés pour la Provence | rôle des faces dans les tests | inutiles : la suite jugeait une baie à sa matière ; elle la lit dans le rôle de la face, et cette église suit les seuils des autres | seuils rétablis | 2 |
+| R2, revue | Abside de Montmajour aux cotes de Saint-Gabriel | R § 17.5 | 0,41 `W`, hors de la règle : 9,2 m et 4,9 m, déduits | modèle corrigé | 1 |
+| R2, revue | Modèles dans une table à part | tables de R1d | même mécanisme, réglages gardés propres à chaque page ; le sommet passe le faîte de 0,4 m, le pignon | `provence_models.js` retiré | 1 |
+| R2a à R2d | Chaque test ajouté est gardé | 13 jeux de mutations de la grammaire, du mur, de la forme, du catalogue et du relief | tous les tests vus rouges, ceux des reliefs sur un second choix de mutations ; il a fallu ajouter à celui des vantaux une nef trop étroite pour qu'ils se rabattent, pose qu'aucun cas n'atteignait | 1 test complété | 5 |
+| R3 | La forme par défaut ne change pas | CLI, comparaison à l'octet | 109 332 triangles, même fichier | aucun | |
+| R3 | Façade sous le budget de 110 000 | CLI | 96 000 au modèle de Braisne ; 115 644 avec la façade sur les défauts | hors des modèles, dépassement déclaré | 1 |
+| R3 | Braisne dans le Soissonnais ; seule sa façade a des cotes | G l. 3382 ; Dehio, pl. 365 et 381 | école du Laonnais ; plan et coupe à l'échelle | région corrigée, modèle refait sur les mesures | 1 |
+| R3 | Les combles latéraux ne gênent pas la nef | rayons par les fenêtres hautes | première travée bouchée des deux côtés | mur plein dans cette travée | 1 |
+| R3 | Arc haut de Longpont admis tel que relevé | CLI | refusé à r 1,02, admis à 1,01 | écart de 7 cm, dit dans la page | 1 |
+| R3 | Une rose valide l'est à toute taille | `gothic_plate` sur des tailles régulières | deux jours alignés et disjoints jugés en contact par l'arrondi : `SegmentDistance` comparait des signes ; il compare d'abord les boîtes | contrôle corrigé, géométries existantes inchangées | 1 |

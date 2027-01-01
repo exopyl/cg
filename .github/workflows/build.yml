@@ -550,7 +550,7 @@ jobs:
       EMSDK_VERSION: 6.0.8
       # Cardinalites attendues du catalogue (listShapes) : toute forme ajoutee
       # ou retiree doit les mettre a jour ici.
-      MAKER_EXPECTED_SHAPES: "37"
+      MAKER_EXPECTED_SHAPES: "38"
       MAKER_EXPECTED_GOTHIC: "5"
 
     steps:
@@ -612,3 +612,9 @@ jobs:
 
       - name: Check the gothic church page
         run: node cgwasm/tools/check_gothic_church_page.mjs cgwasm/dist
+
+      - name: Check the Romanesque church models
+        run: node cgwasm/tools/check_church_models.mjs cgwasm/dist
+
+      - name: Check the rules shared by the Romanesque grammars
+        run: node cgwasm/tools/check_shared_rules.mjs

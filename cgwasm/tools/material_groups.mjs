@@ -63,11 +63,12 @@ export function materialGroupFailures(label, plain, creased, names) {
 export const CHURCH = "Romanesque Church";
 export const BASILICA = "Romanesque Basilica";
 export const VAULTED = "Romanesque Vaulted Church";
+export const PROVENCE = "Romanesque Provencal Church";
 
 // Matières dans l'ordre de première rencontre : le mur de nef de la basilique et celui de
 // l'église voûtée donnent d'abord l'enduit de leur parement vers le bas-côté ; puis viennent la charpente, les vantaux, les vitrages et les cloches, s'ils y sont.
 export function romanMatters(name, { framing = true, doors = false, glazing = false, bells = false } = {}) {
-  const walls = name === CHURCH ? ["moellon", "enduit"] : ["enduit", "moellon"];
+  const walls = name === PROVENCE ? ["enduit"] : name === CHURCH ? ["moellon", "enduit"] : ["enduit", "moellon"];   // Provence : murs de pierre taillée
   return [...new Set(["dallage", "pierre_taillee", ...walls, "tuile", ...(framing ? ["bois"] : []), ...(doors ? ["bois", "fer"] : []),
     ...(glazing ? ["verre", "fer"] : []), ...(bells ? ["bois", "bronze", "fer"] : [])])];
 }
@@ -84,15 +85,33 @@ export const ROMAN_MATTERS = {
   [BASILICA]: romanMatters(BASILICA),
   [GOTHIC_CHURCH]: gothicMatters(),
   [VAULTED]: romanMatters(VAULTED, { framing: false, doors: true, glazing: true }),
+  [PROVENCE]: romanMatters(PROVENCE, { framing: false, doors: true }),
 };
 
 // Matières sans image : une couleur unie, même dans un modèle texturé.
 const PLAIN_MATTERS = ["verre", "fer", "bronze", "ardoise"];
 
+// Emprise en plan, en mètres, du sanctuaire relevé d'une église, marches comprises, et hauteur de son sol ;
+// null sans marches. `params` : liste rendue par getParams. Cotes de `Sanctuaire` et `Marche` dans les grammaires.
+const STEP_HEIGHT = 0.16, STEP_DEPTH = 0.32, INTO_WALL = 0.06;
+export function sanctuaryOf(name, params) {
+  const value = (id) => params.find((p) => p.id === id)?.value;
+  const steps = value("Sanctuary steps");
+  if (!(steps > 0)) return null;
+  if (name === PROVENCE) {
+    const nave = value("Bays") * value("Bay length") / 2, half = value("Apse diameter") / 2 + 0.05;
+    return { west: nave + 0.05 - (steps - 1) * STEP_DEPTH, east: nave + 1.2 + half, half: half + 0.003 * (steps - 1), height: steps * 0.2 };
+  }
+  const arch = (name === CHURCH ? value("Length") : value("Bays") * value("Bay length")) / 2, outside = arch + value("Wall thickness");
+  const width = value("Apse diameter"), square = name === CHURCH && value("Sanctuary") === 0;
+  return { west: Math.min(arch + 0.05, outside - 0.1 - (steps - 1) * STEP_DEPTH), east: outside + (square ? width : width / 2) + INTO_WALL,
+    half: width / 2 + INTO_WALL, height: steps * STEP_HEIGHT };
+}
+
 // Édifices romans : le groupe `dallage` contient exactement les triangles qui ne dépassent
-// pas le sol (z = 0) ; ceux de `tuile` et de `bois` sont au-dessus de 3 m, hors du bois des vantaux, à moins
+// pas le sol (z = 0), et, dans la seule emprise `sanctuary` (`sanctuaryOf`), ceux des marches et du sol relevé, qui doit y être ; ceux de `tuile` et de `bois` sont au-dessus de 3 m, hors du bois des vantaux, à moins
 // d'un mètre des ferrures dont la plus basse est à 0,2 m du sol.
-export function romanMatterFailures(label, creased) {
+export function romanMatterFailures(label, creased, sanctuary = null) {
   const failures = [], corner = (c, k) => creased.positions[3 * creased.indices[c] + k];
   const low = [Infinity, Infinity], high = [-Infinity, -Infinity];
   creased.groups.forEach((g, i) => {
@@ -101,6 +120,9 @@ export function romanMatterFailures(label, creased) {
       if (corner(c, 2) < 1) for (const k of [0, 1]) { low[k] = Math.min(low[k], corner(c, k)); high[k] = Math.max(high[k], corner(c, k)); }
   });
   const byDoor = (c) => [0, 1, 2].every((j) => [0, 1].every((k) => corner(c + j, k) > low[k] - 1 && corner(c + j, k) < high[k] + 1));
+  const raised = (c, top) => sanctuary && top <= sanctuary.height + 1e-4 && [0, 1, 2].every((j) =>
+    corner(c + j, 0) >= sanctuary.west - 1e-3 && corner(c + j, 0) <= sanctuary.east + 1e-3 && Math.abs(corner(c + j, 1)) <= sanctuary.half + 1e-3);
+  let floored = !sanctuary;
   creased.groups.forEach((g, i) => {
     const name = creased.materials[i]?.name;
     let wrong = 0;
@@ -110,11 +132,13 @@ export function romanMatterFailures(label, creased) {
       // jusqu'à 0,1 m dans la dalle épaisse de 0,2 m, ne sont du dallage.
       const foot = Math.min(...z), sunk = foot < -1e-4 && foot > -0.15;
       const paving = Math.max(...z) <= 1e-4 && !sunk && creased.normals[3 * creased.indices[c] + 2] > -0.5;
-      if (name === "dallage" ? Math.max(...z) > 1e-4 : paving) wrong++;
+      if (name === "dallage" && sanctuary && foot > sanctuary.height - 1e-4 && raised(c, Math.max(...z))) floored = true;
+      if (name === "dallage" ? Math.max(...z) > 1e-4 && !raised(c, Math.max(...z)) : paving) wrong++;
       else if ((name === "tuile" || (name === "bois" && !byDoor(c))) && foot < 3) wrong++;
     }
     if (wrong > 0) failures.push(`${label} : ${wrong} triangle(s) mal rangé(s) dans « ${name} »`);
   });
+  if (!floored) failures.push(`${label} : pas de dallage à ${sanctuary.height} m dans le sanctuaire`);
   return failures;
 }
 
@@ -260,6 +284,15 @@ function selfTest() {
     ["église, sol en moellon", romanMatterFailures("", stack([0, 4, 9], ["moellon", "enduit", "tuile"])), 1],
     ["basilique, pied de mur dans la dalle", romanMatterFailures("", stack([0, -0.1, 9], ["dallage", "enduit", "tuile"])), 0],
     ["église, dallage en l'air", romanMatterFailures("", stack([0, 4, 9], ["dallage", "dallage", "tuile"])), 1],
+    ["église, sol du sanctuaire", romanMatterFailures("", stack([0, 0.32, 9], ["dallage", "dallage", "tuile"]), { west: 0, east: 1, half: 1, height: 0.32 }), 0],
+    ["église, dallage relevé hors du sanctuaire", romanMatterFailures("", stack([0, 0.32, 9], ["dallage", "dallage", "tuile"]), { west: 0.5, east: 1, half: 1, height: 0.32 }), 2],
+    ["église, dallage trop haut dans le sanctuaire", romanMatterFailures("", stack([0, 0.32, 0.48, 9], ["dallage", "dallage", "dallage", "tuile"]), { west: 0, east: 1, half: 1, height: 0.32 }), 1],
+    ["église, sanctuaire sans son sol", romanMatterFailures("", stack([0, 9], ["dallage", "tuile"]), { west: 0, east: 1, half: 1, height: 0.32 }), 1],
+    ["emprise, sanctuaire carré", Object.values(sanctuaryOf(CHURCH, Object.entries({ Length: 14, "Wall thickness": 0.9, "Apse diameter": 4.5, "Sanctuary steps": 2, Sanctuary: 0 })
+      .map(([id, value]) => ({ id, value })))).map((x) => x.toFixed(2)).join() === "7.05,12.46,2.31,0.32" ? [] : ["emprise"], 0],
+    ["emprise, église de Provence", Object.values(sanctuaryOf(PROVENCE, Object.entries({ Bays: 3, "Bay length": 5.7, "Apse diameter": 4.7, "Sanctuary steps": 5 })
+      .map(([id, value]) => ({ id, value })))).map((x) => x.toFixed(2)).join() === "7.32,12.15,2.41,1.00" ? [] : ["emprise"], 0],
+    ["matières de l'église de Provence", ROMAN_MATTERS[PROVENCE].join() === "dallage,pierre_taillee,enduit,tuile,bois,fer" ? [] : ["ordre"], 0],
     ["église, tuile basse", romanMatterFailures("", stack([0, 2, 9], ["dallage", "tuile", "tuile"])), 1],
     ["église, charpente en place", romanMatterFailures("", stack([0, 5, 9], ["dallage", "bois", "tuile"])), 0],
     ["église, bois à hauteur d'homme", romanMatterFailures("", stack([0, 2, 9], ["dallage", "bois", "tuile"])), 1],

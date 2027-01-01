@@ -1,12 +1,12 @@
 // ===========================================================================
 //  Page « Église gothique » : derivee de la grammaire gothic-church/v2 embarquee
-//  dans le module. Une seule forme, donc pas de liste ; quatre modeles de depart.
+//  dans le module. Une seule forme, donc pas de liste ; cinq modeles de depart.
 // ===========================================================================
 
 import { createShell, runPage } from "../shell.js";
 import { showLegend } from "../legend.js";
 import { mountPrintExport } from "../print_export.js";
-import { LABELS, MODELS, SHAPE, frenchNote, frenchRefusal, modelOf, modelValues } from "../gothic_church.js";
+import { LABELS, MODELS, SHAPE, frenchNote, frenchRefusal, modelNote, modelOf, modelValues } from "../gothic_church.js";
 
 // Materials : 0 couleurs unies, 1 modele uni, 2 textures.
 const TEXTURED = 2;
@@ -57,12 +57,17 @@ runPage(async () => {
   const paramsOf = () => JSON.parse(Module.getParams(id));
   const defaults = paramsOf();
   const model = document.getElementById("model");
+  let from = "courant";
 
   // La grammaire refuse certaines combinaisons de reglages : le maillage est alors vide, et shapeError en nomme la cause.
   ctx.onShapeShown((shown, materials) => {
     if (shown < 0) return;
     showLegend(MATTERS, materials);
     model.value = modelOf(paramsOf(), defaults);
+    if (Object.hasOwn(MODELS, model.value)) from = model.value;
+    const note = modelNote(model.value, from, paramsOf().some((p) => p.id === "West front" && p.value === 1));
+    document.getElementById("modelRegion").textContent = note.region;
+    document.getElementById("modelNote").textContent = note.text;
     const error = Module.shapeError(shown);
     if (error) ctx.banner.report(`Réglages refusés : ${frenchRefusal(error)}`);
     else ctx.banner.clear();
@@ -78,6 +83,7 @@ runPage(async () => {
 
   const apply = (name) => {
     for (const [key, value] of Object.entries(modelValues(name, defaults))) Module.setParam(id, key, value);
+    from = name;
   };
   model.addEventListener("change", () => {
     const filename = document.getElementById("filename").value;

@@ -49,7 +49,7 @@ inline std::vector<Fitting> FittingsOf (const Model &m)
 			group = Fitting::Glazing;
 		else if (p.terminal == kPanel && group == Fitting::Structure)
 			group = Fitting::Door;
-		const bool built = p.terminal != kPanel && (matter == Matter::Rubble || matter == Matter::CutStone || matter == Matter::Tile || matter == Matter::Plaster);
+		const bool built = p.terminal != kPanel && (matter == Matter::Rubble || matter == Matter::CutStone || matter == Matter::Tile || matter == Matter::Plaster || matter == Matter::Paving);
 		kinds.push_back (built ? Fitting::Structure : group);
 	}
 	return kinds;

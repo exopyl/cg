@@ -10,6 +10,12 @@
   <aside class="panel" id="panel">
     <div id="pageControls">
       <section class="group">
+        <label class="lbl" for="model">Modèle</label>
+        <select id="model"></select>
+        <p id="modelRegion" aria-live="polite"></p>
+        <p class="hint-sm" id="modelNote"></p>
+      </section>
+      <section class="group">
         <div class="btnrow" id="views">
           <button data-view="west">Façade</button>
           <button data-view="east">Chevet</button>
@@ -18,10 +24,12 @@
       </section>
       <section class="group legend" id="legend" hidden></section>
       <section class="group">
-        <p class="hint-sm">Église romane à trois nefs voûtées, de type poitevin, en mètres : un
+        <p class="hint-sm">Par défaut, église romane du Poitou à trois nefs voûtées, en mètres : un
           berceau brisé sur la nef, sans fenêtres hautes, un demi-berceau sur chaque bas-côté,
           qui l'épaule, ou des voûtes d'arêtes, un seul toit à deux versants et une abside en cul-de-four, sans copier
           un édifice précis. L'intérieur est construit.</p>
+        <p class="hint-sm">Choisir un modèle règle toutes les dimensions et le décor ; les travées, les
+          vantaux, les vitrages, les cloches, la finesse et les matières restent.</p>
         <p class="hint-sm">La nef compte <code>Bays</code> travées de <code>Bay length</code>, d'axe
           en axe des piles. <code>Nave width</code> et <code>Aisle width</code> se mesurent entre
           les murs ; <code>Wall thickness</code> vaut pour tous les murs, donc pour les piles.</p>
@@ -74,9 +82,11 @@
           leur plancher et leur beffroi. Sans tour, ces cinq
           réglages sont sans effet.</p>
         <p class="hint-sm"><code>Cornices</code> : une tablette sur modillons, sous l'égout des
-          toits. <code>Facade</code> à <code>Poitevin</code> : des arcatures sur colonnettes, des
+          toits (<code>Yes</code>) ; <code>Arches</code>, de petits arcs entre des têtes, comme à
+          Notre-Dame-la-Grande, sur les murs des bas-côtés. <code>Facade</code> à
+          <code>Poitevin</code>, par défaut : des arcatures sur colonnettes, des
           bandeaux et un portail à colonnettes, sur la façade et, s'il y a une tour, sur sa face
-          ouest ; un rang d'arcs qui n'a pas sa place est omis. <code>Opening surrounds</code> : jambages et claveaux de pierre autour des
+          ouest ; un rang d'arcs qui n'a pas sa place est omis ; <code>Plain</code>, un mur nu. <code>Opening surrounds</code> : jambages et claveaux de pierre autour des
           fenêtres. <code>Glazing</code> : vitrages et barlotières. <code>Door leaves</code> :
           vantaux de bois ferrés, ouverts, fermés ou absents ; ouverts, ils sont omis s'ils n'ont
           pas la place de pivoter. Une pierre qui rencontrerait une fenêtre ou un toit est omise

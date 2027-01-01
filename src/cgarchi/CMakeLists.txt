@@ -191,6 +191,24 @@ add_custom_command(
     VERBATIM)
 target_sources(cgarchi PRIVATE "${CGARCHI_ROMANESQUE_VAULTED_GRAMMAR_CPP}")
 
+# Grammaire de l'eglise romane de Provence a nef unique en langage .grammar
+# (romanesque-provence/v2, shape_grammar_roman.h), embarquee de meme.
+set(CGARCHI_ROMANESQUE_PROVENCE_GRAMMAR     "${PROJECT_SOURCE_DIR}/data/grammar_romanesque_provence.grammar")
+set(CGARCHI_ROMANESQUE_PROVENCE_GRAMMAR_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/shape_grammar_romanesque_provence_data.cpp")
+add_custom_command(
+    OUTPUT  "${CGARCHI_ROMANESQUE_PROVENCE_GRAMMAR_CPP}"
+    COMMAND ${CMAKE_COMMAND}
+            -DINPUT=${CGARCHI_ROMANESQUE_PROVENCE_GRAMMAR}
+            -DOUTPUT=${CGARCHI_ROMANESQUE_PROVENCE_GRAMMAR_CPP}
+            -DNAMESPACE=cgarchi::shape_grammar
+            -DFUNCTION=RomanesqueProvenceGrammarText
+            -DHEADER=cgarchi/shape_grammar_roman.h
+            -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    DEPENDS "${CGARCHI_ROMANESQUE_PROVENCE_GRAMMAR}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    COMMENT "Embedding data/grammar_romanesque_provence.grammar"
+    VERBATIM)
+target_sources(cgarchi PRIVATE "${CGARCHI_ROMANESQUE_PROVENCE_GRAMMAR_CPP}")
+
 # Grammaire de l'eglise gothique en langage .grammar
 # (gothic-church/v2, shape_grammar_gothic.h), embarquee de meme.
 set(CGARCHI_GOTHIC_CHURCH_GRAMMAR     "${PROJECT_SOURCE_DIR}/data/grammar_gothic_church.grammar")

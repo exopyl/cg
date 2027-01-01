@@ -11,8 +11,8 @@ mêmes statuts [T] et [F] ; décor : même *Dictionnaire*, tome et article nomm�
 
 ## 1. Contrat
 
-Une église rurale à nef unique, sous toit à deux versants, à abside semi-circulaire, dans l'esprit des XIe-XIIe s. ;
-elle ne reproduit aucun édifice. Elle comprend une dalle de sol, quatre murs de nef creux percés de fenêtres
+Une église rurale à nef unique du Beauvaisis, sous toit à deux versants, dans l'esprit des XIe-XIIe s. ;
+elle ne reproduit aucun édifice. Son sanctuaire est une salle carrée voûtée en berceau, ou, au choix, une abside semi-circulaire. Elle comprend une dalle de sol, quatre murs de nef creux percés de fenêtres
 ébrasées, un portail ouest à ressauts, orné de colonnettes, d'archivoltes et d'un tympan sur linteau, un arc triomphal, une abside voûtée en cul-de-four sous un demi-cône de toit,
 une charpente apparente, des contreforts plats, un décor extérieur de pierre (corniches à modillons, bandeaux, chaperon, encadrements des baies, chaînes d'angle), deux vantaux de bois au portail, des vitrages, et un clocher au choix : clocher-mur (défaut), tour carrée à l'ouest, ou aucun, avec ses cloches.
 
@@ -26,6 +26,22 @@ une charpente apparente, des contreforts plats, un décor extérieur de pierre (
 - Hors du lot : bas-côtés, transept, voûte de nef, coupole, tour de croisée, sculpture, charpente de l'abside et des clochers, cartes de relief.
 
 ## 2. Repère, pièces
+
+**Deux formes.** Les défauts donnent l'église du Beauvaisis : sanctuaire carré, sol relevé de deux marches, corniche à petite arcature, contreforts de façade en
+équerre, corbeaux sous le linteau, flèche de pierre sur une tour. La **forme ronde** est celle de `chevet=rond fleche=pavillon contrefortsAngle=non marches=0 tympan=nu corniche=modillons`.
+Les comptes, la coupe et le plan détaillés aux § 2 et 3 sont ceux de la forme ronde, sauf mention ; avec `corniche = non`, son modèle est à l'octet près celui d'avant
+les détails du Beauvaisis.
+
+| Défauts du Beauvaisis, clocher | Pièces | Faces | Sommets | Encombrement x × y × z (m) |
+|---|---|---|---|---|
+| `mur` | 738 | 26 168 | 14 532 | −8,40..13,80 × ±4,40 × −0,20..11,37 |
+| `tour`, flèche de pierre | 887 | 29 374 | 16 421 | −12,65..13,80 × ±4,40 × −0,20..14,35 |
+| `aucun` | 606 | 21 594 | 11 985 | −8,40..13,80 × ±4,40 × −0,20..7,84 |
+
+[M] Un détail changé seul, clocher-mur : `chevet = rond`, 696 et 29 074 ; `corniche = modillons`, 712 et 22 200 ; `marches = 0`, `contrefortsAngle = non` ou `tympan = nu`, deux pièces de moins ;
+`pignonPortail = oui`, 739 et 26 388. Tour : `fleche = batiere`, 894 et 29 810 ; `pavillon`, 920 et 30 400.
+Pièces du sanctuaire carré, à la place du mur de l'abside et du couronnement : flancs sud et nord, mur est, berceau, toit. Après les cloches viennent les contreforts de façade, les corbeaux du linteau,
+le pignon du portail, puis les marches, d'ouest en est, et le sol du sanctuaire.
 
 +X à l'est (chevet), +Y au nord, Z vertical, sol à z = 0, origine au centre de la nef dans œuvre, mètres.
 
@@ -43,11 +59,11 @@ autres pièces sont les mêmes, au bit près.
 
 | Clocher | Pièces | Faces | Sommets | Encombrement x × y × z (m) |
 |---|---|---|---|---|
-| `mur` | 670 | 26 030 | 14 327 | −8,40..11,55 × ±4,40 × −0,20..11,37 |
-| `tour` | 852 | 30 262 | 16 795 | −12,65..11,55 × ±4,40 × −0,20..11,78 |
-| `aucun` | 538 | 21 456 | 11 780 | −8,40..11,55 × ±4,40 × −0,20..7,84 |
+| `mur` | 670 | 26 038 | 14 331 | −8,40..11,55 × ±4,40 × −0,20..11,37 |
+| `tour` | 852 | 30 270 | 16 799 | −12,65..11,55 × ±4,40 × −0,20..11,78 |
+| `aucun` | 538 | 21 464 | 11 784 | −8,40..11,55 × ±4,40 × −0,20..7,84 |
 
-(aux défauts, [M] ; sans matériaux, 25 922, 30 160 et 21 354 faces : RM-20). Tuiles faîtières, 60 faces chacune : nef, 22 avec le clocher-mur, 23 sinon ; clocher-mur, 2 ;
+(forme ronde, [M] ; les comptes de faces du reste de ce paragraphe ont été relevés avec des tablettes de corniche à quatre côtés : avec elles à cinq, 8 faces de plus partout où il y a une corniche). Tuiles faîtières, 60 faces chacune : nef, 22 avec le clocher-mur, 23 sinon ; clocher-mur, 2 ;
 tour : 32 tuiles d'arêtier de 28 faces et un chapeau de 128. En tout 1 440, 2 404 et 1 380 faces. `faitieres = non` : 646, 796 et 515 pièces, 24 590, 27 858 et
 20 076 faces, et les comptes qui suivent valent sans elles. Vantaux, ouverts ou fermés : 36 pièces et 640 faces ; vitrages : 24 et 1 392 ; cloches du
 clocher-mur : 6 et 2 200, dont 896 par cloche et 192 par battant ; cloches, plancher et beffroi de la tour : 38 et 2 584. `vantaux = non`, `vitrages = non` et `cloches = non` : 580, 698 et
@@ -99,7 +115,10 @@ Coupe longitudinale, cotes z :
 | Sommet du toit de l'abside | 6,32 | naissance + `r √(1 + pente²)` + 0,30 |
 | Dessus des murs, au nu extérieur / intérieur | 6,00 / 6,36 | `hauteur`, + `epaisseur × pente` |
 | Faîte, dessous / dessus de la couverture | 7,56 / 7,76 | `hauteur + (largeur / 2 + epaisseur) × pente`, + 0,20 |
-| Tablette de la nef, dessous ; pied des modillons | 5,55 ; 5,23 | contre les chevrons, saillie 0,31, épaisseur 0,20 |
+| Tablette de la nef, dessous ; pied des modillons | 5,57 ; 5,32 | contre les chevrons, saillie 0,21, épaisseur 0,21 (RM-69) |
+| Corniche beauvaisine, dessous de la tablette ; de l'arcature ; pied des corbeaux | 5,57 ; 5,21 ; 4,96 | k = 0,25 : 0,85 k, 1,45 k, k |
+| Sanctuaire carré : clef du berceau ; faîte, dessus ; égout au nu du mur | 5,85 ; 6,52 ; 5,06 | naissance 3,60 ; RR-1 |
+| Sol du sanctuaire | 0,32 | `marches` × 0,16 |
 | Tablette de l'abside, dessous ; pied des modillons | 4,58 ; 4,26 | contre la tuile, saillie 0,22, épaisseur 0,20 |
 | Bandeaux, dessus | 3,00 ; 4,015 ; 1,915 ; 8,11 | nef ; façade ; abside, 0,01 sous l'appui ; cloches |
 | Entrait, dessous / dessus | 5,55 / 5,80 | dessus : dessous de la tuile au nu intérieur − 0,52 × `√(1 + pente²)` |
@@ -146,6 +165,12 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-62 | Solives de 0,20 m, autant de plein que de vide, sous des planches ; poutres au-delà de 4,5 m de portée. Cloche : profil d'une cloche de Moissac de 1273, bord de 0,6 baie | VLD VIII, SOLIVE, p. 440 : « poser les solives tant plein que vide », de 0,164 à 0,22 m [T]. Profil : VLD III, CLOCHE, p. 285, fig. 1 [F], de 1,46 m de diamètre [T] ; plus ancienne figure lue, postérieure à l'édifice. Taille : Choisy II, p. 236, « Les cloches paraissent avoir été de faible dimension », « sans doute elles étaient assez légères pour être montées après coup par les baies de la tour » [T], donc plus étroites qu'une baie |
 | RM-64 | Faîtières demi-rondes, d'environ 0,70 m, posées bout à bout, les bords des deux bouts relevés | VLD V, FAÎTIÈRE, p. 360 : « Les tuiles faîtières de l'époque romane sont généralement d'une très-grande dimension, posées jointives, et souvent ornées de boutons servant à les poser facilement » ; Vézelay, des débris « (du XIIe siècle probablement) », « pas moins de 0,70 c. de longueur », « et qui devaient être posées jointives avec un calfeutrage en mortier entre-deux » : la pose y est déduite, non constatée ; fig. 1, « Les bords A extrêmes étaient légèrement relevés pour éloigner l'eau de pluie du joint » [T], [F]. **Écart à la demande**, qui les voulait à recouvrement : « Plus tard on reconnut que ces tuiles faîtières jointives [...] laissaient passer l'humidité dans les charpentes, et on chevaucha ces faîtières » ; p. 361, le recouvrement est du commencement du XIIIe s. **Écart à la source :** pas de boutons, « souvent » n'étant pas toujours |
 | RM-65 | Arêtiers de la tour : une tuile par rang des pans, chacune recouvrant la tête de la suivante, le bout large en bas | VLD IX, TUILE, p. 324-325, fig. 3 [T], [F] : sur un toit de charpente sans voûte, « pour les constructions faites avec soin » (p. 323), tuiles d'arêtier de terre cuite faites pour la pente, à oreillons emboîtés sur les couvre-joints ; seule date, note p. 324 : « Dès le XIIe siècle on employait ces tuiles d'arêtiers dans les provinces méridionales et de l'Ouest ». Aux XIe et XIIe s., sur les édifices voûtés, p. 323 donne des « arêtiers de pierre très-puissants » ; la tour est sous charpente, d'où la terre cuite. **Réserve**, p. 323 : sur des pans de tuiles creuses, « C'est à l'aide du mortier que l'on parvient à retenir tant bien que mal ces tuiles d'arêtiers ». **Écart :** oreillons non construits. Choisy II, p. 162, « Le comble à croupes [...] paraît inusité : partout le comble se termine en pignon » : la pyramide de la tour est le seul toit à arêtiers |
+| RM-69 | Corniche beauvaisine : petite arcature double sur corbeaux, tablette chanfreinée ; arcature 1,45, tablette 0,85, entraxe 3,2 et saillie totale 0,85 hauteurs de corbeau | VLD IV, CORNICHE, p. 329, fig. 8, Francastel, début du XIIe s. [F] (R 4383). Calcaire tendre : faible saillie, blocs de 0,22 à 0,33 m de haut (p. 323 [T], R 4374) : d'où la saillie ramenée à 0,21 m, modillons compris, contre 0,31 à Vézelay. **Contradiction** : p. 323, ni corniche ni bandeau saillant sur les bords de l'Oise (RM-35). Sans source : hauteur de corbeau de 0,25 m (RR-3), corbeaux de 0,22 m de large et 0,17 de saillie, arcature en saillie de 0,14, pendentif de 0,08 m, chanfrein de 0,04 ; entraxe ajusté à la travée, omis au profit de modillons sous 0,45 m. Les modillons gardent ces cotes neuves sans valeur de retour : seule `corniche = non` rend l'ancien modèle |
+| RM-70 | Contreforts de façade en équerre avec ceux des flancs, mêmes cotes | « Deux contreforts en retour d'équerre », Allonne, Oise (R 3730 [T]). Omis contre la tour, le portail, son avant-corps à pignon ou sa fenêtre : convention |
+| RM-71 | Tour sous une flèche de pierre à quatre pans, haute de 0,9 fois son côté | Île-de-France, « pyramide de pierre trapue à quatre pans » (R 3319 [T]) ; rapport du XIe s. à Brantôme et Thaon, faces à 61° (R 3357 [D]) : RR-2. Elle est pleine, du nu des murs à un carré de 0,10 m |
+| RM-72 | Tour en bâtière : deux pignons et un toit | « Un plus grand nombre encore » de petits clochers d'Île-de-France (R 3280 [T]). Pignons à l'ouest et à l'est, pente de la nef : convention |
+| RM-73 | Deux corbeaux sous les bouts du linteau | R 1706 et 4395 [T]. Cotes 0,20 m de haut, 0,10 de saillie : convention. Omis avant le linteau, pour garder 1,90 m de passage |
+| RM-74 | Portail sous pignon : trois passages de large, sommet à 3,08, pente de 42° | Villers-Saint-Paul, début du XIIe s. : 1,8 ; pignon 5,4 ; sommet 5,55 m (R 3751 [F]). Saillie de 0,30 m et cintre concentrique à celui du portail : convention ; option absente aux défauts, plan régional § 3 |
 
 ### 4.2 Conventions sans source
 
@@ -194,6 +219,7 @@ Largeurs : clocher-mur 3,25 (deux baies de 0,80, trumeau de 0,45, 1,20 en tout p
 | RM-66 | Cotes des faîtières et arêtiers. Faîtière large de 0,30 m, 0,34 aux bords relevés, longs de 0,05 ; longueur ajustée au faîte, de 0,52 à 1,05 m ; joints de 0,015 m, et autant contre le mur et à la rive. Arêtier large de 0,20 m en haut et 0,26 en bas, recouvrant de 0,06 m en plan, le dernier coupé d'aplomb des deux égouts. Section pleine à six pans, demi-cercle aux pentes faibles, demi-ellipse au-delà pour que la crête passe l'arête de 0,35 demi-largeur ; pied enfoncé d'un huitième de demi-largeur dans les pans, dont l'image donne les tuiles sans relief |
 | RM-67 | Chapeau rond de la tour, à seize pans, de 0,24 m de rayon : les quatre arêtiers se rencontrent au sommet, et leurs bouts y resteraient ouverts. Sans ornement : « Les épis de l'époque romane ne se sont pas conservés jusqu'à nos jours » (VLD V, ÉPI, p. 272). Faîtes et arêtes traités : nef, clocher-mur, quatre arêtes de la pyramide. Non traités, n'étant pas des arêtes saillantes : jonctions de la nef avec le clocher, du demi-cône avec le pignon ; facettes du demi-cône, qui est un cône |
 | RM-68 | Verre translucide : opacité 0,4 (alpha 102 sur 255), sur la teinte de RM-63. Choisie à l'œil entre 0,25, 0,35 et 0,5, sur des vues de `maker` : la charpente et le jour se voient au travers, et le panneau reste visible. Un seul alpha par matière, sans réfraction ni reflet ; toutes les autres matières sont opaques |
+| RM-75 | Sanctuaire carré : ses tuiles faîtières manquent si son faîte est à moins de 0,25 m de celui de la nef, dont le débord du toit le couvre |
 
 ## 5. Matières
 
@@ -295,7 +321,7 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage`, `bois`, `verre`
 | Portal width | `portail` | 0,8 à 4 m | 1,5 |
 | Portal orders | `ressauts` | 0 à 3 | 2 |
 | Portal columns | `colonnettes` | `oui`, `non` ; imposte et archivoltes comprises ; sans effet si `ressauts` = 0 | `oui` |
-| Tympanum | `tympan` | `oui`, `non` ; linteau compris | `oui` |
+| Tympanum | `tympan` | `oui` : linteau sur corbeaux ; `nu` : sans eux ; `non` ; omis sous 1,9 m de passage | `oui` |
 | Door leaves | `vantaux` | `ouverts`, `fermes`, `non` ; ouverts, omis faute de place pour pivoter | `ouverts` |
 | Glazing | `vitrages` | `oui`, `non` ; jamais aux baies de cloches | `oui` |
 | Buttress projection | `saillie` | 0 : aucun, ou 0,01 à 1 m | 0,3 |
@@ -306,7 +332,12 @@ MTL : `pierre_taillee`, `moellon`, `enduit`, `tuile`, `dallage`, `bois`, `verre`
 | Bells | `cloches` | `oui`, `non` ; plancher et beffroi de la tour compris ; sans effet si `clocher = aucun` | `oui` |
 | Roof framing | `charpente` | `oui`, `non` | `oui` |
 | Ridge tiles | `faitieres` | `oui`, `non` ; arêtiers et chapeau de la tour compris | `oui` |
-| Cornices | `corniche` | `oui`, `non` ; chaperon compris | `oui` |
+| Cornices | `corniche` | `beauvaisine`, `modillons`, `non` ; chaperon compris ; l'abside ronde a toujours des modillons | `beauvaisine` |
+| Sanctuary | `chevet` | `carre`, `rond` | `carre` |
+| Sanctuary steps | `marches` | 0 à 3 | 2 |
+| Spire | `fleche` | `pierre`, `batiere`, `pavillon` ; sans effet hors d'une tour | `pierre` |
+| Corner buttresses | `contrefortsAngle` | `oui`, `non` ; sans effet si `saillie = 0` | `oui` |
+| Gabled portal | `pignonPortail` | `oui`, `non` | `non` |
 | String courses | `bandeaux` | `oui`, `non` | `oui` |
 | Opening surrounds | `encadrements` | `oui`, `non` | `oui` |
 | Quoins | `chaines` | `oui`, `non` | `oui` |
@@ -324,19 +355,23 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 
 ## 7. Contrôles
 
+Détails du Beauvaisis : `test/tu_cgarchi_romanesque_church_beauvaisis.cpp` (9 tests), dont dix-huit variantes jugées en entier : pièces fermées, aucune face coplanaire superposée, décor, portail, faîtières et baies.
+Cotes lues sur le maillage : salle de 4,5 m et berceau, marches, corniche (saillie 0,21 m au plus, entraxe de 0,70 à 0,90), flèche de 0,9 côté sans tuile, bâtière, contreforts, corbeaux, pignon, clé `profondeur` de `roman.sol`.
+Les suites qui suivent jugent la forme ronde (`test/romanesque_church_forms.h`) ; matières, UV, reliefs et 3MF jugent aussi les défauts ; le balayage tire toutes les options.
+
 `test/tu_cgarchi_romanesque_wall.cpp` (9 tests), `test/tu_cgarchi_romanesque_church.cpp` (47 tests, dont le balayage en 4 parties),
 `test/tu_cgarchi_romanesque_materials.cpp` (11 tests), `test/tu_cgarchi_romanesque_uv.cpp` (17 tests, église et basilique),
-`cgarchi-cli/tests/check_romanesque_church_commands.py` (60 contrôles, hors CI) ; groupes de matériau de `maker` : `cgwasm/tools/material_groups.mjs`, appelé par `check_module.mjs`
+`cgarchi-cli/tests/check_romanesque_church_commands.py` (99 contrôles, hors CI) ; groupes de matériau de `maker` : `cgwasm/tools/material_groups.mjs`, appelé par `check_module.mjs`
 (CI, job `maker-wasm`).
 
 - Fermeture : chaque arête orientée portée une fois et son opposée une fois ; volume positif ; aucun triangle de hauteur
   inférieure à 0,01 mm (0,001 mm dans le balayage, sur ses tirages seulement : voir § 8) ; le contrôle est vu en échec sur des pièces cassées.
 - Volume analytique des murs droits percés ; volume exact du mur d'abside sans fenêtre, encadré avec fenêtres.
-- Cotes par défaut et effet de chacun des 34 réglages, mesurés sur les sommets.
+- Cotes par défaut et effet de chacun des 39 réglages, mesurés sur les sommets.
 - Tour de la largeur exacte de la façade : tous les couples largeur et épaisseur au dixième de mètre ; limites exactes
   de l'abside et du clocher-mur, valeurs presque nulles, saillies de tous les pas du curseur.
 - Symétrie nord-sud, murs au contact du dessous du toit sans le traverser, faces coplanaires superposées.
-- Un refus par contrainte de la grammaire (24), sujet et motif compris.
+- Un refus par contrainte de la grammaire (29), sujet et motif compris.
 - Balayage, en 4 parties indépendantes : bornes de chaque réglage pour les trois clochers, puis 1 500 tirages à graine fixe ; 436 maillages, dont 338
   avec charpente, 434 avec décor, 353 avec des encadrements, 306 avec des colonnettes et 314 avec un tympan, tous fermés, 1 184 refus, tous des contraintes de la grammaire [M].
 - Charpente : cotes, contacts et comptes par défaut ; maçonnerie et toit identiques avec et sans elle ; aucun bois à plus de 3 cm
@@ -392,6 +427,10 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 
 ## 8. Limites
 
+- Détails du Beauvaisis : tour sans contreforts ; flèche pleine, sans lits ni baies ; corniche beauvaisine aux seuls murs droits, à corbeaux sans sculpture ; arcature omise, modillons à sa place, dans une travée trop courte ;
+  pignon du portail en dalle, sans couverture propre. La fenêtre de façade passe toujours au-dessus du pignon : elle est refusée si le pignon de la nef est trop bas, jamais trop basse.
+- Sous un toit raide, l'égout de la nef descend devant le cintre de ses fenêtres, à 0,40 m du mur, sans que la grammaire le refuse (forme ronde comprise).
+
 - Les pièces ne sont pas fusionnées : l'union n'est pas un volume unique, ce qu'un logiciel d'impression doit faire.
 - Le mur de l'abside et le couronnement n'ont pas les mêmes facettes au droit des fenêtres : à leur joint, l'écart
   est d'une flèche de facette au plus (rayon 3,15 m : 1,7 mm à 96 segments, 15 mm à 32).
@@ -440,7 +479,7 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
 
 À numéroter à la suite des entrées du registre de dette :
 
-- conventions RM-5 à RM-15, RM-18 à RM-26, RM-29 à RM-34, RM-39, RM-40, RM-43, RM-46, RM-54, RM-57, RM-58, RM-63 et RM-66 à RM-68 sans source, RM-36, RM-44, RM-45 et RM-51 à RM-53 en partie : à confronter à un relevé d'église rurale romane ;
+- conventions RM-5 à RM-15, RM-18 à RM-26, RM-29 à RM-34, RM-39, RM-40, RM-43, RM-46, RM-54, RM-57, RM-58, RM-63, RM-66 à RM-68 et RM-75 sans source, RM-69 à RM-74 en partie, RM-36, RM-44, RM-45 et RM-51 à RM-53 en partie : à confronter à un relevé d'église rurale romane ;
 - rapport des baies de cloches (RM-4a) repris de clochers rhénans, faute de mesure d'un clocher-mur ;
 - joint du mur d'abside et du couronnement à facettes différentes (§ 8) ;
 - `check_romanesque_church_commands.py` n'est lancé par aucun job de la CI, comme les autres `check_*.py` ;
@@ -584,3 +623,7 @@ entre 0 et 0,01 m est portée à 0,01 m par la forme (le curseur de la page avan
   Trois mutations de la basilique survivaient : largeur du corps, longueur du bord relevé, course minimale de la contrefiche. Les deux premières sont mesurées par un contrôle commun aux deux édifices, la troisième
   par un cas où elle joue : rouges, puis vertes sur les sources restaurées.
 - **2026-12-30** — Verre translucide (RM-68) : alpha dans la table des matières, transmis par `DescribeMaterial`, mélangé par la vue des pages et par celle du graphe. GLB vitrés : seuls l'`alphaMode` et l'alpha du verre changent ; les autres sont identiques à l'octet [M]. Le MTL d'un OBJ donne `d 0.4` au verre et `d 1` aux autres matières [M]. Quatre mutations volontaires, quatre rouges ; une cinquième, `d` toujours à 1 dans le MTL, rouge aussi.
+- **2027-01-01** — Détails du Beauvaisis (lot R1b du plan `regional_churches_plan.md`) : réglages `chevet`, `marches`, `fleche`, `contrefortsAngle` et `pignonPortail`, valeurs neuves de `corniche` et `tympan`, clé facultative `profondeur` de
+  `roman.sol`. Identité à l'octet avec la base, `corniche = non`, sur six groupes de réglages [M]. Trouvé par le balayage : les bouts du berceau, qui entrait de 0,05 m dans les flancs, étaient dans le plan des leurs ; il s'arrête à leurs parements.
+- **2027-01-01** — Mutations volontaires de ces détails, sources restaurées et comparées par sha256 : 8 essayées, 7 rouges au premier passage. Survivait la pente du pignon de portail, mesurée depuis : rouge, puis verte sur les
+  sources restaurées.

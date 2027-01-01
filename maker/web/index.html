@@ -16,116 +16,144 @@
       <p class="sub">WebAssembly — génération de modèles 3D dans le navigateur</p>
     </header>
 
-    <nav class="cards">
-      <a class="card" href="./shapes.html">
-        <h2>Formes paramétriques</h2>
-        <p>25 surfaces analytiques, voxels, fractales et L-systèmes, pilotées au curseur :
-          tore, bouteille de Klein, nœuds, éponge de Menger…</p>
-      </a>
+    <section aria-labelledby="romanes">
+      <h2 class="cards-title" id="romanes">Églises romanes</h2>
+      <nav class="cards" aria-labelledby="romanes">
+        <a class="card" href="./church.html">
+          <h3>Église rurale du Beauvaisis</h3>
+          <p class="region">Région : Beauvaisis</p>
+          <p>Une petite église à nef unique, sous toit de tuiles, sanctuaire
+            carré voûté, corniche à petite arcature, portail à ressauts. Clocher-mur, tour carrée ou sans
+            clocher ; toutes les dimensions se règlent.</p>
+        </a>
 
-      <a class="card" href="./gothic.html">
-        <h2>Fenêtre gothique</h2>
-        <p>Remplage architectural paramétrique — lancettes, rosace, meneaux — avec
-          aller-retour du descripteur au format JSON.</p>
-      </a>
+        <a class="card" href="./basilica.html">
+          <h3>Basilique charpentée du Beauvaisis</h3>
+          <p class="region">Région : Beauvaisis</p>
+          <p>Trois vaisseaux sous charpente : grandes arcades sur piles, fenêtres hautes,
+            bas-côtés en appentis, abside semi-circulaire. Nombre de travées, hauteurs,
+            pente des toits et dosserets au curseur. Autre modèle : Santi Apostoli de
+            Florence (Toscane).</p>
+        </a>
 
-      <a class="card" href="./rose.html">
-        <h2>Rosace gothique</h2>
-        <p>Grandes roses de façade : rose à zones, à deux couronnes d'arcatures autour
-          de l'œil, et rose à roue. Nombre de divisions, têtes d'arc et épaisseurs au
-          curseur.</p>
-      </a>
+        <a class="card" href="./vaulted.html">
+          <h3>Église voûtée du Poitou</h3>
+          <p class="region">Région : Poitou</p>
+          <p>Trois nefs voûtées : berceau brisé, demi-berceaux sur
+            les bas-côtés, nef sans fenêtres hautes, un seul toit, façade à arcatures. Travées, tracé et hauteur
+            des voûtes, piles, contreforts, finitions et clocher au curseur. Autres modèles : Notre-Dame-la-Grande
+            de Poitiers et Saint-Nazaire de Carcassonne (Languedoc).</p>
+        </a>
 
-      <a class="card" href="./orders.html">
-        <h2>Cinq ordres</h2>
-        <p>Colonnes toscane, dorique, ionique, corinthienne et composite d'après
-          Vignole : base, fût diminué, chapiteau, piédestal et entablement en option,
-          moulures tracées sur les cotes des planches.</p>
-      </a>
+        <a class="card" href="./provence.html">
+          <h3>Église provençale à nef unique</h3>
+          <p class="region">Région : Provence</p>
+          <p>D'après Saint-Gabriel près de Tarascon : berceau brisé sur doubleaux, niches, contreforts, façade à
+            deux arcs, portail à fronton et oculus. Autres modèles : les Saintes-Maries et Montmajour ;
+            hauteurs, murs, abside et baies au curseur.</p>
+        </a>
+      </nav>
+    </section>
 
-      <a class="card" href="./temple.html">
-        <h2>Temple grec</h2>
-        <p>Trois temples doriques d'Athènes d'après leurs relevés : l'Héphaïstéion, le
-          Parthénon et les marches du temple d'Arès. Avec ou sans l'intérieur, une
-          couleur par pierre.</p>
-      </a>
+    <section aria-labelledby="gothiques">
+      <h2 class="cards-title" id="gothiques">Églises gothiques</h2>
+      <nav class="cards" aria-labelledby="gothiques">
+        <a class="card" href="./church_gothic.html">
+          <h3>Église gothique d'Île-de-France</h3>
+          <p class="region">Région : Île-de-France, Picardie</p>
+          <p>Nef et bas-côtés voûtés d'ogives, triforium, fenêtres à remplages, arcs-boutants,
+            abside à cinq pans et charpentes. Modèle courant ou élancé, Soissons et Longpont
+            (Soissonnais), Braisne (école du Laonnais), proportions au curseur, export pour l'impression 3D.</p>
+        </a>
+      </nav>
+    </section>
 
-      <a class="card" href="./tholos.html">
-        <h2>Tholos</h2>
-        <p>Le temple rond de Vitruve : monoptère, simple anneau de colonnes, ou
-          périptère, autour d'une salle ronde. Ordre, nombre de colonnes, marches,
-          piédestaux, toit conique ou coupole au choix.</p>
-      </a>
+    <section aria-labelledby="autres">
+      <h2 class="cards-title" id="autres">Autres générateurs</h2>
+      <nav class="cards" aria-labelledby="autres">
+        <a class="card" href="./shapes.html">
+          <h3>Formes paramétriques</h3>
+          <p>25 surfaces analytiques, voxels, fractales et L-systèmes, pilotées au curseur :
+            tore, bouteille de Klein, nœuds, éponge de Menger…</p>
+        </a>
 
-      <a class="card" href="./church.html">
-        <h2>Église romane</h2>
-        <p>Une petite église rurale : nef sous toit de tuiles, abside semi-circulaire,
-          fenêtres ébrasées, portail à ressauts. Clocher-mur, tour carrée ou sans
-          clocher ; toutes les dimensions se règlent.</p>
-      </a>
+        <a class="card" href="./gothic.html">
+          <h3>Fenêtre gothique</h3>
+          <p>Remplage architectural paramétrique — lancettes, rosace, meneaux — avec
+            aller-retour du descripteur au format JSON.</p>
+        </a>
 
-      <a class="card" href="./basilica.html">
-        <h2>Basilique romane</h2>
-        <p>Trois vaisseaux sous charpente : grandes arcades sur piles, fenêtres hautes,
-          bas-côtés en appentis, abside semi-circulaire. Nombre de travées, hauteurs,
-          pente des toits et dosserets au curseur.</p>
-      </a>
+        <a class="card" href="./rose.html">
+          <h3>Rosace gothique</h3>
+          <p>Grandes roses de façade : rose à zones, à deux couronnes d'arcatures autour
+            de l'œil, et rose à roue. Nombre de divisions, têtes d'arc et épaisseurs au
+            curseur.</p>
+        </a>
 
-      <a class="card" href="./church_gothic.html">
-        <h2>Église gothique</h2>
-        <p>Nef et bas-côtés voûtés d'ogives, triforium, fenêtres à remplages, arcs-boutants,
-          abside à cinq pans et charpentes. Modèle courant ou élancé, proportions au
-          curseur, export pour l'impression 3D.</p>
-      </a>
+        <a class="card" href="./orders.html">
+          <h3>Cinq ordres</h3>
+          <p>Colonnes toscane, dorique, ionique, corinthienne et composite d'après
+            Vignole : base, fût diminué, chapiteau, piédestal et entablement en option,
+            moulures tracées sur les cotes des planches.</p>
+        </a>
 
-      <a class="card" href="./vaulted.html">
-        <h2>Église romane voûtée</h2>
-        <p>Trois nefs voûtées à la manière du Poitou : berceau brisé, demi-berceaux sur
-          les bas-côtés, nef sans fenêtres hautes, un seul toit. Travées, tracé et hauteur
-          des voûtes, piles, contreforts, finitions et clocher au curseur.</p>
-      </a>
+        <a class="card" href="./temple.html">
+          <h3>Temple grec</h3>
+          <p>Trois temples doriques d'Athènes d'après leurs relevés : l'Héphaïstéion, le
+            Parthénon et les marches du temple d'Arès. Avec ou sans l'intérieur, une
+            couleur par pierre.</p>
+        </a>
 
-      <a class="card" href="./microarch.html">
-        <h2>Micro architecture gothique</h2>
-        <p>Un plan de courbes et ses symétries deviennent un réseau de nervures 3D
-          (Segall et al., 2025) : import JSON, tubes d'affichage, export du réseau
-          et solide imprimable en STL.</p>
-      </a>
+        <a class="card" href="./tholos.html">
+          <h3>Tholos</h3>
+          <p>Le temple rond de Vitruve : monoptère, simple anneau de colonnes, ou
+            périptère, autour d'une salle ronde. Ordre, nombre de colonnes, marches,
+            piédestaux, toit conique ou coupole au choix.</p>
+        </a>
 
-      <a class="card" href="./relief.html">
-        <h2>Image to puzzle</h2>
-        <p>Une image bitmap devient un relief coloré : quantification des couleurs,
-          vectorisation des régions puis extrusion.</p>
-      </a>
+        <a class="card" href="./microarch.html">
+          <h3>Micro architecture gothique</h3>
+          <p>Un plan de courbes et ses symétries deviennent un réseau de nervures 3D
+            (Segall et al., 2025) : import JSON, tubes d'affichage, export du réseau
+            et solide imprimable en STL.</p>
+        </a>
 
-      <a class="card" href="./pixels.html">
-        <h2>Blocs pixelisés</h2>
-        <p>La même image, mais pixelisée : chaque zone contiguë d'une couleur devient
-          un bloc 3D séparable, à imprimer et assembler.</p>
-      </a>
+        <a class="card" href="./relief.html">
+          <h3>Image to puzzle</h3>
+          <p>Une image bitmap devient un relief coloré : quantification des couleurs,
+            vectorisation des régions puis extrusion.</p>
+        </a>
 
-      <a class="card" href="./svg.html">
-        <h2>Extrusion SVG</h2>
-        <p>Les contours fermés d'un fichier vectoriel sont tesselés et extrudés en un
-          volume imprimable.</p>
-      </a>
+        <a class="card" href="./pixels.html">
+          <h3>Blocs pixelisés</h3>
+          <p>La même image, mais pixelisée : chaque zone contiguë d'une couleur devient
+            un bloc 3D séparable, à imprimer et assembler.</p>
+        </a>
 
-      <a class="card" href="./text.html">
-        <h2>Texte 3D</h2>
-        <p>Une police TrueType ou OpenType, une phrase, et les contours des glyphes
-          deviennent un volume imprimable. Cotes en millimètres, hauteur de lettre
-          honorée, arête chanfreinée ou congée, socle rectangulaire ou en
-          silhouette du texte, export STL binaire.</p>
-      </a>
-      <!-- La seule page dont le module ne vit pas sur ce
-           thread : son graphe et son rendu tiennent dans un Web Worker. -->
-      <a class="card" href="./graph.html">
-        <h2>Graphe nodal</h2>
-        <p>Chaîner des opérations de maillage — chargement, lissage, simplification —
-          dans un graphe évalué à la demande. Le calcul et le rendu vivent dans un
-          Web Worker : la page reste vivante pendant un nœud long.</p>
-      </a>
-    </nav>
+        <a class="card" href="./svg.html">
+          <h3>Extrusion SVG</h3>
+          <p>Les contours fermés d'un fichier vectoriel sont tesselés et extrudés en un
+            volume imprimable.</p>
+        </a>
+
+        <a class="card" href="./text.html">
+          <h3>Texte 3D</h3>
+          <p>Une police TrueType ou OpenType, une phrase, et les contours des glyphes
+            deviennent un volume imprimable. Cotes en millimètres, hauteur de lettre
+            honorée, arête chanfreinée ou congée, socle rectangulaire ou en
+            silhouette du texte, export STL binaire.</p>
+        </a>
+
+        <!-- La seule page dont le module ne vit pas sur ce
+             thread : son graphe et son rendu tiennent dans un Web Worker. -->
+        <a class="card" href="./graph.html">
+          <h3>Graphe nodal</h3>
+          <p>Chaîner des opérations de maillage — chargement, lissage, simplification —
+            dans un graphe évalué à la demande. Le calcul et le rendu vivent dans un
+            Web Worker : la page reste vivante pendant un nœud long.</p>
+        </a>
+      </nav>
+    </section>
 
     <footer class="home-footer">
       Export OBJ · GLB · STL sur chaque page.

@@ -14,10 +14,13 @@
         <select id="model">
           <option value="courant">Courant : hauteur 2 × largeur</option>
           <option value="elance">Élancé : hauteur 2,5 × largeur</option>
-          <option value="soissons">Soissons : nef de 12,5 m, arcs-boutants hauts</option>
-          <option value="longpont">Longpont : nef de 13,4 m, arcs-boutants bas</option>
+          <option value="soissons">Soissons : nef de 12,5 m, deux arcs-boutants superposés</option>
+          <option value="longpont">Longpont : nef de 13,4 m, piles rondes</option>
+          <option value="braisne">Braisne : façade à pignon, rose et porche</option>
           <option value="personnalise" disabled>Personnalisé</option>
         </select>
+        <p id="modelRegion" aria-live="polite"></p>
+        <p class="hint-sm" id="modelNote"></p>
       </section>
       <section class="group">
         <div class="btnrow" id="views">
@@ -31,12 +34,16 @@
         <p class="hint-sm">Église gothique en mètres, sans copier un édifice précis : nef et bas-côtés voûtés
           d'ogives, grandes arcades, triforium aveugle, fenêtres hautes à remplages, arcs-boutants, abside à cinq pans,
           charpentes. Ni transept, ni tours, ni déambulatoire. L'intérieur est construit.</p>
+        <p class="hint-sm">Région de référence : Île-de-France et Picardie. Soissons et Longpont sont dans le
+          Soissonnais ; Choisy range Braisne dans l'école du Laonnais. La façade à pignon et la lancette simple viennent de Braisne, la
+          pile à une colonnette de Soissons, la pile ronde de Braisne et de Longpont. Les deux arcs-boutants superposés se voient à
+          Soissons et à Longpont, mais aussi à Saint-Denis, Chartres, Amiens, Reims et Beauvais. Le modèle courant n'a aucun de ces traits.</p>
         <p class="hint-sm">Les longueurs du plan sont en largeurs de nef, les niveaux en hauteurs de nef : changer la
           largeur garde les proportions. Les têtes de l'arc-boutant vont de la naissance de la voûte (0) à sa clef (1).</p>
-        <p class="hint-sm">Choisir un modèle remet les proportions à leurs valeurs ; le nombre de travées, les fenêtres, la
+        <p class="hint-sm">Choisir un modèle remet les proportions à leurs valeurs ; le nombre de travées, les vitrages, la
           charpente, la finesse et les matières restent.</p>
         <p class="hint-sm">Une combinaison impossible, comme une voûte de bas-côté plus haute que le triforium, est
-          refusée : le message en donne la raison et nomme le réglage.</p>
+          refusée : le message en donne la raison et dit quel réglage changer.</p>
         <p class="hint-sm">Les textures sont à l'échelle réelle ; l'ardoise, le verre et le fer sont en couleurs
           unies. L'export GLB embarque les images, l'OBJ écrit des couleurs unies.</p>
       </section>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Église provençale à nef unique — maker</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <aside class="panel" id="panel">
+    <div id="pageControls">
+      <section class="group">
+        <label class="lbl" for="model">Modèle</label>
+        <select id="model"></select>
+        <p id="modelRegion" aria-live="polite"></p>
+        <p class="hint-sm" id="modelNote"></p>
+      </section>
+      <section class="group">
+        <div class="btnrow" id="views">
+          <button data-view="west">Façade</button>
+          <button data-view="east">Chevet</button>
+          <button data-view="south">Côté sud</button>
+        </div>
+      </section>
+      <section class="group legend" id="legend" hidden></section>
+      <section class="group">
+        <p class="hint-sm">Église romane de Provence à nef unique, en mètres : un berceau brisé sur des
+          doubleaux, des niches entre les pilastres, des contreforts dehors, un toit de tuiles posé sur la
+          maçonnerie, sans charpente, et une abside en cul-de-four au sol relevé. Ni colonne dans la nef, ni
+          clocher. L'intérieur est construit.</p>
+        <p class="hint-sm">Choisir un modèle règle les travées, toutes les dimensions et la façade ; les vantaux,
+          les vitrages, la finesse et les matières restent.</p>
+        <p class="hint-sm"><code>Nave width</code> : largeur du berceau. <code>Vault springing</code>,
+          <code>Vault crown</code> et <code>Ridge height</code> : naissance et clef du berceau, et faîte du toit,
+          comptés du sol. La clef est au moins à une demi-largeur de la naissance, en plein cintre ; plus haut,
+          l'arc est brisé. Il reste au moins 0,20 m de maçonnerie entre la voûte et la tuile.</p>
+        <p class="hint-sm"><code>Niche depth</code> à 0 : murs lisses, de l'épaisseur
+          <code>Back wall thickness</code> ; <code>Niche width</code> est alors sans effet.
+          <code>Niche springing</code> règle l'arc des niches et celui des fenêtres, au sud seulement.
+          <code>Buttress projection</code> à 0 : pas de contreforts, et <code>Buttress width</code> sans effet.</p>
+        <p class="hint-sm"><code>Apse diameter</code> et <code>Apse height</code>, la naissance de sa voûte comptée du
+          sol de la nef, règlent l'abside ; <code>Sanctuary steps</code>, les marches de 0,2 m devant elle.
+          <code>Window ratio</code> : hauteur des fenêtres, comptée en largeurs.</p>
+        <p class="hint-sm"><code>Facade</code> à <code>Saint-Gabriel</code> : un arc bas qui abrite un portail à
+          colonnes et fronton, une corniche, un arc haut et son oculus, à la taille de l'édifice ; <code>Plain</code> :
+          un mur nu, avec sa porte et son oculus. <code>Glazing</code> : vitrages et barlotières.
+          <code>Door leaves</code> : vantaux de bois ferrés, ouverts, fermés ou absents.
+          <code>Segments</code> : facettes d'un tour complet.</p>
+        <p class="hint-sm"><code>Materials</code> : <code>Textured</code>, une image par matière, à
+          l'échelle réelle ; <code>Yes</code>, une couleur par matière ; <code>No</code>, le modèle est
+          uni et suit « Couleur du modèle ». L'export GLB embarque les images, l'OBJ écrit des
+          couleurs unies.</p>
+        <p class="hint-sm">Une combinaison impossible, comme un faîte trop bas pour la voûte ou
+          une abside plus large que la nef, est refusée : le message en donne la raison.</p>
+      </section>
+    </div>
+  </aside>
+
+  <main id="viewer" class="viewer">
+    <div id="viewerHint" class="hint">Chargement du module…</div>
+  </main>
+
+  <script type="module" src="./js/pages/provence.js"></script>
+</body>
+</html>

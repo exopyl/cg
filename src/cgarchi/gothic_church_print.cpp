@@ -264,7 +264,8 @@ GothicPrintPlan PlanGothicPrint (const sg::GrammarParameters &parameters, double
 	report ("voutains", web);
 	report ("toit de la nef", roof);
 	report ("toits des bas-cotes", let ("epaisseurAppentis") / std::hypot (1.0, let ("appentis")));
-	report ("meneaux", let (plan.parameters.at ("lancettes") == "2" ? "meneau" : "meneauSecond"));   // la fenetre de la facade a toujours quatre lancettes
+	if (plan.parameters.at ("lancettes") != "1" || plan.parameters.at ("facade") == "nue")   // sinon aucun remplage, hors la rose
+		report ("meneaux", let (plan.parameters.at ("lancettes") == "2" ? "meneau" : "meneauSecond"));   // la fenetre de la facade a toujours quatre lancettes
 	report ("colonnettes", 2.0 * let ("rayonColonnette"));
 	report ("ogives", let ("ogiveLargeur"));
 	if (!left.empty ())

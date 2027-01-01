@@ -129,7 +129,7 @@ TEST (TEST_cgarchi_gothic_carpentry, the_checks_see_a_spoiled_carpentry)
 	EXPECT_LT (low.keyClearance, 0.1);
 	EXPECT_GT (gc::CarpentryOf (Altered ("let scellement = 0.15", "let scellement = 0.4"), 0.1).buried, 50u);
 	// Panne dans l'axe du jour de la facade.
-	EXPECT_GT (gc::CarpentryOf (Altered ("sPanne - demiPanne, sPanne + demiPanne, basPanne, fondFacade - scellement", "sJour - demiPanne, sJour + demiPanne, basPanne, fondFacade - scellement"), 0.1).inOpening, 3u);
+	EXPECT_GT (gc::CarpentryOf (Altered ("sPanne - demiPanne, sPanne + demiPanne, basPanne, ouestCombles - scellement", "sJour - demiPanne, sJour + demiPanne, basPanne, ouestCombles - scellement"), 0.1).inOpening, 3u);
 }
 
 // Deux sablieres paralleles sur chaque mur ; trois faux entraits au lieu de deux quand le vide entre les murs depasse 12 m.

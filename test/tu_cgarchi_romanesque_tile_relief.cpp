@@ -31,6 +31,7 @@
 #include <cgarchi/shape_grammar_roman.h>
 
 #include "../src/cgmesh/mesh.h"
+#include "romanesque_church_forms.h"
 #include "romanesque_fitting_checks.h"
 #include "romanesque_matter_checks.h"
 #include "romanesque_mesh_checks.h"
@@ -46,7 +47,7 @@ namespace
 sg::MeshSink Derived (const sg::GrammarParameters &params, bool basilica = false)
 {
 	sg::MeshSink sink;
-	sg::Derive (sg::Instantiate (basilica ? sg::RomanesqueBasilicaGrammar () : sg::RomanesqueChurchGrammar (), params), sink);
+	sg::Derive (sg::Instantiate (basilica ? sg::RomanesqueBasilicaGrammar () : sg::RomanesqueChurchGrammar (), basilica ? params : rc::RoundChurch (params)), sink);
 	return sink;
 }
 
@@ -539,6 +540,31 @@ TEST (TEST_cgarchi_romanesque_tile_relief, no_pocket_is_left_under_the_ridges)
 		}
 }
 
+// Eglise des defauts : murs droits, batiere et fleche de pierre du Beauvaisis.
+const std::vector<sg::GrammarParameters> kSquare = {
+    {{"chevet", "carre"}},
+    {{"chevet", "carre"}, {"clocher", "tour"}},
+    {{"chevet", "carre"}, {"clocher", "tour"}, {"fleche", "batiere"}},
+    {{"chevet", "carre"}, {"clocher", "aucun"}, {"pignonPortail", "oui"}}};
+
+TEST (TEST_cgarchi_romanesque_tile_relief, holds_on_the_church_of_the_beauvaisis)
+{
+	for (const sg::GrammarParameters &params : kSquare)
+	{
+		const bool tower = params.count ("clocher") != 0 && params.at ("clocher") == "tour", saddle = params.count ("fleche") != 0, wall = params.count ("clocher") == 0;
+		SCOPED_TRACE (std::string (saddle ? "batiere" : tower ? "fleche" : wall ? "clocher-mur" : "sans clocher"));
+		const Relief r = Reliefed (Small (params), {100.0, 0.3});
+		const ReliefFaults faults = FaultsOf (r);
+		EXPECT_EQ (faults.Bad (), 0u) << faults.Text ();
+		EXPECT_TRUE (faults.met.empty ()) << faults.Text ();
+		EXPECT_LT (faults.bare, faults.sampled / 200) << faults.Text ();
+		// Deux versants par toit : la nef, le sanctuaire, le clocher-mur ou la batiere.
+		EXPECT_EQ (r.report.panels, 4u + (wall || saddle ? 2u : 0u));
+		const Voids voids = VoidsOf (r, 0.005);
+		EXPECT_LT (voids.volume, 1e-7) << voids.closed << " poches, " << voids.volume * 1e6 << " cm3";
+	}
+}
+
 // Le demi-cone a d'autres facettes, les toits de la basilique d'autres murs : les memes controles.
 TEST (TEST_cgarchi_romanesque_tile_relief, holds_at_other_segments_and_on_the_basilica)
 {
@@ -571,6 +597,22 @@ TEST (TEST_cgarchi_romanesque_tile_relief, holds_on_the_vaulted_church)
 		const ReliefFaults faults = FaultsOf (r);
 		EXPECT_EQ (faults.Bad (), 0u) << faults.Text ();
 		EXPECT_TRUE (faults.met.empty ()) << faults.Text ();
+		EXPECT_EQ (r.report.panels, 50u);
+	}
+}
+
+// Un toit sans faitieres, a crete de pierre, arrete contre le pignon ; un demi-cone.
+TEST (TEST_cgarchi_romanesque_tile_relief, holds_on_the_provencal_church)
+{
+	for (const char *facade : {"saintGabriel", "nue"})
+	{
+		SCOPED_TRACE (facade);
+		Relief r;
+		sg::Derive (sg::Instantiate (sg::RomanesqueProvenceGrammar (), {{"travees", "2"}, {"facade", facade}}), r.before);
+		r.report = sg::AddTileRelief (r.before, {100.0, 0.3}, r.after);
+		const ReliefFaults faults = FaultsOf (r);
+		EXPECT_EQ (faults.Bad (), 0u) << faults.Text ();
+		EXPECT_EQ (faults.met, (std::set<std::string> {"roman.prisme"})) << faults.Text ();   // la crete, qui couvre le haut des rangs
 		EXPECT_EQ (r.report.panels, 50u);
 	}
 }

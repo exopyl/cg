@@ -128,11 +128,20 @@ TEST (TEST_cgarchi_gothic_church_shape, the_catalogue_entry_mirrors_the_grammar)
 TEST (TEST_cgarchi_gothic_church_shape, the_shape_applies_its_parameters_and_reports_refusals)
 {
 	Church church;
-	const std::vector<float> reference = church.GetMesh ()->GetVertices ();
 	const std::size_t count = church.GetParameters ().size ();
 	for (std::size_t i = 0; i < count; ++i)
 	{
-		Church changed;
+		Church fresh, changed;
+		// Un seul arc-boutant ne lit pas les reglages de celui du bas.
+		if (church.GetParameters ()[i].GetName ().rfind ("Lower flyer", 0) == 0)
+			for (Church *c : {&fresh, &changed})
+			{
+				Church::Settings two;
+				two.flyerTiers = 1;
+				c->SetSettings (two);
+				c->Regenerate ();
+				ASSERT_EQ (c->LastError (), "");
+			}
 		std::vector<Parameter> parameters = changed.GetParameters ();
 		Parameter &p = parameters[i];
 		if (p.GetType () == Parameter::FLOAT)
@@ -143,7 +152,7 @@ TEST (TEST_cgarchi_gothic_church_shape, the_shape_applies_its_parameters_and_rep
 		changed.Regenerate ();
 		EXPECT_EQ (changed.LastError (), "") << p.GetName ();
 		if (!matters)
-			EXPECT_NE (changed.GetMesh ()->GetVertices (), reference) << p.GetName ();
+			EXPECT_NE (changed.GetMesh ()->GetVertices (), fresh.GetMesh ()->GetVertices ()) << p.GetName ();
 	}
 
 	Church::Settings s;
@@ -164,9 +173,9 @@ TEST (TEST_cgarchi_gothic_church_shape, the_shape_applies_its_parameters_and_rep
 	EXPECT_EQ (church.LastError (), "");
 	EXPECT_EQ (church.GetSettings ().triforiumFloor, 0.48f);
 	EXPECT_EQ (church.GetSettings ().segments, 64);
-	EXPECT_EQ (church.GetSettings ().lancets, 2);
+	EXPECT_EQ (church.GetSettings ().lancets, 3);
 	EXPECT_EQ (church.GetSettings ().materials, 0);
-	EXPECT_EQ (cgarchi::GothicChurchGrammarParameters (church.GetSettings ()).at ("lancettes"), "4");
+	EXPECT_EQ (cgarchi::GothicChurchGrammarParameters (church.GetSettings ()).at ("lancettes"), "1");
 }
 
 TEST (TEST_cgarchi_gothic_church_shape, the_shape_carries_the_matters_of_the_pieces)

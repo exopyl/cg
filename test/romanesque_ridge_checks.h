@@ -36,6 +36,7 @@ struct RidgeFaults
 	std::size_t crossed = 0;    // dans une autre tuile, hors du recouvrement des aretiers
 	std::size_t open = 0;       // points du bout haut d'une tuile d'aretier que rien ne couvre
 	double      bare = 0.0;     // m, plus long morceau d'arete a nu
+	std::vector<double> bareOf; // m, le meme, arete par arete, dans l'ordre de RidgeLines
 	double      least = 1e9;    // m, plus petite hauteur d'une tuile au-dessus de l'arete
 
 	std::size_t Bad () const { return floating + buried + tight + crossed + open + (bare > kRidgeJoint + 0.011 ? 1 : 0) + (tiles > 0 && least < 0.03 ? 1 : 0); }
@@ -116,13 +117,15 @@ inline RidgeFaults RidgeFaultsOf (const Model &m)
 		const V3 way = Sub (line[1], line[0]);
 		const int n = static_cast<int> (std::ceil (Length (way) / 0.005));
 		int run = 0;
+		faults.bareOf.push_back (0.0);
 		for (int i = 0; i < n; ++i)
 		{
 			const double t = (i + 0.5) / n;
 			const V3 q = {line[0][0] + t * way[0] + 1.3e-5, line[0][1] + t * way[1] + 2.1e-5, line[0][2] + t * way[2] + 0.01};
 			// Dans un mur, un toit n'a pas d'arete a couvrir.
 			run = within (inRidges, q) || within (inOthers, q) ? 0 : run + 1;
-			faults.bare = std::max (faults.bare, run * Length (way) / n);
+			faults.bareOf.back () = std::max (faults.bareOf.back (), run * Length (way) / n);
+			faults.bare = std::max (faults.bare, faults.bareOf.back ());
 		}
 	}
 
