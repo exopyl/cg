@@ -295,6 +295,21 @@ export function gothicPrintFailures(Module, name) {
   return failures;
 }
 
+// STL en relief complet de la forme réglée par `settings` : même forme que sur la page, fermé, relief appliqué.
+export function printedVariantFailures(Module, name, settings) {
+  if (typeof Module.exportPrint !== "function") return [`${name} : binding exportPrint absent du module`];
+  const id = Module.createShape(name), label = `${name}, ${JSON.stringify(settings)}, STL tout`, failures = [];
+  for (const [key, value] of Object.entries(settings)) if (!Module.setParam(id, key, value)) failures.push(`${label} : réglage absent, ${key}`);
+  const shown = Module.meshData(id).nf, r = Module.exportPrint(id, "piece", "stl", "tout", 100, 0.2);
+  if (r.refused !== undefined) failures.push(`${label} : ${r.refused}`);
+  else {
+    failures.push(...stlFailures(label, r.bytes, r.triangles, r.extentMm));
+    if (!(shown > 0 && r.relief === "tout" && r.triangles > 2 * shown)) failures.push(`${label} : ${r.triangles} triangles, ${shown} affichés, relief « ${r.relief} »`);
+  }
+  Module.destroyShape(id);
+  return failures;
+}
+
 // Forme sans export pour l'impression.
 export function unprintableFailures(Module, name) {
   if (typeof Module.exportPrint !== "function") return [`${name} : binding exportPrint absent du module`];

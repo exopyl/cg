@@ -1,6 +1,6 @@
 // Coordonnees de texture et images de l'architecture romane (romanesque_uv.h,
-// romanesque_materials.h, textures/romanesque_textures.h), sur l'eglise et la
-// basilique :
+// romanesque_materials.h, textures/romanesque_textures.h), sur l'eglise, la
+// basilique et l'eglise voutee :
 //   une coordonnee finie par coin, aucune en Yes et No, meme geometrie qu'en Yes ;
 //   echelle et orientation, mesurees sur chaque triangle ;
 //   assises : V = -z et U continue d'une piece a l'autre ; cintres sans rupture ;
@@ -30,6 +30,7 @@
 
 #include <cgarchi/parameterized_romanesque_basilica.h>
 #include <cgarchi/parameterized_romanesque_church.h>
+#include <cgarchi/parameterized_romanesque_vaulted.h>
 #include <cgarchi/romanesque_materials.h>
 #include <cgarchi/romanesque_uv.h>
 #include <cgarchi/textures/romanesque_textures.h>
@@ -39,6 +40,7 @@
 #include "../src/cgmesh/mesh.h"
 #include "../src/cgmesh/mesh_crease_normals.h"
 #include "../src/cgmesh/mesh_io.h"
+#include "romanesque_fitting_checks.h"
 #include "romanesque_matter_checks.h"
 #include "romanesque_timber_checks.h"
 
@@ -49,6 +51,7 @@ namespace rc = romanesque_checks;
 namespace rq = cgarchi::romanesque;
 using Church = cgarchi::ParameterizedRomanesqueChurch;
 using Basilica = cgarchi::ParameterizedRomanesqueBasilica;
+using Vaulted = cgarchi::ParameterizedRomanesqueVaulted;
 using rc::V3;
 using rq::Matter;
 using P2 = std::array<double, 2>;
@@ -150,6 +153,31 @@ std::vector<std::pair<std::string, Basilica::Settings>> Basilicas ()
 	return all;
 }
 
+std::vector<std::pair<std::string, Vaulted::Settings>> VaultedChurches ()
+{
+	std::vector<std::pair<std::string, Vaulted::Settings>> all = {{"voutee", {}}};
+	Vaulted::Settings s;
+	s.vaultPointedness = 0.5f;
+	s.bays = 3;
+	s.segments = 40;
+	s.apseWindows = 1;
+	s.impostProjection = s.buttressProjection = 0.f;
+	s.windowSplay = 1.f;
+	s.portalOrders = 0;
+	all.emplace_back ("voutee, plein cintre, sans saillie", s);
+	s = {};
+	s.bays = 2;
+	s.belfry = 1;
+	all.emplace_back ("voutee, tour a cone", s);
+	s.spire = 1;
+	s.segments = 40;
+	all.emplace_back ("voutee, tour a pavillon", s);
+	return all;
+}
+
+// Eglise voutee : sans charpente ; ses seuls bois sont ceux des vantaux et du beffroi.
+bool IsVaulted (const Case &c) { return c.name.rfind ("voutee", 0) == 0; }
+
 const std::vector<Case> &Cases ()
 {
 	static const std::vector<Case> cases = [] {
@@ -163,6 +191,11 @@ const std::vector<Case> &Cases ()
 		{
 			s.materials = kTextured;
 			all.push_back ({name, rc::ModelOf (cgarchi::shape_grammar::RomanesqueBasilicaGrammar (), cgarchi::RomanesqueBasilicaGrammarParameters (s)), MeshOf<Basilica> (s, kTextured), {}});
+		}
+		for (auto &[name, s] : VaultedChurches ())
+		{
+			s.materials = kTextured;
+			all.push_back ({name, rc::ModelOf (cgarchi::shape_grammar::RomanesqueVaultedGrammar (), cgarchi::RomanesqueVaultedGrammarParameters (s)), MeshOf<Vaulted> (s, kTextured), {}});
 		}
 		for (Case &c : all)
 			ReadUv (c);
@@ -199,7 +232,7 @@ std::array<double, 2> Stretch (const Jacobian &j)
 	return {std::sqrt (std::max (0.0, mean - r)), std::sqrt (mean + r)};
 }
 
-enum class Kind { Flat, Bay, Crown, Dome, Ring, Roll, Round, Plain };
+enum class Kind { Flat, Bay, Crown, Dome, Ring, Roll, Round, Basket, Plain };
 
 // Regle de la face, d'apres sa piece, sa matiere et sa forme, jamais d'apres ses UV :
 // seuls les appuis et cintres des baies, le demi-cone, les faces en pente des moulures de
@@ -218,7 +251,7 @@ Kind KindOf (const rc::Facet &f)
 	if (f.terminal == "roman.tournee" && !rq::MatterHasImage (f.matter))
 		return Kind::Plain;
 	if (f.terminal == "roman.tournee" || f.terminal == "roman.chapiteau")
-		return std::fabs (f.n[2]) < 1.0 - 1e-6 ? Kind::Round : Kind::Flat;
+		return std::fabs (f.n[2]) > 1.0 - 1e-6 ? Kind::Flat : f.terminal == "roman.chapiteau" ? Kind::Basket : Kind::Round;
 	if ((f.terminal != "roman.mur" && f.terminal != "roman.abside") || f.matter != Matter::CutStone)
 		return Kind::Flat;
 	if (std::fabs (f.n[2]) > 1e-6)
@@ -305,6 +338,8 @@ TEST (TEST_cgarchi_romanesque_uv, only_the_textured_model_has_coordinates_on_the
 		check (name, MeshOf<Church> (s, kYes), MeshOf<Church> (s, kNo), MeshOf<Church> (s, kTextured));
 	for (const auto &[name, s] : Basilicas ())
 		check (name, MeshOf<Basilica> (s, kYes), MeshOf<Basilica> (s, kNo), MeshOf<Basilica> (s, kTextured));
+	for (const auto &[name, s] : VaultedChurches ())
+		check (name, MeshOf<Vaulted> (s, kYes), MeshOf<Vaulted> (s, kNo), MeshOf<Vaulted> (s, kTextured));
 }
 
 // Le nom et l'ordre des choix : Textured vient en dernier, Yes reste le defaut.
@@ -312,6 +347,7 @@ TEST (TEST_cgarchi_romanesque_uv, textured_is_the_last_choice_and_yes_the_defaul
 {
 	EXPECT_EQ (Church::Settings ().materials, kYes);
 	EXPECT_EQ (Basilica::Settings ().materials, kYes);
+	EXPECT_EQ (Vaulted::Settings ().materials, kYes);
 	for (const auto &[index, value] : std::map<int, std::string> {{kYes, "oui"}, {kNo, "non"}, {kTextured, "textures"}})
 	{
 		Church::Settings church;
@@ -320,6 +356,9 @@ TEST (TEST_cgarchi_romanesque_uv, textured_is_the_last_choice_and_yes_the_defaul
 		Basilica::Settings basilica;
 		basilica.materials = index;
 		EXPECT_EQ (cgarchi::RomanesqueBasilicaGrammarParameters (basilica).at ("materiaux"), value);
+		Vaulted::Settings vaulted;
+		vaulted.materials = index;
+		EXPECT_EQ (cgarchi::RomanesqueVaultedGrammarParameters (vaulted).at ("materiaux"), value);
 	}
 }
 
@@ -347,15 +386,20 @@ TEST (TEST_cgarchi_romanesque_uv, the_scale_is_real_and_never_mirrored)
 		EXPECT_EQ (mirrored, 0u) << c.name;
 		// Moindre et plus grand etirement admis. Plans : au plus fort sur les joues des
 		// baies de l'abside, coupees par un cylindre a facettes. Cintres : ceux d'un
-		// ebrasement, au plus ouvert.
+		// ebrasement, au plus ouvert. Demi-cone : chaque groupe de secteurs porte un nombre entier de canaux, dont
+		// l'arrondi etire l'image selon `segments` : 0,849 a 48 secteurs, 1,061 a 20. Corbeille d'un chapiteau : ses triangles
+		// plans, sous le milieu de chaque cote, sont les plus inclines ; 1,453 aux colonnettes de l'eglise, 0,520 a 1,548 aux
+		// colonnes de la voutee, plus minces pour leur tailloir.
 		const std::map<Kind, std::array<double, 2>> limits = {
-			{Kind::Flat, {0.999, 1.09}}, {Kind::Bay, {0.69, 1.65}}, {Kind::Crown, {0.87, 1.02}}, {Kind::Dome, {0.69, 1.40}}, {Kind::Ring, {0.95, 1.11}},
-			{Kind::Roll, {0.79, 1.24}}, {Kind::Round, {0.66, 1.40}}, {Kind::Plain, {0.3, 3.0}}};
+			{Kind::Flat, {0.999, 1.09}}, {Kind::Bay, {0.69, 1.65}}, {Kind::Crown, IsVaulted (c) ? std::array<double, 2> {0.84, 1.07} : std::array<double, 2> {0.87, 1.02}}, {Kind::Dome, {0.69, 1.40}}, {Kind::Ring, {0.95, 1.11}},
+			{Kind::Roll, {0.79, 1.24}}, {Kind::Round, {0.66, 1.40}}, {Kind::Basket, IsVaulted (c) ? std::array<double, 2> {0.51, 1.55} : std::array<double, 2> {0.66, 1.46}}, {Kind::Plain, {0.3, 3.0}}};
 		for (const auto &[kind, limit] : limits)
 		{
 			if (kind == Kind::Ring && std::none_of (c.model.pieces.begin (), c.model.pieces.end (), [] (const rc::Piece &p) { return p.terminal == "roman.anneau"; }))
 				continue;
 			if ((kind == Kind::Roll || kind == Kind::Round) && std::none_of (c.model.pieces.begin (), c.model.pieces.end (), [] (const rc::Piece &p) { return p.terminal == "roman.archivolte"; }))
+				continue;
+			if (kind == Kind::Basket && std::none_of (c.model.pieces.begin (), c.model.pieces.end (), [] (const rc::Piece &p) { return p.terminal == "roman.chapiteau"; }))
 				continue;
 			if (kind == Kind::Plain && std::none_of (c.model.facets.begin (), c.model.facets.end (), [] (const rc::Facet &f) { return f.matter == Matter::Iron; }))
 				continue;
@@ -365,6 +409,49 @@ TEST (TEST_cgarchi_romanesque_uv, the_scale_is_real_and_never_mirrored)
 		}
 		EXPECT_GT (exact / total, 0.89) << c.name;   // aire a moins de 1 % de l'echelle reelle
 	}
+}
+
+// Cones : a la pointe, sur l'axe, chaque face tient son angle du milieu de son bord bas ; l'image ne vrille pas et reste a
+// l'echelle, d'une bande a l'autre, au quart pres.
+TEST (TEST_cgarchi_romanesque_uv, the_image_does_not_twist_at_the_tip_of_a_cone)
+{
+	std::size_t spires = 0;
+	for (const Case &c : Cases ())
+	{
+		std::size_t first = 0;
+		for (const rc::Piece &piece : c.model.pieces)
+		{
+			const std::size_t from = first;
+			first += piece.f.size ();
+			if (piece.terminal != "roman.tournee" || c.model.facets[from].matter != Matter::CutStone || rc::BoundsOf (piece).hi[2] < rc::FloorOf (c.model) + 1.0)
+				continue;
+			++spires;
+			const rc::Bounds b = rc::BoundsOf (piece);
+			const double x = (b.lo[0] + b.hi[0]) / 2.0, y = (b.lo[1] + b.hi[1]) / 2.0;
+			std::size_t tips = 0;
+			double twist = 0.0, least = 1e9, most = 0.0;
+			for (std::size_t f = from; f < first; ++f)
+			{
+				const rc::Facet &facet = c.model.facets[f];
+				if (std::fabs (facet.n[2]) > 1.0 - 1e-6)
+					continue;
+				const std::array<double, 2> s = Stretch (GradientOf (facet, c.uv[f]));
+				least = std::min (least, s[0]);
+				most = std::max (most, s[1]);
+				for (std::size_t k = 0; k < 3; ++k)
+					if (std::hypot (facet.p[k][0] - x, facet.p[k][1] - y) < 1e-3)
+					{
+						++tips;
+						twist = std::max (twist, std::fabs (c.uv[f][k][0] - (c.uv[f][(k + 1) % 3][0] + c.uv[f][(k + 2) % 3][0]) / 2.0));
+					}
+			}
+			EXPECT_GE (tips, 32u) << c.name;
+			EXPECT_LT (twist, 1e-4) << c.name;
+			EXPECT_GT (least, 0.95) << c.name;
+			EXPECT_LT (most, 1.26) << c.name;
+		}
+	}
+	EXPECT_EQ (spires, 5u);   // un cone, quatre pinacles
 }
 
 // Bois : sur chaque face qui longe la piece, U croit le long de sa plus grande arete, a
@@ -428,7 +515,12 @@ TEST (TEST_cgarchi_romanesque_uv, the_grain_follows_every_timber)
 			}
 			first += piece.f.size ();
 		}
-		EXPECT_EQ (boards > 0, c.name.find ("eglise") == 0 || c.name.find ("vantaux") != std::string::npos) << c.name;
+		EXPECT_EQ (boards > 0, c.name.find ("eglise") == 0 || IsVaulted (c) || c.name.find ("vantaux") != std::string::npos) << c.name;
+		if (IsVaulted (c))
+		{
+			EXPECT_GT (std::min (along, ends), 100u) << c.name;
+			continue;
+		}
 		EXPECT_GT (along, 500u) << c.name;
 		EXPECT_GT (ends, 100u) << c.name;
 		EXPECT_GT (inclined, 60u) << c.name;
@@ -445,7 +537,7 @@ TEST (TEST_cgarchi_romanesque_uv, the_grain_follows_every_timber)
 	}
 }
 
-// Toute face verticale de maconnerie hors cintre a V = -z, et U la distance horizontale dans le
+// Toute face verticale de maconnerie hors cintre et hors colonne a V = -z, et U la distance horizontale dans le
 // repere de l'edifice : meme assise, et image continue, d'une piece a l'autre.
 TEST (TEST_cgarchi_romanesque_uv, courses_are_level_and_shared_by_all_the_walls)
 {
@@ -457,6 +549,11 @@ TEST (TEST_cgarchi_romanesque_uv, courses_are_level_and_shared_by_all_the_walls)
 		{
 			const rc::Facet &facet = c.model.facets[f];
 			if (std::fabs (facet.n[2]) > 1e-6 || facet.matter == Matter::Timber)
+				continue;
+			// Flancs des voutes et des arcs : leur image suit le contour (the_image_runs_unbroken_along_every_vault_and_arch).
+			if (IsVaulted (c) && facet.terminal == "roman.prisme" && facet.matter != Matter::Tile && std::fabs (facet.n[0]) < 0.5)
+				continue;
+			if (facet.terminal == "roman.tournee" || facet.terminal == "roman.chapiteau")
 				continue;
 			wall += facet.area;
 			if (KindOf (facet) != Kind::Flat && KindOf (facet) != Kind::Crown)
@@ -687,7 +784,7 @@ TEST (TEST_cgarchi_romanesque_uv, a_glb_embeds_the_six_images)
 {
 	const ScopedImages images;
 	// Le verre, le fer et le bronze gardent leur couleur unie, dans le meme fichier.
-	for (const auto &[mesh, matters] : {std::pair {MeshOf<Church> ({}, kTextured), std::size_t {9}}, {MeshOf<Basilica> ({}, kTextured), std::size_t {6}}})
+	for (const auto &[mesh, matters] : {std::pair {MeshOf<Church> ({}, kTextured), std::size_t {9}}, {MeshOf<Basilica> ({}, kTextured), std::size_t {6}}, {MeshOf<Vaulted> ({}, kTextured), std::size_t {8}}})
 	{
 		const std::string bytes = MeshIO::export_glb_bytes (BuildCreaseSplitMesh (mesh, 22.f));
 		for (const auto &[name, png] : cgarchi::RomanesqueTextures ())

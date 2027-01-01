@@ -1,5 +1,6 @@
 // ===========================================================================
-//  Groupe « Export pour impression 3D » des edifices : eglise et basilique romanes, eglise gothique.
+//  Groupe « Export pour impression 3D » des edifices : eglise, basilique et
+//  eglise voutee romanes, eglise gothique.
 // ===========================================================================
 //  Le module derive la forme une seconde fois, tuiles et pierres en geometrie (binding
 //  exportPrint) : le maillage affiche n'est pas touche. Le calcul bloque la page ;

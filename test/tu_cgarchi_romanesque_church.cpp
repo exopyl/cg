@@ -1210,6 +1210,11 @@ TEST (TEST_cgarchi_romanesque_church, the_portal_is_measured_on_the_mesh)
 				};
 				EXPECT_EQ (alone (mirrored), 0);
 				EXPECT_EQ (alone (turned), 0);
+				// Pas d'autre pli que celui des 16 pans de la colonnette, 22,5 degres.
+				const rc::BellFolds folds = rc::BellFoldsOf (capital);
+				EXPECT_EQ (folds.faces, 32u);
+				EXPECT_EQ (folds.reentrant, 0u);
+				EXPECT_LT (folds.worst, 22.5);
 			}
 			const std::vector<rc::Piece> lintel = Of (p, rc::kLintel), tympanum = Of (p, rc::kTympanum);
 			ASSERT_EQ (lintel.size (), 1u);
@@ -2700,7 +2705,7 @@ TEST (TEST_cgarchi_romanesque_church, a_terminal_names_its_refusals)
 TEST (TEST_cgarchi_romanesque_church, the_catalogue_entry_mirrors_the_grammar)
 {
 	const std::vector<ParametricShapeEntry> &shapes = cgarchi::RomanesqueParametricShapes ();
-	ASSERT_EQ (shapes.size (), 2u);
+	ASSERT_EQ (shapes.size (), 3u);
 	EXPECT_STREQ (shapes[0].id, "shape.romanesque.church");
 	EXPECT_STREQ (shapes[0].name, "Romanesque Church");
 	EXPECT_STREQ (shapes[0].category, "romanesque");

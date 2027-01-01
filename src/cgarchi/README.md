@@ -60,6 +60,12 @@ catalogues et leur sérialisation.
   `shape_grammar_roman.h`), en mètres ; trente-quatre réglages, ceux de la grammaire, dont la charpente de la nef, les tuiles faîtières et d'arêtier, le décor de pierre (corniches à modillons, bandeaux, encadrements des baies, chaînes d'angle), celui du portail (colonnettes, archivoltes, tympan), ses vantaux de bois, les vitrages et les cloches ; refus rendus comme ceux de la
   tholos. Une matière par face (`romanesque_materials.h`), sauf au réglage `Materials` = `No` ; le verre est translucide, dans le GLB, dans l'OBJ (`d 0.4` du MTL) et dans `maker`, et opaque dans `sinaia`. Ses murs percés de baies en plein cintre, droits ou en demi-cylindre, sont des volumes fermés
   (`romanesque_wall.h`). Conventions, contrôles et limites : `docs/romanesque_church_implementation.md` ;
+- **église romane voûtée au catalogue** : « Romanesque Vaulted Church » (`parameterized_romanesque_vaulted.h`,
+  `shape.romanesque.vaulted`), type poitevin à trois nefs : berceau brisé ou en plein cintre, bas-côtés en demi-berceaux, nef
+  sans fenêtres hautes, toit unique, une abside, tour à l'ouest en option ; dérivée de la grammaire embarquée `romanesque-vaulted/v2`
+  (`data/grammar_romanesque_vaulted.grammar`, bibliothèque `roman`), en mètres ; trente-sept réglages, ceux de la grammaire, dont le clocher à cône de pierre ou à toit de tuiles, les corniches,
+  les encadrements des fenêtres, les vantaux et les vitrages ; refus et matières comme ceux de l'église. Conventions, contrôles et limites :
+  `docs/romanesque_vaulted_implementation.md` et, pour le clocher et les finitions, `docs/romanesque_vaulted_finishes_belfry.md` ;
 - **basilique romane au catalogue** : « Romanesque Basilica » (`parameterized_romanesque_basilica.h`,
   `shape.romanesque.basilica`), nef à grandes arcades et fenêtres hautes, deux bas-côtés sous appentis, une abside, dérivée
   de la grammaire embarquée `romanesque-basilica/v2` (`data/grammar_romanesque_basilica.grammar`, même bibliothèque
@@ -69,7 +75,7 @@ catalogues et leur sérialisation.
   bibliothèques `roman` et `gothique`, `shape_grammar_gothic.h`), en mètres ; nef à grandes arcades, bas-côtés sous appentis, abside à cinq pans,
   piles cantonnées, faisceaux de colonnettes, voûtes de la nef, des bas-côtés et de l'abside, arcature du triforium, arcs-boutants, toits d'ardoise, fenêtres à deux ou quatre lancettes et œil rond, vitrages en option, charpentes de la nef, de l'abside et des bas-côtés (`charpente=non` les retire) ; vingt-trois réglages, refus motivés. Arc brisé, dalle percée, supports, voûtes et remplages : `gothic_arc.h`, `gothic_plate.h`, `gothic_support.h`, `gothic_vault.h`, `gothic_tracery.h`. Se dérive aussi par `cgarchi-cli grammar`. Pièce imprimée : `gothic_church_print.h` retire vitrages et charpente, épaissit les voûtains et le toit de la nef, et annonce chaque écart.
   Plan, conventions, contrôles et limites : `docs/gothic_church_plan.md` ;
-- **export pour l'impression 3D** des deux formes romanes (`romanesque_print.h`, `romanesque_tile_relief.h`, `romanesque_stone_relief.h`) : tuiles et pierres en géométrie, STL ou 3MF (une couleur
+- **export pour l'impression 3D** des trois formes romanes (`romanesque_print.h`, `romanesque_tile_relief.h`, `romanesque_stone_relief.h`) : tuiles et pierres en géométrie, STL ou 3MF (une couleur
   par matière) à l'échelle, ou GLB, sans toucher au maillage affiché ; `cgarchi-cli grammar` et `maker`. `docs/romanesque_print_relief.md` ;
 - **catalogues** : `GothicParametricShapes()`, `ClassicalParametricShapes()` et `RomanesqueParametricShapes()`. Une
   forme paramétrique gothique, classique ou romane s'ajoute à l'une de ces trois listes ; la réunion avec celle de `cgmesh` se lit chez le consommateur,
@@ -145,7 +151,7 @@ ils ne changent pas. Un paramètre ajouté s'insère sans déplacer les autres l
 |---|---|---|
 | interne | `cgmesh`, lien `PUBLIC` (`CMakeLists.txt:56`), donc `cgimg` et `cgmath` | toujours |
 | tierce | nlohmann/json, Clipper2, threads : reçus de `cgmesh`, non déclarés ici (`CMakeLists.txt:52-55`) | toujours |
-| génération | `embed_file.cmake` produit `classical_orders_data_<source>.cpp` depuis chaque `data/<source>_cinq_ordres.json`, et le texte des grammaires `.grammar` depuis `data/grammar_doric_temple.grammar`, `data/grammar_column_orders.grammar`, `data/grammar_rose_wheel.grammar`, `data/grammar_rose_zones.grammar`, `data/grammar_tholos.grammar`, `data/grammar_romanesque_church.grammar`, `data/grammar_romanesque_basilica.grammar` et `data/grammar_gothic_church.grammar` | toujours |
+| génération | `embed_file.cmake` produit `classical_orders_data_<source>.cpp` depuis chaque `data/<source>_cinq_ordres.json`, et le texte des grammaires `.grammar` depuis `data/grammar_doric_temple.grammar`, `data/grammar_column_orders.grammar`, `data/grammar_rose_wheel.grammar`, `data/grammar_rose_zones.grammar`, `data/grammar_tholos.grammar`, `data/grammar_romanesque_church.grammar`, `data/grammar_romanesque_basilica.grammar`, `data/grammar_romanesque_vaulted.grammar` et `data/grammar_gothic_church.grammar` | toujours |
 
 Aucune option `ENABLE_*` ne touche ce module. Les en-têtes de `cgarchi` s'incluent par `<cgarchi/x.h>` ; ceux de
 `cgmesh`, par leur nom seul (`CMakeLists.txt:35-38, 48-50`).

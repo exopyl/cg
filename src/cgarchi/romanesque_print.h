@@ -4,7 +4,7 @@
 //  Export d'un edifice roman pour l'impression 3D
 // ============================================================================
 //
-// L'eglise et la basilique se derivent une seconde fois pour l'export, avec ou sans la
+// L'eglise, la basilique et l'eglise voutee se derivent une seconde fois pour l'export, avec ou sans la
 // geometrie de leurs tuiles (romanesque_tile_relief.h) ; la forme et son maillage affiche
 // n'en savent rien. Cotes : src/cgarchi/docs/romanesque_print_relief.md.
 //

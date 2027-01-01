@@ -1,7 +1,7 @@
 #pragma once
 
 // ============================================================================
-//  Bibliotheque de grammaire `roman` : eglise et basilique romanes
+//  Bibliotheque de grammaire `roman` : eglise, basilique et eglise voutee romanes
 // ============================================================================
 //
 // Declaree hors du noyau des grammaires (shape_grammar_core_library.h), qui
@@ -10,7 +10,9 @@
 //   data/grammar_romanesque_church.grammar (romanesque-church/v2),
 //       romanesque_church_implementation.md, RM-n ;
 //   data/grammar_romanesque_basilica.grammar (romanesque-basilica/v2),
-//       romanesque_basilica_implementation.md, RB-n.
+//       romanesque_basilica_implementation.md, RB-n ;
+//   data/grammar_romanesque_vaulted.grammar (romanesque-vaulted/v2),
+//       romanesque_vaulted_implementation.md, RV-n.
 //
 // Repere de l'eglise : +X a l'est (chevet), +Y au nord, Z vertical, sol a
 // z = 0, longueurs en metres. La grammaire calcule les cotes ; les terminaux
@@ -75,8 +77,11 @@
 //                         (RevolveSection). Lit de pose, parement et abouts en
 //                         moellon, toit (dessous du debord, egout, pan) en
 //                         tuile, cul-de-four en enduit.
-//   roman.prisme (matiere) { section polygone m, debut m, fin m }
-//                         prisme d'axe X d'une section (y, z).
+//   roman.prisme (matiere) { section polygone m, debut m, fin m [, deroule 1] }
+//                         prisme d'axe X d'une section (y, z). `deroule` : 1, voute ou arc, l'image des
+//                         faces laterales se deroule le long du contour, sans rupture, sauf sur l'une des deux aretes de
+//                         la face qui ferme la section, du dernier point au premier : cette face doit etre cachee ;
+//                         0 (defaut), chaque face est developpee dans son plan. Abouts : dans leur plan.
 //   roman.bois { section polygone m, debut m, fin m[, fil polygone ratio] }
 //                         piece de charpente, en bois : prisme d'axe X d'une
 //                         section (y, z), comme roman.prisme. `fil` : un point,
@@ -155,8 +160,8 @@
 //   roman.chapiteau (matiere) { x m, y m, astragale polygone m, demiCote m, de m, tete m,
 //                      segments 1 }
 //                         chapiteau epannele d'axe (x, y) : cercles `astragale`, points (r, z) de bas en
-//                         haut ; corbeille reglee du dernier cercle a un carre, a la cote `de` ; de carre
-//                         jusqu'a `tete`.
+//                         haut ; corbeille developpable, donc sans pli, du dernier cercle a un carre, a la
+//                         cote `de` ; de carre jusqu'a `tete`.
 //   roman.boite (matiere) { x0 m, x1 m, y0 m, y1 m, z0 m, z1 m }
 //   roman.pyramide { centre m, demiCote m, pied m, bandeau m, pente ratio }
 //                         toit carre plein : bandeau vertical, puis quatre pans ;
@@ -226,6 +231,9 @@ std::string_view RomanesqueChurchGrammarText ();
 // Texte de data/grammar_romanesque_basilica.grammar, embarque a la construction.
 std::string_view RomanesqueBasilicaGrammarText ();
 
+// Texte de data/grammar_romanesque_vaulted.grammar, embarque a la construction.
+std::string_view RomanesqueVaultedGrammarText ();
+
 // Grammaire `text` chargee contre un registre qui ne contient que `roman` ;
 // `source` nomme le document dans les erreurs. Leve GrammarError.
 std::shared_ptr<const GrammarTree> LoadRomanGrammar (std::string_view text, const std::string &source);
@@ -235,6 +243,9 @@ std::shared_ptr<const GrammarTree> RomanesqueChurchGrammar ();
 
 // Grammaire romanesque-basilica/v2 embarquee, chargee une fois.
 std::shared_ptr<const GrammarTree> RomanesqueBasilicaGrammar ();
+
+// Grammaire romanesque-vaulted/v2 embarquee, chargee une fois.
+std::shared_ptr<const GrammarTree> RomanesqueVaultedGrammar ();
 
 // Plages de faces et matiere des pieces de `roman` parmi `parts` ; vide si l'instance
 // a un parametre `materiaux` qui vaut "non". Leve std::invalid_argument

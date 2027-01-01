@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Église romane voûtée — maker</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <aside class="panel" id="panel">
+    <div id="pageControls">
+      <section class="group">
+        <div class="btnrow" id="views">
+          <button data-view="west">Façade</button>
+          <button data-view="east">Chevet</button>
+          <button data-view="south">Côté sud</button>
+        </div>
+      </section>
+      <section class="group legend" id="legend" hidden></section>
+      <section class="group">
+        <p class="hint-sm">Église romane à trois nefs voûtées, de type poitevin, en mètres : un
+          berceau brisé sur la nef, sans fenêtres hautes, un demi-berceau sur chaque bas-côté,
+          qui l'épaule, un seul toit à deux versants et une abside en cul-de-four, sans copier
+          un édifice précis. L'intérieur est construit.</p>
+        <p class="hint-sm">La nef compte <code>Bays</code> travées de <code>Bay length</code>, d'axe
+          en axe des piles. <code>Nave width</code> et <code>Aisle width</code> se mesurent entre
+          les murs ; <code>Wall thickness</code> vaut pour tous les murs, donc pour les piles.</p>
+        <p class="hint-sm"><code>Vault springing</code> : naissance du berceau, et sommet des
+          demi-berceaux, qui descendent de <code>Aisle width</code>.
+          <code>Vault pointedness</code> : 0,5, plein cintre ; 1, arc en tiers-point ; les baies et
+          les arcades restent en plein cintre. <code>Rib projection</code> : saillie des arcs sous
+          les voûtes, au droit des piles ; au-delà de 0,36, elle est refusée, le pied des arcs
+          dépassant les chapiteaux.</p>
+        <p class="hint-sm"><code>Arcade springing</code> est la naissance des grandes arcades, sur
+          des piles larges de <code>Pier width</code> ; <code>Column diameter</code>, le diamètre
+          des colonnes engagées. <code>Impost projection</code> et
+          <code>Buttress projection</code> à 0 : ni tailloirs, ni contreforts.</p>
+        <p class="hint-sm"><code>Window width</code>, <code>Window ratio</code> (hauteur comptée en
+          largeurs) et <code>Window splay</code> (élargissement vers l'intérieur) valent pour
+          toutes les fenêtres ; l'appui se règle à part pour les bas-côtés et pour la
+          façade.</p>
+        <p class="hint-sm"><code>Belfry</code> à <code>Tower</code> : une tour carrée à l'ouest,
+          devant la façade. Elle en prend le portail et la fenêtre : la nef perd son jour à l'ouest,
+          et l'on entre par le passage sous la tour. <code>Spire</code> : un cône de pierre entre
+          quatre pinacles (<code>Cone</code>), ou un toit de tuiles à quatre pans
+          (<code>Pyramid roof</code>). <code>Bell openings</code> : baies de cloches par face,
+          larges de <code>Bell opening width</code>, qui règle aussi la hauteur de l'étage.
+          <code>Belfry width</code> à 0 : murs dans le prolongement de ceux de la nef.
+          Des baies trop larges pour la tour sont refusées : réduire <code>Bell openings</code> ou
+          <code>Bell opening width</code>, ou élargir la tour. <code>Bells</code> : les cloches,
+          leur plancher et leur beffroi. Sans tour, ces cinq
+          réglages sont sans effet.</p>
+        <p class="hint-sm"><code>Cornices</code> : une tablette sur modillons, sous l'égout des
+          toits. <code>Opening surrounds</code> : jambages et claveaux de pierre autour des
+          fenêtres. <code>Glazing</code> : vitrages et barlotières. <code>Door leaves</code> :
+          vantaux de bois ferrés, ouverts, fermés ou absents ; ouverts, ils sont omis s'ils n'ont
+          pas la place de pivoter. Une pierre qui rencontrerait une fenêtre ou un toit est omise
+          aussi.</p>
+        <p class="hint-sm">Le toit unique doit passer au-dessus des voûtes : à murs égaux, une
+          <code>Roof slope</code> trop faible coupe le berceau. Pour l'adoucir, relever
+          <code>Outer wall height</code>.</p>
+        <p class="hint-sm"><code>Materials</code> : <code>Textured</code>, une image par matière, à
+          l'échelle réelle ; <code>Yes</code>, une couleur par matière ; <code>No</code>, le modèle est
+          uni et suit « Couleur du modèle ». L'export GLB embarque les images, l'OBJ écrit des
+          couleurs unies.</p>
+        <p class="hint-sm">Une combinaison impossible, comme un toit trop bas pour les voûtes ou
+          une abside plus large que la nef, est refusée : le message en donne la raison.</p>
+      </section>
+    </div>
+  </aside>
+
+  <main id="viewer" class="viewer">
+    <div id="viewerHint" class="hint">Chargement du module…</div>
+  </main>
+
+  <script type="module" src="./js/pages/vaulted.js"></script>
+</body>
+</html>

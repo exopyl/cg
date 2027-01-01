@@ -264,7 +264,24 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "bandeaux, encadrements des fenetres et chaines d'angle de pierre ; Door "
 		  "leaves et Glazing, de meme a None et No : vantaux de bois ferres, "
 		  "vitrages opaques et barlotieres. Ridge tiles, a Yes par defaut : "
-		  "tuiles faitieres de la nef" }
+		  "tuiles faitieres de la nef" },
+		{ "shape.romanesque.vaulted", "Eglise romane voutee",
+		  SHAPE_CAVEAT_COMMON " Derivee de la grammaire embarquee "
+		  "romanesque-vaulted/v2, en metres : berceau central brise ou en plein "
+		  "cintre, bas-cotes en demi-berceaux, nef sans fenetres hautes, toit unique, une "
+		  "abside, sans transept. Belfry = Tower, None par defaut : tour carree a "
+		  "l'ouest, qui prend le portail et la fenetre de facade, sous un cone de pierre ou "
+		  "un toit de tuiles, avec ses cloches. Le produit des bornes admet des "
+		  "combinaisons que la grammaire refuse (toit trop bas pour les voutes, "
+		  "arcades plus hautes que la naissance du berceau, abside plus large que "
+		  "la nef) : la generation rend alors un maillage VIDE (LastError), pas une "
+		  "exception. Pieces fermees qui se touchent ou se penetrent, sans union. "
+		  "Aisle width regle aussi la hauteur des bas-cotes ; Vault pointedness ne "
+		  "touche que les voutes, baies et arcades restent en plein cintre. "
+		  "Cornices, Opening surrounds, Door leaves et Glazing, actifs par defaut : "
+		  "corniches a modillons, encadrements des fenetres, vantaux de bois ferres, "
+		  "vitrages opaques et barlotieres, omis la ou ils rencontreraient une "
+		  "baie, un toit ou une pile" }
 	};
 	return notes;
 }

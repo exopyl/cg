@@ -110,14 +110,25 @@ Uv Develop (const BayUv &s, const std::array<Point3, 3> &corners)
 
 Uv Develop (const CylinderUv &s, const std::array<Point3, 3> &corners)
 {
+	constexpr double kOnAxis = 1e-4;   // m
 	std::array<double, 3> angle {};
+	std::size_t tip = 3;   // coin sur l'axe, s'il y en a un
 	for (std::size_t k = 0; k < 3; ++k)
+	{
 		angle[k] = std::atan2 (corners[k][1] - s.centerY, corners[k][0] - s.centerX);
+		if (std::hypot (corners[k][0] - s.centerX, corners[k][1] - s.centerY) < kOnAxis)
+			tip = k;
+	}
+	// La pointe d'un cone n'a pas d'angle : elle prend le milieu de ceux des deux autres coins.
+	if (tip < 3)
+		angle[tip] = angle[(tip + 1) % 3];
 	// Face a cheval sur l'angle pi : ses trois angles du meme tour.
 	const auto [least, most] = std::minmax_element (angle.begin (), angle.end ());
 	if (*most - *least > kPi)
 		for (double &a : angle)
 			a += a < 0.0 ? 2.0 * kPi : 0.0;
+	if (tip < 3)
+		angle[tip] = (angle[(tip + 1) % 3] + angle[(tip + 2) % 3]) / 2.0;
 	Uv uv;
 	for (std::size_t k = 0; k < 3; ++k)
 		uv[k] = {s.side * s.radius * angle[k], -(s.level + (corners[k][2] - s.level) * s.alongSlope)};

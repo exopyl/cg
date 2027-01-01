@@ -558,6 +558,37 @@ TEST (TEST_cgarchi_romanesque_tile_relief, holds_at_other_segments_and_on_the_ba
 	EXPECT_EQ (faults.met, (std::set<std::string> {"roman.prisme"})) << faults.Text ();
 }
 
+// Un toit a deux versants et un demi-cone : rien d'autre n'y touche.
+TEST (TEST_cgarchi_romanesque_tile_relief, holds_on_the_vaulted_church)
+{
+	for (const char *cornice : {"oui", "non"})
+	{
+		SCOPED_TRACE (std::string ("corniche : ") + cornice);
+		Relief r;
+		sg::Derive (sg::Instantiate (sg::RomanesqueVaultedGrammar (), {{"travees", "2"}, {"corniche", cornice}}), r.before);
+		r.report = sg::AddTileRelief (r.before, {100.0, 0.3}, r.after);
+		const ReliefFaults faults = FaultsOf (r);
+		EXPECT_EQ (faults.Bad (), 0u) << faults.Text ();
+		EXPECT_TRUE (faults.met.empty ()) << faults.Text ();
+		EXPECT_EQ (r.report.panels, 50u);
+	}
+}
+
+// Le toit de tuiles de la tour a quatre pans de plus ; le cone de pierre, aucun.
+TEST (TEST_cgarchi_romanesque_tile_relief, holds_on_the_vaulted_church_with_a_tower)
+{
+	for (const auto &[spire, panels] : {std::pair {"cone", std::size_t {50}}, {"pavillon", std::size_t {54}}})
+	{
+		SCOPED_TRACE (spire);
+		Relief r;
+		sg::Derive (sg::Instantiate (sg::RomanesqueVaultedGrammar (), {{"clocher", "tour"}, {"fleche", spire}, {"travees", "2"}}), r.before);
+		r.report = sg::AddTileRelief (r.before, {100.0, 0.3}, r.after);
+		const ReliefFaults faults = FaultsOf (r);
+		EXPECT_EQ (faults.Bad (), 0u) << faults.Text ();
+		EXPECT_EQ (r.report.panels, panels);
+	}
+}
+
 TEST (TEST_cgarchi_romanesque_tile_relief, no_face_lies_in_the_plane_of_another)
 {
 	for (const sg::GrammarParameters &params : {sg::GrammarParameters {{"clocher", "tour"}}, sg::GrammarParameters {{"clocher", "mur"}, {"faitieres", "non"}},

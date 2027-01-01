@@ -22,12 +22,21 @@ inline constexpr const char *kPanel = "roman.panneau";
 // Structure : tout ce qui n'est ni vantail, ni vitrage, ni cloche, ni bois ou plancher de cloches.
 enum class Fitting : unsigned char { Structure, Door, Glazing, Bells };
 
-// Les pieces ajoutees suivent toutes les autres : vantaux, vitrages, puis cloches. Un bois de cloche est a
+// Parement interieur de la facade d'un edifice a clocher ; tres loin a l'ouest s'il ne peut en avoir.
+inline double InnerWest (const Model &m)
+{
+	if (m.values.count ("largeurClocher") == 0)
+		return -1e9;
+	return -(m.values.count ("longueur") != 0 ? m.values.at ("longueur") : m.values.at ("travee") * m.values.at ("travees")) / 2.0;
+}
+
+// Les pieces ajoutees se suivent : vantaux, vitrages, puis cloches ; la maconnerie et le toit d'une tour peuvent les
+// separer, et sont de l'edifice. Un bois de cloche est a
 // l'ouest du parement interieur de la facade, ou aucun bois de la charpente n'est en entier.
 inline std::vector<Fitting> FittingsOf (const Model &m)
 {
 	std::vector<Fitting> kinds;
-	const double west = m.values.count ("longueur") != 0 ? -m.values.at ("longueur") / 2.0 : -1e9;
+	const double west = InnerWest (m);
 	Fitting group = Fitting::Structure;
 	for (std::size_t i = 0; i < m.pieces.size (); ++i)
 	{
@@ -40,7 +49,8 @@ inline std::vector<Fitting> FittingsOf (const Model &m)
 			group = Fitting::Glazing;
 		else if (p.terminal == kPanel && group == Fitting::Structure)
 			group = Fitting::Door;
-		kinds.push_back (group);
+		const bool built = p.terminal != kPanel && (matter == Matter::Rubble || matter == Matter::CutStone || matter == Matter::Tile);
+		kinds.push_back (built ? Fitting::Structure : group);
 	}
 	return kinds;
 }
@@ -49,21 +59,31 @@ inline std::vector<Fitting> FittingsOf (const Model &m)
 inline Model StructureOf (const Model &m)
 {
 	const std::vector<Fitting> kinds = FittingsOf (m);
-	const auto count = static_cast<std::size_t> (std::count (kinds.begin (), kinds.end (), Fitting::Structure));
 	Model bare = m;
-	bare.pieces.resize (count);
-	bare.matters.resize (count);
-	std::size_t faces = 0;
-	for (const Piece &p : bare.pieces)
-		faces += p.f.size ();
-	bare.facets.erase (bare.facets.begin () + static_cast<std::ptrdiff_t> (faces), bare.facets.end ());
+	bare.pieces.clear ();
+	bare.matters.clear ();
+	bare.facets.clear ();
+	auto facet = m.facets.begin ();
+	for (std::size_t i = 0; i < m.pieces.size (); ++i)
+	{
+		const auto next = facet + static_cast<std::ptrdiff_t> (m.pieces[i].f.size ());
+		if (kinds[i] == Fitting::Structure)
+		{
+			bare.pieces.push_back (m.pieces[i]);
+			bare.matters.push_back (m.matters[i]);
+			bare.facets.insert (bare.facets.end (), facet, next);
+		}
+		facet = next;
+	}
 	return bare;
 }
 
-// Dessus du plancher de la tour : 0,05 m sous l'appui des baies de cloches.
+// Dessus du plancher de la tour : 0,05 m sous l'appui des baies de cloches, au-dessus du faite du toit, unique, qui couvre
+// aussi les bas-cotes s'il y en a.
 inline double FloorOf (const Model &m)
 {
-	return m.values.at ("hauteur") + (m.values.at ("largeur") / 2.0 + m.values.at ("epaisseur")) * m.values.at ("pente") + 0.2 + 0.35 - 0.05;
+	const double aisle = m.values.count ("basCote") != 0 ? m.values.at ("basCote") + m.values.at ("epaisseur") : 0.0;
+	return m.values.at ("hauteur") + (m.values.at ("largeur") / 2.0 + m.values.at ("epaisseur") + aisle) * m.values.at ("pente") + 0.2 + 0.35 - 0.05;
 }
 
 struct FittingFaults

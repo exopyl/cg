@@ -15,13 +15,15 @@
 //     images à `Textured` seulement, et OBJ en couleurs unies avec perte déclarée ;
 //     de même pour la basilique, avec le refus d'une abside plus large que la nef ;
 //     pour l'église gothique, avec et sans vitrages ni charpente ;
+//     de même pour l'église voûtée, avec et sans tour, et ses finitions, avec l'effet de chaque réglage sur le maillage,
+//     trois refus et le retour aux défauts ;
 //     pour la tholos (types, toitures, piédestaux) et le temple grec (trois
 //     monuments sans intérieur), aucune par défaut, celles attendues à `Yes`,
 //     sur les triangles du modèle uni ;
 //   - l'opacité transmise, à chaque lecture de meshDataCreased et par le graphe
 //     (graphMeshView) : le verre entre 0 et 1 exclus, toute autre matière opaque, dont
 //     les couleurs d'un SVG à remplissage à demi transparent ou absent ;
-//   - l'export pour l'impression 3D de l'église et de la basilique : STL fermé, dimensions, refus,
+//   - l'export pour l'impression 3D de l'église, de la basilique et de l'église voûtée : STL fermé, dimensions, refus,
 //     exports ordinaires inchangés (print_export.mjs) ; de l'église gothique : STL, GLB et 3MF relus, écarts annoncés ;
 //   - le module n'écrit aucune ligne sur stderr pendant ces opérations ;
 //   - le détecteur de stderr est lui-même vu fonctionner (contrôle positif).
@@ -39,10 +41,10 @@ import path from "node:path";
 import { inflateRawSync } from "node:zlib";
 import {
   BASILICA, CHURCH, GOTHIC_CHURCH, gothicMatters, ROMAN_MATTERS, romanMatters, romanMatterFailures, romanTextureFailures, flattenedObjFailures, materialGroupFailures, opacityFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
-  THOLOS, tholosMatterFailures, tholosMatters,
+  THOLOS, tholosMatterFailures, tholosMatters, VAULTED,
 } from "./material_groups.mjs";
 import { paramIdFailures } from "./param_ids.mjs";
-import { gothicPrintFailures, printExportFailures, unprintableFailures } from "./print_export.mjs";
+import { gothicPrintFailures, printExportFailures, printedVariantFailures, unprintableFailures } from "./print_export.mjs";
 
 function usage(message) {
   process.stderr.write(`${message}\n`);
@@ -166,7 +168,8 @@ for (const name of all) {
 // `HIDES[key]` : réglage à retirer pour compter les faces de `key`. Sans tympan, les vantaux sont cintrés et ont plus de
 // faces que sous un linteau.
 const DECOR_OF_BOTH = ["Ridge tiles", "Cornices", "String courses", "Opening surrounds", "Quoins"];
-const DECORS = { [CHURCH]: [...DECOR_OF_BOTH, "Portal columns", "Tympanum", "Door leaves", "Glazing", "Bells"], [BASILICA]: [...DECOR_OF_BOTH, "Door leaves", "Glazing"] };
+const DECORS = { [CHURCH]: [...DECOR_OF_BOTH, "Portal columns", "Tympanum", "Door leaves", "Glazing", "Bells"], [BASILICA]: [...DECOR_OF_BOTH, "Door leaves", "Glazing"],
+  [VAULTED]: ["Cornices", "Opening surrounds", "Door leaves", "Glazing", "Bells"] };
 const OFF = { "Door leaves": 2 };   // 1 pour les autres
 const HIDES = { "Tympanum": "Door leaves" };
 const decorFailures = (name, id, room) => {
@@ -176,7 +179,7 @@ const decorFailures = (name, id, room) => {
     for (const key of DECOR) if (!Module.setParam(id, key, shown.includes(key) ? 0 : OFF[key] ?? 1)) found.push(`${name} : réglage absent, ${key}`);
     const mesh = copy(Module.meshData(id)), label = `${name}, décor : ${shown.join(", ") || "aucun"}`;
     found.push(...materialGroupFailures(label, mesh, creasedOf(id),
-      romanMatters(name, { doors: shown.includes("Door leaves"), glazing: shown.includes("Glazing"), bells: shown.includes("Bells") })));
+      romanMatters(name, { framing: name !== VAULTED, doors: shown.includes("Door leaves"), glazing: shown.includes("Glazing"), bells: shown.includes("Bells") })));
     return mesh.nf;
   };
   Module.setParam(id, "Materials", 0);
@@ -267,6 +270,80 @@ if (all.includes(GOTHIC_CHURCH)) {
   failures.push(`forme absente du catalogue : ${GOTHIC_CHURCH}`);
 }
 
+if (all.includes(VAULTED)) {
+  const id = Module.createShape(VAULTED);
+  for (const [belfry, spire] of [[1, 0], [1, 1], [0, 0]]) for (const materials of [2, 1, 0]) {
+    const label = `${VAULTED}, Belfry=${belfry}, Spire=${spire}, Materials=${materials}`;
+    Module.setParam(id, "Belfry", belfry);
+    Module.setParam(id, "Spire", spire);
+    Module.setParam(id, "Materials", materials);
+    const mesh = copy(Module.meshData(id)), creased = creasedOf(id);
+    failures.push(...materialGroupFailures(label, mesh, creased, materials !== 1 ? romanMatters(VAULTED, { framing: false, doors: true, glazing: true, bells: belfry === 1 }) : []));
+    if (materials !== 1) failures.push(...romanMatterFailures(label, creased));
+    failures.push(...romanTextureFailures(label, creased, materials === 2));
+  }
+  failures.push(...decorFailures(VAULTED, id, { Belfry: 1 }));   // sans tour, pas de cloches
+  const params = JSON.parse(Module.getParams(id)), start = copy(Module.meshData(id));
+  const sameMesh = (a, b) => Buffer.compare(Buffer.from(a.positions.buffer), Buffer.from(b.positions.buffer)) === 0
+    && Buffer.compare(Buffer.from(a.indices.buffer), Buffer.from(b.indices.buffer)) === 0;
+  if (params.length !== 37) failures.push(`${VAULTED} : ${params.length} réglages, 37 attendus`);
+  // Valeurs que la grammaire admet, chacune prise seule ; `Materials` est vu plus haut. Les réglages de `OF_TOWER` sont jugés sur
+  // l'édifice à tour, et sans effet sans elle.
+  const OF_TOWER = { "Spire": 1, "Bell openings": 1, "Bell opening width": 1.2, "Belfry width": 6, "Bells": 1 };
+  const ADMITTED = {
+    "Nave width": 5.5, "Aisle width": 3.4, "Bay length": 5, "Bays": 4, "Wall thickness": 1.1, "Outer wall height": 12.2,
+    "Roof slope": 0.8, "Vault springing": 12.3, "Vault pointedness": 0.5, "Rib projection": 0.36, "Pier width": 1.3,
+    "Arcade springing": 9, "Impost projection": 0, "Column diameter": 0.4, "Apse diameter": 4.4, "Apse height": 9,
+    "Apse windows": 1, "Window width": 0.6, "Window ratio": 2.5, "Window splay": 1.4, "Aisle window sill": 5,
+    "Facade window sill": 7.8, "Portal width": 1.6, "Portal orders": 1, "Buttress projection": 0,
+    "Belfry": 1, "Cornices": 1, "Opening surrounds": 1, "Door leaves": 1, "Glazing": 1, "Segments": 48,
+  };
+  Module.setParam(id, "Belfry", 1);
+  const tower = copy(Module.meshData(id));
+  for (const [key, value] of Object.entries(OF_TOWER)) {
+    const usual = params.find((p) => p.id === key)?.value;
+    if (!Module.setParam(id, key, value)) { failures.push(`${VAULTED} : réglage absent, ${key}`); continue; }
+    const mesh = copy(Module.meshData(id)), error = Module.shapeError(id);
+    if (error || mesh.nf === 0 || sameMesh(mesh, tower)) failures.push(`${VAULTED}, tour, ${key}=${value} : ${mesh.nf} faces, « ${error} », ou maillage inchangé`);
+    Module.setParam(id, "Belfry", 0);
+    if (!sameMesh(copy(Module.meshData(id)), start)) failures.push(`${VAULTED}, sans tour, ${key}=${value} : maillage changé`);
+    Module.setParam(id, "Belfry", 1);
+    Module.setParam(id, key, usual);
+  }
+  // Tour devant les fenêtres des bas-côtés, baies plus larges qu'elle : maillage vide, motif, puis retour à l'identique.
+  for (const [key, value, motif] of [["Belfry width", 9.6, /^contrainte \(largeurClocher\) : .*tour devant les fenetres/], ["Bell openings", 3, /^contrainte \(baie\) : .*elargir la tour/]]) {
+    Module.setParam(id, key, value);
+    const refused = Module.meshData(id).nf, error = Module.shapeError(id);
+    if (refused !== 0 || !motif.test(error)) failures.push(`${VAULTED}, tour, ${key}=${value} : refus attendu, ${refused} faces, « ${error} »`);
+    Module.setParam(id, key, params.find((p) => p.id === key)?.value);
+    if (!sameMesh(copy(Module.meshData(id)), tower) || Module.shapeError(id) !== "") failures.push(`${VAULTED} : tour non retrouvée après ${key}=${value}`);
+  }
+  Module.setParam(id, "Belfry", 0);
+  for (const p of params) {
+    if (p.id === "Materials" || p.id in OF_TOWER) continue;
+    if (!(p.id in ADMITTED)) { failures.push(`${VAULTED} : réglage non contrôlé, ${p.id}`); continue; }
+    Module.setParam(id, p.id, ADMITTED[p.id]);
+    const mesh = copy(Module.meshData(id)), error = Module.shapeError(id);
+    if (error || mesh.nf === 0) failures.push(`${VAULTED}, ${p.id}=${ADMITTED[p.id]} : ${mesh.nf} faces, « ${error} »`);
+    else if (sameMesh(mesh, start)) failures.push(`${VAULTED}, ${p.id}=${ADMITTED[p.id]} : maillage inchangé`);
+    Module.setParam(id, p.id, p.value);
+  }
+  // Abside plus large que la nef, toit qui coupe le berceau, arcs plus saillants que les chapiteaux : maillage vide, motif rendu par
+  // shapeError ; le réglage remis, le même maillage revient et le motif s'efface.
+  for (const [key, value, subject] of [["Apse diameter", 8, "abside"], ["Roof slope", 0.6, "pente"], ["Rib projection", 0.4, "doubleau"]]) {
+    Module.setParam(id, key, value);
+    const refused = Module.meshData(id).nf, error = Module.shapeError(id);
+    if (refused !== 0 || !error.startsWith(`contrainte (${subject})`))
+      failures.push(`${VAULTED}, ${key}=${value} : refus attendu, ${refused} faces, « ${error} »`);
+    Module.setParam(id, key, params.find((p) => p.id === key)?.value);
+    const back = copy(Module.meshData(id));
+    if (!sameMesh(back, start) || Module.shapeError(id) !== "") failures.push(`${VAULTED} : défauts non retrouvés après ${key}=${value}`);
+  }
+  Module.destroyShape(id);
+} else {
+  failures.push(`forme absente du catalogue : ${VAULTED}`);
+}
+
 // MTL d'une archive OBJ (en-têtes locaux du zip), "" s'il manque.
 function mtlOf(zip) {
   const b = Buffer.from(zip);
@@ -282,7 +359,7 @@ function mtlOf(zip) {
 
 // Export OBJ des matières texturées, par la forme puis par un graphe ; une forme sans image ne
 // déclare pas de perte.
-for (const [name, type] of [[CHURCH, "shape.romanesque.church"], [BASILICA, "shape.romanesque.basilica"], [GOTHIC_CHURCH, "shape.gothic.church"]]) {
+for (const [name, type] of [[CHURCH, "shape.romanesque.church"], [BASILICA, "shape.romanesque.basilica"], [VAULTED, "shape.romanesque.vaulted"], [GOTHIC_CHURCH, "shape.gothic.church"]]) {
   if (!all.includes(name)) continue;
   const id = Module.createShape(name);
   Module.setParam(id, "Materials", 0);
@@ -308,6 +385,7 @@ for (const [name, type] of [[CHURCH, "shape.romanesque.church"], [BASILICA, "sha
 if (all.includes(CHURCH)) failures.push(...printExportFailures(Module, CHURCH, 5.9));
 if (all.includes(BASILICA)) failures.push(...printExportFailures(Module, BASILICA, 9));
 if (all.includes(GOTHIC_CHURCH)) failures.push(...gothicPrintFailures(Module, GOTHIC_CHURCH));
+if (all.includes(VAULTED)) failures.push(...printExportFailures(Module, VAULTED, 5.5), ...printedVariantFailures(Module, VAULTED, { Belfry: 1 }));
 if (all.includes(THOLOS)) failures.push(...unprintableFailures(Module, THOLOS));
 
 // SVG en couleurs : un remplissage à demi transparent, et un trait sans remplissage qui en prend

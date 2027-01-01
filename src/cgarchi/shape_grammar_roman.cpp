@@ -376,6 +376,28 @@ void DoCrown (const TerminalCall &call, PieceOutput &out)
 	out.Piece (*mesh, RomanPiece {std::move (matters), std::move (uv)});
 }
 
+// Image des faces laterales de `mesh`, prisme d'axe X rendu par PrismMesh, deroulee le long de la section : U = x, V la
+// longueur parcourue depuis le premier sommet. PrismMesh rend les n sommets de la section, sens direct, puis ceux de l'autre
+// about ; 2 (n - 2) triangles d'abouts, puis deux par arete.
+void UnrollSides (const Mesh &mesh, romanesque::UvMap &uv)
+{
+	const unsigned n = mesh.GetNVertices () / 2;
+	std::size_t face = 2 * (static_cast<std::size_t> (n) - 2);
+	double run = 0.0;
+	for (unsigned i = 0; i < n; ++i)
+	{
+		float a[3], b[3];
+		mesh.GetVertex (i, a);
+		mesh.GetVertex ((i + 1) % n, b);
+		const double dy = static_cast<double> (b[1]) - a[1], dz = static_cast<double> (b[2]) - a[2], length = std::max (std::hypot (dy, dz), 1e-12);
+		// La normale sortante (0, dz, -dy) croisee avec le sens du parcours donne +X : jamais de miroir.
+		uv.surfaces.emplace_back (romanesque::AffineUv {{a[0], a[1], a[2]}, {a[0], run}, {1.0, 0.0, 0.0}, {0.0, dy / length, dz / length}});
+		for (int k = 0; k < 2; ++k)
+			uv.ofFace.at (face++) = static_cast<unsigned> (uv.surfaces.size () - 1);
+		run += length;
+	}
+}
+
 void DoPrism (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -386,7 +408,10 @@ void DoPrism (const TerminalCall &call, PieceOutput &out)
 	const Matter matter = MatterArgument (call, 0);
 	const std::unique_ptr<Mesh> mesh =
 	    Geometry (call, [&] { return classical::detail::PrismMesh (section, classical::detail::Extrusion::AlongX, x0, x1); });
-	Uniform (out, *mesh, matter, romanesque::PlanarUv (*mesh, PrismNormals (section, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0})));
+	romanesque::UvMap uv = romanesque::PlanarUv (*mesh, PrismNormals (section, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}));
+	if (Given (call, "deroule") && Count (call, "deroule", 0, 1) == 1)
+		UnrollSides (*mesh, uv);
+	Uniform (out, *mesh, matter, std::move (uv));
 }
 
 // Surfaces planes de `uv` changees en faces de bois de fil `grain`, pour une piece dont la section, au
@@ -847,13 +872,14 @@ std::vector<Point2> DirectSection (const TerminalCall &call, const char *key)
 
 // Solide de coupes successives, de meme nombre de sommets : `rings[j][i]`, bouts triangules. Le sens des
 // faces est retabli par le signe du volume. Faces : premier bout, dernier bout, puis, coupe par coupe, deux
-// triangles par arete. `turned (j, i)` : diagonale du sommet i + 1 de la coupe j au sommet i de la suivante,
-// au lieu de i a i + 1.
+// triangles par arete. Si `strip` est donne, `stripFaces` remplace ceux de la coupe `strip` a la suivante : rangs des
+// sommets dans ces deux coupes mises bout a bout, dans le sens des autres faces.
 struct Loft
 {
 	std::vector<std::vector<Point3>>     rings;
 	std::vector<std::array<unsigned, 3>> first, last;   // triangles des bouts, dans l'ordre des sommets de la coupe
-	std::function<bool (std::size_t, std::size_t)> turned = [] (std::size_t, std::size_t) { return false; };
+	std::optional<unsigned>              strip;
+	std::vector<std::array<unsigned, 3>> stripFaces;
 };
 
 std::unique_ptr<Mesh> LoftMesh (const Loft &loft)
@@ -869,14 +895,18 @@ std::unique_ptr<Mesh> LoftMesh (const Loft &loft)
 	for (const std::array<unsigned, 3> &t : loft.last)
 		triangles.push_back ({end + t[0], end + t[1], end + t[2]});
 	for (unsigned j = 0; j + 1 < levels; ++j)
-		for (unsigned i = 0; i < n; ++i)
-		{
-			const unsigned a = j * n + i, b = j * n + (i + 1) % n;
-			if (loft.turned (j, i))
-				triangles.insert (triangles.end (), {{a, b, a + n}, {b, b + n, a + n}});
-			else
+	{
+		const unsigned base = j * n;
+		if (loft.strip == j)
+			for (const std::array<unsigned, 3> &t : loft.stripFaces)
+				triangles.push_back ({base + t[0], base + t[1], base + t[2]});
+		else
+			for (unsigned i = 0; i < n; ++i)
+			{
+				const unsigned a = base + i, b = base + (i + 1) % n;
 				triangles.insert (triangles.end (), {{a, b, b + n}, {a, b + n, a + n}});
-		}
+			}
+	}
 	double volume = 0.0;
 	const Point3 &o = positions[0];
 	for (const std::array<unsigned, 3> &t : triangles)
@@ -1201,7 +1231,7 @@ void DoTurned (const TerminalCall &call, PieceOutput &out)
 	Uniform (out, *mesh, matter, std::move (uv));
 }
 
-// Chapiteau : coupes circulaires de l'astragale, puis corbeille reglee du dernier cercle a un carre, puis de.
+// Chapiteau : coupes circulaires de l'astragale, puis corbeille developpable du dernier cercle a un carre, puis de.
 void DoCapital (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -1239,7 +1269,7 @@ void DoCapital (const TerminalCall &call, PieceOutput &out)
 	for (const Point2 &p : astragal)
 		ring (p[1], [&] (double) { return p[0]; });
 	loft.first = fan ();
-	const std::size_t bell = loft.rings.size () - 1;
+	loft.strip = static_cast<unsigned> (loft.rings.size () - 1);
 	const auto square = [&] (double angle) { return half / std::max (std::fabs (std::cos (angle)), std::fabs (std::sin (angle))); };
 	ring (die, square);
 	ring (head, square);
@@ -1256,8 +1286,18 @@ void DoCapital (const TerminalCall &call, PieceOutput &out)
 		}
 	loft.last.push_back ({0, side, 2 * side});
 	loft.last.push_back ({0, 2 * side, 3 * side});
-	// Diagonales de la corbeille vers l'angle du carre le plus proche : elle garde les symetries du carre.
-	loft.turned = [=] (std::size_t level, std::size_t i) { return level == bell && i % side >= corner; };
+	// Corbeille developpable, donc sans pli : par cote du carre, un triangle plan de sommet le milieu de l'arc ; par
+	// angle, un secteur de cone de sommet cet angle. Elle garde les symetries du carre.
+	for (unsigned middle = 0; middle < count; middle += side)
+	{
+		const unsigned next = (middle + side) % count, onSquare = count + middle, angle = onSquare + corner;
+		for (unsigned i = 0; i < corner; ++i)
+			loft.stripFaces.push_back ({middle, onSquare + i + 1, onSquare + i});
+		for (unsigned i = 0; i < side; ++i)
+			loft.stripFaces.push_back ({middle + i, (middle + i + 1) % count, angle});
+		for (unsigned i = corner; i < side; ++i)
+			loft.stripFaces.push_back ({next, count + (middle + i + 1) % count, onSquare + i});
+	}
 	uv.ofFace.assign (loft.first.size (), 0u);
 	uv.ofFace.insert (uv.ofFace.end (), loft.last.size (), 1u);
 	std::vector<Point2> profile = astragal;
@@ -1510,7 +1550,7 @@ LibraryDeclaration RomanLibrary ()
 	                                  Key ("segments", "1")},
 	                                 DoCrown));
 	TerminalDeclaration prism =
-	    Terminal ("prisme", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("debut", "m"), Key ("fin", "m")}, DoPrism);
+	    Terminal ("prisme", {Key ("section", "m", true, ArgumentForm::Polygon), Key ("debut", "m"), Key ("fin", "m"), Key ("deroule", "1", false)}, DoPrism);
 	prism.positional = {PositionalParameter (Genre::Str)};
 	l.terminals.push_back (std::move (prism));
 	l.terminals.push_back (Terminal ("bois",
@@ -1616,6 +1656,13 @@ std::shared_ptr<const GrammarTree> RomanesqueBasilicaGrammar ()
 {
 	static const std::shared_ptr<const GrammarTree> grammar =
 	    LoadRomanGrammar (RomanesqueBasilicaGrammarText (), "embedded:grammar_romanesque_basilica.grammar");
+	return grammar;
+}
+
+std::shared_ptr<const GrammarTree> RomanesqueVaultedGrammar ()
+{
+	static const std::shared_ptr<const GrammarTree> grammar =
+	    LoadRomanGrammar (RomanesqueVaultedGrammarText (), "embedded:grammar_romanesque_vaulted.grammar");
 	return grammar;
 }
 

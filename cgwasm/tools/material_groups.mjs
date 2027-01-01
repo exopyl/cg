@@ -62,9 +62,10 @@ export function materialGroupFailures(label, plain, creased, names) {
 
 export const CHURCH = "Romanesque Church";
 export const BASILICA = "Romanesque Basilica";
+export const VAULTED = "Romanesque Vaulted Church";
 
-// Matières dans l'ordre de première rencontre : le mur de nef de la basilique donne d'abord son
-// parement sous l'appentis ; puis viennent la charpente, les vantaux, les vitrages et les cloches, s'ils y sont.
+// Matières dans l'ordre de première rencontre : le mur de nef de la basilique et celui de
+// l'église voûtée donnent d'abord l'enduit de leur parement vers le bas-côté ; puis viennent la charpente, les vantaux, les vitrages et les cloches, s'ils y sont.
 export function romanMatters(name, { framing = true, doors = false, glazing = false, bells = false } = {}) {
   const walls = name === CHURCH ? ["moellon", "enduit"] : ["enduit", "moellon"];
   return [...new Set(["dallage", "pierre_taillee", ...walls, "tuile", ...(framing ? ["bois"] : []), ...(doors ? ["bois", "fer"] : []),
@@ -82,12 +83,13 @@ export const ROMAN_MATTERS = {
   [CHURCH]: romanMatters(CHURCH, { doors: true, glazing: true, bells: true }),
   [BASILICA]: romanMatters(BASILICA),
   [GOTHIC_CHURCH]: gothicMatters(),
+  [VAULTED]: romanMatters(VAULTED, { framing: false, doors: true, glazing: true }),
 };
 
 // Matières sans image : une couleur unie, même dans un modèle texturé.
 const PLAIN_MATTERS = ["verre", "fer", "bronze", "ardoise"];
 
-// Église et basilique : le groupe `dallage` contient exactement les triangles qui ne dépassent
+// Édifices romans : le groupe `dallage` contient exactement les triangles qui ne dépassent
 // pas le sol (z = 0) ; ceux de `tuile` et de `bois` sont au-dessus de 3 m, hors du bois des vantaux, à moins
 // d'un mètre des ferrures dont la plus basse est à 0,2 m du sol.
 export function romanMatterFailures(label, creased) {
@@ -116,7 +118,7 @@ export function romanMatterFailures(label, creased) {
   return failures;
 }
 
-// Église et basilique, `Materials` = `Textured` : un couple d'UV fini par sommet et un
+// Édifices romans, `Materials` = `Textured` : un couple d'UV fini par sommet et un
 // PNG par matériau, ou sa couleur pour une matière sans image. Sinon : ni UV ni image.
 export function romanTextureFailures(label, creased, textured) {
   const { uvs, nv, materials } = creased, failures = [];
@@ -266,6 +268,9 @@ function selfTest() {
     ["matières de l'église gothique vitrée, sans charpente", gothicMatters({ glazing: true, framing: false }).slice(3).join() === "ardoise,enduit,verre,fer" ? [] : ["ordre"], 0],
     ["matières de l'église", ROMAN_MATTERS[CHURCH].slice(5).join() === "bois,fer,verre,bronze" ? [] : ["ordre"], 0],
     ["matières de la basilique, vitrages seuls, sans charpente", romanMatters(BASILICA, { framing: false, glazing: true }).slice(5).join() === "verre,fer" ? [] : ["ordre"], 0],
+    ["matières de l'église voûtée", ROMAN_MATTERS[VAULTED].join() === "dallage,pierre_taillee,enduit,moellon,tuile,bois,fer,verre" ? [] : ["ordre"], 0],
+    ["matières de l'église voûtée, avec tour", romanMatters(VAULTED, { framing: false, doors: true, glazing: true, bells: true }).join() === "dallage,pierre_taillee,enduit,moellon,tuile,bois,fer,verre,bronze" ? [] : ["ordre"], 0],
+    ["matières de l'église voûtée, sans finitions", romanMatters(VAULTED, { framing: false }).join() === "dallage,pierre_taillee,enduit,moellon,tuile" ? [] : ["ordre"], 0],
     ["église texturée", romanTextureFailures("", textured, true), 0],
     ["église texturée, verre uni", romanTextureFailures("", { ...textured, materials: [image, { ...image, name: "verre", kind: "color" }] }, true), 0],
     ["église texturée, verre avec image", romanTextureFailures("", { ...textured, materials: [{ ...image, name: "verre" }] }, true), 1],

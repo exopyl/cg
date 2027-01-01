@@ -173,6 +173,24 @@ add_custom_command(
     VERBATIM)
 target_sources(cgarchi PRIVATE "${CGARCHI_ROMANESQUE_BASILICA_GRAMMAR_CPP}")
 
+# Grammaire de l'eglise romane a trois nefs voutees en langage .grammar
+# (romanesque-vaulted/v2, shape_grammar_roman.h), embarquee de meme.
+set(CGARCHI_ROMANESQUE_VAULTED_GRAMMAR     "${PROJECT_SOURCE_DIR}/data/grammar_romanesque_vaulted.grammar")
+set(CGARCHI_ROMANESQUE_VAULTED_GRAMMAR_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/shape_grammar_romanesque_vaulted_data.cpp")
+add_custom_command(
+    OUTPUT  "${CGARCHI_ROMANESQUE_VAULTED_GRAMMAR_CPP}"
+    COMMAND ${CMAKE_COMMAND}
+            -DINPUT=${CGARCHI_ROMANESQUE_VAULTED_GRAMMAR}
+            -DOUTPUT=${CGARCHI_ROMANESQUE_VAULTED_GRAMMAR_CPP}
+            -DNAMESPACE=cgarchi::shape_grammar
+            -DFUNCTION=RomanesqueVaultedGrammarText
+            -DHEADER=cgarchi/shape_grammar_roman.h
+            -P "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    DEPENDS "${CGARCHI_ROMANESQUE_VAULTED_GRAMMAR}" "${PROJECT_SOURCE_DIR}/embed_file.cmake"
+    COMMENT "Embedding data/grammar_romanesque_vaulted.grammar"
+    VERBATIM)
+target_sources(cgarchi PRIVATE "${CGARCHI_ROMANESQUE_VAULTED_GRAMMAR_CPP}")
+
 # Grammaire de l'eglise gothique en langage .grammar
 # (gothic-church/v2, shape_grammar_gothic.h), embarquee de meme.
 set(CGARCHI_GOTHIC_CHURCH_GRAMMAR     "${PROJECT_SOURCE_DIR}/data/grammar_gothic_church.grammar")

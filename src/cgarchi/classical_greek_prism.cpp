@@ -72,6 +72,64 @@ bool SimplePolygon (const std::vector<std::array<double, 2>> &polygon)
 	return polygon.size () >= 3 && IsSimple (points) && TwiceSignedArea (points) != 0.0;
 }
 
+// Moindre hauteur du triangle (a, b, c), negative s'il est de sens inverse.
+double LeastAltitude (const std::array<double, 2> &a, const std::array<double, 2> &b, const std::array<double, 2> &c)
+{
+	const double longest = std::max ({std::hypot (b[0] - a[0], b[1] - a[1]), std::hypot (c[0] - b[0], c[1] - b[1]), std::hypot (a[0] - c[0], a[1] - c[1])});
+	return longest > 0.0 ? Cross (a, b, c) / longest : 0.0;
+}
+
+// Triangles degeneres d'une decoupe d'oreilles, ou des sommets non voisins sont alignes : la diagonale d'un triangle de
+// hauteur kThin ou moins bascule avec le voisin qui laisse la plus grande hauteur. Une decoupe sans tel triangle est
+// rendue telle quelle ; le nombre de triangles ne change jamais. Chaque bascule augmente la moindre hauteur de la paire :
+// la suite est finie.
+void FlipThinTriangles (const std::vector<std::array<double, 2>> &polygon, std::vector<std::array<unsigned, 3>> &triangles)
+{
+	constexpr double kThin = 1e-5;
+	// Hauteurs du maillage rendu, donc des coordonnees simple precision.
+	std::vector<std::array<double, 2>> p;
+	p.reserve (polygon.size ());
+	for (const std::array<double, 2> &q : polygon)
+		p.push_back ({static_cast<float> (q[0]), static_cast<float> (q[1])});
+	const auto altitude = [&p] (const std::array<unsigned, 3> &t) { return LeastAltitude (p[t[0]], p[t[1]], p[t[2]]); };
+	for (bool flipped = true; flipped;)
+	{
+		flipped = false;
+		for (std::size_t i = 0; i < triangles.size () && !flipped; ++i)
+		{
+			const double thin = altitude (triangles[i]);
+			if (thin > kThin)
+				continue;
+			double best = thin;
+			std::size_t neighbour = 0;
+			std::array<unsigned, 3> first {}, second {};
+			for (std::size_t j = 0; j < triangles.size (); ++j)
+				for (std::size_t k = 0; k < 3 && j != i; ++k)
+					for (std::size_t l = 0; l < 3; ++l)
+					{
+						const unsigned a = triangles[i][k], b = triangles[i][(k + 1) % 3], c = triangles[i][(k + 2) % 3], d = triangles[j][(l + 2) % 3];
+						if (triangles[j][l] != b || triangles[j][(l + 1) % 3] != a)
+							continue;
+						const std::array<unsigned, 3> t = {a, d, c}, u = {d, b, c};
+						const double least = std::min (altitude (t), altitude (u));
+						if (least > best && altitude (triangles[j]) >= thin)
+						{
+							best = least;
+							neighbour = j;
+							first = t;
+							second = u;
+						}
+					}
+			if (best > thin)
+			{
+				triangles[i] = first;
+				triangles[neighbour] = second;
+				flipped = true;
+			}
+		}
+	}
+}
+
 } // namespace
 
 std::unique_ptr<Mesh> PrismMesh (const std::vector<std::array<double, 2>> &outline, Extrusion axis, double w0, double w1)
@@ -86,9 +144,10 @@ std::unique_ptr<Mesh> PrismMesh (const std::vector<std::array<double, 2>> &outli
 	if (area < 0.0)
 		std::reverse (polygon.begin (), polygon.end ());
 	const std::size_t n = polygon.size ();
-	const std::vector<std::array<unsigned, 3>> caps = EarClip (polygon);
+	std::vector<std::array<unsigned, 3>> caps = EarClip (polygon);
 	if (n < 3 || !SimplePolygon (polygon) || caps.size () != n - 2)
 		throw std::logic_error ("Prisme : profil non simple");
+	FlipThinTriangles (polygon, caps);
 
 	std::vector<float> vertices;
 	vertices.reserve (6 * n);

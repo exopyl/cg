@@ -398,7 +398,7 @@ générique et n'a pas été réécrit, seulement déplacé.
 | `js/viewer.js` | o3dv, capture du mesh three.js, remplacement de géométrie **en place** |
 | `js/panel.js` | panneau piloté par `getParams`/`setParam` |
 | `js/exporters.js` | OBJ / GLB / STL |
-| `js/print_export.js` | export pour impression 3D des pages église et basilique, relief des tuiles et des pierres, STL, GLB ou 3MF (binding `exportPrint`) ; fonctions pures contrôlées par `cgwasm/tools/check_print_page.mjs` |
+| `js/print_export.js` | export pour impression 3D des pages église, basilique et église voûtée, relief des tuiles et des pierres, STL, GLB ou 3MF (binding `exportPrint`) ; fonctions pures contrôlées par `cgwasm/tools/check_print_page.mjs` |
 | `js/shell.js` | injecte le chrome du panneau, possède la forme courante, coalescing rAF |
 | `js/pages/*.js` | ~40 lignes par page : ses seuls contrôles propres |
 
@@ -430,19 +430,21 @@ congés du fût et les cannelures et +25 747 pour la colonnade, données compris
 `meshDataCreased`, qui rend `groups` et `materials` comme `graphMeshData`, vides pour une forme sans matériau ; la page en
 tire sa légende (`js/legend.js`, commun aux pages `church`, `temple` et `tholos`), et son sélecteur de couleur ne sert qu'à
 `Materials` = `No`. `Greek Temple` et `Tholos` rendent leurs matières de même, au réglage `Materials` = `Yes`, qui n'est pas
-leur défaut : leurs pages l'appliquent à l'ouverture (`INITIAL`). Église et basilique s'ouvrent sur `Materials` = `Textured` :
+leur défaut : leurs pages l'appliquent à l'ouverture (`INITIAL`). Les pages romanes s'ouvrent sur `Materials` = `Textured` :
 `uvs` et matériaux de genre `image`, dont `js/viewer.js` décode le PNG et montre la teinte moyenne en attendant. Depuis le 2026-12-28, la catégorie contient aussi
 `Romanesque Basilica` (`parameterized_romanesque_basilica.h`, grammaire `romanesque-basilica/v2` ;
-`src/cgarchi/docs/romanesque_basilica_implementation.md`), servie par `basilica.html`.
+`src/cgarchi/docs/romanesque_basilica_implementation.md`), servie par `basilica.html`, et depuis le 2026-12-31
+`Romanesque Vaulted Church` (`parameterized_romanesque_vaulted.h`, grammaire `romanesque-vaulted/v2` ;
+`src/cgarchi/docs/romanesque_vaulted_implementation.md`), servie par `vaulted.html`, qui pose des intertitres entre ses 37 réglages.
 
 `"gothic"` contient depuis le 2026-12-31 `Gothic Church` (`parameterized_gothic_church.h`, grammaire `gothic-church/v2` ;
 `src/cgarchi/docs/gothic_church_plan.md`), servie par `church_gothic.html`. Ses libellés français, ses deux modèles et les
 motifs accentués sont dans `js/gothic_church.js`, contrôlés contre le module par `cgwasm/tools/check_gothic_church_page.mjs`.
 Son groupe d'impression n'a pas de relief ; `exportPrint` rend ses écarts dans `notes`, que la page affiche.
 
-Pages servies par `index.html` : **quinze** générateurs — formes paramétriques, fenêtre gothique,
-rosace gothique (`rose.html`, partage de la catégorie `"gothic"` : `js/gothic_catalog.js`), cinq ordres, temple grec (`temple.html`), tholos (`tholos.html`), église romane (`church.html`), basilique romane (`basilica.html`), église gothique (`church_gothic.html`), micro architecture, image to puzzle, blocs pixelisés, extrusion SVG, texte 3D, et le
-graphe nodal (seul à charger son module dans un Web Worker). Treize partagent `js/shell.js` ;
+Pages servies par `index.html` : **seize** générateurs — formes paramétriques, fenêtre gothique,
+rosace gothique (`rose.html`, partage de la catégorie `"gothic"` : `js/gothic_catalog.js`), cinq ordres, temple grec (`temple.html`), tholos (`tholos.html`), église romane (`church.html`), basilique romane (`basilica.html`), église romane voûtée (`vaulted.html`), église gothique (`church_gothic.html`), micro architecture, image to puzzle, blocs pixelisés, extrusion SVG, texte 3D, et le
+graphe nodal (seul à charger son module dans un Web Worker). Quatorze partagent `js/shell.js` ;
 l'extrusion SVG est un gabarit (`js/template.js`).
 
 ### 15.4 Deep-link
@@ -455,6 +457,7 @@ Les query strings de capture automatisée sont conservées : `?shape=Torus` sur 
 `?Belfry=1&Bays=5&Materials=1` sur `church.html` (de même),
 `?Bays=7&Nave%20width=10&Materials=1` sur `basilica.html` (de même),
 `?modele=elance&Bays=5&Glazing=0` sur `church_gothic.html` (`modele` : `courant` ou `elance`, appliqué avant les paramètres),
+`?Bays=7&Vault%20pointedness=0.5&Materials=1` sur `vaulted.html` (de même),
 `?shape=Classical%20Column&Order=3` sur `orders.html` (un paramètre ENUM se donne par son indice :
 `Order` 0 à 4 = toscan, dorique, ionique, corinthien, composite). Les paramètres sont
 maintenant appliqués **avant** le premier rendu (`setShape(..., {deepLink:true})`), au lieu de

@@ -78,6 +78,7 @@
 #include <cgarchi/parameterized_gothic_church.h>        // ParameterizedGothicChurch (shapeError, regenerate)
 #include <cgarchi/parameterized_romanesque_basilica.h> // ParameterizedRomanesqueBasilica (shapeError)
 #include <cgarchi/parameterized_romanesque_church.h>   // ParameterizedRomanesqueChurch (shapeError)
+#include <cgarchi/parameterized_romanesque_vaulted.h>  // ParameterizedRomanesqueVaulted (shapeError)
 #include <cgarchi/romanesque_materials.h>               // FlattenTexturedMatters (exportObj)
 #include <cgarchi/romanesque_print.h>                   // RomanesquePrintable, BuildPrintFile (exportPrint)
 #include <cgarchi/shape_grammar_core_language.h>        // GrammarError, CategoryId (exportPrint)
@@ -331,7 +332,7 @@ std::string shapeWarnings(int id)
 
 // Message d'echec de la derniere generation de la forme `id` ("" si elle a reussi,
 // ou si la forme ne rend pas d'erreur) : Classical Column, Classical Colonnade,
-// Greek Temple, Tholos, Romanesque Church, Romanesque Basilica, Gothic Church, Gothic Rose Window et Gothic Rose Zones capturent l'echec de
+// Greek Temple, Tholos, Romanesque Church, Romanesque Basilica, Romanesque Vaulted Church, Gothic Church, Gothic Rose Window et Gothic Rose Zones capturent l'echec de
 // construction et rendent un maillage vide ; ce message en nomme la cause (combinaison
 // absente des donnees de la source, bloc en lacune, refus de la grammaire de la
 // tholos, d'une eglise ou de la basilique, combinaison hors du domaine faisable de la rose).
@@ -352,6 +353,8 @@ std::string shapeError(int id)
         return basilica->LastError();
     if (const auto* gothic = dynamic_cast<const cgarchi::ParameterizedGothicChurch*>(obj))
         return gothic->LastError();
+    if (const auto* vaulted = dynamic_cast<const cgarchi::ParameterizedRomanesqueVaulted*>(obj))
+        return vaulted->LastError();
     if (const auto* rose = dynamic_cast<const cgarchi::ParameterizedGothicRoseBase*>(obj))
         return rose->LastError();
     return std::string();

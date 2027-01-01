@@ -269,12 +269,17 @@ inline std::vector<Opening> OpeningsOf (const Model &m)
 {
 	std::vector<Opening> openings;
 	const ApseRoof roof (m);
-	// Le dehors est du cote oppose a l'axe de l'edifice ; pour les murs de la tour, a celui de son toit.
-	double tower = 0.0;
+	// Le dehors est du cote oppose a l'axe de l'edifice ; pour les murs de la tour, a celui de son toit, ou de son cone, la piece
+	// tournee la plus haute de toutes.
+	double tower = 0.0, summit = -1e9;
 	for (const Piece &piece : m.pieces)
-		if (piece.terminal == "roman.pyramide")
-			for (const V3 &p : piece.v)
-				tower += p[0] / static_cast<double> (piece.v.size ());
+	{
+		const Bounds b = BoundsOf (piece);
+		const bool spire = piece.terminal == "roman.pyramide" || (piece.terminal == "roman.tournee" && b.hi[2] > summit);
+		summit = std::max (summit, b.hi[2]);
+		if (spire)
+			tower = (b.lo[0] + b.hi[0]) / 2.0;
+	}
 	std::size_t first = 0;
 	for (const Piece &piece : m.pieces)
 	{
@@ -699,6 +704,56 @@ Model WithMoved (Model m, const std::string &terminal, Move move)
 inline std::size_t DecorCount (const std::vector<Piece> &pieces, const std::string &terminal)
 {
 	return static_cast<std::size_t> (std::count_if (pieces.begin (), pieces.end (), [&] (const Piece &p) { return p.terminal == terminal; }));
+}
+
+// Corbeille d'un chapiteau, entre l'astragale et le de : ses faces, le plus grand angle entre deux voisines, en degres, et ses
+// aretes rentrantes.
+struct BellFolds
+{
+	std::size_t faces = 0, reentrant = 0;
+	double      worst = 0.0;
+};
+
+inline BellFolds BellFoldsOf (const Piece &capital)
+{
+	const auto level = [] (const V3 &v) { return std::lround (1e5 * v[2]); };
+	std::set<long> levels;
+	for (const V3 &v : capital.v)
+		levels.insert (level (v));
+	BellFolds folds;
+	if (levels.size () < 3)
+		return folds;
+	const long die = *std::next (levels.rbegin ()), foot = *std::next (levels.rbegin (), 2);
+	struct Side
+	{
+		V3 normal, middle;
+	};
+	std::map<std::pair<unsigned, unsigned>, Side> sides;
+	for (const Tri &t : capital.f)
+	{
+		const V3 &a = capital.v[t[0]], &b = capital.v[t[1]], &c = capital.v[t[2]];
+		if (std::min ({level (a), level (b), level (c)}) != foot || std::max ({level (a), level (b), level (c)}) != die)
+			continue;
+		++folds.faces;
+		Side side {Cross (Sub (b, a), Sub (c, a)), {}};
+		const double l = Length (side.normal);
+		for (std::size_t k = 0; k < 3; ++k)
+		{
+			side.normal[k] /= l;
+			side.middle[k] = (a[k] + b[k] + c[k]) / 3.0;
+		}
+		for (std::size_t k = 0; k < 3; ++k)
+			sides[{t[k], t[(k + 1) % 3]}] = side;
+	}
+	for (const auto &[edge, side] : sides)
+	{
+		const auto other = sides.find ({edge.second, edge.first});
+		if (edge.first > edge.second || other == sides.end ())
+			continue;
+		folds.worst = std::max (folds.worst, std::acos (std::clamp (Dot (side.normal, other->second.normal), -1.0, 1.0)) * 180.0 / 3.14159265358979323846);
+		folds.reentrant += Dot (side.normal, Sub (other->second.middle, side.middle)) > 1e-6 ? 1 : 0;
+	}
+	return folds;
 }
 
 } // namespace romanesque_checks

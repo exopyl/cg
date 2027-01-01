@@ -163,6 +163,8 @@ button:disabled { opacity: .5; cursor: default; }
 /* ---- widgets de paramètres ---- */
 .param { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
 .param:last-child { margin-bottom: 2px; }
+/* Intertitre entre deux groupes de reglages. */
+#params > .lbl { margin: 6px 0 8px; }
 /* Reglage qu'un resultat rend inoperant (template.js, `disableWhen`) : grise et
    inerte, mais TOUJOURS VISIBLE -- le masquer laisserait croire qu'il n'existe
    pas. Sa raison est dans l'infobulle du libelle. */

@@ -25,6 +25,7 @@
 
 #include <cgarchi/parameterized_romanesque_basilica.h>
 #include <cgarchi/parameterized_romanesque_church.h>
+#include <cgarchi/parameterized_romanesque_vaulted.h>
 #include <cgarchi/romanesque_print.h>
 #include <cgarchi/shape_grammar_core_language.h>
 #include <cgarchi/shape_grammar_roman.h>
@@ -41,6 +42,7 @@ using cgarchi::PrintFormat;
 using cgarchi::PrintOptions;
 using Church = cgarchi::ParameterizedRomanesqueChurch;
 using Basilica = cgarchi::ParameterizedRomanesqueBasilica;
+using Vaulted = cgarchi::ParameterizedRomanesqueVaulted;
 
 namespace
 {
@@ -195,6 +197,7 @@ void RefusesWithoutTouchingTheShape (float tooWideApse)
 
 TEST (TEST_cgarchi_romanesque_print, the_church_is_exported_and_left_alone) { ExportsWithoutTouchingTheShape<Church> (); }
 TEST (TEST_cgarchi_romanesque_print, the_basilica_is_exported_and_left_alone) { ExportsWithoutTouchingTheShape<Basilica> (); }
+TEST (TEST_cgarchi_romanesque_print, the_vaulted_church_is_exported_and_left_alone) { ExportsWithoutTouchingTheShape<Vaulted> (); }
 
 // Les pierres s'ajoutent aux tuiles ou s'en passent ; la forme n'est pas touchee.
 TEST (TEST_cgarchi_romanesque_print, stones_are_exported_with_or_without_tiles)
@@ -233,10 +236,9 @@ using Labels = std::vector<std::string>;
 
 // Le 3MF de `shape` : meme piece que le STL, une matiere par couleur, un objet par matiere principale.
 template <class Shape>
-void ExportsItsMatters (const Labels &objects, const Labels &painted)
+void ExportsItsMatters (const Labels &objects, const Labels &painted, typename Shape::Settings settings = {})
 {
 	Shape shape;
-	auto settings = shape.GetSettings ();
 	settings.materials = 2;   // textures : les couleurs unies les remplacent
 	shape.SetSettings (settings);
 	shape.Regenerate ();
@@ -267,13 +269,15 @@ void ExportsItsMatters (const Labels &objects, const Labels &painted)
 	EXPECT_EQ (inObjects, stl.triangles);
 
 #ifdef CG_HAS_LIB3MF
+	// Un fichier par test : ctest les lance ensemble, dans le meme repertoire.
+	const std::string path = std::string ("tu_print_") + testing::UnitTest::GetInstance ()->current_test_info ()->name () + ".3mf";
 	{
-		std::ofstream out ("tu_print.3mf", std::ios::binary);
+		std::ofstream out (path, std::ios::binary);
 		out.write (file.bytes.data (), static_cast<std::streamsize> (file.bytes.size ()));
 	}
 	VMeshes read;
-	ASSERT_TRUE (VMeshesIO::load (read, "tu_print.3mf"));
-	std::remove ("tu_print.3mf");
+	ASSERT_TRUE (VMeshesIO::load (read, path.c_str ()));
+	std::remove (path.c_str ());
 	ASSERT_EQ (read.GetMeshes ().size (), objects.size ());
 	std::size_t i = 0;
 	std::array<double, 3> lo {1e30, 1e30, 1e30}, hi {-1e30, -1e30, -1e30};
@@ -305,6 +309,29 @@ TEST (TEST_cgarchi_romanesque_print, the_church_3mf_has_an_object_per_matter)
 TEST (TEST_cgarchi_romanesque_print, the_basilica_3mf_has_an_object_per_matter)
 {
 	ExportsItsMatters<Basilica> ({"Dallage", "Moellon", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e"}, {"Enduit"});
+}
+
+TEST (TEST_cgarchi_romanesque_print, the_vaulted_church_3mf_has_an_object_per_matter)
+{
+	ExportsItsMatters<Vaulted> ({"Dallage", "Moellon", "Enduit", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e", "Verre", "Fer"}, {});
+}
+
+TEST (TEST_cgarchi_romanesque_print, the_vaulted_church_with_a_tower_is_closed_and_has_its_bronze)
+{
+	for (const int spire : {0, 1})
+	{
+		Vaulted::Settings s;
+		s.bays = 2;
+		s.belfry = 1;
+		s.spire = spire;
+		ExportsItsMatters<Vaulted> ({"Dallage", "Moellon", "Enduit", "Bois", "Tuile", "Pierre taill\xC3\xA9" "e", "Verre", "Fer", "Bronze"}, {}, s);
+		Vaulted shape;
+		shape.SetSettings (s);
+		shape.Regenerate ();
+		PrintOptions o;
+		o.stones = true;
+		EXPECT_EQ (ReadStl (BuildPrintFile (shape, PrintFormat::Stl, o, "piece").bytes).openEdges, 0u);
+	}
 }
 
 // Sans matieres : un seul objet, et la meme piece que le STL.
@@ -383,6 +410,7 @@ TEST (TEST_cgarchi_romanesque_print, the_main_matter_of_a_piece)
 
 TEST (TEST_cgarchi_romanesque_print, the_church_refuses_and_is_left_alone) { RefusesWithoutTouchingTheShape<Church> (5.9f); }
 TEST (TEST_cgarchi_romanesque_print, the_basilica_refuses_and_is_left_alone) { RefusesWithoutTouchingTheShape<Basilica> (9.0f); }
+TEST (TEST_cgarchi_romanesque_print, the_vaulted_church_refuses_and_is_left_alone) { RefusesWithoutTouchingTheShape<Vaulted> (5.5f); }
 
 // Les reglages exportes sont ceux que Regenerate bornerait, sans que la forme soit bornee.
 TEST (TEST_cgarchi_romanesque_print, settings_are_clamped_in_the_export_only)

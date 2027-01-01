@@ -1,6 +1,6 @@
 # Relief des tuiles et des pierres romanes pour l'impression 3D
 
-L'église et la basilique romanes portent leurs tuiles et leurs pierres en image, sur des toits et des murs lisses : c'est ce
+L'église, la basilique et l'église voûtée romanes portent leurs tuiles et leurs pierres en image, sur des toits et des murs lisses : c'est ce
 qu'il faut à l'affichage, et rien ne s'en imprime. À l'export, et sur demande seulement, `AddTileRelief`
 (`src/cgarchi/romanesque_tile_relief.h`) donne à chaque pan la géométrie de ses tuiles canal, et `AddStoneRelief`
 (`src/cgarchi/romanesque_stone_relief.h`) à chaque mur celle de ses moellons. Ni les grammaires, ni
@@ -31,7 +31,7 @@ pièces de l'objet et leurs triangles.
 Une option hors de ses bornes, non finie, donnée deux fois ou sans effet est refusée (code 2), sans fichier ; une grammaire sans
 toit de tuiles, ou sans mur de pierre, aussi (code 1), comme le relief des pierres sur l'église gothique (« non posé sur les murs gothiques »).
 
-Dans `maker`, les pages `church.html` et `basilica.html` ont un groupe « Export pour impression 3D »
+Dans `maker`, les pages `church.html`, `basilica.html` et `vaulted.html` ont un groupe « Export pour impression 3D »
 (`maker/web/js/print_export.js`) : relief des tuiles, relief des pierres, tous deux cochés au départ, échelle, détail minimal, STL, GLB ou 3MF. Avec des pierres, le
 nom du fichier finit par `-pierres` ou `-tout`, et le compte rendu en donne le nombre, la saillie et les joints des moellons imprimés, avec un avertissement si la
 saillie est plus fine que le détail. Au-delà de D = 40 mm (PR-27), l'export est refusé tant que les pierres sont cochées. Le binding `exportPrint` de `cgwasm/wasm_api.cpp`
@@ -201,7 +201,7 @@ cloches à l'écart ; intérieur de la tour lisse ; décor avancé de la cote vo
 vide fermé de plus, sur quatre fenêtres au pas de 5 mm ; abside avec et sans fenêtres, dos des pierres hors de leur jour et aucune manquante, à 32, 96 et 512 segments ; échelles du 1/25 au 1/200 ; réglages extrêmes ; basilique.
 Table et images : `tools/make_romanesque_textures.py --check`, hors CI.
 
-`test/tu_cgarchi_romanesque_print.cpp` : export des deux formes avec et sans relief, STL fermé, dimensions, refus, forme inchangée.
+`test/tu_cgarchi_romanesque_print.cpp` : export des trois formes avec et sans relief, STL fermé, dimensions, refus, forme inchangée.
 `cgwasm/tools/print_export.mjs`, appelé par `check_module.mjs` : les mêmes par le binding, volume et normales du STL, matières et images du GLB, et les exports ordinaires inchangés ; les quatre reliefs, les cotes des pierres, le refus d'un relief inconnu ou booléen.
 `cgwasm/tools/check_print_page.mjs` : fonctions pures de la page, dont le rejet de la réponse d'un module d'une autre version.
 `test/faults/tu_cgarchi_romanesque_print_faults.cpp` : manque de mémoire à chaque grande allocation, avec les pierres aussi.
@@ -239,11 +239,11 @@ Pour les tuiles, 180 églises tirées au hasard : aucune coque ouverte ni morcea
 - Au-delà de D = 18 mm, les joints sont plus larges que ceux de l'image ; au 1/200 et à 0,2 mm, 40 mm, l'appareil est schématique.
 - La pierre taillée d'une seule pièce est lisse ; dans un GLB à textures, l'image y dessine des joints que la géométrie n'a pas.
 - Avec `materiaux=non` (`Materials` à `No`), les grammaires ne partagent pas les murs entre dehors et dedans. Reçoivent des pierres, à tort : dans la basilique,
-  la face des murs de nef tournée vers les bas-côtés, sous leurs toits ; dans les deux édifices, l'anneau du mur est que couvre l'abside.
+  la face des murs de nef tournée vers les bas-côtés, sous leurs toits ; dans tous les édifices, l'anneau du mur est que couvre l'abside.
   29 318 pierres à la basilique au lieu de 24 710. Le revers du clocher-mur, lui, reste lisse. Avec `oui` ou `textures`, rien de cela.
 - Un contrefort en saillie de moins de D est presque noyé dans les moellons voisins.
 - À 32 segments, le mur de l'abside et son couronnement n'ont pas les mêmes facettes : la saillie y varie de 15 mm.
 - Seules les tuiles et les pierres sont adaptées à l'impression. Vitrages de 10 mm, barlotières, pentures : 0,08 à 0,3 mm d'épaisseur au 1/100.
   `vitrages=non` et `vantaux=non` les retirent, dans `maker` `Glazing` à `No` et `Door leaves` à `None`.
-- Un pan non convexe ou percé est refusé. Aucun toit des deux grammaires n'en a.
+- Un pan non convexe ou percé est refusé. Aucun toit des trois grammaires n'en a.
 - La triangulation d'un bout de coque est écrite ici et dans `shape_grammar_roman.cpp`.

@@ -1025,6 +1025,33 @@ TEST (TEST_cgarchi_romanesque_stone_relief, holds_on_the_basilica)
 	EXPECT_GT (r.report.stones, 5000u);
 }
 
+TEST (TEST_cgarchi_romanesque_stone_relief, holds_on_the_vaulted_church)
+{
+	for (const char *finish : {"oui", "non"})
+	{
+		SCOPED_TRACE (std::string ("finitions : ") + finish);
+		Relief r;
+		sg::Derive (sg::Instantiate (sg::RomanesqueVaultedGrammar (), {{"travees", "2"}, {"segments", "64"}, {"corniche", finish}, {"encadrements", finish}, {"vitrages", finish},
+		                                                               {"vantaux", std::string (finish) == "oui" ? "ouverts" : "non"}}), r.before);
+		r.report = sg::AddStoneRelief (r.before, {}, r.after);
+		ExpectSound (r, 0.0041);   // abside de 3,3 m de rayon : 4,0 mm de fleche au 64e de tour
+		EXPECT_GT (r.report.stones, 5000u);
+	}
+}
+
+TEST (TEST_cgarchi_romanesque_stone_relief, holds_on_the_vaulted_church_with_a_tower)
+{
+	for (const char *spire : {"cone", "pavillon"})
+	{
+		SCOPED_TRACE (spire);
+		Relief r;
+		sg::Derive (sg::Instantiate (sg::RomanesqueVaultedGrammar (), {{"clocher", "tour"}, {"fleche", spire}, {"travees", "2"}, {"segments", "64"}}), r.before);
+		r.report = sg::AddStoneRelief (r.before, {}, r.after);
+		ExpectSound (r, 0.0041);
+		EXPECT_GT (r.report.stones, 10000u);
+	}
+}
+
 // Les pierres et les tuiles : les secondes d'abord, sans que les premieres les retouchent.
 TEST (TEST_cgarchi_romanesque_stone_relief, tiles_and_stones_add_up)
 {
