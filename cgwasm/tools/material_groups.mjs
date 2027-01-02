@@ -109,7 +109,9 @@ export function sanctuaryOf(name, params) {
     const nave = value("Bays") * value("Bay length") / 2, half = value("Apse diameter") / 2 + 0.05;
     return { west: nave + 0.05 - (steps - 1) * STEP_DEPTH, east: nave + 1.2 + half, half: half + 0.003 * (steps - 1), height: steps * 0.2 };
   }
-  const arch = (name === CHURCH ? value("Length") : value("Bays") * value("Bay length")) / 2, outside = arch + value("Wall thickness");
+  // Un transept pousse l'abside de sa largeur, d'un nu à l'autre, et du chœur.
+  const east = name === BASILICA && value("Transept") === 0 ? value("Nave width") + 2 * value("Wall thickness") + value("Choir length") : 0;
+  const arch = (name === CHURCH ? value("Length") : value("Bays") * value("Bay length")) / 2 + east, outside = arch + value("Wall thickness");
   const width = value("Apse diameter"), square = name === CHURCH && value("Sanctuary") === 0;
   return { west: Math.min(arch + 0.05, outside - 0.1 - (steps - 1) * STEP_DEPTH), east: outside + (square ? width : width / 2) + INTO_WALL,
     half: width / 2 + INTO_WALL, height: steps * STEP_HEIGHT };
@@ -297,6 +299,8 @@ function selfTest() {
     ["église, sanctuaire sans son sol", romanMatterFailures("", stack([0, 9], ["dallage", "tuile"]), { west: 0, east: 1, half: 1, height: 0.32 }), 1],
     ["emprise, sanctuaire carré", Object.values(sanctuaryOf(CHURCH, Object.entries({ Length: 14, "Wall thickness": 0.9, "Apse diameter": 4.5, "Sanctuary steps": 2, Sanctuary: 0 })
       .map(([id, value]) => ({ id, value })))).map((x) => x.toFixed(2)).join() === "7.05,12.46,2.31,0.32" ? [] : ["emprise"], 0],
+    ["emprise, basilique à transept", Object.values(sanctuaryOf(BASILICA, Object.entries({ Bays: 5, "Bay length": 5.2, "Nave width": 9, "Wall thickness": 0.9, "Apse diameter": 7, "Sanctuary steps": 2, Transept: 0, "Choir length": 6 })
+      .map(([id, value]) => ({ id, value })))).map((x) => x.toFixed(2)).join() === "29.85,34.26,3.56,0.32" ? [] : ["emprise"], 0],
     ["emprise, église de Provence", Object.values(sanctuaryOf(PROVENCE, Object.entries({ Bays: 3, "Bay length": 5.7, "Apse diameter": 4.7, "Sanctuary steps": 5 })
       .map(([id, value]) => ({ id, value })))).map((x) => x.toFixed(2)).join() === "7.32,12.15,2.41,1.00" ? [] : ["emprise"], 0],
     ["matières de l'église de Provence", ROMAN_MATTERS[PROVENCE].join() === "dallage,pierre_taillee,enduit,tuile,bois,fer" ? [] : ["ordre"], 0],

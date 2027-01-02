@@ -25,6 +25,7 @@ constexpr float kMinProjection = 0.01f;   // m, `saillieMin` de la grammaire
 constexpr float S::*kProjections[] = {&S::pilasterProjection, &S::impostProjection, &S::buttressProjection};
 
 constexpr float kMinSlope = 0.2f;         // de la grammaire
+constexpr float kMinTranseptApse = 1.5f;  // m, de la grammaire
 
 struct Choice
 {
@@ -49,6 +50,9 @@ const std::vector<EnumSetting> kEnums = {
 	{"Supports", "supports", &S::supports, kSupports},
 	{"Capital", "chapiteau", &S::capital, kCapitals},
 	{"Arcade frames", "cadres", &S::arcadeFrames, kYesNo},
+	{"Transept", "transept", &S::transept, kYesNo},
+	{"Transept windows", "fenetresBras", &S::transeptWindows, kYesNo},
+	{"Lombard panels", "panneaux", &S::lombardPanels, kYesNo},
 	{"Aisle windows", "fenetresBasCote", &S::aisleWindows, kYesNo},
 	{"Roof framing", "charpente", &S::roofFraming, kYesNo},
 	{"Flat ceiling", "plafond", &S::flatCeiling, kYesNo},
@@ -98,6 +102,11 @@ const std::vector<Basilica::FloatRange> &Basilica::FloatRanges ()
 		{"Impost projection", "imposte", &S::impostProjection, 0.f, 0.3f},
 		{"Apse diameter", "abside", &S::apseDiameter, 2.f, 12.f},
 		{"Apse height", "hauteurAbside", &S::apseHeight, 1.5f, 14.f},
+		{"Transept projection", "bras", &S::transeptProjection, 0.5f, 10.f},
+		{"Choir length", "choeur", &S::choirLength, 2.f, 12.f},
+		{"Crossing springing", "arcCroisee", &S::crossingSpringing, 3.f, 18.f},
+		{"Crossing set-back", "retraitCroisee", &S::crossingSetBack, 0.1f, 0.6f},
+		{"Transept apses", "absidiole", &S::transeptApses, 0.f, 5.f},
 		{"Window width", "fenetre", &S::windowWidth, 0.15f, 2.f},
 		{"Window ratio", "elancement", &S::windowRatio, 1.f, 4.f},
 		{"Lower window ratio", "elancementBas", &S::lowerWindowRatio, 1.f, 4.f},
@@ -115,6 +124,7 @@ const std::vector<Basilica::IntRange> &Basilica::IntRanges ()
 	static const std::vector<IntRange> ranges = {
 		{"Bays", "travees", &S::bays, 2, 12},
 		{"Apse windows", "fenetresAbside", &S::apseWindows, 0, 3},
+		{"Gable windows", "fenetresPignon", &S::gableWindows, 0, 2},
 		{"Portal orders", "ressauts", &S::portalOrders, 0, 3},
 		{"Sanctuary steps", "marches", &S::sanctuarySteps, 0, 3},
 		{"Segments", "segments", &S::segments, 32, 512},
@@ -137,6 +147,8 @@ void ClampRomanesqueBasilicaSettings (Basilica::Settings &s)
 			s.*projection = std::max (s.*projection, kMinProjection);
 	if (s.aisleRoofSlope > 0.f)
 		s.aisleRoofSlope = std::max (s.aisleRoofSlope, kMinSlope);
+	if (s.transeptApses > 0.f)
+		s.transeptApses = std::max (s.transeptApses, kMinTranseptApse);
 	for (const Basilica::IntRange &r : Basilica::IntRanges ())
 		s.*r.field = std::clamp (s.*r.field, r.min, r.max);
 	for (const EnumSetting &e : kEnums)
@@ -189,6 +201,8 @@ std::vector<Parameter> Basilica::GetParameters ()
 		choice ("Supports"), real ("Pier width"), real ("Column diameter"), choice ("Capital"), real ("Capital height"),
 		real ("Arcade springing"), real ("Arcade stilting"), choice ("Arcade frames"), real ("Pilaster projection"), real ("Impost projection"),
 		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"), integer ("Sanctuary steps"),
+		choice ("Transept"), real ("Transept projection"), real ("Choir length"), real ("Crossing springing"), real ("Crossing set-back"),
+		real ("Transept apses"), choice ("Transept windows"), integer ("Gable windows"), choice ("Lombard panels"),
 		choice ("Aisle windows"), real ("Window width"), real ("Window ratio"), real ("Lower window ratio"), real ("Clerestory sill"), real ("Aisle window sill"), real ("Window splay"),
 		real ("Portal width"), integer ("Portal orders"),
 		choice ("Tympanum"), choice ("Door leaves"), choice ("Glazing"),

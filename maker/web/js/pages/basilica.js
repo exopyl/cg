@@ -27,12 +27,12 @@ const VIEWS = {
 
 // Matieres (romanesque_materials.h) : nom du materiau -> libelle et emploi.
 const MATTERS = {
-  pierre_taillee: "Pierre taillée : piles ou colonnes, arcades et leurs cadres, baies, portail et son tympan, contreforts, corniches, bandeaux, chaînes d'angle",
+  pierre_taillee: "Pierre taillée : piles ou colonnes, arcades et leurs cadres, impostes de la croisée, baies, portail et son tympan, contreforts, corniches, bandeaux, chaînes d'angle",
   moellon: "Moellon : murs, dehors",
   enduit: "Enduit : murs et voûte, dedans",
   tuile: "Tuile : toits, faîtières",
   dallage: "Dallage : sol, marches du sanctuaire",
-  bois: "Bois : charpente, nef et bas-côtés, plafond, vantaux",
+  bois: "Bois : charpente, plafond, vantaux",
   verre: "Verre : fenêtres",
   fer: "Fer : pentures et gonds, barlotières",
 };
@@ -46,6 +46,7 @@ const GROUPS = [
   ["Supports", "Piles ou colonnes"],
   ["Arcade springing", "Grandes arcades"],
   ["Apse diameter", "Abside"],
+  ["Transept", "Transept et chœur"],
   ["Aisle windows", "Fenêtres"],
   ["Portal width", "Portail"],
   ["Glazing", "Finitions"],
@@ -55,7 +56,7 @@ const GROUPS = [
 runPage(async () => {
   const ctx = await createShell({
     title: "Basilique romane",
-    subtitle: "basilique charpentée · trois vaisseaux, abside semi-circulaire",
+    subtitle: "basilique charpentée · trois vaisseaux, transept en option, abside semi-circulaire",
     view: VIEWS.west,
     creaseAngle: 22,
     labels: Object.fromEntries(GROUPS.map(([id, section]) => [id, { section }])),

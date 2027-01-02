@@ -14,6 +14,8 @@
 //   colonnes : arcades ouvertes au pied du mur, chapiteau cubique, cotes des deux modeles regionaux, appui de chaque piece,
 //       jour des arcades ; pente propre des appentis, plafond, cadres ;
 //   catalogue et enveloppe.
+//
+// Transept : tu_cgarchi_romanesque_transept.cpp ; les modeles de ce fichier n'en ont pas.
 
 #include <gtest/gtest.h>
 
@@ -830,7 +832,8 @@ TEST (TEST_cgarchi_romanesque_basilica, the_regional_models_keep_the_measures_of
 
 TEST (TEST_cgarchi_romanesque_basilica, every_column_stands_and_leaves_its_arcades_open)
 {
-	std::vector<sg::GrammarParameters> cases = {{{"supports", "colonnes"}}, {{"supports", "colonnes"}, {"chapiteau", "cubique"}, {"travees", "2"}}, {{"supports", "colonnes"}, {"imposte", "0.01"}, {"colonne", "0.5"}}};
+	std::vector<sg::GrammarParameters> cases = {{{"supports", "colonnes"}}, {{"supports", "colonnes"}, {"chapiteau", "cubique"}, {"travees", "2"}}, {{"supports", "colonnes"}, {"imposte", "0.01"}, {"colonne", "0.5"}},
+	                                            {{"supports", "colonnes"}, {"imposte", "0.045"}, {"cadres", "oui"}, {"travees", "8"}}};   // nu des tailloirs dans celui des montants
 	for (const sg::GrammarParameters &params : kSettings)
 		cases.push_back (params);
 	std::size_t columned = 0;
@@ -846,7 +849,7 @@ TEST (TEST_cgarchi_romanesque_basilica, every_column_stands_and_leaves_its_arcad
 			EXPECT_EQ (rc::Defect (p), "") << p.terminal << " " << Text (params);
 		EXPECT_LT (rc::CoplanarOverlap (m.pieces), 1e-3) << Text (params);
 	}
-	EXPECT_EQ (columned, 7u);
+	EXPECT_EQ (columned, 8u);
 
 	// Les controles voient un fut raccourci, une colonne avancee, et une colonne poussee dans l'arcade.
 	const Model good = ModelOf ({{"supports", "colonnes"}});
@@ -1871,8 +1874,20 @@ TEST (TEST_cgarchi_romanesque_basilica, each_parameter_has_a_measured_effect)
 		sg::GrammarParameters with {};   // ou le reglage a un effet
 	};
 	const auto turned = [&] (const Pieces &p, std::size_t i) { const Box b = BoxOf (Of (p, rc::kTurned).at (i)); return b.hi[0] - b.lo[0]; };
-	const sg::GrammarParameters columns = {{"supports", "colonnes"}};
+	const sg::GrammarParameters columns = {{"supports", "colonnes"}}, crossed = {{"transept", "oui"}};
+	// Murs, dans l'ordre : nef, bas-cotes, facade, puis ceux du transept, ouest, est, croisee, pignons, choeur, et le mur est.
+	const auto wall = [&] (const Pieces &p, std::size_t i) { return Of (p, "roman.mur").at (i); };
+	const auto west = [] (double lo, double hi, double x) { return [=] (const rc::V3 &v) { return Near (v[0], x) && v[2] > lo && v[2] < hi; }; };
 	const std::vector<Effect> effects = {
+		{"transept", "oui", [&] (const Pieces &p) { return static_cast<double> (Of (p, "roman.mur").size ()); }, 6, 14},
+		{"bras", "5", [&] (const Pieces &p) { return hi (wall (p, 10), 1); }, 14.5, 15.5, crossed},
+		{"choeur", "7", [&] (const Pieces &p) { return hi (wall (p, 13), 0); }, 30.7, 31.7, crossed},
+		{"arcCroisee", "11", [&] (const Pieces &p) { return hi (Of (p, rc::kCourse).at (1), 2); }, 10, 11, crossed},
+		{"retraitCroisee", "0.3", [&] (const Pieces &p) { return BoxWhere (wall (p, 5), [] (const rc::V3 &v) { return std::fabs (v[1]) < 4.4 && v[2] < 1.0; }).hi[1]; }, 4.3, 4.2, crossed},
+		{"absidiole", "3", [&] (const Pieces &p) { return static_cast<double> (Of (p, "roman.abside").size ()); }, 1, 3, crossed},
+		{"fenetresBras", "non", [&] (const Pieces &p) { return BoxWhere (wall (p, 5), [] (const rc::V3 &v) { return Near (v[0], 13.0) && v[1] > 11.0 && v[2] > 10.0 && v[2] < 15.0; }).hi[2]; }, 10.9 + 2.88, -1e9, crossed},
+		{"fenetresPignon", "1", [&] (const Pieces &p) { return wall (p, 10).f.size () > 20 ? 1.0 : 0.0; }, 0, 1, crossed},
+		{"panneaux", "oui", [&] (const Pieces &p) { return BoxWhere (wall (p, 5), west (10.0, 17.0, 13.1)).lo[2]; }, 1e9, 10.7, crossed},
 		{"penteBasCote", "0.3", [&] (const Pieces &p) { return hi (Of (p, "roman.prisme")[1], 2); }, 8.64, 6.4 + 5.1 * 0.3 + 0.2},
 		{"supports", "colonnes", [&] (const Pieces &p) { return static_cast<double> (Of (p, rc::kCapital).size ()); }, 0, 8},
 		{"colonne", "0.7", [&] (const Pieces &p) { return turned (p, 1); }, 0.8, 0.7, columns},
@@ -2121,7 +2136,8 @@ TEST (TEST_cgarchi_romanesque_basilica, impossible_settings_are_refused_by_name)
 		{{{"marches", "3"}, {"hauteurAbside", "3.5"}}, "marches", "trop pres du sol du sanctuaire"},
 	};
 	std::size_t requires_ = 0;
-	const std::string text (sg::RomanesqueBasilicaGrammarText ());
+	std::string text (sg::RomanesqueBasilicaGrammarText ());
+	text.resize (text.find ("\n# Transept et choeur"));   // les contraintes suivantes sont celles du transept
 	for (std::size_t at = text.find ("\nrequire "); at != std::string::npos; at = text.find ("\nrequire ", at + 1))
 		++requires_;
 	EXPECT_EQ (cases.size (), requires_) << "un cas par contrainte de la grammaire";
@@ -2234,8 +2250,14 @@ struct DomainCase
 
 std::vector<DomainCase> DomainCases ()
 {
+	// Les cotes du transept sont balayees dans son fichier.
+	static const std::set<std::string> ofTransept = {"bras", "choeur", "arcCroisee", "retraitCroisee", "absidiole", "fenetresPignon"};
+	std::vector<Basilica::FloatRange> reals;
+	std::vector<Basilica::IntRange> integers;
+	std::copy_if (Basilica::FloatRanges ().begin (), Basilica::FloatRanges ().end (), std::back_inserter (reals), [] (const Basilica::FloatRange &r) { return ofTransept.count (r.grammar) == 0; });
+	std::copy_if (Basilica::IntRanges ().begin (), Basilica::IntRanges ().end (), std::back_inserter (integers), [] (const Basilica::IntRange &r) { return ofTransept.count (r.grammar) == 0; });
 	std::vector<DomainCase> cases;
-	for (const Basilica::FloatRange &r : Basilica::FloatRanges ())
+	for (const Basilica::FloatRange &r : reals)
 		for (const float value : {r.min, r.max})
 		{
 			Basilica::Settings s;
@@ -2243,7 +2265,7 @@ std::vector<DomainCase> DomainCases ()
 			s.*r.field = value;
 			cases.push_back ({s, r.name});
 		}
-	for (const Basilica::IntRange &r : Basilica::IntRanges ())
+	for (const Basilica::IntRange &r : integers)
 		for (const int value : {r.min, r.max})
 		{
 			Basilica::Settings s;
@@ -2259,13 +2281,13 @@ std::vector<DomainCase> DomainCases ()
 	{
 		const bool wide = i % 5 == 0;
 		Basilica::Settings s;
-		for (const Basilica::FloatRange &r : Basilica::FloatRanges ())
+		for (const Basilica::FloatRange &r : reals)
 		{
 			const float u = unit (), d = s.*r.field;
 			if (random () % 2u == 0)
 				s.*r.field = std::clamp (wide ? r.min + u * (r.max - r.min) : d * (0.6f + 0.8f * u), r.min, r.max);
 		}
-		for (const Basilica::IntRange &r : Basilica::IntRanges ())
+		for (const Basilica::IntRange &r : integers)
 			s.*r.field = r.min + static_cast<int> (random () % static_cast<unsigned> (r.max - r.min + 1));
 		s.segments = 32 + static_cast<int> (random () % 4u) * 23;
 		s.roofFraming = i % 4 == 3 ? 1 : 0;
@@ -2448,7 +2470,18 @@ TEST (TEST_cgarchi_romanesque_basilica, the_catalogue_entry_mirrors_the_grammar)
 
 	// Defauts de la forme : ceux de la grammaire, tous ecrits ; meme maillage.
 	const sg::Instance byDefault = sg::Instantiate (sg::RomanesqueBasilicaGrammar (), {});
-	EXPECT_EQ (cgarchi::RomanesqueBasilicaGrammarParameters (Basilica::Settings ()), byDefault.parameters);
+	// Un nombre s'ecrit de plusieurs facons, 10 et 1e+01.
+	const auto written = [] (sg::GrammarParameters all) {
+		for (auto &[name, value] : all)
+		{
+			char *end = nullptr;
+			const float number = std::strtof (value.c_str (), &end);
+			if (*end == 0)
+				value = std::to_string (number);
+		}
+		return all;
+	};
+	EXPECT_EQ (written (cgarchi::RomanesqueBasilicaGrammarParameters (Basilica::Settings ())), written (byDefault.parameters));
 	EXPECT_EQ (basilica->GetParameters ().size (), byDefault.parameters.size ());
 	sg::MeshSink sink;
 	sg::Derive (byDefault, sink);
@@ -2487,14 +2520,27 @@ TEST (TEST_cgarchi_romanesque_basilica, the_shape_applies_its_parameters_and_rep
 	withColumns.Regenerate ();
 	ASSERT_EQ (withColumns.LastError (), "");
 	const std::set<std::string> ofColumns = {"Column diameter", "Capital", "Capital height", "Aisle roof slope", "Arcade frames", "Flat ceiling"};
+	// Reglages du transept, sans effet sans lui.
+	const std::set<std::string> ofTransept = {"Transept projection", "Choir length", "Crossing springing", "Crossing set-back", "Transept apses", "Transept windows", "Gable windows", "Lombard panels"};
+	Basilica::Settings crossed;
+	crossed.transept = 0;
+	crossed.transeptApses = 3.f;
+	crossed.gableWindows = 2;
+	Basilica withTransept;
+	withTransept.SetSettings (crossed);
+	withTransept.Regenerate ();
+	ASSERT_EQ (withTransept.LastError (), "");
 	const std::size_t count = basilica.GetParameters ().size ();
 	for (std::size_t i = 0; i < count; ++i)
 	{
 		Basilica changed;
 		const bool onColumns = ofColumns.count (changed.GetParameters ()[i].GetName ()) != 0;
+		const bool onTransept = ofTransept.count (changed.GetParameters ()[i].GetName ()) != 0;
 		if (onColumns)
 			changed.SetSettings (columns);
-		const std::vector<float> &reference = onColumns ? withColumns.GetMesh ()->GetVertices () : basilica.GetMesh ()->GetVertices ();
+		if (onTransept)
+			changed.SetSettings (crossed);
+		const std::vector<float> &reference = onTransept ? withTransept.GetMesh ()->GetVertices () : onColumns ? withColumns.GetMesh ()->GetVertices () : basilica.GetMesh ()->GetVertices ();
 		std::vector<Parameter> parameters = changed.GetParameters ();
 		Parameter &p = parameters[i];
 		if (p.GetName () == "Arcade stilting")
@@ -2523,6 +2569,15 @@ TEST (TEST_cgarchi_romanesque_basilica, the_shape_applies_its_parameters_and_rep
 	basilica.Regenerate ();
 	EXPECT_EQ (basilica.LastError (), "");
 	EXPECT_EQ (basilica.GetSettings ().aisleRoofSlope, 0.2f);
+
+	// De meme, des absidioles trop petites.
+	s = Basilica::Settings ();
+	s.transept = 0;
+	s.transeptApses = 0.4f;
+	basilica.SetSettings (s);
+	basilica.Regenerate ();
+	EXPECT_EQ (basilica.LastError (), "");
+	EXPECT_EQ (basilica.GetSettings ().transeptApses, 1.5f);
 
 	// Une saillie non nulle est portee au minimum de la grammaire, jamais refusee.
 	s = Basilica::Settings ();

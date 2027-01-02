@@ -18,6 +18,8 @@
 // etages de meme profondeur et de demi-largeurs differentes donnent la face
 // plane d'un ressaut.
 //
+// Un champ est un panneau du parement exterieur en retrait, de contour quelconque ; une baie placee dedans part de son fond.
+//
 // Un oculus est un cylindre droit d'un parement a l'autre, de matiere de baie.
 //
 // Le maillage est ferme et oriente vers l'exterieur, sans operation booleenne
@@ -27,7 +29,7 @@
 //
 // Refus (std::invalid_argument) : cote non finie, contour non simple, baie hors
 // de son mur, baies qui se touchent (moins de kMinGap entre deux bords, sur
-// l'un ou l'autre parement), ligne de partage mal posee. std::runtime_error si un parement ne se triangule
+// l'un ou l'autre parement), ou a cheval sur un champ ou un anneau, ligne de partage mal posee. std::runtime_error si un parement ne se triangule
 // pas exactement sur ses sommets.
 
 #include <array>
@@ -54,7 +56,7 @@ constexpr double kMinGap = 1e-4;   // m
 enum class WallFace : unsigned char
 {
 	Outer,         // parement exterieur
-	OuterInset,    // parement exterieur, entre le portail et `outerInset`
+	OuterInset,    // parement exterieur, entre le portail et `outerInset`, ou dans un des `outerRings`
 	Inner,         // parement interieur
 	InnerBeyond,   // parement interieur, au-dela de `innerBeyond`
 	Bay,           // tableau, ebrasement, passage, ressaut et sa face annulaire
@@ -111,6 +113,13 @@ struct Oculus
 	int    segments = 96;     // multiple de 4, >= 8
 };
 
+// Panneau en retrait du parement exterieur, comme celui d'une bande lombarde.
+struct RecessedField
+{
+	std::vector<Point2> outline;   // (u, z), simple, de sens quelconque
+	double              depth = 0.0;   // m, entre 0 et l'epaisseur, exclus
+};
+
 // Mur droit. Les contours sont dans le plan (u, z), sens direct, de meme nombre
 // de sommets ; leur arete 0 -> 1 est le pied, horizontal. Deux contours
 // differents donnent un mur a dessus incline.
@@ -133,7 +142,18 @@ struct StraightWall
 	// parement : le volume ne change pas.
 	std::vector<Point2> outerInset;
 	std::vector<Point2> innerBeyond;
+
+	// Lignes fermees du parement exterieur, hors des champs : chacune entoure des baies, et ce qu'elle entoure est OuterInset.
+	std::vector<std::vector<Point2>> outerRings;
+
+	// Panneaux en retrait : fond Outer, tranches Edge. Une baie de `bays` dont la naissance, dans son axe, est dans un champ y est
+	// tout entiere ; son premier etage passe de w = 0 au fond du champ.
+	std::vector<RecessedField> fields;
 };
+
+// Contour d'un champ de bande lombarde : rectangle d'axe `axis`, de `foot` a la clef, a `foot + height`, de `arches` petits arcs en
+// plein cintre de `archSegments` segments, separes par des retombees du cinquieme de leur largeur.
+std::vector<Point2> LombardField (double axis, double foot, double width, double height, int arches, int archSegments);
 
 // Ligne de pied a pied autour d'une baie, a la distance `distance` de son contour
 // exterieur : jambages, et cintre de memes centres a `archSegments` segments.

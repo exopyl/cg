@@ -312,6 +312,49 @@ void DoWall (const TerminalCall &call, PieceOutput &out)
 		if (inset > 0.0)
 			wall.outerInset = romanesque::OffsetArch (*wall.door, inset, Segments (call) / 2);
 	}
+	if (Given (call, "anneauArcades"))
+	{
+		const double distance = Value (call, "anneauArcades");
+		if (distance < 0.0 || (distance > 0.0 && (wall.bays.size () == before || wall.outer.empty ())))
+			Refuse (call, "anneauArcades < 0, ou donne sans arcades closes");
+		if (distance > 0.0)
+			for (std::size_t b = before; b < wall.bays.size (); ++b)
+			{
+				romanesque::ArchedBay ring = wall.bays[b];
+				// Le pied de l'anneau est entre le seuil et le pied du mur.
+				ring.stages.front ().sill = (ring.stages.front ().sill + wall.outer[0][1]) / 2.0;
+				wall.outerRings.push_back (romanesque::OffsetArch (ring, distance, Segments (call) / 2));
+			}
+	}
+	if (Group (call, {"champs", "largeurChamp", "hauteurChamp", "arceaux", "retraitChamp"}))
+	{
+		const std::vector<Point2> feet = Points (call, "champs");
+		const std::size_t count = Given (call, "nombreChamps") ? static_cast<std::size_t> (Count (call, "nombreChamps", 0, static_cast<int> (feet.size ()))) : feet.size ();
+		for (std::size_t k = 0; k < count; ++k)
+			wall.fields.push_back (Geometry (call, [&] {
+				return romanesque::RecessedField {romanesque::LombardField (feet[k][0], feet[k][1], Positive (call, "largeurChamp"), Positive (call, "hauteurChamp"),
+				                                                            Count (call, "arceaux", 1, kMaxCount), std::max (6, arch / 2)),
+				                                  Positive (call, "retraitChamp")};
+			}));
+	}
+	else if (Given (call, "nombreChamps"))
+		Refuse (call, "nombreChamps donne sans champs");
+	if (Given (call, "sousLigne"))
+	{
+		if (Given (call, "sousToit") || !wall.outerInset.empty ())
+			Refuse (call, "sousLigne donne avec sousToit ou abside");
+		wall.outerInset = Points (call, "sousLigne");
+		if (Given (call, "nombreSousLigne"))
+		{
+			const int count = Count (call, "nombreSousLigne", 0, kMaxCount);
+			if (count == 0)
+				wall.outerInset.clear ();
+			else if (static_cast<std::size_t> (count) != wall.outerInset.size ())
+				Refuse (call, "nombreSousLigne ni nul, ni egal au nombre de points de sousLigne");
+		}
+	}
+	else if (Given (call, "nombreSousLigne"))
+		Refuse (call, "nombreSousLigne donne sans sousLigne");
 	if (Given (call, "horsToit"))
 	{
 		wall.innerBeyond = Points (call, "horsToit");
@@ -529,18 +572,21 @@ void DoTimber (const TerminalCall &call, PieceOutput &out)
 	if (!(x0 < x1))
 		Refuse (call, "debut >= fin");
 	const std::vector<Point2> section = Points (call, "section");
-	Point3 grain = {1.0, 0.0, 0.0};
+	const bool northward = Given (call, "versNord") && Count (call, "versNord", 0, 1) == 1;
+	const Point3 along = northward ? Point3 {0.0, 1.0, 0.0} : Point3 {1.0, 0.0, 0.0}, across = northward ? Point3 {1.0, 0.0, 0.0} : Point3 {0.0, 1.0, 0.0};
+	Point3 grain = along;
 	if (Given (call, "fil"))
 	{
 		const std::vector<Point2> direction = Points (call, "fil");
 		const double length = direction.size () == 1 ? std::hypot (direction[0][0], direction[0][1]) : 0.0;
 		if (!(length > 0.0) || !std::isfinite (length))
 			Refuse (call, "fil : une seule direction non nulle attendue");
-		grain = {0.0, direction[0][0] / length, direction[0][1] / length};
+		grain = {across[0] * direction[0][0] / length, across[1] * direction[0][0] / length, direction[0][1] / length};
 	}
-	const std::unique_ptr<Mesh> mesh =
-	    Geometry (call, [&] { return classical::detail::PrismMesh (section, classical::detail::Extrusion::AlongX, x0, x1); });
-	romanesque::UvMap uv = romanesque::PlanarUv (*mesh, PrismNormals (section, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}));
+	const std::unique_ptr<Mesh> mesh = Geometry (call, [&] {
+		return classical::detail::PrismMesh (section, northward ? classical::detail::Extrusion::AlongY : classical::detail::Extrusion::AlongX, x0, x1);
+	});
+	romanesque::UvMap uv = romanesque::PlanarUv (*mesh, PrismNormals (section, across, {0.0, 0.0, 1.0}, along));
 	AlongGrain (uv, grain, x0, section);
 	Uniform (out, *mesh, Matter::Timber, std::move (uv));
 }
@@ -1952,7 +1998,9 @@ LibraryDeclaration RomanLibrary ()
 	     Key ("hauteurArcade", "m", false), Key ("ecartArcades", "m", false), Key ("arcadesOuvertes", "1", false), Key ("oculus", "m", false, ArgumentForm::Polygon),
 	     Key ("rayonOculus", "m", false), Key ("nombreOculus", "1", false), Key ("largeurPortail", "m", false), Key ("hauteurPortail", "m", false),
 	     Key ("ressauts", "1", false), Key ("ressaut", "m", false), Key ("ecartPortail", "m", false), Key ("abside", "m", false),
-	     Key ("sousToit", "m", false), Key ("exterieur", "1", false),
+	     Key ("sousToit", "m", false), Key ("sousLigne", "m", false, ArgumentForm::Polygon), Key ("nombreSousLigne", "1", false), Key ("anneauArcades", "m", false),
+	     Key ("champs", "m", false, ArgumentForm::Polygon), Key ("nombreChamps", "1", false), Key ("largeurChamp", "m", false), Key ("hauteurChamp", "m", false),
+	     Key ("arceaux", "1", false), Key ("retraitChamp", "m", false), Key ("exterieur", "1", false),
 	     Key ("horsToit", "m", false, ArgumentForm::Polygon), Key ("nombreHorsToit", "1", false)},
 	    DoWall);
 	wall.positional = {PositionalParameter (Genre::Str), PositionalParameter (Genre::Str)};
@@ -1980,7 +2028,7 @@ LibraryDeclaration RomanLibrary ()
 	l.terminals.push_back (std::move (groin));
 	l.terminals.push_back (Terminal ("bois",
 	                                 {Key ("section", "m", true, ArgumentForm::Polygon), Key ("debut", "m"), Key ("fin", "m"),
-	                                  Key ("fil", "ratio", false, ArgumentForm::Polygon)},
+	                                  Key ("fil", "ratio", false, ArgumentForm::Polygon), Key ("versNord", "1", false)},
 	                                 DoTimber));
 	TerminalDeclaration moulding = Terminal ("moulure",
 	                                         {Key ("position", "m"), Key ("section", "m", true, ArgumentForm::Polygon), Key ("debut", "m"),

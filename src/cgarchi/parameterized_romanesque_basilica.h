@@ -50,6 +50,15 @@ namespace cgarchi
 //   Apse diameter        abside           2 .. 12 m     defaut 7
 //   Apse height          hauteurAbside    1,5 .. 14 m   defaut 6
 //   Apse windows         fenetresAbside   0 .. 3        defaut 3
+//   Transept             transept         Yes (oui), No (non) ; defaut No
+//   Transept projection  bras             0,5 .. 10 m   defaut 4 ; au-dela des bas-cotes
+//   Choir length         choeur           2 .. 12 m     defaut 6
+//   Crossing springing   arcCroisee       3 .. 18 m     defaut 10
+//   Crossing set-back    retraitCroisee   0,1 .. 0,6 m  defaut 0,2
+//   Transept apses       absidiole        0 .. 5 m      defaut 0 : aucune ; sinon 1,5 au moins ; diametre
+//   Transept windows     fenetresBras     Yes (oui), No (non) ; defaut Yes
+//   Gable windows        fenetresPignon   0 .. 2        defaut 0
+//   Lombard panels       panneaux         Yes (oui), No (non) ; defaut No
 //   Aisle windows        fenetresBasCote  Yes (oui), No (non) ; defaut Yes
 //   Window width         fenetre          0,15 .. 2 m   defaut 0,9
 //   Window ratio         elancement       1 .. 4        defaut 3,2 ; fenetres hautes et de la facade
@@ -68,7 +77,8 @@ namespace cgarchi
 //   Materials            materiaux        Yes (oui), No (non), Textured (textures)
 //
 // Une saillie (Pilaster, Impost, Buttress projection) entre 0 et 0,01 m est
-// portee a 0,01 m, minimum de la grammaire ; de meme, Aisle roof slope entre 0 et 0,2 est portee a 0,2.
+// portee a 0,01 m, minimum de la grammaire ; de meme, Aisle roof slope entre 0 et 0,2 est portee a 0,2, et Transept apses
+// entre 0 et 1,5 m a 1,5 m.
 //
 // Supports = Columns : colonnes rondes sous un tailloir carre, qui deborde de Impost projection, non nulle, le plus large du
 // mur et de Pier width, plein laisse entre deux arcades ; une demi-pile a chaque bout de file. Pilaster projection est alors
@@ -77,20 +87,27 @@ namespace cgarchi
 // entraits de la nef. Aisle windows = No : ni fenetre ni bandeau aux murs des bas-cotes, facade et mur est compris ; Aisle window
 // sill est alors sans effet, et Lower window ratio ne regle que l'abside.
 //
+// Transept = Yes : entre la nef et l'abside, une croisee carree, du vide de la nef, ouverte par quatre arcs pareils, deux bras et un
+// choeur sans bas-cotes, sous des toits de la hauteur de celui de la nef. Un plafond couvre alors la nef, la croisee, les bras et
+// le choeur, quel que soit Flat ceiling. Arcade stilting vaut aussi pour les arcs de la croisee. Transept apses : une absidiole a
+// l'est de chaque bras, a la hauteur des arcades. Transept windows : une fenetre haute a l'ouest de chaque bras ; Gable windows :
+// fenetres de chaque pignon, a Aisle window sill. Lombard panels : panneau en retrait, borde de petits arcs, autour des premieres ; omis
+// faute de place. Transept = No : les huit autres reglages sont sans effet.
+//
 // Roof framing = Yes : fermes, pannes et chevrons de bois sous les toits de la
 // nef et des bas-cotes. No : rien
 // sous la couverture ; les autres pieces sont les memes, hors des dosserets, qui
 // montent alors plus pres des toits, et des corniches avec les contreforts qui les portent :
 // la tablette touche les chevrons, ou la tuile sans eux.
 //
-// Ridge tiles = Yes : tuiles faitieres sur la nef, seul toit de la basilique a avoir un faite. No : arete
+// Ridge tiles = Yes : tuiles faitieres sur la nef, le transept et le choeur. No : arete
 // vive ; les autres pieces sont les memes.
 //
-// Cornices = Yes : tablette de pierre sur modillons sous l'egout de la nef, des
-// bas-cotes et de l'abside. String courses = Yes : bandeaux de pierre a l'appui des
+// Cornices = Yes : tablette de pierre sur modillons sous l'egout de la nef, du transept,
+// du choeur, des bas-cotes et de l'abside. String courses = Yes : bandeaux de pierre a l'appui des
 // fenetres. Opening surrounds = Yes : jambages et arc a claveaux autour des fenetres, dehors.
-// Quoins = Yes : chaines de pierre aux angles de la nef et, sans contrefort, a ceux des
-// bas-cotes. Une piece qui rencontrerait une baie, un toit ou une autre piece est omise ;
+// Quoins = Yes : chaines de pierre aux angles de la nef, du transept, du choeur et, sans
+// contrefort, des bas-cotes. Une piece qui rencontrerait une baie, un toit ou une autre piece est omise ;
 // aucun reglage n'est refuse a cause d'elles.
 //
 // Tympanum = Yes : linteau et tympan de pierre sous le cintre du portail, omis si le passage libre serait plus bas que
@@ -107,7 +124,7 @@ namespace cgarchi
 // Textured : ceux de Yes, sur la meme geometrie, avec des coordonnees de texture
 // (romanesque_uv.h) et les images enregistrees par RegisterMatterImages ; sans elles, et pour
 // le verre et le fer, les couleurs unies. Le volume est toujours le meme ; de Yes ou Textured a No,
-// trois parements sont decoupes autrement (les murs de nef et le mur est).
+// quelques parements sont decoupes autrement (les murs de nef et le mur est, et ceux du transept).
 //
 // Un reel est ecrit par ShortestFloatText (parameterized_tholos.h) : aux defauts,
 // la derivation est celle de `cgarchi-cli grammar romanesque-basilica/v2`, au bit
@@ -146,6 +163,15 @@ public:
 		float apseDiameter       = 7.f;
 		float apseHeight         = 6.f;
 		int   apseWindows        = 3;
+		int   transept           = 1;     // 0 : oui, 1 : non
+		float transeptProjection = 4.f;
+		float choirLength        = 6.f;
+		float crossingSpringing  = 10.f;
+		float crossingSetBack    = 0.2f;
+		float transeptApses      = 0.f;
+		int   transeptWindows    = 0;     // 0 : oui, 1 : non
+		int   gableWindows       = 0;
+		int   lombardPanels      = 1;     // 0 : oui, 1 : non
 		int   aisleWindows       = 0;     // 0 : oui, 1 : non
 		float windowWidth        = 0.9f;
 		float windowRatio        = 3.2f;

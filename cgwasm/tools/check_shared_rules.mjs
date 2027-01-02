@@ -38,7 +38,7 @@ const DIFFERENT_BY_AGREEMENT = {
   "basilica church | gothic":
     "dChevron demiChevron demiEntrait demiPoincon pasChevrons tenon",
   "basilica church | provence":
-    "demiMarche epLinteau epTympan hMarche retraitLinteau retraitTympan sousTuile xSol zNaissance",
+    "demiMarche epLinteau epTympan hMarche retraitLinteau retraitTympan sousTuile zNaissance",
   "basilica church | provence | small":
     "hLinteau",
   "basilica church | small":
@@ -74,9 +74,9 @@ const DIFFERENT_BY_AGREEMENT = {
     "ouverture yBExt yBInt",
   "basilica | church":
     "BandeauAbside BandeauContrefort BandeauFacade Bandeaux Chaines Chantignole Chevron EncadrementAbside Faitieres " +
-    "PaireChantignoles PaireChevrons PairePannes RetourNord RetourSud ToitNef avecTympan bandeNef bandeauAbside bandeauFacade " +
-    "bandeauNef contourne cornicheNef hArcNef harpeNef harpeOuest lateralNef nChevrons passeAuDessus sousEntrait sousPanne " +
-    "tPanne yAngle",
+    "PaireChantignoles PaireChevrons PairePannes PairePiedroitsAbside PiedroitAbside RetourNord RetourSud ToitNef avecTympan " +
+    "bandeNef bandeauAbside bandeauFacade bandeauNef contourne cornicheNef hArcNef harpeNef harpeOuest lateralNef nChevrons " +
+    "passeAuDessus sousEntrait sousPanne tPanne yAngle",
   "basilica | church provence | vaulted":
     "zAppuiAbside",
   "basilica | church vaulted":
@@ -90,7 +90,7 @@ const DIFFERENT_BY_AGREEMENT = {
   "basilica | church | gothic | small":
     "Charpente Ferme",
   "basilica | church | provence":
-    "MontantAbside Sanctuaire VitrageAbside",
+    "MontantAbside Sanctuaire VitrageAbside xSol",
   "basilica | church | provence | small":
     "Tympan",
   "basilica | church | small":
@@ -108,16 +108,19 @@ const DIFFERENT_BY_AGREEMENT = {
   "basilica | church | vaulted | provence | gothic | small":
     "Facade Sol Vitrage epTablette",
   "basilica | gothic":
-    "CharpenteBasCote DemiFerme Piles zAppui",
+    "CharpenteBasCote DemiFerme Piles Versant piedChevron zAppui",
   "basilica | gothic small":
     "dessousTablette",
   "basilica | gothic | small":
     "BandeauNef CornicheBasCote CornicheNef Pan",
+  "basilica | provence":
+    "demiSol",
   "basilica | small":
-    "Contrefiche basBandeau hFenetreBasse hFenetreHaute yContrefiche",
+    "Contrefiche MurChoeur basBandeau hFenetreBasse hFenetreHaute yContrefiche",
   "basilica | vaulted":
-    "EncadrementsBas EncadrementsBouts FenetreBasse FenetreDeBout Tablette Tailloir VitragesDeBout clef hArcBas lateralBout " +
-    "saillieDosseret sousEgout",
+    "Absidiole Absidioles EncadrementAbsidiole EncadrementsAbsidioles EncadrementsBas EncadrementsBouts FenetreBasse " +
+    "FenetreDeBout Tablette Tailloir VitragesAbsidioles VitragesDeBout avecAbsidioles clef fenetreAbsidiole hArcAbsidiole " +
+    "hArcBas lateralAbsidiole lateralBout nArceaux rAbsidioleExt saillieDosseret sousEgout zAbsidiole zAppuiAbsidiole",
   "basilica | vaulted | gothic":
     "MurNef horsPile",
   "basilica | vaulted | gothic | small":

@@ -57,10 +57,17 @@ PIECES = {
     ("fenetresBasCote=non", "vitrages=oui"): 52 + 295 + 40 + 11 * 6 + 3 * 4,
     ("vitrages=oui",): 52 + 295 + 40 + 11 * 6 + 17 * 4,
 }
+# Edifices dont on ne verifie que l'encombrement, en metres : transept aux defauts, et avec absidioles. Le chevet recule du
+# transept, large de 2 (largeur / 2 + epaisseur), et du choeur ; les bras debordent de leur saillie.
+TRANSEPTS = {
+    ("transept=oui",): ([-14.4, -15.0, -0.2], [35.6, 15.0, 18.94075]),
+    ("transept=oui", "bras=5", "choeur=8", "absidiole=2.5"): ([-14.4, -16.0, -0.2], [37.6, 16.0, 18.94075]),
+}
 # Encombrement aux defauts, en metres (romanesque_basilica_implementation.md, par. 2).
 BOUNDS = ([-14.4, -11.0, -0.2], [18.8, 11.0, 18.94075])
 # parametres refuses -> sujet.
-REFUSALS = {("supports=colonnes", "imposte=0"): "imposte", ("plafond=oui", "appuiHaut=12.8"): "plafond", ("abside=9",): "abside", ("naissance=7",): "naissance", ("appuiHaut=8",): "appuiHaut", ("hauteur=11",): "hauteur",
+REFUSALS = {("transept=oui", "arcCroisee=12"): "arcCroisee", ("transept=oui", "bras=2"): "bras", ("transept=oui", "absidiole=4"): "absidiole",
+            ("supports=colonnes", "imposte=0"): "imposte", ("plafond=oui", "appuiHaut=12.8"): "plafond", ("abside=9",): "abside", ("naissance=7",): "naissance", ("appuiHaut=8",): "appuiHaut", ("hauteur=11",): "hauteur",
             ("naissance=6",): "naissance", ("marches=3", "fenetresAbside=0", "hauteurAbside=2"): "marches"}
 
 
@@ -133,6 +140,15 @@ def main() -> int:
                 low, high = bounds(doc) if doc else ([], [])
                 check("%s : encombrement" % GRAMMAR,
                       len(low) == 3 and all(abs(a - b) < 1e-4 for a, b in zip(low + high, BOUNDS[0] + BOUNDS[1])), (low, high))
+
+        for i, (params, expected) in enumerate(TRANSEPTS.items()):
+            glb = os.path.join(out, "transept%d.glb" % i)
+            code, j = run(exe, args.timeout, glb, params)
+            doc = document(glb)
+            low, high = bounds(doc) if doc else ([], [])
+            check("%s %s : encombrement, matieres" % (GRAMMAR, " ".join(params)),
+                  code == 0 and j.get("faces", 0) > faces and primitive_materials(doc) == MATTERS
+                  and len(low) == 3 and all(abs(a - b) < 1e-4 for a, b in zip(low + high, expected[0] + expected[1])), (code, low, high))
 
         glb = os.path.join(out, "uni.glb")
         code, j = run(exe, args.timeout, glb, ("materiaux=non",))

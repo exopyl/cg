@@ -270,6 +270,22 @@ if (all.includes(BASILICA)) {
   Module.setParam(id, "Roof framing", 1);
   failures.push(...materialGroupFailures(`${BASILICA}, Roof framing=1`, copy(Module.meshData(id)), creasedOf(id), ROMAN_MATTERS[BASILICA].filter((m) => m !== "bois")));
   Module.setParam(id, "Roof framing", 0);
+  // Transept : mêmes matières aux mêmes places, chaque réglage change le maillage, et un arc trop haut est refusé.
+  Module.setParam(id, "Transept", 0);
+  let transept = copy(Module.meshData(id));
+  for (const [key, value] of [["Transept apses", 2.5], ["Gable windows", 2], ["Lombard panels", 0], ["Transept windows", 1], ["Transept projection", 5], ["Choir length", 7], ["Crossing springing", 9], ["Crossing set-back", 0.4]]) {
+    if (!Module.setParam(id, key, value)) failures.push(`${BASILICA} : réglage absent, ${key}`);
+    const mesh = copy(Module.meshData(id)), label = `${BASILICA}, transept, ${key}=${value}`, creased = creasedOf(id);
+    if (mesh.nf === 0) failures.push(`${label} : « ${Module.shapeError(id)} »`);
+    else if (Buffer.compare(Buffer.from(mesh.positions.buffer), Buffer.from(transept.positions.buffer)) === 0) failures.push(`${label} : maillage inchangé`);
+    failures.push(...materialGroupFailures(label, mesh, creased, ROMAN_MATTERS[BASILICA]));
+    failures.push(...romanMatterFailures(label, creased, sanctuaryOf(BASILICA, JSON.parse(Module.getParams(id)))));
+    transept = mesh;
+  }
+  Module.setParam(id, "Crossing springing", 13);
+  if (Module.meshData(id).nf !== 0 || !Module.shapeError(id).startsWith("contrainte (arcCroisee)"))
+    failures.push(`${BASILICA}, arc de croisée trop haut : refus attendu, « ${Module.shapeError(id)} »`);
+  Module.setParam(id, "Transept", 1);
   // Abside plus large que la nef : maillage vide, motif rendu par shapeError.
   Module.setParam(id, "Apse diameter", 12);
   const refused = Module.meshData(id).nf, error = Module.shapeError(id);

@@ -37,11 +37,15 @@
 //                         [, fenetresHautes 1, hauteurFenetreHaute m]]
 //                      [, cloches polygone m, largeurCloche m, hauteurCloche m]
 //                      [, arcades polygone m, largeurArcade m, hauteurArcade m
-//                         [, ecartArcades m][, arcadesOuvertes 1]]
+//                         [, ecartArcades m][, arcadesOuvertes 1]
+//                         [, anneauArcades m]]
+//                      [, champs polygone m, largeurChamp m, hauteurChamp m,
+//                         arceaux 1, retraitChamp m[, nombreChamps 1]]
 //                      [, oculus polygone m, rayonOculus m[, nombreOculus 1]]
 //                      [, largeurPortail m, hauteurPortail m, ressauts 1,
 //                         ressaut m[, ecartPortail m]]
 //                      [, abside m] [, sousToit m] [, exterieur 1]
+//                      [, sousLigne polygone m[, nombreSousLigne 1]]
 //                      [, horsToit polygone m, nombreHorsToit 1] }
 //                         mur droit perce (StraightWallMesh, romanesque_wall.h).
 //                         `face` : cote du parement exterieur, "nord", "sud",
@@ -68,7 +72,15 @@
 //                         enduit sous cette hauteur, d'un about du pied a
 //                         l'autre, et en moellon au-dessus ; 0 : nulle part ;
 //                         hauteur du dessus, horizontal : partout ;
-//                         refuse avec `abside` > 0. `horsToit` : ligne au-dessus de laquelle le
+//                         refuse avec `abside` > 0. `sousLigne` : ligne de pied a pied
+//                         sous laquelle le parement exterieur est en enduit ; refusee avec
+//                         `abside` ou `sousToit`. `nombreSousLigne` : comme `nombreHorsToit`.
+//                         `anneauArcades` > 0 : le parement exterieur est en enduit a moins de cette
+//                         distance de chaque arcade, close ; 0 : nulle part.
+//                         `champs` : un point (axe, pied) par panneau en retrait de
+//                         `retraitChamp`, borde en haut de `arceaux` petits arcs
+//                         (LombardField) ; une baie dont la naissance y tombe part de son fond ;
+//                         `nombreChamps`, de 0 au nombre de points. `horsToit` : ligne au-dessus de laquelle le
 //                         parement interieur est en moellon ; `nombreHorsToit` :
 //                         0, pas de ligne, ou le nombre de ses points (defaut) ;
 //                         toute autre valeur est refusee.
@@ -101,12 +113,13 @@
 //                         d'au moins deux demi-largeurs et a une demi-largeur au moins des bouts. Elle entre de `prise`, moins que
 //                         `epaisseur`, dans les deux murs. L'image se deroule le long de chaque cylindre ;
 //                         elle se rompt aux aretes.
-//   roman.bois { section polygone m, debut m, fin m[, fil polygone ratio] }
+//   roman.bois { section polygone m, debut m, fin m[, fil polygone ratio][, versNord 1] }
 //                         piece de charpente, en bois : prisme d'axe X d'une
 //                         section (y, z), comme roman.prisme. `fil` : un point,
 //                         la direction (y, z) du fil, que suit l'image (TimberUv) :
 //                         celle de l'axe d'un arbaletrier, d'un poincon, d'un
 //                         chevron ; absent, le fil suit X (faitage, pannes).
+//                         `versNord` : 0 (defaut), ou 1, prisme d'axe Y, section et `fil` en (x, z).
 //   roman.moulure (face, matiere) { position m, section polygone m, debut m, fin m
 //                      [, ongletDebut 1, ongletFin 1] }
 //                         moulure droite sur un parement : `face` et `position` comme

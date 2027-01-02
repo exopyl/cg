@@ -439,7 +439,7 @@ leur défaut : leurs pages l'appliquent à l'ouverture (`INITIAL`). Les pages ro
 `Romanesque Vaulted Church` (`parameterized_romanesque_vaulted.h`, grammaire `romanesque-vaulted/v2` ;
 `src/cgarchi/docs/romanesque_vaulted_implementation.md` et `romanesque_vaulted_extensions.md`), servie par `vaulted.html`, qui pose des intertitres entre ses 45 réglages.
 Depuis le 2027-01-01, chaque église romane a sa région, nommée par sa page, et seuls les détails que les sources y attestent sont dans ses défauts
-(`src/cgarchi/docs/regional_churches_plan.md`) : Beauvaisis pour `church.html` (39 réglages) et `basilica.html` (45), Poitou pour `vaulted.html`. Le dallage
+(`src/cgarchi/docs/regional_churches_plan.md`) : Beauvaisis pour `church.html` (39 réglages) et `basilica.html` (54, dont neuf pour un transept en option), Poitou pour `vaulted.html`. Le dallage
 n'est plus tout entier au sol : `cgwasm/tools/material_groups.mjs` l'admet sur les marches, dans la seule emprise du sanctuaire.
 Chaque page romane a une liste « Modèle » : l'église régionale, aux défauts de la grammaire, et des édifices d'une région nommée (`santi-apostoli`, Toscane ; `paulinzella`, Allemagne ;
 `notre-dame-la-grande`, Poitou ; `saint-nazaire`, Languedoc ; aucun pour `church.html`, faute de relevé). Un modèle remet tous les réglages, sauf les travées (Provence et basilique exceptées, dont les sources les comptent),

@@ -35,11 +35,12 @@
           bas-côtés, à contrefiche, au droit des piles, pannes et chevrons ; <code>No</code>, rien sous les
           tuiles. <code>Flat ceiling</code> : plafond de bois sous les entraits de la nef, comme en Allemagne.
           <code>Aisle roof slope</code> : pente des toits des bas-côtés ; 0, celle de la nef.
-          <code>Ridge tiles</code> : tuiles faîtières sur la nef ; <code>No</code>, arête vive.</p>
-        <p class="hint-sm"><code>Cornices</code> : corniches à modillons sous l'égout de la nef, des
-          bas-côtés et de l'abside ; <code>String courses</code> : bandeaux de pierre à l'appui des
+          <code>Ridge tiles</code> : tuiles faîtières sur la nef, le transept et le chœur ; <code>No</code>, arête vive.</p>
+        <p class="hint-sm"><code>Cornices</code> : corniches à modillons sous l'égout de la nef, du transept,
+          du chœur, des bas-côtés et de l'abside ; <code>String courses</code> : bandeaux de pierre à l'appui des
           fenêtres ; <code>Opening surrounds</code> : jambages et arc à claveaux de pierre taillée
-          autour des fenêtres ; <code>Quoins</code> : chaînes de pierre aux angles de la nef et, avec
+          autour des fenêtres ; <code>Quoins</code> : chaînes de pierre aux angles de la nef, du transept, du
+          chœur et, avec
           <code>Buttress projection</code> à 0, des bas-côtés. À <code>No</code> par défaut : murs nus.
           Sous une corniche, les fenêtres des bas-côtés n'ont d'encadrement que si
           <code>Aisle window sill</code> les laisse assez bas. <code>Aisle windows</code> à <code>No</code> : ni
@@ -62,6 +63,17 @@
           <code>Buttress projection</code> à 0 : ni dosserets, ni tailloirs, ni
           contreforts. <code>Sanctuary steps</code> : marches qui montent à l'abside, de 0,16 m
           chacune ; 0, aucune.</p>
+        <p class="hint-sm"><code>Transept</code> : une croisée carrée, deux bras et un chœur entre la nef et l'abside,
+          comme en Allemagne ; absent par défaut. Les toits sont à la hauteur de celui de la nef, et un plafond
+          couvre tout, même si <code>Flat ceiling</code> est à <code>No</code>. <code>Transept projection</code> :
+          saillie des bras au-delà des bas-côtés ; <code>Choir length</code> : de la croisée à l'arc de l'abside.
+          <code>Crossing springing</code> : naissance des quatre arcs de la croisée ;
+          <code>Crossing set-back</code> : leur retrait, de chaque côté, sur les murs de la nef.
+          <code>Transept apses</code> : diamètre d'une petite abside à l'est de chaque bras ; 0, aucune.
+          <code>Transept windows</code> : une fenêtre haute à l'ouest de chaque bras ;
+          <code>Gable windows</code> : fenêtres de chaque pignon, à la hauteur de celles des bas-côtés ;
+          <code>Lombard panels</code> : panneau en creux, bordé de petits arcs, à l'ouest de chaque bras, omis faute
+          de place. Sans transept, ces réglages sont sans effet.</p>
         <p class="hint-sm"><code>Clerestory sill</code> est l'appui des fenêtres hautes,
           au-dessus du toit des bas-côtés, et de celle de la façade ; <code>Window ratio</code>, leur
           hauteur comptée en largeurs. <code>Lower window ratio</code> : celle des fenêtres des

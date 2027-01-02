@@ -100,13 +100,15 @@ struct ApseRoof
 		step = 2.0 * 3.14159265358979323846 / (8.0 * std::ceil (m.values.at ("segments") / 8.0));
 		if (!crown)
 			return;
-		double low = 1e9, high = -1e9;
+		double low = 1e9, high = -1e9, west = 1e9;
 		for (const V3 &v : crown->v)
 		{
+			west = std::min (west, v[0]);
 			low = std::min (low, v[1]);
 			high = std::max (high, v[1]);
 		}
 		axis = std::round (1e5 * (low + high) / 2.0) / 1e5;
+		centre = std::round (1e5 * west) / 1e5;   // un demi-tour, vers l'est
 		for (const V3 &v : crown->v)
 		{
 			apex = std::max (apex, v[2]);
@@ -171,12 +173,13 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 		const auto from = m.facets.begin () + static_cast<std::ptrdiff_t> (first), to = from + static_cast<std::ptrdiff_t> (piece.f.size ());
 		const bool cap = capping && piece.terminal == "roman.prisme" && from->matter == Matter::CutStone;
 		const auto into = [&] (std::vector<Facet> &list) { list.insert (list.end (), from, to); };
-		if (cap || IsDecor (piece.terminal))
+		const bool tile = (piece.terminal == "roman.prisme" || piece.terminal == kMoulding) && from->matter == Matter::Tile;   // un versant
+		if (cap || (IsDecor (piece.terminal) && !tile))
 		{
 			parts.push_back ({&piece, first});
 			into (decor);
 		}
-		else if (IsRidgePiece (piece, from->matter) || (piece.terminal == "roman.prisme" && from->matter == Matter::Tile))
+		else if (IsRidgePiece (piece, from->matter) || tile)
 			into (tiles);
 		else if (IsPaving (piece, from->matter) || IsSpire (piece))
 			into (masonry);
@@ -205,7 +208,9 @@ inline DecorFaults DecorFaultsOf (const Model &m, bool capping)
 		++faults.pieces;
 		const std::string &terminal = part.piece->terminal;
 		// Une pierre plaquee au mur de l'abside entre dans ce mur ; ailleurs, elle le touche.
-		const bool inApse = round && IsDressing (terminal) && std::any_of (part.piece->v.begin (), part.piece->v.end (), [&] (const V3 &p) { return p[0] > roofs.front ().centre + 0.1; });
+		const bool inApse = round && IsDressing (terminal) && std::any_of (part.piece->v.begin (), part.piece->v.end (), [&] (const V3 &p) {
+			return std::any_of (roofs.begin (), roofs.end (), [&p] (const ApseRoof &r) { return p[0] > r.centre + 0.1 && std::hypot (p[0] - r.centre, p[1] - r.axis) < r.rim; });
+		});
 		const bool cap = terminal == "roman.prisme", curved = terminal == kRing || terminal == kCorbel || inApse;
 		// Aire au contact par normale : -x, +x, -y, +y.
 		std::array<double, 4> contacts {};

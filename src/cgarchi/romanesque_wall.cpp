@@ -179,7 +179,8 @@ void RequireOculus (const Oculus &o)
 		Refuse ("segments d'un oculus : multiple de 4 attendu, 8 au moins");
 }
 
-void RequireBay (const ArchedBay &bay, double thickness)
+// `front` : profondeur du parement d'ou part la baie.
+void RequireBay (const ArchedBay &bay, double thickness, double front = 0.0)
 {
 	if (!std::isfinite (bay.axis) || !std::isfinite (bay.springing) || bay.archSegments < 2 || bay.stages.size () < 2)
 		Refuse ("baie mal definie");
@@ -199,7 +200,7 @@ void RequireBay (const ArchedBay &bay, double thickness)
 	}
 	// L'etage voisin d'un parement en est distinct en profondeur.
 	const std::size_t last = bay.stages.size () - 1;
-	if (bay.stages[0].depth != 0.0 || bay.stages[last].depth != thickness || !(bay.stages[1].depth > 0.0) ||
+	if (bay.stages[0].depth != front || bay.stages[last].depth != thickness || !(bay.stages[1].depth > front) ||
 	    !(bay.stages[last - 1].depth < thickness))
 		Refuse ("baie qui ne va pas d'un parement a l'autre");
 }
@@ -570,6 +571,27 @@ std::vector<Point2> OffsetArch (ArchedBay bay, double distance, int archSegments
 	return line;
 }
 
+std::vector<Point2> LombardField (double axis, double foot, double width, double height, int arches, int archSegments)
+{
+	if (arches < 1 || archSegments < 2 || !(width > 0.0) || !(height > 0.0))
+		Refuse ("champ sans arc, sans largeur ou sans hauteur");
+	constexpr double kPendant = 0.2;   // d'un arc au suivant, en largeurs d'arc
+	const double span = width / (arches + (arches - 1) * kPendant), radius = span / 2.0, springing = foot + height - radius;
+	if (!(springing > foot))
+		Refuse ("champ moins haut que ses arcs");
+	Loop outline = {{axis - width / 2.0, foot}, {axis + width / 2.0, foot}};
+	for (int k = arches - 1; k >= 0; --k)
+	{
+		const double centre = axis + (k - (arches - 1) / 2.0) * span * (1.0 + kPendant);
+		for (int j = 0; j <= archSegments; ++j)
+		{
+			const Point2 p = UnitArch (j, archSegments);
+			outline.push_back ({centre + radius * p[0], springing + radius * p[1]});
+		}
+	}
+	return outline;
+}
+
 std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::function<Point3 (double, double, double)> &place,
                                         std::vector<WallFace> *faces, UvMap *uv)
 {
@@ -585,8 +607,27 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 		if (!((*loop)[0][1] == (*loop)[1][1] && (*loop)[0][0] < (*loop)[1][0]))
 			Refuse ("pied du mur (premiere arete du contour) non horizontal");
 	}
-	for (const ArchedBay &bay : wall.bays)
-		RequireBay (bay, wall.thickness);
+	for (const RecessedField &field : wall.fields)
+		if (field.outline.size () < 3 || !(field.depth > 0.0) || !(field.depth < wall.thickness))
+			Refuse ("champ de moins de 3 sommets, ou de retrait hors de l'epaisseur du mur");
+	std::vector<Loop> closedLines = wall.outerRings;
+	for (const RecessedField &field : wall.fields)
+		closedLines.push_back (field.outline);
+	for (const Loop &line : closedLines)
+		if (line.size () < 3 || std::any_of (line.begin (), line.end (), [] (const Point2 &p) { return !std::isfinite (p[0]) || !std::isfinite (p[1]); }))
+			Refuse ("champ ou anneau mal defini");
+	// Champ de chaque baie, ou leur nombre : aucun.
+	std::vector<ArchedBay> bays = wall.bays;
+	std::vector<std::size_t> fieldOf;
+	for (ArchedBay &bay : bays)
+	{
+		const auto field = std::find_if (wall.fields.begin (), wall.fields.end (), [&bay] (const RecessedField &f) { return Inside ({bay.axis, bay.springing}, f.outline); });
+		fieldOf.push_back (static_cast<std::size_t> (field - wall.fields.begin ()));
+		const double front = field == wall.fields.end () ? 0.0 : field->depth;
+		if (front > 0.0 && !bay.stages.empty () && bay.stages.front ().depth == 0.0)
+			bay.stages.front ().depth = front;
+		RequireBay (bay, wall.thickness, front);
+	}
 	for (const Oculus &oculus : wall.oculi)
 		RequireOculus (oculus);
 	if (wall.door && !wall.footBays.empty ())
@@ -632,7 +673,7 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 	const Loop frontLoop = faceLoop (wall.outer, true);
 	const Loop backLoop = faceLoop (wall.inner, false);
 	std::vector<Loop> frontHoles, backHoles;
-	for (const ArchedBay &bay : wall.bays)
+	for (const ArchedBay &bay : bays)
 	{
 		frontHoles.push_back (Shifted (StageContour (bay, bay.stages.front (), false), bay.axis));
 		backHoles.push_back (Shifted (StageContour (bay, bay.stages.back (), false), bay.axis));
@@ -642,7 +683,34 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 		frontHoles.push_back (OculusContour (oculus));
 		backHoles.push_back (frontHoles.back ());
 	}
-	RequireFit (frontLoop, frontHoles, "exterieur");
+	// Parement exterieur : ce qui le perce a w = 0, champs et anneaux compris ; puis les baies de chaque champ, dans son fond, et de
+	// chaque anneau.
+	std::vector<std::size_t> ringOf (frontHoles.size (), wall.outerRings.size ());
+	std::vector<Loop> pierced;
+	for (std::size_t h = 0; h < frontHoles.size (); ++h)
+	{
+		const bool sunk = h < bays.size () && fieldOf[h] < wall.fields.size ();
+		for (std::size_t r = 0; r < wall.outerRings.size () && !sunk; ++r)
+			if (Inside (frontHoles[h][0], wall.outerRings[r]))
+				ringOf[h] = r;
+		if (!sunk && ringOf[h] == wall.outerRings.size ())
+			pierced.push_back (frontHoles[h]);
+	}
+	for (const RecessedField &field : wall.fields)
+		pierced.push_back (field.outline);
+	pierced.insert (pierced.end (), wall.outerRings.begin (), wall.outerRings.end ());
+	RequireFit (frontLoop, pierced, "exterieur");
+	const auto within = [&frontHoles] (const std::vector<std::size_t> &owner, std::size_t which) {
+		std::vector<Loop> holes;
+		for (std::size_t h = 0; h < owner.size (); ++h)
+			if (owner[h] == which)
+				holes.push_back (frontHoles[h]);
+		return holes;
+	};
+	for (std::size_t k = 0; k < wall.fields.size (); ++k)
+		RequireFit (wall.fields[k].outline, within (fieldOf, k), "du champ " + std::to_string (k + 1));
+	for (std::size_t r = 0; r < wall.outerRings.size (); ++r)
+		RequireFit (wall.outerRings[r], within (ringOf, r), "de l'anneau " + std::to_string (r + 1));
 	RequireFit (backLoop, backHoles, "interieur");
 	if (!(Area (wall.outer) > 0.0) || !(Area (wall.inner) > 0.0) || !(Area (frontLoop) > 0.0) || !(Area (backLoop) > 0.0))
 		Refuse ("contour du mur en sens indirect, ou portail hors du mur");
@@ -661,19 +729,23 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 	const Indices front = addLoop (frontLoop, 0.0), back = addLoop (backLoop, wall.thickness);
 
 	Face frontFace {{frontLoop}, {front}}, backFace {{backLoop}, {back}};
-	for (std::size_t b = 0; b < wall.bays.size (); ++b)
+	std::vector<Face> sunkFaces (wall.fields.size ()), ringFaces;
+	for (const Loop &ring : wall.outerRings)
+		ringFaces.push_back ({{ring}, {addLoop (ring, 0.0)}});
+	for (std::size_t b = 0; b < bays.size (); ++b)
 	{
-		const double axis = wall.bays[b].axis;
+		const double axis = bays[b].axis;
 		const std::vector<Indices> rings =
-		    AddStages (solid, wall.bays[b], false, [&] (double u, double z, double w) { return place (axis + u, z, w); });
-		AppendBay (solid, rings, bands (wall.bays[b]));
-		frontFace.loops.push_back (frontHoles[b]);
+		    AddStages (solid, bays[b], false, [&] (double u, double z, double w) { return place (axis + u, z, w); });
+		AppendBay (solid, rings, bands (bays[b]));
+		Face &pane = fieldOf[b] < sunkFaces.size () ? sunkFaces[fieldOf[b]] : ringOf[b] < ringFaces.size () ? ringFaces[ringOf[b]] : frontFace;
+		pane.loops.push_back (frontHoles[b]);
 		backFace.loops.push_back (backHoles[b]);
-		frontFace.ids.push_back (rings.front ());
+		pane.ids.push_back (rings.front ());
 		backFace.ids.push_back (rings.back ());
 	}
 	// La bande d'un oculus se deroule de facette en facette, U suivant la profondeur, depuis son point le plus bas.
-	for (std::size_t o = wall.bays.size (); o < frontHoles.size (); ++o)
+	for (std::size_t o = bays.size (); o < frontHoles.size (); ++o)
 	{
 		const Loop &hole = frontHoles[o];
 		const Indices near = addLoop (hole, 0.0), far = addLoop (hole, wall.thickness);
@@ -687,12 +759,38 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 			const double chord = std::sqrt (along[0] * along[0] + along[1] * along[1] + along[2] * along[2]);
 			solid.Unfold (AffineUv {a, {0.0, -static_cast<double> (k) * chord}, inward, {-along[0] / chord, -along[1] / chord, -along[2] / chord}});
 		}
-		frontFace.loops.push_back (hole);
+		Face &pane = ringOf[o] < ringFaces.size () ? ringFaces[ringOf[o]] : frontFace;
+		pane.loops.push_back (hole);
 		backFace.loops.push_back (hole);
-		frontFace.ids.push_back (near);
+		pane.ids.push_back (near);
 		backFace.ids.push_back (far);
 	}
 	solid.Mark (WallFace::Bay);
+	// Tranches des champs, une surface par arete : la matiere est a droite d'un contour direct.
+	for (std::size_t k = 0; k < wall.fields.size (); ++k)
+	{
+		Loop rim = wall.fields[k].outline;
+		if (Area (rim) < 0.0)
+			std::reverse (rim.begin (), rim.end ());
+		const Indices near = addLoop (rim, 0.0), far = addLoop (rim, wall.fields[k].depth);
+		for (std::size_t i = 0; i < rim.size (); ++i)
+		{
+			const std::size_t j = (i + 1) % rim.size ();
+			solid.Band ({near[j], near[i]}, {far[j], far[i]}, false);
+			const double du = rim[j][0] - rim[i][0], dz = rim[j][1] - rim[i][1], length = std::hypot (du, dz);
+			solid.Unfold (PlaneUv {{-dz / length * across[0], -dz / length * across[1], du / length}});
+		}
+		frontFace.loops.push_back (rim);
+		frontFace.ids.push_back (near);
+		sunkFaces[k].loops.insert (sunkFaces[k].loops.begin (), rim);
+		sunkFaces[k].ids.insert (sunkFaces[k].ids.begin (), far);
+	}
+	solid.Mark (WallFace::Edge);
+	for (const Face &ring : ringFaces)
+	{
+		frontFace.loops.push_back (ring.loops.front ());
+		frontFace.ids.push_back (ring.ids.front ());
+	}
 	const auto adder = [&] (double w) { return [&solid, &place, w] (const Point2 &p) { return solid.Add (place (p[0], p[1], w)); }; };
 	const SplitFace outer = Split (std::move (frontFace), wall.outerInset, "exterieur", adder (0.0));
 	const SplitFace inner = Split (std::move (backFace), wall.innerBeyond, "interieur", adder (wall.thickness));
@@ -705,8 +803,12 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 		solid.Unfold (PlaneUv {isOuter ? outward : inward});
 	};
 	cover (outer.near, true, WallFace::Outer);
+	for (const Face &sunk : sunkFaces)
+		cover (sunk, true, WallFace::Outer);
 	if (outer.far)
 		cover (*outer.far, true, WallFace::OuterInset);
+	for (const Face &ring : ringFaces)
+		cover (ring, true, WallFace::OuterInset);
 	cover (inner.near, false, WallFace::Inner);
 	if (inner.far)
 		cover (*inner.far, false, WallFace::InnerBeyond);
