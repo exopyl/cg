@@ -30,18 +30,27 @@ namespace cgarchi
 //   Nave wall height     hauteur          6 .. 25 m     defaut 16,5
 //   Aisle wall height    hauteurBasCote   3 .. 14 m     defaut 6,4
 //   Roof slope           pente            0,2 .. 1,2    defaut 0,4
+//   Aisle roof slope     penteBasCote     0 .. 1,2      defaut 0 : Roof slope ; sinon 0,2 au moins
 //   Roof framing         charpente        Yes (oui), No (non)
+//   Flat ceiling         plafond          Yes (oui), No (non) ; defaut No
 //   Ridge tiles          faitieres        Yes (oui), No (non)
 //   Cornices             corniche         Yes (oui), No (non) ; defaut No
 //   String courses       bandeaux         Yes (oui), No (non) ; defaut No
 //   Opening surrounds    encadrements     Yes (oui), No (non) ; defaut No
 //   Quoins               chaines          Yes (oui), No (non) ; defaut No
+//   Supports             supports         Piers (piles), Columns (colonnes) ; defaut Piers
+//   Column diameter      colonne          0,3 .. 1,2 m  defaut 0,8 ; au pied du fut
+//   Capital              chapiteau        Bell (corbeille), Cushion (cubique) ; defaut Bell
+//   Capital height       hauteurChapiteau 0,3 .. 2 m    defaut 1 ; tailloir compris
 //   Arcade springing     naissance        1 .. 10 m     defaut 3,85
+//   Arcade stilting      surhaussement    0 .. 1 m      defaut 0
+//   Arcade frames        cadres           Yes (oui), No (non) ; defaut No
 //   Pilaster projection  dosseret         0 .. 0,5 m    defaut 0,15 ; 0 : aucun
 //   Impost projection    imposte          0 .. 0,3 m    defaut 0,08 ; 0 : aucun
 //   Apse diameter        abside           2 .. 12 m     defaut 7
 //   Apse height          hauteurAbside    1,5 .. 14 m   defaut 6
 //   Apse windows         fenetresAbside   0 .. 3        defaut 3
+//   Aisle windows        fenetresBasCote  Yes (oui), No (non) ; defaut Yes
 //   Window width         fenetre          0,15 .. 2 m   defaut 0,9
 //   Window ratio         elancement       1 .. 4        defaut 3,2 ; fenetres hautes et de la facade
 //   Lower window ratio   elancementBas    1 .. 4        defaut 2 ; bas-cotes et abside
@@ -59,7 +68,14 @@ namespace cgarchi
 //   Materials            materiaux        Yes (oui), No (non), Textured (textures)
 //
 // Une saillie (Pilaster, Impost, Buttress projection) entre 0 et 0,01 m est
-// portee a 0,01 m, minimum de la grammaire.
+// portee a 0,01 m, minimum de la grammaire ; de meme, Aisle roof slope entre 0 et 0,2 est portee a 0,2.
+//
+// Supports = Columns : colonnes rondes sous un tailloir carre, qui deborde de Impost projection, non nulle, le plus large du
+// mur et de Pier width, plein laisse entre deux arcades ; une demi-pile a chaque bout de file. Pilaster projection est alors
+// sans effet, comme Column diameter, Capital et Capital height avec Piers. Arcade frames : montants et bandeau autour des grandes
+// arcades, vers la nef, omis avec des dosserets ou si les fenetres hautes sont trop basses. Flat ceiling : planches sous les
+// entraits de la nef. Aisle windows = No : ni fenetre ni bandeau aux murs des bas-cotes, facade et mur est compris ; Aisle window
+// sill est alors sans effet, et Lower window ratio ne regle que l'abside.
 //
 // Roof framing = Yes : fermes, pannes et chevrons de bois sous les toits de la
 // nef et des bas-cotes. No : rien
@@ -116,12 +132,21 @@ public:
 		float naveWallHeight     = 16.5f;
 		float aisleWallHeight    = 6.4f;
 		float roofSlope          = 0.4f;
+		float aisleRoofSlope     = 0.f;
+		int   supports           = 0;     // 0 : piles, 1 : colonnes
+		float columnDiameter     = 0.8f;
+		int   capital            = 0;     // 0 : corbeille, 1 : cubique
+		float capitalHeight      = 1.f;
+		float arcadeStilting     = 0.f;
+		int   arcadeFrames       = 1;     // 0 : oui, 1 : non
+		int   flatCeiling        = 1;     // 0 : oui, 1 : non
 		float arcadeSpringing    = 3.85f;
 		float pilasterProjection = 0.15f;
 		float impostProjection   = 0.08f;
 		float apseDiameter       = 7.f;
 		float apseHeight         = 6.f;
 		int   apseWindows        = 3;
+		int   aisleWindows       = 0;     // 0 : oui, 1 : non
 		float windowWidth        = 0.9f;
 		float windowRatio        = 3.2f;
 		float lowerWindowRatio   = 2.f;

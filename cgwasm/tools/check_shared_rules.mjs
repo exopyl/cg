@@ -1,4 +1,4 @@
-// Contrôle des règles et des `let` recopiés d'une grammaire romane à l'autre : le langage n'a pas d'inclusion.
+// Contrôle des règles et des `let` recopiés d'une grammaire d'église à l'autre, romane ou gothique : le langage n'a pas d'inclusion.
 //
 // Usage : node cgwasm/tools/check_shared_rules.mjs [--accords]
 //
@@ -12,63 +12,171 @@
 
 import { readFileSync } from "node:fs";
 
-const GRAMMARS = ["basilica", "church", "vaulted", "provence"];   // grammar_romanesque_<nom>.grammar
+// Nom court -> grammar_<fichier>.grammar
+const GRAMMARS = { basilica: "romanesque_basilica", church: "romanesque_church", vaulted: "romanesque_vaulted", provence: "romanesque_provence", gothic: "gothic_church", small: "gothic_small_church" };
 
 // Accords -> noms : « a b | c » quand a et b ont le même texte, et c un autre.
 const DIFFERENT_BY_AGREEMENT = {
+  "basilica church small | vaulted | gothic":
+    "saillieBandeau",
+  "basilica church vaulted provence small | gothic":
+    "epBarre pasBarres priseVerre",
+  "basilica church vaulted provence | gothic | small":
+    "secante yInt",
+  "basilica church vaulted provence | small":
+    "Gond Vantaux demiJour largeurVantail tableau",
   "basilica church vaulted | provence":
-    "Languette Traverse Vantail avantToit debordAbside demiPortail hPortail largeurAppui marge poseVantail priseGond " +
-    "profondeurVerre rAbsideExt xExt yExt zTraverseHaute",
+    "Languette avantToit debordAbside hPortail largeurAppui poseVantail priseGond rAbsideExt xExt zTraverseHaute",
+  "basilica church vaulted | provence | gothic":
+    "demiPortail",
+  "basilica church vaulted | provence | gothic | small":
+    "yExt",
+  "basilica church vaulted | provence | small":
+    "Traverse Vantail marge profondeurVerre",
+  "basilica church vaulted | small":
+    "echelle",
+  "basilica church | gothic":
+    "dChevron demiChevron demiEntrait demiPoincon pasChevrons tenon",
   "basilica church | provence":
-    "demiMarche epLinteau epTympan hLinteau hMarche retraitLinteau retraitTympan sousTuile xSol zNaissance",
+    "demiMarche epLinteau epTympan hMarche retraitLinteau retraitTympan sousTuile xSol zNaissance",
+  "basilica church | provence | small":
+    "hLinteau",
+  "basilica church | small":
+    "dArbaletrier dPanne hEntrait",
   "basilica church | vaulted":
     "Arc Encadrement Faitiere Jambage azimutModillon largeurContrefort nClaveaux nFaitieres nTraversesCintre pasFaitieres " +
-    "queueAbside saillieBandeau sousToit zCintreVantail zFaite zPortailExt zTete zTraverseCintre",
+    "queueAbside zCintreVantail zPortailExt zTraverseCintre",
+  "basilica church | vaulted | gothic":
+    "zTete",
+  "basilica church | vaulted | gothic small":
+    "zFaite",
   "basilica church | vaulted | provence":
-    "Bois hBandeau hVantail",
+    "Bois hBandeau",
+  "basilica church | vaulted | provence | small":
+    "hVantail",
+  "basilica church | vaulted | small":
+    "sousToit",
+  "basilica small | church vaulted provence":
+    "nBarres",
   "basilica vaulted provence | church":
     "xInt",
+  "basilica vaulted provence | gothic":
+    "axe",
+  "basilica vaulted provence | gothic small":
+    "prise",
   "basilica vaulted | church":
     "demiPortailExt hArcFacade lateralAbside sinDemiPas sousCornicheAbside",
   "basilica vaulted | church | provence":
     "zTabletteAbside",
+  "basilica vaulted | gothic":
+    "hTailloir",
+  "basilica vaulted | gothic | small":
+    "ouverture yBExt yBInt",
   "basilica | church":
-    "Arbaletrier BandeauAbside BandeauContrefort BandeauFacade Bandeaux Chaines Chantignole Charpente Chevron " +
-    "EncadrementAbside Faitieres Ferme PaireChantignoles PaireChevrons PairePannes Panne RetourNord RetourSud ToitNef " +
-    "avecTympan bandeNef bandeauAbside bandeauFacade bandeauNef contourne cornicheNef hArcNef harpeNef harpeOuest " +
-    "lateralNef nChevrons passeAuDessus sousEntrait sousPanne tPanne yAngle",
+    "BandeauAbside BandeauContrefort BandeauFacade Bandeaux Chaines Chantignole Chevron EncadrementAbside Faitieres " +
+    "PaireChantignoles PaireChevrons PairePannes RetourNord RetourSud ToitNef avecTympan bandeNef bandeauAbside bandeauFacade " +
+    "bandeauNef contourne cornicheNef hArcNef harpeNef harpeOuest lateralNef nChevrons passeAuDessus sousEntrait sousPanne " +
+    "tPanne yAngle",
   "basilica | church provence | vaulted":
     "zAppuiAbside",
   "basilica | church vaulted":
     "avecCorniche hModillon saillieModillon xModillon",
-  "basilica | church vaulted provence":
-    "nBarres",
   "basilica | church vaulted | provence":
-    "Montant xDedans",
+    "xDedans",
+  "basilica | church vaulted | provence | small":
+    "Montant",
+  "basilica | church | gothic":
+    "zChapiteau",
+  "basilica | church | gothic | small":
+    "Charpente Ferme",
   "basilica | church | provence":
-    "MontantAbside Sanctuaire Tympan VitrageAbside",
+    "MontantAbside Sanctuaire VitrageAbside",
+  "basilica | church | provence | small":
+    "Tympan",
+  "basilica | church | small":
+    "Arbaletrier Panne",
   "basilica | church | vaulted":
     "EncadrementFacade Encadrements EncadrementsAbside Modillon ModillonAbside ModillonsTravee VitragesAbside anneauAbside " +
     "hArcAbside horsBaie lateralFacade nModillons placeDroit vitrageAbside",
   "basilica | church | vaulted provence":
     "zAbside",
   "basilica | church | vaulted | provence":
-    "Chevet Contreforts Corniche CornicheAbside Facade PaireContreforts Sol Vitrage Vitrages cornicheAbside debutTravee " +
-    "epTablette finTravee placeRabattu saillieTablette zContrefort",
+    "Chevet Contreforts Corniche CornicheAbside PaireContreforts Vitrages cornicheAbside placeRabattu saillieTablette " +
+    "zContrefort",
+  "basilica | church | vaulted | provence | gothic":
+    "debutTravee finTravee",
+  "basilica | church | vaulted | provence | gothic | small":
+    "Facade Sol Vitrage epTablette",
+  "basilica | gothic":
+    "CharpenteBasCote DemiFerme Piles zAppui",
+  "basilica | gothic small":
+    "dessousTablette",
+  "basilica | gothic | small":
+    "BandeauNef CornicheBasCote CornicheNef Pan",
+  "basilica | small":
+    "Contrefiche basBandeau hFenetreBasse hFenetreHaute yContrefiche",
   "basilica | vaulted":
-    "EncadrementsBouts FenetreBasse FenetreDeBout MurBasCote MurNef Tablette Tailloir VitragesDeBout clef hArcBas horsPile " +
-    "lateralBout sousEgout",
+    "EncadrementsBas EncadrementsBouts FenetreBasse FenetreDeBout Tablette Tailloir VitragesDeBout clef hArcBas lateralBout " +
+    "saillieDosseret sousEgout",
+  "basilica | vaulted | gothic":
+    "MurNef horsPile",
+  "basilica | vaulted | gothic | small":
+    "demiTailloir",
   "basilica | vaulted | provence":
+    "Colonne",
+  "basilica | vaulted | provence | small":
     "Bloc",
+  "basilica | vaulted | small":
+    "MurBasCote MurEst",
+  "church | gothic":
+    "Colonnette hArcature saillieArcature surhaussement zRampant",
+  "church | gothic small":
+    "demiPignon",
+  "church | gothic | small":
+    "demiFacade",
   "church | provence":
     "demiCorbeau xCorbeau zPignon zToit",
   "church | vaulted":
-    "Arcature Archivolte Clocher Cloches CornicheMur EncadrementsCloches Imposte PaireColonnettes RangCloches demiClocher " +
-    "hArcCloches pasArcature pasArcatureMin sousCorniche zCloches zImposte zSemelle",
+    "Archivolte Clocher Cloches CornicheMur EncadrementsCloches Imposte PaireColonnettes RangCloches demiClocher hArcCloches " +
+    "pasArcatureMin sousCorniche zCloches zSemelle",
+  "church | vaulted | gothic | small":
+    "Arcature pasArcature",
   "church | vaulted | provence":
-    "Berceau Contrefort Eglise hBase hChapiteau hDe hSocle zTablette",
+    "Contrefort hBase hDe hSocle zTablette",
+  "church | vaulted | provence | gothic":
+    "hChapiteau",
+  "church | vaulted | provence | gothic | small":
+    "Eglise",
+  "church | vaulted | provence | small":
+    "Berceau",
+  "church | vaulted | small":
+    "zImposte",
+  "gothic | small":
+    "Appentis BandeauPan ContrefortOuest CornichePan FiletMur RampantBas Rampants S VouteAbside VouteBasCote VouteNef " +
+    "VoutesBasCote aplombBas appuiBas assise demiPorte demiTable demiTableBasse demiTrumeau epaisseurToit fondBandeau hPanne " +
+    "ligne milieu naissanceBasse naissanceHaute nuFacade ouestToits piedNef piedNefTablette porteeBasse porteeFormeret " +
+    "porteePan priseCorniche rSol rayonArcade rayonClef rayonDoubleau saillieBasse saillieCorniche saillieTable sommetArc " +
+    "sommetRouleau surAppentis toit xEst xFerme yAxe ySol zArase zTeteBas",
+  "provence | gothic":
+    "saillieHaute zNaissanceArc",
+  "provence | gothic | small":
+    "Rouleau bande",
+  "provence | small":
+    "ebrasement epAvant hTable",
+  "vaulted | gothic":
+    "BasCote demiDosseret demiMilieu rayonArc xTete",
+  "vaulted | gothic | small":
+    "Pile",
   "vaulted | provence":
-    "Bandeau Colonne Toit cNef demiDe montee rFut rNef zArc",
+    "cNef rFut rNef zArc",
+  "vaulted | provence | gothic":
+    "Bandeau",
+  "vaulted | provence | gothic | small":
+    "Toit",
+  "vaulted | provence | small":
+    "demiDe montee",
+  "vaulted | small":
+    "ColonnettePortail Fut ecart nArcs pansFut zNaissancePortail",
 };
 const DIFFERENT = Object.fromEntries(Object.entries(DIFFERENT_BY_AGREEMENT).flatMap(([seen, names]) => names.split(" ").map((name) => [name, seen])));
 
@@ -120,8 +228,8 @@ function sharedRuleFailures(sources, different) {
   return { failures, shared };
 }
 
-const read = (name) => readFileSync(new URL(`../../src/cgarchi/data/grammar_romanesque_${name}.grammar`, import.meta.url), "utf8");
-const sources = Object.fromEntries(GRAMMARS.map((name) => [name, read(name)]));
+const read = (file) => readFileSync(new URL(`../../src/cgarchi/data/grammar_${file}.grammar`, import.meta.url), "utf8");
+const sources = Object.fromEntries(Object.entries(GRAMMARS).map(([name, file]) => [name, read(file)]));
 
 if (process.argv[2] === "--accords") {
   const tables = tablesOf(sources);
@@ -143,6 +251,7 @@ const without = (name) => Object.fromEntries(Object.entries(DIFFERENT).filter(([
 const NEGATIVE = [
   ["règle commune altérée dans une grammaire", "Entrait", altered("church", "section = polygone u [ya, yb, yb, ya] h [zh - hEntrait, zh - hEntrait, zh, zh] m",
     "section = polygone u [ya, yb, yb, ya] h [zh - 2 * hEntrait, zh - hEntrait, zh, zh] m")],
+  ["`let` commun aux deux gothiques, altéré dans une seule", "sinPan", altered("small", "let sinPan = tanPan * cosPan", "let sinPan = 2 * tanPan * cosPan")],
   ["règle commune aux trois, altérée dans une seule", "Penture", altered("vaulted", "g * 0.8 * largeurVantail", "g * 0.9 * largeurVantail")],
   ["`let` commun altéré", "hEntrait", altered("basilica", "let hEntrait = 0.25", "let hEntrait = 0.26")],
   ["condition d'une règle commune altérée", "Retrousse", altered("church", "Retrousse(x: num) : hLibre >= hLibreMin", "Retrousse(x: num) : hLibre > hLibreMin")],

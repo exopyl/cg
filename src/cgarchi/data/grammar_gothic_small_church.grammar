@@ -1,0 +1,1095 @@
+# Petite eglise gothique d'Ile-de-France, d'apres Nesles-la-Vallee : nef a piles rondes et voutes sexpartites, triforium a passage,
+# deux bas-cotes sous appentis, murs boutants caches sous ces appentis et perces d'un passage, travee de choeur, abside a cinq pans.
+# Ni transept, ni arc-boutant, ni tour.
+#
+# Langage .grammar (src/cgarchi/docs/temple_grammar_language.md), bibliotheques `roman` (shape_grammar_roman.h) et `gothique`
+# (shape_grammar_gothic.h). Registre des conventions (GP-n) et sources : src/cgarchi/docs/gothic_small_church_implementation.md.
+#
+# Repere : +X a l'est (chevet), +Y au nord, Z vertical, sol a z = 0, x = 0 a la premiere ligne de piles, longueurs en metres.
+# `c` : -1 au sud, 1 au nord. Les parements d'un meme plan se touchent sans se recouvrir ; les autres pieces entrent l'une dans l'autre.
+
+grammar gothic-small-church/v2
+uses roman
+uses gothique
+
+param largeur real 5..9 m = 5.9 "largeur de la nef, d'axe en axe des piles"
+param basCote real 2.5..5 m = 3.5 "largeur d'un bas-cote, de l'axe des piles au mur"
+param travee real 3.5..9 m = 4.5 "longueur d'une travee double, d'axe en axe des piles"
+param travees int 2..6 = 4 "travees doubles de la nef"
+param choeur real 3.5..9 m = 6.4 "longueur de la travee du choeur"
+param hauteur real 9..16 m = 11.6 "hauteur de la nef sous les doubleaux"
+param naissance real 5..12 m = 8.2 "naissance de la voute de la nef"
+param tailloir real 2..5 m = 3.2 "naissance des grandes arcades et des voutes des bas-cotes, dessus des tailloirs"
+param solTriforium real 4.5..9 m = 5.6 "sol du triforium"
+param triforium enum { jumele, non } = jumele "triforium a arcs jumeles devant un passage, ou mur plein"
+param fut real 0.5..1.1 m = 0.65 "diametre des piles"
+param epaisseur real 0.7..1.2 m = 0.85 "epaisseur des murs ; celui des grandes arcades en a les deux tiers"
+param contrefort real 0.4..1.5 m = 0.85 "saillie des contreforts"
+param comble real 0.4..1.2 = 0.58 "pente du toit de la nef (0,58 : 30 degres)"
+param vantaux enum { ouverts, fermes, non } = ouverts "vantaux de bois du portail ; ouverts : rabattus contre le mur, dans la nef"
+param vitrages enum { oui, non } = non "vitrages et barlotieres de fer dans les fenetres"
+param charpente enum { oui, non } = oui "charpente de la nef ; non : rien sous le toit"
+param materiaux enum { oui, non, textures } = oui "une matiere par face ; non : modele uni ; textures : avec leurs images"
+param segments int 16..64 = 32 "segments d'un tour complet ; un arc en a sa part"
+
+let arrondi = 0.000001              # une egalite de cotes satisfait une contrainte malgre l'arrondi
+let jeu = 0.1                       # plein minimal entre deux ouvrages
+let prise = 0.03
+let ancrage = 0.1                   # pied des murs, dans le sol
+let tanPan = sqrt(2) - 1            # tangente, cosinus et sinus de 22,5 degres
+let cosPan = 1 / sqrt(1 + tanPan * tanPan)
+let sinPan = tanPan * cosPan
+let norme(a, b) = sqrt(a * a + b * b)
+let sommetArc(demi, rayon) = sqrt(demi * (2 * rayon - demi))
+
+# Plan. Le mur des arcades est centre sur les piles ; au-dessus, le mur deborde vers le bas-cote.
+let e = epaisseur
+let yAxe = largeur / 2
+let yInt = yAxe - 0.335 * e
+let yRive = yAxe + 0.335 * e
+let yExt = yInt + e
+let yBInt = yAxe + basCote
+let yBExt = yBInt + e
+let yMilieu = yAxe + basCote / 2
+let xChoeur = travees * travee
+let xEst = xChoeur + choeur                         # doubleau de base de l'abside
+let xCentre = xEst + yAxe * tanPan                  # centre de l'octogone
+let xCoin = xCentre + yExt * tanPan
+let xMurEst = xCoin - 0.05                          # mur est des bas-cotes, contre le pan droit de l'abside
+let xDosEst = xMurEst - e
+let rAngleInt = yInt / cosPan
+let rAngleExt = yExt / cosPan
+
+# Lignes d'appuis, de 0 (facade) a travees + 1 (abside), et demi-travees, deux par voute.
+let ligne(i) = if i == 0 then 0.02 else if i <= travees then i * travee else xEst - 0.02
+let debut(k) = k * travee
+let longueur(k) = if k < travees then travee else choeur
+let milieu(k) = debut(k) + longueur(k) / 2
+let nDemi = 2 * travees + 2
+let axeDemi(d) = if d < 2 * travees then (d + 0.5) * travee / 2 else xChoeur + (d - 2 * travees + 0.5) * choeur / 2
+
+# Voute de la nef. `hauteur` : intrados des doubleaux a leur sommet ; les clefs d'ogives sont plus hautes, les formerets plus bas.
+let S = naissance
+let largeurDoubleau = 0.27
+let hauteurDoubleau = 0.3
+let largeurOgive = 0.2
+let hauteurOgive = 0.25
+let voutain = 0.12
+let bombement = 0.08
+let priseRive = 0.05
+let demiPortee = yInt + 0.1                         # d'un doubleau, a l'extrados, pris dans le mur
+let hSousVoute = hauteur - naissance
+let rayonDoubleau = (hSousVoute * hSousVoute + demiPortee * demiPortee - hauteurDoubleau * hauteurDoubleau) / (2 * (demiPortee - hauteurDoubleau))
+let flecheDoubleau = sommetArc(demiPortee, rayonDoubleau)
+let yPied = yInt + 0.04                             # pieds des ogives
+let recul = 0.2                                     # le long de la nef, de la ligne des piles
+let flecheOgive(k) = max(flecheDoubleau + 0.25, 1.001 * norme(longueur(k) / 2 - recul, yPied))
+let flecheMax = max(flecheOgive(0), flecheOgive(travees))
+let hFormeret = flecheDoubleau - 0.26
+let bordPile = 0.22                                 # pieds des formerets, de la ligne des piles et du milieu de la travee
+let bordMilieu = 0.15
+let porteeFormeret(k) = longueur(k) / 2 - bordPile - bordMilieu
+let flecheFormeret(k) = min(0.866 * porteeFormeret(k), hFormeret - 0.02)
+let zArase = S + flecheMax + voutain + 0.2          # haut des murs, au-dessus des clefs
+
+require hSousVoute >= demiPortee - hauteurDoubleau + 0.05 - arrondi : hauteur "voute plus basse que le plein cintre : la monter (hauteur), baisser sa naissance (naissance) ou retrecir la nef (largeur)"
+require hSousVoute <= 1.5 * demiPortee + arrondi : hauteur "voute trop haute pour sa largeur : la baisser (hauteur), monter sa naissance (naissance) ou elargir la nef (largeur)"
+
+# Grandes arcades et piles.
+let demiTailloir = max(fut / 2 + 0.17, 0.335 * e + 0.21)     # sous les colonnettes de la nef et les voutes du bas-cote
+let ouverture = travee - 2 * (demiTailloir - 0.11)
+let rayonArcade = 0.535 * ouverture
+let bande = 0.28
+let sommetArcade = tailloir + sommetArc(ouverture / 2, rayonArcade)
+let sommetRouleau = tailloir + sommetArc(ouverture / 2 + bande, rayonArcade + bande)
+let saillieBandeau = 0.09
+let basBandeau = solTriforium - 0.1
+let hautBandeau = solTriforium + 0.09
+
+# Voutes des bas-cotes. Dans la nef leurs rives sont sur le mur des arcades ; dans le choeur, sur le mur entier.
+let hauteurDoubleauBas = 0.25
+let yNu(k) = if k < travees then yRive else yExt
+let piedNef(i) = (if i < travees then yRive else yExt) - priseRive
+let piedMur = yBInt + priseRive
+let porteeBasse(i) = piedMur - piedNef(i)
+let flecheBasse = sommetArc(porteeBasse(0) / 2, 0.675 * porteeBasse(0))           # la meme a tous les doubleaux
+let rayonBas(i) = (flecheBasse * flecheBasse + porteeBasse(i) * porteeBasse(i) / 4) / porteeBasse(i)
+let bordBas(k) = if k < travees then 0.12 else 0.35
+let porteeFormeretBas(k) = longueur(k) - 2 * bordBas(k)
+let flecheFormeretBas(k) = max(1.02 * porteeFormeretBas(k) / 2, if k < travees then sommetArcade - tailloir + 0.25 else 0)
+let flecheOgiveBasse(k) = max(1.001 * norme(longueur(k) / 2 - recul, (yBInt - yNu(k)) / 2 + 0.03), max(flecheBasse + 0.15, flecheFormeretBas(k) + 0.1))
+let hClefBasse = voutain + 0.18                     # de l'extrados des ogives au dessus de la clef
+
+# Ou les voutains partent, l'ogive s'ecarte du formeret et du doubleau d'un jour, mesure a la hauteur du plus bas des deux.
+let reculArc(f, h, z) = (f * f + h * h) / (2 * h) - sqrt(max(0, ((f * f + h * h) / (2 * h)) * ((f * f + h * h) / (2 * h)) - z * z))
+let avance(k) = if k < travees then 0.03 else 0.1     # des pieds d'ogive, devant la rive
+let porteeOgive(k) = norme(longueur(k) / 2 - recul, (yBInt - yNu(k)) / 2 + 0.05 - avance(k))
+let cosOgive(k) = (longueur(k) / 2 - recul) / porteeOgive(k)
+let sinOgive(k) = ((yBInt - yNu(k)) / 2 + 0.05 - avance(k)) / porteeOgive(k)
+let zJour(k) = min(flecheBasse, flecheFormeretBas(k))
+let ogiveX(k) = recul + reculArc(flecheOgiveBasse(k), porteeOgive(k), zJour(k)) * cosOgive(k)
+let ogiveY(k) = avance(k) + reculArc(flecheOgiveBasse(k), porteeOgive(k), zJour(k)) * sinOgive(k)
+let jourFormeret(k) = min(ogiveY(k) - 0.1 * cosOgive(k) - 0.15, ogiveY(k) * cosOgive(k) - (ogiveX(k) - bordBas(k) - reculArc(flecheFormeretBas(k), porteeFormeretBas(k) / 2, zJour(k))) * sinOgive(k) - 0.1 - 0.1 * cosOgive(k))
+let jourMinimal = 0.145
+require jourFormeret(0) >= jourMinimal - arrondi : travee "travee trop longue pour la largeur des bas-cotes : la raccourcir (travee) ou elargir les bas-cotes (basCote)"
+require jourFormeret(travees) >= jourMinimal - arrondi : choeur "choeur trop long pour la largeur des bas-cotes : le raccourcir (choeur) ou elargir les bas-cotes (basCote)"
+require choeur >= 0.92 * (yBInt - yExt) - arrondi : choeur "choeur trop court pour la largeur des bas-cotes : l'allonger (choeur) ou retrecir les bas-cotes (basCote)"
+
+# Appentis : son dessous a y du milieu de la nef. Le mur du bas-cote monte au besoin au-dessus de la voute du choeur.
+let zHautAppentis = S - 0.27
+let partMur = e / (yBExt - yExt)
+let zVouteMur = tailloir + max(flecheFormeretBas(0), flecheFormeretBas(travees)) + voutain + 0.08
+let zMurBas = max(solTriforium + 0.2, (zVouteMur - partMur * zHautAppentis) / (1 - partMur))
+let penteAppentis = (zHautAppentis - zMurBas) / (yBExt - yExt)
+let toit(y) = zMurBas + (yBExt - y) * penteAppentis
+let epaisseurToit = 0.2
+let surAppentis(y) = toit(y) + epaisseurToit
+
+# Triforium, du sol a l'appui du mur des fenetres hautes.
+let avecTriforium = triforium == "jumele"
+let zPasse = S - 0.25
+let zArcature = zPasse - 0.84                       # naissance de ses arcs
+let clefBasse(k) = tailloir + flecheOgiveBasse(k) + hClefBasse
+# Dessous du mur du passage, dans l'epaisseur du voutain au nu exterieur : le voutain y monte de la rive vers la clef.
+let avanceMur = (yExt - yRive) / ((yBInt - yRive) / 2)
+let zPorte = tailloir + flecheFormeretBas(0) + max(voutain / 2, 1.5 * avanceMur * (flecheOgiveBasse(0) - flecheFormeretBas(0)))
+
+require sommetRouleau + 0.02 <= basBandeau + arrondi : solTriforium "grandes arcades plus hautes que le sol du triforium : le monter (solTriforium), baisser les arcades (tailloir) ou raccourcir la travee (travee)"
+require zPorte + 0.015 <= solTriforium + arrondi : solTriforium "voute du bas-cote plus haute que le sol du triforium : le monter (solTriforium) ou baisser les arcades (tailloir)"
+require not avecTriforium or zArcature - hautBandeau >= 0.8 - arrondi : solTriforium "triforium trop bas sous la voute : baisser son sol (solTriforium) ou monter la naissance de la voute (naissance)"
+require zHautAppentis - solTriforium >= 0.5 - arrondi : solTriforium "sol du triforium trop haut sous la voute : le baisser (solTriforium) ou monter la voute et sa naissance (hauteur, naissance)"
+require penteAppentis >= 0.35 - arrondi : naissance "appentis trop plat : monter la naissance de la voute (naissance), raccourcir le choeur (choeur) ou retrecir les bas-cotes (basCote)"
+require penteAppentis <= 1 + arrondi : basCote "appentis de plus de 45 degres : elargir les bas-cotes (basCote) ou baisser la naissance de la voute (naissance)"
+require clefBasse(0) + 0.05 <= toit((yNu(0) + yBInt) / 2) + arrondi : naissance "voute du bas-cote qui touche l'appentis : monter la naissance de la voute (naissance) ou baisser les arcades (tailloir)"
+require clefBasse(travees) + 0.05 <= toit((yNu(travees) + yBInt) / 2) + arrondi : choeur "voute du bas-cote du choeur qui touche l'appentis : raccourcir le choeur (choeur), baisser les arcades (tailloir) ou monter la naissance de la voute (naissance)"
+
+# Passage des murs boutants, contre le mur de la nef.
+let demiPassage = 0.26
+let yPassage = yExt + 0.77
+let zPassage = max(solTriforium + 0.19, tailloir + flecheBasse + 0.2)
+let hPassage = 1.2
+require zPassage + hPassage + jeu <= toit(yPassage + demiPassage) + arrondi : naissance "passage des murs boutants plus haut que l'appentis : monter la naissance de la voute (naissance), baisser le triforium (solTriforium) ou elargir les bas-cotes (basCote)"
+
+# Fenetres, une lancette par demi-travee en haut, une par travee en bas ; rayon de 0,8 ouverture.
+let brisureFenetre = 0.8
+let montee = sqrt(4 * brisureFenetre - 1)           # fleche d'un arc, en demi-largeurs
+let ecart(demi) = (2 * brisureFenetre - 1) * demi
+let ebrasement = 1.68
+let tableau = 0.43
+let demiHaut = min(0.405, (min(travee, choeur) / 2 - 0.59) / (2 * ebrasement))
+let appuiHaut = S + 0.59
+let naissanceHaute = S + hFormeret - 1.46
+let hFenetreHaute = naissanceHaute - appuiHaut + montee * demiHaut
+let ebrasementBas = 1.38
+let demiBas = min(0.45, (xDosEst - xEst - 0.5) / (2 * ebrasementBas))
+let appuiBas = 0.8 * tailloir
+# Leur ebrasement reste sous les formerets.
+let naissanceBasse = tailloir + min(0.8, min(flecheFormeretBas(0), flecheFormeretBas(travees)) - 0.25 - montee * demiBas * ebrasementBas)
+let hFenetreBasse = naissanceBasse - appuiBas + montee * demiBas
+require naissanceHaute - appuiHaut >= 0.3 - arrondi : hauteur "fenetres hautes sans hauteur sous la voute : la monter (hauteur) ou baisser sa naissance (naissance)"
+require travee <= 3.5 * hSousVoute + arrondi : travee "travee trop longue pour la hauteur de la voute : la raccourcir (travee) ou monter la voute (hauteur)"
+require choeur <= 3.5 * hSousVoute + arrondi : choeur "choeur trop long pour la hauteur de la voute : le raccourcir (choeur) ou monter la voute (hauteur)"
+
+# Mur est : berceau brise, sans nervure, au-dessus des fenetres.
+let demiBerceau = (yBInt - yExt) / 2 - 0.02
+let zBerceau = naissanceBasse + 1.1 * montee * demiBas + 0.35
+let yBerceau = (yExt + yBInt) / 2
+let surBerceau(part) = toit(yBInt - 0.02 - part * demiBerceau) - zBerceau - sommetArc(part * demiBerceau, 1.1 * demiBerceau)
+require min(min(surBerceau(1), surBerceau(0.6)), min(surBerceau(0.3), surBerceau(0))) >= 0.2 - arrondi : basCote "berceau du bout des bas-cotes qui touche l'appentis : retrecir les bas-cotes (basCote), baisser les arcades (tailloir) ou monter la naissance de la voute (naissance)"
+
+# Facade : un mur de 1,67 m en deux epaisseurs ; le portail est dans celle de devant.
+let fondFacade = 0.05
+let nuFacade = fondFacade - 1.67
+let epAvant = 1.05
+let xJoint = nuFacade + epAvant
+let demiFacade = yBExt + 0.13
+let demiPignon = yExt + 0.46
+let ouestToits = fondFacade - 0.3
+let surNef(y) = zArase + (yExt - y) * comble + epaisseurToit
+let egout = 0.35
+let monteeFacade = 0.05                             # la facade monte au-dessus des toits, dans les tablettes
+
+# Portail a quatre rangs : cotes de Nesles, reduites dans une nef plus etroite.
+let echelle = min(1, (yAxe - 0.35) / 2.6)
+let pasRang = 0.245
+let demiPorte = 1.15 * echelle
+let demiRang(k) = demiPorte + (4 - k) * pasRang     # jour du rang k ; rang 0 : l'arete du mur
+let reculRang = 0.625 * echelle                     # des centres des arcs a l'axe
+let zNaissancePortail = 2.71 * echelle
+let hLinteau = 0.46 * echelle
+let demiTrumeau = 0.135 * echelle
+
+axiom Eglise
+
+Eglise --> {
+    Sol
+    Cote("sud", "nord", -1)
+    Cote("nord", "sud", 1)
+    Facade
+    for i in 1 .. 3 : Pan(-90 + 45 * i)
+    for i in 0 .. 3 : Clef(-67.5 + 45 * i)
+    for i in 1 .. 2 : ContrefortAbside(-67.5 + 45 * i)
+    for i in 1 .. 3 : CornichePan(-90 + 45 * i)
+    for i in 1 .. 3 : BandeauPan(-90 + 45 * i)
+    for i in 0 .. 3 : ColonnetteAbside(-67.5 + 45 * i)
+    Toit
+    for k in 0 .. travees : VouteNef(k)
+    VouteAbside
+    VoutesBasCote(-1)
+    VoutesBasCote(1)
+    Charpente
+    VitragesCote("sud", -1)
+    VitragesCote("nord", 1)
+    VitrageOuest
+}
+
+# Un cote de l'eglise. `dehors`, `dedans` : orientation de ses parements.
+Cote(dehors: str, dedans: str, c: num) --> {
+    MurArcades(dehors, c)
+    for k in 0 .. travees - 1 : Rouleau(dehors, c, axeTravee(k), ouverture, tailloir - 0.1, yRive)
+    MurChoeur(dehors, c)
+    Rouleau(dehors, c, axeChoeur, ouvertureChoeur, -ancrage, yExt)
+    Triforium(dehors, c)
+    MurHaut(dehors, c)
+    PanDroit(dehors, c)
+    BandeauNef(dehors, c)
+    CornicheNef(dehors, c)
+    MurBasCote(dehors, c)
+    MurEst(c)
+    Berceau(c)
+    CornicheBasCote(dehors, c)
+    Appentis(c)
+    FiletMur(c)
+    for i in 0 .. travees - 1 : Pile(i, c)
+    Croisee(c)
+    for i in 0 .. travees + 1 : Faisceau(ligne(i), c, if i < travees then tailloir - prise else -ancrage)
+    for k in 0 .. travees : ColonnetteSurClef(milieu(k), c)
+    for i in 0 .. travees + 1 : ColonnetteBasCote(ligne(i), c)
+    for i in 1 .. travees + 1 : MurBoutant(i, c)
+    DernierDoubleau(c)
+    for i in 1 .. travees + 1 : ContrefortHaut(ligne(i), c)
+    for i in 1 .. travees + 1 : ContrefortBas(ligne(i), demiContrefort, c)
+    ContrefortBas(nuFacade + 0.41, 0.4, c)
+    ContrefortBas(xMurEst - 0.42, 0.4, c)
+    ContrefortEst(c)
+}
+
+# Boite entre les distances ya et yb du milieu de la nef.
+Bloc(matiere: str, x0: num, x1: num, c: num, ya: num, yb: num, z0: num, z1: num) --> roman.boite(matiere) {
+    x0 = x0 m
+    x1 = x1 m
+    y0 = min(c * ya, c * yb) m
+    y1 = max(c * ya, c * yb) m
+    z0 = z0 m
+    z1 = z1 m
+}
+
+let marge = contrefort + 0.5
+let ySol = yBExt + marge
+let xSolEst = xMurEst + marge
+let rSol = rAngleExt + marge
+Sol --> gothique.dalle("plan", "dallage") {
+    position = 0 m
+    epaisseur = 0.4 m
+    contour = polygone u [nuFacade - 1.6, xSolEst, xSolEst, xCentre + max(rSol * cosPan, marge + xMurEst - xCentre + 0.2), xCentre + max(rSol * cosPan, marge + xMurEst - xCentre + 0.2), xSolEst, xSolEst, nuFacade - 1.6] h [-ySol, -ySol, -rSol * cosPan, -rSol * sinPan, rSol * sinPan, rSol * cosPan, ySol, ySol] m
+    segments = segments 1
+}
+
+# ------------------------------------------------------------------ murs de la nef
+
+let xSuture = xChoeur + 0.02                       # de ce mur a celui du choeur, derriere les colonnettes
+let axeTravee(k) = (k + 0.5) * travee
+let assise = tailloir - 0.06                        # dans les tailloirs
+let prisBande = 0.04
+MurArcades(dehors: str, c: num) --> gothique.dalle(dehors, "moellon") {
+    position = c * yRive m
+    epaisseur = yRive - yInt m
+    contour = polygone u [0, xSuture, xSuture, 0] h [assise, assise, solTriforium, solTriforium] m
+    arcades = polygone u [each k in 0 .. travees - 1 : axeTravee(k)] h [each k in 0 .. travees - 1 : tailloir] m
+    ouvertureArcade = ouverture + 2 * bande m
+    rayonArcade = rayonArcade + bande m
+    segments = segments 1
+}
+
+# En saillie de 0,02 m dans la nef et en retrait d'autant dans le bas-cote.
+Rouleau(dehors: str, c: num, x: num, jour: num, pied: num, nu: num) --> gothique.rouleau(dehors, "pierre_taillee") {
+    position = c * (nu - 0.02) m
+    epaisseur = nu - yInt m
+    axe = x m
+    pied = pied m
+    naissance = tailloir m
+    ouverture = jour m
+    rayon = 0.535 * jour m
+    largeur = bande + prisBande m
+    segments = segments 1
+}
+
+# Mur du choeur, du sol au triforium, perce d'une arcade ; a l'ouest il porte la demi-colonne de la derniere arcade de la nef.
+let largeurChoeur = min(min(3.25, 0.505 * choeur), (solTriforium - tailloir - 0.48) / 0.535)
+let demiTableChoeur = 0.47                          # des tailloirs, sous les voutes des bas-cotes du choeur
+# Le bord de son rouleau et celui du tailloir voisin ne sont pas dans un meme plan.
+let ecartTailloir = 0.4 * choeur - 0.02 - demiTableChoeur - largeurChoeur / 2 - bande
+let ouvertureChoeur = if ecartTailloir > -0.015 and ecartTailloir < 0.015 then largeurChoeur - 2 * (0.015 - ecartTailloir) else largeurChoeur
+let axeChoeur = xChoeur + 0.6 * choeur
+MurChoeur(dehors: str, c: num) --> gothique.dalle(dehors, "moellon") {
+    position = c * yExt m
+    epaisseur = e m
+    contour = polygone u [xChoeur - 0.2, xEst, xEst, xSuture, xSuture, xChoeur - 0.2] h [-ancrage, -ancrage, solTriforium, solTriforium, assise, assise] m
+    arcades = polygone u [axeChoeur] h [tailloir] m
+    ouvertureArcade = ouvertureChoeur + 2 * bande m
+    rayonArcade = 0.535 * ouvertureChoeur + bande m
+    segments = segments 1
+}
+
+# Porte-a-faux du mur haut, dans les reins de la voute du bas-cote.
+let fondPassage = yExt - 0.19
+Triforium(dehors: str, c: num) --> {
+    Bloc("moellon", 0, xSuture, c, yRive, yExt - 0.01, zPorte, solTriforium)
+    MurTriforium(dehors, c)
+}
+
+MurTriforium(dehors: str, c: num) : not avecTriforium --> Bloc("moellon", 0, xEst, c, yInt, yExt - 0.01, solTriforium, zPasse)
+
+MurTriforium(dehors: str, c: num) --> {
+    Bloc("moellon", 0, xEst, c, fondPassage, yExt - 0.01, solTriforium, zPasse)
+    Arcature(dehors, c)
+    for d in 0 .. nDemi : Montant(d, c)
+    for a in 0 .. nArcs - 1 : ColonnetteArcature(a, c)
+}
+
+# Arcs jumeles : deux par demi-travee de la nef, autant de la meme largeur qu'il en tient dans celles du choeur.
+let epArcature = 0.26
+let largeurMontant = 0.45
+let entreArcs = 0.19
+let nArcsNef = 2
+let jourArcature = min(0.67, (travee / 2 - largeurMontant) / nArcsNef - entreArcs)
+let pasArcature = jourArcature + entreArcs
+let nArcsChoeur = max(1, floor((choeur / 2 - largeurMontant) / pasArcature + 0.01))
+let nArcsDe(d) = if d < 2 * travees then nArcsNef else nArcsChoeur
+let nArcs = 2 * travees * nArcsNef + 2 * nArcsChoeur
+let demiDe(a) = if a < 2 * travees * nArcsNef then floor(a / nArcsNef + 0.001) else 2 * travees + floor((a - 2 * travees * nArcsNef) / nArcsChoeur + 0.001)
+let rangDe(a) = if a < 2 * travees * nArcsNef then a - nArcsNef * demiDe(a) else a - 2 * travees * nArcsNef - nArcsChoeur * (demiDe(a) - 2 * travees)
+let axeArc(a) = axeDemi(demiDe(a)) + (rangDe(a) - (nArcsDe(demiDe(a)) - 1) / 2) * pasArcature
+let demiGroupe(d) = (nArcsDe(d) * pasArcature - entreArcs) / 2
+let zImposte = zArcature - 0.04                     # dessous de l'arcature
+Arcature(dehors: str, c: num) --> gothique.dalle(dehors, "pierre_taillee") {
+    position = c * (yInt + epArcature) m
+    epaisseur = epArcature m
+    contour = polygone u [0, xEst, xEst, 0] h [zImposte, zImposte, zPasse, zPasse] m
+    arcades = polygone u [each a in 0 .. nArcs - 1 : axeArc(a)] h [each a in 0 .. nArcs - 1 : zArcature] m
+    ouvertureArcade = jourArcature m
+    rayonArcade = jourArcature m
+    segments = segments 1
+}
+
+# Plein derriere les colonnettes de la nef, entre deux groupes d'arcs.
+Montant(d: num, c: num) --> Bloc("pierre_taillee", if d == 0 then 0 else axeDemi(d - 1) + demiGroupe(d - 1), if d == nDemi then xEst else axeDemi(d) - demiGroupe(d), c, yInt, yInt + epArcature, solTriforium, zImposte)
+
+ColonnetteArcature(a: num, c: num) : rangDe(a) < nArcsDe(demiDe(a)) - 1 --> {
+    Bloc("pierre_taillee", axeArc(a) + pasArcature / 2 - 0.1, axeArc(a) + pasArcature / 2 + 0.1, c, yInt + 0.02, yInt + epArcature - 0.02, zImposte - 0.07, zImposte)
+    Fut(axeArc(a) + pasArcature / 2, c * (yInt + epArcature / 2), 0.055, solTriforium - 0.02, zImposte - 0.05, 0.16, 0.18, 0.035)
+}
+
+# Mur des fenetres hautes.
+MurHaut(dehors: str, c: num) --> roman.mur(dehors, "moellon") {
+    contour = polygone u [0, xEst, xEst, 0] h [zPasse, zPasse, zArase, zArase] m
+    position = c * yExt m
+    epaisseur = e m
+    segments = segments 1
+    fenetres = polygone u [each d in 0 .. nDemi - 1 : axeDemi(d)] h [each d in 0 .. nDemi - 1 : appuiHaut] m
+    largeurFenetre = 2 * demiHaut m
+    hauteurFenetre = hFenetreHaute m
+    ecartFenetres = ecart(demiHaut) m
+    ebrasement = ebrasement ratio
+    tableau = tableau ratio
+}
+
+# Pans de l'abside, sans baie ; les deux droits continuent les murs du choeur.
+PanDroit(dehors: str, c: num) --> gothique.dalle(dehors, "moellon") {
+    position = c * yExt m
+    epaisseur = e m
+    contour = polygone u [xEst, xCoin, xCoin, xEst] h [-ancrage, -ancrage, zArase, zArase] m
+    contourInterieur = polygone u [xEst, xCentre + yInt * tanPan, xCentre + yInt * tanPan, xEst] h [-ancrage, -ancrage, zArase, zArase] m
+    segments = segments 1
+}
+
+Pan(a: num) --> gothique.dalle("pan", "moellon") {
+    position = yExt m
+    epaisseur = e m
+    contour = polygone u [-yExt * tanPan, yExt * tanPan, yExt * tanPan, -yExt * tanPan] h [-ancrage, -ancrage, zArase, zArase] m
+    contourInterieur = polygone u [-yInt * tanPan, yInt * tanPan, yInt * tanPan, -yInt * tanPan] h [-ancrage, -ancrage, zArase, zArase] m
+    segments = segments 1
+    centre = xCentre m
+    azimut = a deg
+}
+
+# Clef noyee dans l'onglet de deux pans, qui les lie.
+Clef(a: num) --> gothique.dalle("rayon", "moellon") {
+    position = 0.08 m
+    epaisseur = 0.16 m
+    contour = polygone u [rAngleInt + 0.05, rAngleExt - 0.05, rAngleExt - 0.05, rAngleInt + 0.05] h [-ancrage / 2, -ancrage / 2, zArase - 0.02, zArase - 0.02] m
+    segments = segments 1
+    centre = xCentre m
+    azimut = a deg
+}
+
+# Bandeau au sol du triforium, d'un onglet a l'autre de l'abside.
+let fondBandeau = yInt + 0.05
+let avantBandeau = yInt - saillieBandeau
+BandeauNef(dehors: str, c: num) --> gothique.dalle(dehors, "pierre_taillee") {
+    position = c * fondBandeau m
+    epaisseur = fondBandeau - avantBandeau m
+    contour = polygone u [0, xCentre + fondBandeau * tanPan, xCentre + fondBandeau * tanPan, 0] h [basBandeau, basBandeau, hautBandeau, hautBandeau] m
+    contourInterieur = polygone u [0, xCentre + avantBandeau * tanPan, xCentre + avantBandeau * tanPan, 0] h [basBandeau + 0.05, basBandeau + 0.05, hautBandeau - 0.04, hautBandeau - 0.04] m
+    segments = segments 1
+}
+
+BandeauPan(a: num) --> gothique.dalle("pan", "pierre_taillee") {
+    position = fondBandeau m
+    epaisseur = fondBandeau - avantBandeau m
+    contour = polygone u [-fondBandeau * tanPan, fondBandeau * tanPan, fondBandeau * tanPan, -fondBandeau * tanPan] h [basBandeau, basBandeau, hautBandeau, hautBandeau] m
+    contourInterieur = polygone u [-avantBandeau * tanPan, avantBandeau * tanPan, avantBandeau * tanPan, -avantBandeau * tanPan] h [basBandeau + 0.05, basBandeau + 0.05, hautBandeau - 0.04, hautBandeau - 0.04] m
+    segments = segments 1
+    centre = xCentre m
+    azimut = a deg
+}
+
+# Corniche sous l'egout ; son dos entre de 0,05 m dans le toit.
+let saillieCorniche = 0.26
+let priseCorniche = 0.1
+let sousToit(d) = zArase - d * comble + 0.05        # a d du nu du mur
+let hCorniche = 0.21
+let basCorniche = sousToit(saillieCorniche) - hCorniche - 0.24
+CornicheNef(dehors: str, c: num) --> gothique.dalle(dehors, "pierre_taillee") {
+    position = c * (yExt + saillieCorniche) m
+    epaisseur = saillieCorniche + priseCorniche m
+    contour = polygone u [xJoint, xCentre + (yExt + saillieCorniche) * tanPan, xCentre + (yExt + saillieCorniche) * tanPan, xJoint] h [sousToit(saillieCorniche) - hCorniche, sousToit(saillieCorniche) - hCorniche, sousToit(saillieCorniche), sousToit(saillieCorniche)] m
+    contourInterieur = polygone u [xJoint, xCentre + (yExt - priseCorniche) * tanPan, xCentre + (yExt - priseCorniche) * tanPan, xJoint] h [basCorniche, basCorniche, sousToit(-priseCorniche), sousToit(-priseCorniche)] m
+    segments = segments 1
+}
+
+CornichePan(a: num) --> gothique.dalle("pan", "pierre_taillee") {
+    position = yExt + saillieCorniche m
+    epaisseur = saillieCorniche + priseCorniche m
+    contour = polygone u [-(yExt + saillieCorniche) * tanPan, (yExt + saillieCorniche) * tanPan, (yExt + saillieCorniche) * tanPan, -(yExt + saillieCorniche) * tanPan] h [sousToit(saillieCorniche) - hCorniche, sousToit(saillieCorniche) - hCorniche, sousToit(saillieCorniche), sousToit(saillieCorniche)] m
+    contourInterieur = polygone u [-(yExt - priseCorniche) * tanPan, (yExt - priseCorniche) * tanPan, (yExt - priseCorniche) * tanPan, -(yExt - priseCorniche) * tanPan] h [basCorniche, basCorniche, sousToit(-priseCorniche), sousToit(-priseCorniche)] m
+    segments = segments 1
+    centre = xCentre m
+    azimut = a deg
+}
+
+# ------------------------------------------------------------------ bas-cotes
+
+let axeBas(k) = if k <= travees then milieu(k) else (xEst + xDosEst) / 2
+MurBasCote(dehors: str, c: num) --> roman.mur(dehors, "moellon") {
+    contour = polygone u [0, xDosEst, xDosEst, 0] h [-ancrage, -ancrage, zMurBas + prise, zMurBas + prise] m
+    contourInterieur = polygone u [0, xDosEst, xDosEst, 0] h [-ancrage, -ancrage, toit(yBInt) + prise, toit(yBInt) + prise] m
+    position = c * yBExt m
+    epaisseur = e m
+    segments = segments 1
+    fenetres = polygone u [each k in 0 .. travees + 1 : axeBas(k)] h [each k in 0 .. travees + 1 : appuiBas] m
+    largeurFenetre = 2 * demiBas m
+    hauteurFenetre = hFenetreBasse m
+    ecartFenetres = ecart(demiBas) m
+    ebrasement = ebrasementBas ratio
+    tableau = tableau ratio
+}
+
+let bord0(c) = if c > 0 then yExt - 0.05 else 0.01 - yBExt
+let bord1(c) = if c > 0 then yBExt - 0.01 else 0.05 - yExt
+let toitDe(u) = toit(max(u, -u)) + prise
+MurEst(c: num) --> roman.mur("est", "moellon") {
+    contour = polygone u [bord0(c), bord1(c), bord1(c), bord0(c)] h [-ancrage, -ancrage, toitDe(bord1(c)), toitDe(bord0(c))] m
+    position = xMurEst m
+    epaisseur = e m
+    segments = segments 1
+    fenetres = polygone u [c * yBerceau] h [appuiBas] m
+    largeurFenetre = 2 * demiBas m
+    hauteurFenetre = hFenetreBasse m
+    ecartFenetres = ecart(demiBas) m
+    ebrasement = ebrasementBas ratio
+    tableau = tableau ratio
+}
+
+# Massif du berceau, des naissances au dessous de l'appentis.
+Berceau(c: num) --> gothique.dalle("est", "enduit") {
+    position = xDosEst + prise m
+    epaisseur = xDosEst + prise - xEst - 0.1 m
+    contour = polygone u [selon(c, yExt - 0.05, -yBInt - 0.05), selon(c, yBInt + 0.05, 0.05 - yExt), selon(c, yBInt + 0.05, 0.05 - yExt), selon(c, yExt - 0.05, -yBInt - 0.05)] h [zBerceau, zBerceau, toit(selon(c, yBInt + 0.05, yExt - 0.05)) + 0.04, toit(selon(c, yExt - 0.05, yBInt + 0.05)) + 0.04] m
+    arcades = polygone u [c * yBerceau] h [zBerceau + 0.01] m
+    ouvertureArcade = 2 * demiBerceau m
+    rayonArcade = 1.1 * demiBerceau m
+    segments = segments 1
+}
+
+let saillieBasse = 0.28
+CornicheBasCote(dehors: str, c: num) --> gothique.dalle(dehors, "pierre_taillee") {
+    position = c * (yBExt + saillieBasse) m
+    epaisseur = saillieBasse + priseCorniche m
+    contour = polygone u [xJoint, xMurEst + 0.03, xMurEst + 0.03, xJoint] h [toit(yBExt + saillieBasse) - 0.11, toit(yBExt + saillieBasse) - 0.11, toit(yBExt + saillieBasse) + 0.05, toit(yBExt + saillieBasse) + 0.05] m
+    contourInterieur = polygone u [xJoint, xMurEst + 0.03, xMurEst + 0.03, xJoint] h [toit(yBExt + saillieBasse) - 0.35, toit(yBExt + saillieBasse) - 0.35, toit(yBExt - priseCorniche) + 0.05, toit(yBExt - priseCorniche) + 0.05] m
+    segments = segments 1
+}
+
+let egoutBas = 0.35
+Appentis(c: num) --> roman.prisme("tuile") {
+    section = polygone u [c * (yExt - prise), c * (yBExt + egoutBas), c * (yBExt + egoutBas), c * (yExt - prise)] h [toit(yExt - prise), toit(yBExt + egoutBas), toit(yBExt + egoutBas) + epaisseurToit, toit(yExt - prise) + epaisseurToit] m
+    debut = ouestToits m
+    fin = xCoin - 0.005 m
+}
+
+# Solin de pierre sur la tete de l'appentis, sous l'appui des fenetres hautes.
+FiletMur(c: num) --> roman.prisme("pierre_taillee") {
+    section = polygone u [c * (yExt - 0.05), c * (yExt + 0.12), c * (yExt + 0.12), c * (yExt - 0.05)] h [surAppentis(yExt - 0.05) - 0.04, surAppentis(yExt + 0.12) - 0.04, surAppentis(yExt) + 0.04, surAppentis(yExt) + 0.2] m
+    debut = 0 m
+    fin = xCoin - 0.02 m
+}
+
+# ------------------------------------------------------------------ supports
+
+# Pile ronde sur une base octogonale ; contre la facade, une demi-pile.
+Pile(i: num, c: num) --> gothique.pile("pierre_taillee") {
+    x = ligne(i) m
+    y = c * yAxe m
+    noyau = fut / 2 m
+    colonne = 0.1 m
+    demiPile = fut / 2 + 0.01 m
+    ouest = if i == 0 then 0.1 else 9 m
+    est = 9 m
+    sol = -ancrage m
+    socle = 0.35 m
+    glacis = 0.42 m
+    plinthe = 0.58 m
+    debordSocle = 0.17 m
+    debordPlinthe = 0.1 m
+    base = 0.75 m
+    empattement = 0.06 m
+    corbeille = tailloir - 0.6 m
+    tailloir = tailloir - 0.2 m
+    naissance = tailloir m
+    demiTailloir = demiTailloir m
+    biseau = 0.06 m
+    colonnes = 0 1
+}
+
+# Un fut mince a moins de faces qu'une pile, et jamais moins de 18 : ses aretes, a 20 degres, restent lissees.
+let pansFut(r) = if r > 0.12 then segments else min(segments, max(18, round(segments / 2)))
+
+# Fut rond : base evasee, sur hBase, et corbeille, sur hCorbeille, qui deborde de `evase`.
+Fut(x: num, y: num, r: num, bas: num, haut: num, hBase: num, hCorbeille: num, evase: num) --> roman.tournee("pierre_taillee") {
+    section = polygone u [0, r + 0.9 * evase, r + evase, r + 0.35 * evase, r + 0.5 * evase, r, r, r + 0.3 * evase, r + evase, 0] h [bas, bas, bas + 0.5 * hBase, bas + 0.7 * hBase, bas + 0.85 * hBase, bas + hBase, haut - hCorbeille, haut - 0.6 * hCorbeille, haut, haut] m
+    x = x m
+    y = y m
+    segments = pansFut(r) 1
+}
+
+# Tailloir d'un chapiteau adosse a un mur : de `demi` de part et d'autre de x, du nu `nu` a `prof` devant, vers s.
+Table(x: num, demi: num, nu: num, s: num, prof: num, haut: num, h: num) --> roman.assise("pierre_taillee") {
+    dessous = polygone u [x - demi + 0.05, x + demi - 0.05, x + demi - 0.05, x - demi + 0.05] h [min(nu - s * 0.05, nu + s * (prof - 0.05)), min(nu - s * 0.05, nu + s * (prof - 0.05)), max(nu - s * 0.05, nu + s * (prof - 0.05)), max(nu - s * 0.05, nu + s * (prof - 0.05))] m
+    dessus = polygone u [x - demi, x + demi, x + demi, x - demi] h [min(nu - s * 0.05, nu + s * prof), min(nu - s * 0.05, nu + s * prof), max(nu - s * 0.05, nu + s * prof), max(nu - s * 0.05, nu + s * prof)] m
+    pied = haut - h m
+    arete = haut - h / 2 m
+    tete = haut m
+}
+
+# Trois colonnettes, sur un dosseret, sous le doubleau et les deux ogives, du tailloir de la pile, ou du sol, a la naissance de la voute.
+let hTable = 0.14
+let rayonFaisceau = 0.075
+let pasFaisceau = 0.16
+let demiTable = 0.35
+let saillieTable = 0.27
+Faisceau(x: num, c: num, pied: num) --> {
+    for j in -1 .. 1 : Fut(x + j * pasFaisceau, c * (yInt - 0.06), rayonFaisceau, pied, S - hTable + 0.02, 0.28, 0.24, 0.035)
+    Bloc("pierre_taillee", x - pasFaisceau, x + pasFaisceau, c, yInt - 0.06, yInt + 0.02, pied + 0.01, S - hTable + 0.03)
+    Table(x, demiTable, c * yInt, -c, saillieTable, S, hTable)
+    Table(x, 0.27, c * yInt, -c, 0.19, hautBandeau - 0.02, 0.15)
+}
+
+# Colonnette de l'ogive intermediaire : elle pose sur une console du bandeau, a l'aplomb de la clef de l'arcade.
+let demiTableMilieu = 0.21
+ColonnetteSurClef(x: num, c: num) --> {
+    Table(x, demiTableMilieu, c * yInt, -c, 0.23, hautBandeau - 0.02, 0.15)
+    Fut(x, c * (yInt - 0.07), 0.085, hautBandeau - 0.04, S - hTable + 0.02, 0.24, 0.24, 0.035)
+    Table(x, demiTableMilieu, c * yInt, -c, saillieTable, S, hTable)
+}
+
+# Derniere pile, engagee dans le mur du choeur : demi-colonne sous la grande arcade, colonne vers le bas-cote.
+Croisee(c: num) --> {
+    Fut(xChoeur - 0.2, c * yAxe, 0.2, -ancrage, tailloir - 0.18, 0.5, 0.4, 0.07)
+    Bloc("pierre_taillee", xChoeur - max(demiTailloir, 0.49), xChoeur + 0.02, c, yInt - 0.03, yExt + 0.02, tailloir - 0.2, tailloir - 0.01)
+}
+
+# Supports des voutes des bas-cotes, sur un de contre le mur de dehors : une colonnette dans la nef ; trois au choeur, ou les
+# formerets partent plus loin du doubleau, et autant contre le mur du choeur.
+let demiTableBasse = 0.25
+let pasSupport = 0.3
+ColonnetteBasCote(x: num, c: num) : x > xChoeur - 0.1 --> {
+    Bloc("pierre_taillee", x - pasSupport - 0.13, x + pasSupport + 0.13, c, yBInt - 0.28, yBInt + 0.05, -ancrage, 1.2)
+    for j in -1 .. 1 : Fut(x + j * pasSupport, c * (yBInt - 0.1), 0.085, 1.18, tailloir - 0.12, 0.25, 0.28, 0.05)
+    Table(x, demiTableChoeur, c * yBInt, -c, 0.3, tailloir, hTable)
+    for j in -1 .. 1 : Fut(x + j * pasSupport, c * (yExt + 0.1), if j == 0 and x < xEst - 0.5 then 0.17 else 0.1, -ancrage, tailloir - 0.12, 0.4, 0.28, 0.05)
+    FondSupport(x, c)
+    Table(x, demiTableChoeur, c * yExt, c, 0.33, tailloir, hTable)
+}
+# Derriere la grosse colonnette et ses voisines, presque jointes.
+FondSupport(x: num, c: num) : x < xEst - 0.5 --> Bloc("pierre_taillee", x - pasSupport, x + pasSupport, c, yExt - 0.03, yExt + 0.08, -ancrage, tailloir - 0.13)
+ColonnetteBasCote(x: num, c: num) --> {
+    Bloc("pierre_taillee", x - 0.17, x + 0.17, c, yBInt - 0.28, yBInt + 0.05, -ancrage, 1.2)
+    Fut(x, c * (yBInt - 0.1), 0.085, 1.18, tailloir - 0.12, 0.25, 0.28, 0.05)
+    Table(x, demiTableBasse, c * yBInt, -c, 0.3, tailloir, hTable)
+}
+
+ColonnetteAbside(a: num) --> gothique.faisceau("pierre_taillee") {
+    x = xCentre m
+    y = 0 m
+    azimut = a - 180 deg
+    dosseret = polygone u [-0.1, 0.1, 0.1, -0.1] h [-rAngleInt - 0.05, -rAngleInt - 0.05, -rAngleInt + 0.06, -rAngleInt + 0.06] m
+    colonnettes = polygone u [0] h [-rAngleInt + 0.11] m
+    rayon = 0.085 m
+    empattement = 0.035 m
+    evasement = 0.03 m
+    demiTable = demiTableMilieu m
+    fond = -rAngleInt - 0.05 m
+    avant = -rAngleInt + 0.31 m
+    biseau = 0.05 m
+    pied = 0.3 m
+    base = 0.45 m
+    corbeille = S - 0.36 m
+    tailloir = S - hTable m
+    naissance = S m
+    sol = -ancrage m
+}
+
+# ------------------------------------------------------------------ butee
+
+# Mur boutant : il pose sur le doubleau du bas-cote et monte sous l'appentis. Le dernier, plein, ferme le bout du berceau.
+let epBoutant = 0.3
+let selon(c, nord, sud) = if c > 0 then nord else sud
+let garde = 0.06                                    # au-dessus de l'extrados du doubleau, dans son dos
+MurBoutant(i: num, c: num) --> MurPerce(i, c, piedNef(i) - garde - 0.05, yBInt + 0.17)
+
+# De pNef a pMur, distances au milieu de la nef.
+MurPerce(i: num, c: num, pNef: num, pMur: num) : i > travees --> gothique.dalle("est", "moellon") {
+    position = ligne(i) + epBoutant / 2 m
+    epaisseur = epBoutant m
+    contour = polygone u [selon(c, pNef, -pMur), selon(c, pMur, -pNef), selon(c, pMur, -pNef), c * (yExt - 0.1), c * (yExt - 0.1), selon(c, pNef, -pMur)] h [tailloir - 0.02, tailloir - 0.02, selon(c, toit(pMur) + prise, solTriforium - 0.02), selon(c, toit(yExt - 0.1) + prise, solTriforium - 0.02), selon(c, solTriforium - 0.02, toit(yExt - 0.1) + prise), selon(c, solTriforium - 0.02, toit(pMur) + prise)] m
+    arcades = polygone u [c * (piedNef(i) + piedMur) / 2] h [tailloir] m
+    ouvertureArcade = porteeBasse(i) + 2 * garde m
+    rayonArcade = rayonBas(i) + garde m
+    segments = segments 1
+}
+MurPerce(i: num, c: num, pNef: num, pMur: num) --> gothique.dalle("est", "moellon") {
+    position = ligne(i) + epBoutant / 2 m
+    epaisseur = epBoutant m
+    contour = polygone u [selon(c, pNef, -pMur), selon(c, pMur, -pNef), selon(c, pMur, -pNef), c * (yExt - 0.1), c * (yExt - 0.1), selon(c, pNef, -pMur)] h [tailloir - 0.02, tailloir - 0.02, selon(c, toit(pMur) + prise, solTriforium - 0.02), selon(c, toit(yExt - 0.1) + prise, solTriforium - 0.02), selon(c, solTriforium - 0.02, toit(yExt - 0.1) + prise), selon(c, solTriforium - 0.02, toit(pMur) + prise)] m
+    arcades = polygone u [c * (piedNef(i) + piedMur) / 2] h [tailloir] m
+    ouvertureArcade = porteeBasse(i) + 2 * garde m
+    rayonArcade = rayonBas(i) + garde m
+    baies = polygone u [c * yPassage] h [zPassage] m
+    arcs = polygone u [demiPassage] h [zPassage + hPassage - 1.732 * demiPassage] m
+    brisure = 1 ratio
+    segments = segments 1
+}
+
+# Contrefort plat du mur haut, du toit du bas-cote a la corniche.
+let demiContrefort = 0.3
+ContrefortHaut(x: num, c: num) --> gothique.dalle("est", "pierre_taillee") {
+    position = x + demiContrefort m
+    epaisseur = 2 * demiContrefort m
+    contour = polygone u [c * (yExt - 0.05), c * (yExt + 0.45), c * (yExt + 0.45), c * (yExt + 0.28), c * (yExt + 0.28), c * (yExt - 0.05)] h [toit(yExt - 0.05) + 0.06, toit(yExt + 0.45) + 0.06, S + 0.75, S + 1.2, basCorniche - 0.45, basCorniche - 0.02] m
+    segments = segments 1
+}
+
+let zRetrait = 0.84 * tailloir
+ContrefortBas(x: num, demi: num, c: num) --> gothique.dalle("est", "pierre_taillee") {
+    position = x + demi m
+    epaisseur = 2 * demi m
+    contour = polygone u [c * (yBInt + 0.3), c * (yBExt + contrefort), c * (yBExt + contrefort), c * (yBExt + 0.7 * contrefort), c * (yBExt + 0.7 * contrefort), c * (yBExt - 0.05), c * (yBInt + 0.3)] h [-ancrage, -ancrage, zRetrait, zRetrait + 0.6 * contrefort, zTeteBas - 0.85 * contrefort, zTeteBas, zTeteBas] m
+    segments = segments 1
+}
+let zTeteBas = toit(yBExt + saillieBasse) - 0.37    # sous la corniche
+
+# Dans le prolongement du mur du bas-cote, en retrait de `retraitEst` sur ses deux nus quelle que soit son epaisseur.
+let retraitEst = 0.025
+ContrefortEst(c: num) --> gothique.dalle("nord", "pierre_taillee") {
+    position = c * (yBInt + e / 2) + e / 2 - retraitEst m
+    epaisseur = e - 2 * retraitEst m
+    contour = polygone u [xMurEst - 0.5, xMurEst + contrefort, xMurEst + contrefort, xMurEst + 0.7 * contrefort, xMurEst + 0.7 * contrefort, xMurEst - 0.05, xMurEst - 0.5] h [-ancrage, -ancrage, zRetrait, zRetrait + 0.6 * contrefort, zTeteBas - 0.85 * contrefort, zTeteBas, zTeteBas] m
+    segments = segments 1
+}
+
+# Deux contreforts, aux angles du pan de l'est.
+ContrefortAbside(a: num) --> gothique.dalle("rayon", "pierre_taillee") {
+    position = 0.4 m
+    epaisseur = 0.8 m
+    contour = polygone u [rAngleExt - 0.45, rAngleExt + contrefort, rAngleExt + contrefort, rAngleExt + 0.7 * contrefort, rAngleExt + 0.7 * contrefort, rAngleExt - 0.2, rAngleExt - 0.45] h [-ancrage, -ancrage, solTriforium, solTriforium + 0.6 * contrefort, basCorniche - 0.1 - contrefort, basCorniche - 0.1, basCorniche - 0.1] m
+    segments = segments 1
+    centre = xCentre m
+    azimut = a deg
+}
+
+# ------------------------------------------------------------------ voutes
+
+let rayonClef = 0.22
+let pasVoutain = 3
+let gardeClef = 0.2
+VouteNef(k: num) --> gothique.voute("pierre_taillee", "enduit", "moellon") {
+    pieds = polygone u [debut(k) + recul, milieu(k), debut(k) + longueur(k) - recul, debut(k) + longueur(k) - recul, milieu(k), debut(k) + recul] h [-yPied, -yPied, -yPied, yPied, yPied, yPied] m
+    clef = polygone u [milieu(k)] h [0] m
+    rives = polygone u [debut(k) + bordPile, milieu(k) - bordMilieu, milieu(k) + bordMilieu, debut(k) + longueur(k) - bordPile, ligne(k + 1), ligne(k + 1), debut(k) + longueur(k) - bordPile, milieu(k) + bordMilieu, milieu(k) - bordMilieu, debut(k) + bordPile, ligne(k), ligne(k)] h [-yInt - priseRive, -yInt - priseRive, -yInt - priseRive, -yInt - priseRive, -demiPortee, demiPortee, yInt + priseRive, yInt + priseRive, yInt + priseRive, yInt + priseRive, demiPortee, -demiPortee] m
+    fleches = serie [flecheFormeret(k), flecheFormeret(k), flecheDoubleau, flecheFormeret(k), flecheFormeret(k), flecheDoubleau] kinds ["formeret", "formeret", "voisin", "formeret", "formeret", "doubleau"] m
+    retraitFormeret = flecheOgive(k) - hFormeret m
+    retraitDoubleau = flecheOgive(k) - flecheDoubleau m
+    naissance = S m
+    fleche = flecheOgive(k) m
+    largeurDoubleau = largeurDoubleau m
+    hauteurDoubleau = hauteurDoubleau m
+    largeurOgive = largeurOgive m
+    hauteurOgive = hauteurOgive m
+    bombement = bombement m
+    epaisseur = voutain m
+    rayonClef = rayonClef m
+    priseRive = priseRive m
+    demiTables = serie [demiTable, demiTableMilieu, demiTable, demiTable, demiTableMilieu, demiTable] kinds ["tailloir", "tailloir", "tailloir", "tailloir", "tailloir", "tailloir"] m
+    gardeClef = gardeClef m
+    pas = pasVoutain 1
+    segments = segments 1
+}
+
+let flecheAbside = max(flecheDoubleau + 0.25, 1.001 * rAngleInt)
+let porteePan = 2 * yInt * tanPan - 0.3
+VouteAbside --> gothique.voute_abside("pierre_taillee", "enduit", "moellon") {
+    centre = xCentre m
+    rive = yInt + priseRive m
+    pied = rAngleInt m
+    portee = porteePan m
+    flecheFormeret = 0.866 * porteePan m
+    ligne = ligne(travees + 1) m
+    porteeDoubleau = 2 * demiPortee m
+    retraitFormeret = flecheAbside - hFormeret m
+    retraitDoubleau = flecheAbside - flecheDoubleau m
+    naissance = S m
+    fleche = flecheAbside m
+    largeurDoubleau = largeurDoubleau m
+    hauteurDoubleau = hauteurDoubleau m
+    largeurOgive = largeurOgive m
+    hauteurOgive = hauteurOgive m
+    bombement = bombement m
+    epaisseur = voutain m
+    rayonClef = rayonClef m
+    priseRive = priseRive m
+    demiTables = serie [demiTable, demiTableMilieu, demiTableMilieu, demiTableMilieu, demiTableMilieu, demiTable] kinds ["tailloir", "tailloir", "tailloir", "tailloir", "tailloir", "tailloir"] m
+    gardeClef = gardeClef m
+    pas = pasVoutain 1
+    segments = segments 1
+}
+
+# Bas-cotes : voutes d'ogives a quatre branches ; cotes dans l'ordre sud, est, nord, ouest. Chacune construit son doubleau de
+# l'ouest ; DernierDoubleau est celui de l'abside.
+DernierDoubleau(c: num) --> gothique.rouleau("est", "pierre_taillee") {
+    position = ligne(travees + 1) + largeurDoubleau / 2 m
+    epaisseur = largeurDoubleau m
+    axe = c * (piedNef(travees + 1) + piedMur) / 2 m
+    pied = tailloir - 0.05 m
+    naissance = tailloir m
+    ouverture = porteeBasse(travees + 1) - 2 * hauteurDoubleauBas m
+    rayon = rayonBas(travees + 1) - hauteurDoubleauBas m
+    largeur = hauteurDoubleauBas + 0.09 m
+    segments = segments 1
+}
+VoutesBasCote(c: num) --> {
+    for k in 0 .. travees : VouteBasCote(k, c)
+}
+
+let yOgive(i, k) = piedNef(i) + avance(k)
+# Tailloir sous la voute, a l'appui i : du cote de la nef si `dehors` < 0.
+let tableBasse(i, dehors) = if i >= travees then demiTableChoeur else if dehors > 0 then demiTableBasse else demiTailloir
+let yOgiveMur(k) = piedMur - avance(k)
+VouteBasCote(k: num, c: num) : c > 0 --> VouteBasse(k, yOgive(k, k), yOgive(k + 1, k), yOgiveMur(k), yOgiveMur(k), piedNef(k), piedNef(k + 1), piedMur, piedMur, yNu(k) - priseRive, yBInt + priseRive, (yNu(k) + yBInt) / 2)
+VouteBasCote(k: num, c: num) --> VouteBasse(k, -yOgiveMur(k), -yOgiveMur(k), -yOgive(k + 1, k), -yOgive(k, k), -piedMur, -piedMur, -piedNef(k + 1), -piedNef(k), -yBInt - priseRive, priseRive - yNu(k), -(yNu(k) + yBInt) / 2)
+
+# Pieds d'ogive sud-ouest, sud-est, nord-est, nord-ouest ; ceux des doubleaux dans le meme ordre ; rives du sud et du nord ; clef.
+VouteBasse(k: num, a0: num, a1: num, a2: num, a3: num, b0: num, b1: num, b2: num, b3: num, r0: num, r1: num, y: num) --> gothique.voute("pierre_taillee", "enduit", "moellon") {
+    pieds = polygone u [debut(k) + recul, debut(k) + longueur(k) - recul, debut(k) + longueur(k) - recul, debut(k) + recul] h [a0, a1, a2, a3] m
+    clef = polygone u [milieu(k)] h [y] m
+    rives = polygone u [debut(k) + bordBas(k), debut(k) + longueur(k) - bordBas(k), ligne(k + 1), ligne(k + 1), debut(k) + longueur(k) - bordBas(k), debut(k) + bordBas(k), ligne(k), ligne(k)] h [r0, r0, b1, b2, r1, r1, b3, b0] m
+    fleches = serie [flecheFormeretBas(k), flecheBasse, flecheFormeretBas(k), flecheBasse] kinds ["formeret", "voisin", "formeret", "doubleau"] m
+    retraitFormeret = flecheOgiveBasse(k) - flecheFormeretBas(k) m
+    retraitDoubleau = flecheOgiveBasse(k) - flecheBasse m
+    naissance = tailloir m
+    fleche = flecheOgiveBasse(k) m
+    largeurDoubleau = largeurDoubleau m
+    hauteurDoubleau = hauteurDoubleauBas m
+    largeurOgive = largeurOgive m
+    hauteurOgive = 0.2 m
+    bombement = bombement m
+    epaisseur = voutain m
+    rayonClef = rayonClef m
+    priseRive = priseRive m
+    demiTables = serie [tableBasse(k, -y), tableBasse(k + 1, -y), tableBasse(k + 1, y), tableBasse(k, y)] kinds ["tailloir", "tailloir", "tailloir", "tailloir"] m
+    gardeClef = gardeClef m
+    pas = pasVoutain 1
+    segments = segments 1
+}
+
+# ------------------------------------------------------------------ facade
+
+# Le mur de derriere est de 0,01 m en retrait de celui de devant sur les cotes ; ses baies, plus larges, ebrasent celles de la facade.
+Facade --> {
+    MurFacade
+    MurDesPortes
+    Rampants
+    for k in 1 .. 4 : Rang(k)
+    Tympan
+    Trumeau
+    for k in 0 .. 1 : ContrefortOuest((2 * k - 1) * (yAxe + 0.1), 0.515 * echelle, 1.1, zRetraitOuest, S - 0.2)
+    for k in 0 .. 1 : ContrefortOuest((2 * k - 1) * (yBExt - 0.42), 0.4, contrefort, zRetrait, zTeteBas)
+    Vantaux
+}
+
+let axeOuest = -yMilieu
+let brisureDedans = (brisureFenetre * demiBas * 2 + (ebrasementBas - 1) * demiBas) / (2 * ebrasementBas * demiBas)
+MurFacade --> gothique.dalle("ouest", "moellon") {
+    position = nuFacade m
+    epaisseur = epAvant m
+    contour = polygone u [-demiFacade, demiFacade, demiFacade, demiPignon, demiPignon, 0, -demiPignon, -demiPignon, -demiFacade] h [-ancrage, -ancrage, hautBas(demiFacade), hautBas(demiPignon), hautNef(demiPignon), hautNef(0), hautNef(demiPignon), hautBas(demiPignon), hautBas(demiFacade)] m
+    arcades = polygone u [0] h [zNaissancePortail] m
+    ouvertureArcade = 2 * demiRang(0) m
+    rayonArcade = demiRang(0) + reculRang m
+    baies = polygone u [axeOuest] h [appuiBas] m
+    arcs = polygone u [demiBas] h [naissanceBasse] m
+    brisure = brisureFenetre ratio
+    segments = segments 1
+}
+let hautBas(y) = surAppentis(y) + monteeFacade
+let hautNef(y) = surNef(y) + monteeFacade
+
+# Deux portes de part et d'autre d'un trumeau, sous le linteau.
+let zPorteHaut = zNaissancePortail - 0.02
+let bordDedans = demiFacade - 0.01
+let demiJour = demiPorte + 0.01                     # en retrait du dernier rang
+MurDesPortes --> gothique.dalle("ouest", "moellon") {
+    position = xJoint m
+    epaisseur = fondFacade - xJoint m
+    contour = polygone u [-bordDedans, -demiJour, -demiJour, -demiTrumeau, -demiTrumeau, demiTrumeau, demiTrumeau, demiJour, demiJour, bordDedans, bordDedans, demiPignon - 0.01, demiPignon - 0.01, 0, 0.01 - demiPignon, 0.01 - demiPignon, -bordDedans] h [-ancrage, -ancrage, zPorteHaut, zPorteHaut, -ancrage, -ancrage, zPorteHaut, zPorteHaut, -ancrage, -ancrage, hautBas(bordDedans), hautBas(demiPignon - 0.01), hautNef(demiPignon - 0.01), hautNef(0), hautNef(demiPignon - 0.01), hautBas(demiPignon - 0.01), hautBas(bordDedans)] m
+    baies = polygone u [axeOuest] h [appuiBas - 0.1] m
+    arcs = polygone u [ebrasementBas * demiBas] h [naissanceBasse] m
+    brisure = brisureDedans ratio
+    segments = segments 1
+}
+
+# Un rang : arc et jambages en retrait de `pasRang` du precedent, ou il entre de 0,03 m ; une colonnette dans l'angle rentrant.
+Rang(k: num) --> {
+    gothique.rouleau("ouest", "pierre_taillee") {
+        position = nuFacade + k * pasRang m
+        epaisseur = epAvant + 0.02 + 0.004 * k - k * pasRang m
+        axe = 0 m
+        pied = -ancrage m
+        naissance = zNaissancePortail m
+        ouverture = 2 * demiRang(k) m
+        rayon = demiRang(k) + reculRang m
+        largeur = pasRang + 0.03 m
+        segments = segments 1
+    }
+    for j in 0 .. 1 : ColonnettePortail(k, 2 * j - 1)
+}
+
+let rayonPortail = 0.07
+ColonnettePortail(k: num, c: num) --> {
+    Fut(nuFacade + k * pasRang - 0.65 * rayonPortail, c * (demiRang(k - 1) - 0.65 * rayonPortail), rayonPortail, 0.28, zNaissancePortail - 0.08, 0.2, 0.3, 0.035)
+    Bloc("pierre_taillee", nuFacade + k * pasRang - 0.19, nuFacade + k * pasRang + 0.02, c, demiRang(k - 1) - 0.19, demiRang(k - 1) + 0.02, -ancrage, 0.3)
+    Bloc("pierre_taillee", nuFacade + k * pasRang - 0.18, nuFacade + k * pasRang + 0.02, c, demiRang(k - 1) - 0.18, demiRang(k - 1) + 0.02, zNaissancePortail - 0.1, zNaissancePortail)
+}
+
+# Tympan nu : arc de memes centres que les rangs, trace par son parametre t, de 0 a la naissance a 1 a la verticale du centre.
+let cs(t) = (1 - t * t) / (1 + t * t)
+let sn(t) = 2 * t / (1 + t * t)
+let nTympan = max(4, round(segments / 4))
+let rTympan = demiPorte + 0.02 + reculRang
+let tTympan = sqrt((rTympan - reculRang) / (rTympan + reculRang))
+let yTympan(j) = rTympan * cs(tTympan * j / nTympan) - reculRang
+let zTympan(j) = zNaissancePortail + rTympan * sn(tTympan * j / nTympan)
+Tympan --> {
+    gothique.dalle("ouest", "pierre_taillee") {
+        position = xJoint - 0.05 m
+        epaisseur = 0.06 m
+        contour = polygone u [-yTympan(0), yTympan(0), each j in 1 .. nTympan - 1 : yTympan(j), 0, each j in 1 .. nTympan - 1 : -yTympan(nTympan - j)] h [zNaissancePortail + 0.01, zNaissancePortail + 0.01, each j in 1 .. nTympan - 1 : zTympan(j), zTympan(nTympan), each j in 1 .. nTympan - 1 : zTympan(nTympan - j)] m
+        segments = segments 1
+    }
+    Bloc("pierre_taillee", xJoint - 0.11, xJoint + 0.05, 1, -demiPorte - 0.03, demiPorte + 0.03, zNaissancePortail, zNaissancePortail + hLinteau)
+}
+
+Trumeau --> {
+    Bloc("pierre_taillee", xJoint - 0.2, xJoint + 0.02, 1, -1.35 * demiTrumeau, 1.35 * demiTrumeau, -ancrage, 0.3)
+    Fut(xJoint - 0.08, 0, 0.8 * demiTrumeau, 0.28, zNaissancePortail - 0.08, 0.2, 0.3, 0.2 * demiTrumeau)
+    Bloc("pierre_taillee", xJoint - 0.22, xJoint + 0.02, 1, -1.44 * demiTrumeau, 1.44 * demiTrumeau, zNaissancePortail - 0.1, zNaissancePortail)
+}
+
+# Deux contreforts aux piles, deux aux angles, a un ressaut et un glacis.
+let zRetraitOuest = 0.55 * S
+ContrefortOuest(y: num, demi: num, s: num, z1: num, z2: num) --> gothique.dalle("nord", "pierre_taillee") {
+    position = y + demi m
+    epaisseur = 2 * demi m
+    contour = polygone u [nuFacade + 0.06, nuFacade - s, nuFacade - s, nuFacade - 0.7 * s, nuFacade - 0.7 * s, nuFacade + 0.06] h [-ancrage, -ancrage, z1, z1 + 0.6 * s, z2 - 0.85 * s, z2] m
+    segments = segments 1
+}
+
+# Tablettes rampantes : elles couvrent les deux murs et mordent les toits de 0,05 m ; au bas de chacune, une pierre d'arret a lit horizontal.
+let epTablette = 0.2
+let dessousTablette = -0.05
+let piedNefTablette = demiPignon + 0.08
+let piedBasTablette = demiFacade + 0.08
+let arret = 0.35
+let dessousNef(y) = surNef(y) + dessousTablette
+let dessousBas(y) = surAppentis(y) + dessousTablette
+let aplombNef = epTablette * sqrt(1 + comble * comble)
+let aplombBas = epTablette * sqrt(1 + penteAppentis * penteAppentis)
+let teteBas = demiPignon - 0.06
+let avantTablette = nuFacade - 0.08
+let largeurTablette = fondFacade + 0.12 - avantTablette
+Rampants --> {
+    gothique.dalle("ouest", "pierre_taillee") {
+        position = avantTablette m
+        epaisseur = largeurTablette m
+        contour = polygone u [-piedNefTablette, arret - piedNefTablette, arret - piedNefTablette, 0, piedNefTablette - arret, piedNefTablette - arret, piedNefTablette, piedNefTablette, 0, -piedNefTablette] h [dessousNef(piedNefTablette) - 0.15, dessousNef(piedNefTablette) - 0.15, dessousNef(piedNefTablette - arret), dessousNef(0), dessousNef(piedNefTablette - arret), dessousNef(piedNefTablette) - 0.15, dessousNef(piedNefTablette) - 0.15, dessousNef(piedNefTablette) + aplombNef, dessousNef(0) + aplombNef, dessousNef(piedNefTablette) + aplombNef] m
+        segments = segments 1
+    }
+    RampantBas(-1)
+    RampantBas(1)
+}
+
+RampantBas(c: num) --> gothique.dalle("ouest", "pierre_taillee") {
+    position = avantTablette m
+    epaisseur = largeurTablette m
+    contour = polygone u [c * teteBas, c * (piedBasTablette - arret), c * (piedBasTablette - arret), c * piedBasTablette, c * piedBasTablette, c * teteBas] h [dessousBas(teteBas), dessousBas(piedBasTablette - arret), dessousBas(piedBasTablette) - 0.15, dessousBas(piedBasTablette) - 0.15, dessousBas(piedBasTablette) + aplombBas, dessousBas(teteBas) + aplombBas] m
+    segments = segments 1
+}
+
+# Un vantail par porte : planches, trois traverses, deux pentures. Fermes, ils sont au nu interieur ; ouverts, rabattus contre le mur dans la nef.
+let jeuVantail = 0.01
+let largeurVantail = demiPorte - demiTrumeau - 2 * jeuVantail
+let hVantail = zPorteHaut - jeuVantail
+let yVantail = if vantaux == "fermes" then demiTrumeau + jeuVantail else demiPorte + jeuVantail
+let xVantail = if vantaux == "fermes" then fondFacade - 0.06 else fondFacade + 0.07
+Vantaux : vantaux != "non" --> for k in 0 .. 1 : Vantail(2 * k - 1)
+Vantail(c: num) --> {
+    Bloc("bois", xVantail, xVantail + 0.05, c, yVantail, yVantail + largeurVantail, 0.02, hVantail)
+    for j in 0 .. 2 : Traverse(c, 0.2 + j * (hVantail - 0.45) / 2)
+    for j in 0 .. 1 : Bloc("fer", xVantail + 0.045, xVantail + 0.06, c, yVantail + 0.02, yVantail + largeurVantail - 0.1, 0.36 + j * (hVantail - 0.85), 0.42 + j * (hVantail - 0.85))
+    for j in 0 .. 1 : Gond(c, 0.34 + j * (hVantail - 0.85))
+}
+Gond(c: num, z: num) : vantaux == "fermes" --> Bloc("fer", xVantail - 0.01, xVantail + 0.03, c, demiPorte - 0.04, demiPorte + 0.05, z, z + 0.1)
+Gond(c: num, z: num) --> Bloc("fer", fondFacade - 0.03, xVantail + 0.02, c, yVantail + 0.01, yVantail + 0.05, z, z + 0.1)
+Traverse(c: num, z: num) --> Bloc("bois", if vantaux == "fermes" then xVantail + 0.045 else xVantail - 0.04, if vantaux == "fermes" then xVantail + 0.09 else xVantail + 0.005, c, yVantail + 0.03, yVantail + largeurVantail - 0.03, z, z + 0.14)
+
+# ------------------------------------------------------------------ toit et charpente
+
+Toit --> gothique.croupe("tuile") {
+    ouest = ouestToits m
+    centre = xCentre m
+    demiLargeur = yExt + egout m
+    egout = zArase - egout * comble m
+    pente = comble ratio
+    epaisseur = epaisseurToit m
+}
+
+# Une ferme a chaque pile et au milieu de chaque travee ; d est compte a l'aplomb, sous le toit.
+let sousToitDe(y, d) = zArase + (yExt - y) * comble - d
+let zFaite = zArase + yExt * comble
+let coteBois = 0.2
+let hEntrait = 0.24
+let yEntrait = yExt - (hEntrait + 0.03) / comble
+let hPanne = 0.16
+let secante = sqrt(1 + comble * comble)
+let dPanne = hPanne * secante
+let dArbaletrier = dPanne + 0.2 * secante
+let zDessusEntrait = zArase + 0.01 + hEntrait
+let xFerme(d) = if d == 2 * travees + 2 then xEst else axeDemi(d) - (if d < 2 * travees then travee else choeur) / 4
+Charpente : charpente == "oui" --> {
+    for d in 1 .. nDemi : Ferme(xFerme(d))
+    roman.bois {
+        section = polygone u [-0.08, 0.08, 0.08, 0, -0.08] h [zFaite - 0.28, zFaite - 0.28, zFaite - 0.08 * comble, zFaite, zFaite - 0.08 * comble] m
+        debut = fondFacade - 0.05 m
+        fin = xCentre m
+    }
+    for j in 0 .. 1 : Panne(2 * j - 1)
+}
+
+let yPanne = 0.5 * yExt
+Panne(c: num) --> roman.bois {
+    section = polygone u [c * (yPanne - 0.09), c * (yPanne + 0.09), c * (yPanne + 0.09), c * (yPanne - 0.09)] h [sousToitDe(yPanne - 0.09, dPanne + 0.02), sousToitDe(yPanne + 0.09, dPanne + 0.02), sousToitDe(yPanne + 0.09, 0), sousToitDe(yPanne - 0.09, 0)] m
+    debut = fondFacade - 0.05 m
+    fin = xCentre m
+}
+
+Ferme(x: num) --> {
+    roman.bois {
+        section = polygone u [-yEntrait, yEntrait, yEntrait, -yEntrait] h [zArase - 0.02, zArase - 0.02, zDessusEntrait, zDessusEntrait] m
+        debut = x - coteBois / 2 m
+        fin = x + coteBois / 2 m
+        fil = polygone u [1] h [0] ratio
+    }
+    for j in 0 .. 1 : Arbaletrier(x, 2 * j - 1)
+    roman.bois {
+        section = polygone u [-0.09, 0.09, 0.09, -0.09] h [zDessusEntrait - 0.03, zDessusEntrait - 0.03, zFaite - 0.25, zFaite - 0.25] m
+        debut = x - 0.09 m
+        fin = x + 0.09 m
+        fil = polygone u [0] h [1] ratio
+    }
+    for j in 0 .. 1 : Contrefiche(x, 2 * j - 1)
+}
+
+let yBasArbaletrier = yExt - (hEntrait - 0.02 + dArbaletrier) / comble
+Arbaletrier(x: num, c: num) --> roman.bois {
+    section = polygone u [0, c * yBasArbaletrier, c * yBasArbaletrier, 0] h [sousToitDe(0, dArbaletrier), sousToitDe(yBasArbaletrier, dArbaletrier), sousToitDe(yBasArbaletrier, dPanne), sousToitDe(0, dPanne)] m
+    debut = x - 0.08 m
+    fin = x + 0.08 m
+    fil = polygone u [c] h [-comble] ratio
+}
+
+# Du pied du poincon au milieu de l'arbaletrier.
+let yContrefiche = 0.5 * yExt
+Contrefiche(x: num, c: num) --> roman.bois {
+    section = polygone u [c * 0.07, c * (yContrefiche + 0.06), c * (yContrefiche - 0.08), c * 0.07] h [zDessusEntrait + 0.1, sousToitDe(yContrefiche + 0.06, dArbaletrier - 0.03), sousToitDe(yContrefiche - 0.08, dArbaletrier - 0.03), zDessusEntrait + 0.28] m
+    debut = x - 0.06 m
+    fin = x + 0.06 m
+    fil = polygone u [c * yContrefiche] h [sousToitDe(yContrefiche, dArbaletrier) - zDessusEntrait - 0.15] ratio
+}
+
+# ------------------------------------------------------------------ vitrages
+
+let avecVitrages = vitrages == "oui"
+let epVerre = 0.01
+let priseVerre = 0.02                               # dans les jambages et l'arc
+let priseBarre = 0.04
+let hBarre = 0.03
+let epBarre = 0.012
+let pasBarres = 0.5
+let profondeurVerre = tableau * e - 0.02
+let nBarres(h) = max(1, round(h / pasBarres) - 1)
+VitragesCote(dehors: str, c: num) : avecVitrages --> {
+    for d in 0 .. nDemi - 1 : Vitrage(dehors, c * yExt, axeDemi(d), demiHaut, appuiHaut, naissanceHaute, hFenetreHaute, profondeurVerre)
+    for k in 0 .. travees + 1 : Vitrage(dehors, c * yBExt, axeBas(k), demiBas, appuiBas, naissanceBasse, hFenetreBasse, profondeurVerre)
+    Vitrage("est", xMurEst, c * yBerceau, demiBas, appuiBas, naissanceBasse, hFenetreBasse, profondeurVerre)
+}
+VitrageOuest : avecVitrages --> Vitrage("ouest", nuFacade, axeOuest, demiBas, appuiBas, naissanceBasse, hFenetreBasse, epAvant - 0.05)
+
+Vitrage(face: str, nu: num, u: num, demi: num, pied: num, nais: num, h: num, prof: num) --> {
+    Panneau(face, "verre", nu, u, demi, priseVerre, pied - priseVerre, pied + h + priseVerre, nais, prof, epVerre)
+    for k in 1 .. nBarres(h) : Panneau(face, "fer", nu, u, demi, priseBarre, pied + h * k / (nBarres(h) + 1) - hBarre / 2, pied + h * k / (nBarres(h) + 1) + hBarre / 2, nais, prof - epBarre, epBarre + 0.003)
+}
+
+Panneau(face: str, matiere: str, nu: num, u: num, demi: num, p: num, pied: num, tete: num, nais: num, prof: num, ep: num) --> roman.panneau(face, matiere) {
+    position = nu m
+    u0 = u - demi - p m
+    u1 = u + demi + p m
+    pied = pied m
+    tete = tete m
+    profondeur = prof m
+    epaisseur = ep m
+    axe = u m
+    naissance = nais m
+    rayon = demi + p m
+    ecart = ecart(demi) m
+    segments = segments 1
+}

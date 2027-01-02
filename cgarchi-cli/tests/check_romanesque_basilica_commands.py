@@ -25,7 +25,9 @@ import tempfile
 GRAMMAR = "romanesque-basilica/v2"
 MATTERS = ["bois", "dallage", "enduit", "moellon", "pierre_taillee", "tuile"]
 # parametres -> pieces : 2 de dallage au sanctuaire, 14 hors files (sol, 6 murs, abside, couronnement, 5 toits
-# et solins), 2 dosserets et 1 tailloir par pile libre, 2 contreforts par ligne.
+# et solins), 2 dosserets et 1 tailloir par pile libre, 2 contreforts par ligne. Sur colonnes : 5 pieces par support
+# (plinthe, base, fut, chapiteau, tailloir), et une demi-pile et son tailloir a chaque bout de file. Cadres, par file : un
+# montant par ligne de supports et un bandeau.
 # Charpente, avec C = arrondi(longueur / 0,5) chevrons par versant : nef, 9 par ferme, 5 et
 # 2 C ; par bas-cote, 5 par demi-ferme, avec sa contrefiche, 3 et C. Tuiles faitieres : une par 0,7 m de faite, au plus pres. Decor : 206 pieces de corniche, 50 de bandeau,
 # 29 par fenetre haute encadree, 21 par fenetre basse, 76 pierres d'angle ; 23 par vantail, avec ses gonds, 6 par fenetre haute vitree, 4 par fenetre basse ; un linteau et un tympan.
@@ -47,12 +49,18 @@ PIECES = {
     ("corniche=oui", "encadrements=oui"): 52 + 295 + 40 + 206 + 11 * 29 + 17 * 21,
     ("vantaux=ouverts",): 52 + 295 + 40 + 2 * 23,
     ("vantaux=fermes",): 52 + 295 + 40 + 2 * 23,
+    ("supports=colonnes",): 52 - 8 * 3 + 8 * 5 + 4 * 2 + 295 + 40,
+    ("supports=colonnes", "chapiteau=cubique"): 52 - 8 * 3 + 8 * 5 + 4 * 2 + 295 + 40,
+    ("plafond=oui", "hauteur=17"): 52 + 295 + 40 + 1,
+    ("dosseret=0", "cadres=oui"): 52 - 16 + 295 + 40 + 2 * 7,
+    ("fenetresBasCote=non",): 52 + 295 + 40,
+    ("fenetresBasCote=non", "vitrages=oui"): 52 + 295 + 40 + 11 * 6 + 3 * 4,
     ("vitrages=oui",): 52 + 295 + 40 + 11 * 6 + 17 * 4,
 }
 # Encombrement aux defauts, en metres (romanesque_basilica_implementation.md, par. 2).
 BOUNDS = ([-14.4, -11.0, -0.2], [18.8, 11.0, 18.94075])
 # parametres refuses -> sujet.
-REFUSALS = {("abside=9",): "abside", ("naissance=7",): "naissance", ("appuiHaut=8",): "appuiHaut", ("hauteur=11",): "hauteur",
+REFUSALS = {("supports=colonnes", "imposte=0"): "imposte", ("plafond=oui", "appuiHaut=12.8"): "plafond", ("abside=9",): "abside", ("naissance=7",): "naissance", ("appuiHaut=8",): "appuiHaut", ("hauteur=11",): "hauteur",
             ("naissance=6",): "naissance", ("marches=3", "fenetresAbside=0", "hauteurAbside=2"): "marches"}
 
 

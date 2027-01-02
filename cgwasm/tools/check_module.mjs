@@ -40,11 +40,11 @@ import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { inflateRawSync } from "node:zlib";
 import {
-  BASILICA, CHURCH, GOTHIC_CHURCH, gothicMatters, PROVENCE, ROMAN_MATTERS, romanMatters, romanMatterFailures, romanTextureFailures, sanctuaryOf, flattenedObjFailures, materialGroupFailures, opacityFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
+  BASILICA, CHURCH, GOTHIC_CHURCH, GOTHIC_SMALL_CHURCH, gothicMatters, smallChurchMatters, PROVENCE, ROMAN_MATTERS, romanMatters, romanMatterFailures, romanTextureFailures, sanctuaryOf, flattenedObjFailures, materialGroupFailures, opacityFailures, TEMPLE, TEMPLE_MATTERS, templeMatterFailures,
   THOLOS, tholosMatterFailures, tholosMatters, VAULTED,
 } from "./material_groups.mjs";
 import { paramIdFailures } from "./param_ids.mjs";
-import { gothicPrintFailures, printExportFailures, printedVariantFailures, unprintableFailures } from "./print_export.mjs";
+import { gothicPrintFailures, smallChurchPrintFailures, printExportFailures, printedVariantFailures, unprintableFailures } from "./print_export.mjs";
 
 function usage(message) {
   process.stderr.write(`${message}\n`);
@@ -297,6 +297,46 @@ if (all.includes(GOTHIC_CHURCH)) {
   failures.push(`forme absente du catalogue : ${GOTHIC_CHURCH}`);
 }
 
+if (all.includes(GOTHIC_SMALL_CHURCH)) {
+  const id = Module.createShape(GOTHIC_SMALL_CHURCH), params = JSON.parse(Module.getParams(id)), start = copy(Module.meshData(id));
+  const sameMesh = (a, b) => Buffer.compare(Buffer.from(a.positions.buffer), Buffer.from(b.positions.buffer)) === 0
+    && Buffer.compare(Buffer.from(a.indices.buffer), Buffer.from(b.indices.buffer)) === 0;
+  for (const materials of [2, 1, 0])
+    for (const [glazing, framing, leaves] of materials === 0 ? [[0, 0, 0], [1, 1, 1], [0, 1, 2], [1, 0, 2]] : [[0, 0, 0]]) {
+      const label = `${GOTHIC_SMALL_CHURCH}, Materials=${materials}, Glazing=${glazing}, Roof framing=${framing}, Door leaves=${leaves}`;
+      for (const [key, value] of [["Materials", materials], ["Glazing", glazing], ["Roof framing", framing], ["Door leaves", leaves]])
+        if (!Module.setParam(id, key, value)) failures.push(`${label} : réglage absent, ${key}`);
+      const mesh = copy(Module.meshData(id)), creased = creasedOf(id);
+      failures.push(...materialGroupFailures(label, mesh, creased, materials === 1 ? [] : smallChurchMatters({ glazing: glazing === 0, framing: framing === 0, doors: leaves !== 2 })));
+      failures.push(...romanTextureFailures(label, creased, materials === 2));
+    }
+  for (const p of params) Module.setParam(id, p.id, p.value);
+  // Valeurs que la grammaire admet, chacune prise seule.
+  const ADMITTED = {
+    "Nave width": 6.2, "Aisle width": 3.6, "Bays": 3, "Bay length": 4.3, "Choir length": 6, "Vault crown": 12, "Vault springing": 8.4, "Arcade springing": 3, "Triforium floor": 5.7,
+    "Triforium": 1, "Pier diameter": 0.8, "Wall thickness": 0.8, "Buttress projection": 1.2, "Roof slope": 1, "Door leaves": 1, "Glazing": 0, "Roof framing": 1, "Segments": 48, "Materials": 1,
+  };
+  if (params.length !== Object.keys(ADMITTED).length) failures.push(`${GOTHIC_SMALL_CHURCH} : ${params.length} réglages, ${Object.keys(ADMITTED).length} attendus`);
+  for (const p of params) {
+    if (!(p.id in ADMITTED)) { failures.push(`${GOTHIC_SMALL_CHURCH} : réglage non contrôlé, ${p.id}`); continue; }
+    Module.setParam(id, p.id, ADMITTED[p.id]);
+    const mesh = copy(Module.meshData(id)), error = Module.shapeError(id);
+    if (error || mesh.nf === 0) failures.push(`${GOTHIC_SMALL_CHURCH}, ${p.id}=${ADMITTED[p.id]} : ${mesh.nf} faces, « ${error} »`);
+    else if (p.id !== "Materials" && sameMesh(mesh, start)) failures.push(`${GOTHIC_SMALL_CHURCH}, ${p.id}=${ADMITTED[p.id]} : maillage inchangé`);
+    Module.setParam(id, p.id, p.value);
+  }
+  for (const [key, value, motif] of [["Vault crown", 10, /^contrainte \(hauteur\) : .*\(naissance\)/], ["Triforium floor", 6.5, /^contrainte \(solTriforium\) : .*triforium trop bas/], ["Bay length", 6, /^contrainte \(solTriforium\) : .*\(travee\)/]]) {
+    Module.setParam(id, key, value);
+    const refused = Module.meshData(id).nf, error = Module.shapeError(id);
+    if (refused !== 0 || !motif.test(error)) failures.push(`${GOTHIC_SMALL_CHURCH}, ${key}=${value} : refus attendu, ${refused} faces, « ${error} »`);
+    Module.setParam(id, key, params.find((p) => p.id === key)?.value);
+    if (!sameMesh(copy(Module.meshData(id)), start) || Module.shapeError(id) !== "") failures.push(`${GOTHIC_SMALL_CHURCH} : défauts non retrouvés après ${key}=${value}`);
+  }
+  Module.destroyShape(id);
+} else {
+  failures.push(`forme absente du catalogue : ${GOTHIC_SMALL_CHURCH}`);
+}
+
 if (all.includes(VAULTED)) {
   const id = Module.createShape(VAULTED);
   for (const [belfry, spire] of [[1, 0], [1, 1], [0, 0]]) for (const materials of [2, 1, 0]) {
@@ -470,7 +510,7 @@ function mtlOf(zip) {
 
 // Export OBJ des matières texturées, par la forme puis par un graphe ; une forme sans image ne
 // déclare pas de perte.
-for (const [name, type] of [[CHURCH, "shape.romanesque.church"], [BASILICA, "shape.romanesque.basilica"], [VAULTED, "shape.romanesque.vaulted"], [PROVENCE, "shape.romanesque.provence"], [GOTHIC_CHURCH, "shape.gothic.church"]]) {
+for (const [name, type] of [[CHURCH, "shape.romanesque.church"], [BASILICA, "shape.romanesque.basilica"], [VAULTED, "shape.romanesque.vaulted"], [PROVENCE, "shape.romanesque.provence"], [GOTHIC_CHURCH, "shape.gothic.church"], [GOTHIC_SMALL_CHURCH, "shape.gothic.small_church"]]) {
   if (!all.includes(name)) continue;
   const id = Module.createShape(name);
   Module.setParam(id, "Materials", 0);
@@ -488,7 +528,7 @@ for (const [name, type] of [[CHURCH, "shape.romanesque.church"], [BASILICA, "sha
   if (!seen.some((m) => m.name === "verre")) failures.push(`${name}, graphe : pas de verre`);
   checkOpacity(`${name}, graphe, opacité`, seen);
   const byGraph = Module.graphExportObjZip(0, "x");
-  failures.push(...flattenedObjFailures(`${name}, OBJ du graphe`, byGraph.loss, mtlOf(byGraph.bytes.slice()), name === GOTHIC_CHURCH ? gothicMatters({ glazing: true }) : name === PROVENCE ? [...ROMAN_MATTERS[name], "verre"] : ROMAN_MATTERS[name]));
+  failures.push(...flattenedObjFailures(`${name}, OBJ du graphe`, byGraph.loss, mtlOf(byGraph.bytes.slice()), name === GOTHIC_CHURCH ? gothicMatters({ glazing: true }) : name === GOTHIC_SMALL_CHURCH ? smallChurchMatters({ glazing: true }) : name === PROVENCE ? [...ROMAN_MATTERS[name], "verre"] : ROMAN_MATTERS[name]));
   Module.graphReset();
 }
 
@@ -496,6 +536,7 @@ for (const [name, type] of [[CHURCH, "shape.romanesque.church"], [BASILICA, "sha
 if (all.includes(CHURCH)) failures.push(...printExportFailures(Module, CHURCH, 5.9));
 if (all.includes(BASILICA)) failures.push(...printExportFailures(Module, BASILICA, 9));
 if (all.includes(GOTHIC_CHURCH)) failures.push(...gothicPrintFailures(Module, GOTHIC_CHURCH));
+if (all.includes(GOTHIC_SMALL_CHURCH)) failures.push(...smallChurchPrintFailures(Module, GOTHIC_SMALL_CHURCH));
 if (all.includes(VAULTED)) failures.push(...printExportFailures(Module, VAULTED, 5.5), ...printedVariantFailures(Module, VAULTED, { Belfry: 1 }), ...printedVariantFailures(Module, VAULTED, { "Aisle apses": 0 }), ...printedVariantFailures(Module, VAULTED, { "Aisle vaults": 2 }));
 if (all.includes(PROVENCE)) failures.push(...printExportFailures(Module, PROVENCE, 6), ...printedVariantFailures(Module, PROVENCE, { "Facade": 1 }), ...printedVariantFailures(Module, PROVENCE, { "Glazing": 0 }));
 if (all.includes(THOLOS)) failures.push(...unprintableFailures(Module, THOLOS));

@@ -76,24 +76,29 @@
 //
 //   voute(nervures, intrados, dos) { pieds m, clef m, rives m, fleches serie, naissance m, fleche m, largeurDoubleau m,
 //                         hauteurDoubleau m, largeurOgive m, hauteurOgive m, bombement m, epaisseur m, rayonClef m,
-//                         priseRive m, pas 1, segments 1 [, relevement m] [, demiTable m] }
+//                         priseRive m, pas 1, segments 1 [, relevement m] [, demiTable m] [, retraitFormeret m] [, retraitDoubleau m]
+//                         [, gardeClef m] }
 //                         travee de voute d'ogives (gothic_vault.h) ; trois matieres : nervures, sommiers et clef ;
 //                         intrados des voutains ; leur dos. pieds : ceux des ogives, un par coin, dans le sens
 //                         direct vu d'en haut ; clef : un point. rives : pour chaque cote, du coin i au coin
 //                         i + 1, les deux pieds de son arc. fleches : une par cote, a l'extrados, de genre `formeret`
 //                         (contre un mur, trace dans le plan de rive, a priseRive derriere le nu), `doubleau`, ou `voisin` (doubleau
-//                         construit par la travee voisine). Tous les arcs culminent a naissance + relevement +
-//                         fleche ; chacun est releve d'aplomb de ce qui manque a sa fleche. bombement : fleche de la plus
+//                         construit par la travee voisine). Les ogives culminent a naissance + relevement +
+//                         fleche ; les formerets, et les doubleaux, a retraitFormeret et retraitDoubleau au-dessous (0 par defaut) ;
+//                         chaque rive est relevee d'aplomb de ce qui manque a sa fleche. Six coins, dont deux au milieu d'un mur
+//                         entre deux formerets : voute sexpartite. bombement : fleche de la plus
 //                         longue ligne de clef, 0 admis. epaisseur : des voutains, vers le haut. demiTable : demi-largeur
 //                         du tailloir ou les pieds sont resserres. pas : d'un rang, de la rive a l'ogive ; un demi-arc a
-//                         segments / 4 + 1 parties, dont deux dans le sommier. Un formeret a la moitie des cotes d'une ogive.
+//                         segments / 4 + 1 parties, dont deux dans le sommier. gardeClef : du dernier rang d'un voutain a sa ligne
+//                         de clef, en travers d'elle ; les rangs d'un voutain etroit ou oblique y restent sans pli. Un formeret a la moitie des cotes d'une ogive.
 //                         Pieces : doubleaux et formerets, ogives, voutains, sommiers, clef.
 //
 //   voute_abside(nervures, intrados, dos) { centre m, rive m, pied m, portee m, flecheFormeret m, ligne m,
 //                         porteeDoubleau m, naissance m, fleche m, et les cotes communes de `voute` }
 //                         voute de cinq cotes d'un octogone de centre (centre, 0), clef au centre. rive : apotheme du
 //                         plan des formerets ; pied : distance des six pieds d'ogive au centre ; portee : du formeret d'un
-//                         pan ; ligne, porteeDoubleau : doubleau de l'ouest.
+//                         pan ; ligne, porteeDoubleau : doubleau de l'ouest, de fleche
+//                         fleche - retraitDoubleau, releve comme les ogives.
 //
 //   remplage(face, matiere) { position m, axe m, appui m, naissance m, largeur m, prise m, meneau m, profondeurMeneau m,
 //                         meneauSecond m, profondeurSecond m, lancettes 1, segments 1 [, centre m, azimut deg] }
@@ -146,5 +151,11 @@ std::string_view GothicChurchGrammarText ();
 
 // Grammaire gothic-church/v2 embarquee, chargee une fois contre `roman` et `gothique`.
 std::shared_ptr<const GrammarTree> GothicChurchGrammar ();
+
+// Texte de data/grammar_gothic_small_church.grammar, embarque de meme.
+std::string_view GothicSmallChurchGrammarText ();
+
+// Grammaire gothic-small-church/v2 embarquee, chargee une fois contre `roman` et `gothique`.
+std::shared_ptr<const GrammarTree> GothicSmallChurchGrammar ();
 
 } // namespace cgarchi::shape_grammar

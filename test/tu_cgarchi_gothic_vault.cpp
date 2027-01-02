@@ -80,6 +80,25 @@ VaultBay Bay ()
 	return b;
 }
 
+// Travee double d'une petite nef, 5 m sur 4,5 : deux coins plats, au milieu des murs.
+VaultBay Sexpartite ()
+{
+	VaultBay b = Bay ();
+	b.feet = {{0.2, -2.5}, {2.25, -2.5}, {4.3, -2.5}, {4.3, 2.5}, {2.25, 2.5}, {0.2, 2.5}};
+	b.key = {2.25, 0.0};
+	const VaultSideKind wall = VaultSideKind::Wall;
+	b.sides = {{{0.22, -2.55}, {2.1, -2.55}, 1.6, 2.0, wall}, {{2.4, -2.55}, {4.28, -2.55}, 1.6, 2.0, wall}, {{4.5, -2.6}, {4.5, 2.6}, 3.6, 0.1, VaultSideKind::Neighbour},
+	           {{4.28, 2.55}, {2.4, 2.55}, 1.6, 2.0, wall}, {{2.1, 2.55}, {0.22, 2.55}, 1.6, 2.0, wall}, {{0.0, 2.6}, {0.0, -2.6}, 3.6, 0.1, VaultSideKind::Transverse}};
+	b.springing = 8.2;
+	b.rise = 3.8;
+	b.diagonal = {0.2, 0.26};
+	b.transverse = {0.3, 0.3};
+	b.wall = {0.1, 0.14};
+	b.doming = 0.1;
+	b.keyRadius = 0.24;
+	return b;
+}
+
 std::string RefusalOf (const VaultBay &bay)
 {
 	try
@@ -186,6 +205,9 @@ TEST (TEST_cgarchi_gothic_vault, each_refusal_says_why)
 		{"arc trop petit", [] (VaultBay &b) { b.diagonal.depth = 6.0; }},
 		{"nervure plus haute", [] (VaultBay &b) { b.transverse.depth = 9.0; }},
 		{"plus d'un demi-cercle", [] (VaultBay &b) { b.doming = 4.0; }},
+		{"cote non finie", [] (VaultBay &b) { b.ridgeAside = -0.1; }},
+		{"un tailloir par coin attendu", [] (VaultBay &b) { b.seats.assign (b.feet.size () - 1, 0.4); }},
+		{"tailloir trop etroit", [] (VaultBay &b) { b.seats.assign (b.feet.size (), 0.4); b.seats.back () = 0.02; }},
 		{"confondues jusqu'a leur sommet", [] (VaultBay &b) { b.diagonal.width = 5.5; b.keyRadius = 2.9; }}};
 	for (const auto &[motif, spoil] : cases)
 	{
@@ -194,6 +216,29 @@ TEST (TEST_cgarchi_gothic_vault, each_refusal_says_why)
 		const std::string found = RefusalOf (bay);
 		EXPECT_NE (found.find (motif), std::string::npos) << motif << " : \"" << found << "\"";
 	}
+}
+
+// Un coin plat n'est admis qu'entre deux cotes de mur ; un pied decale n'y change rien.
+TEST (TEST_cgarchi_gothic_vault, a_double_bay_has_two_flat_corners)
+{
+	for (const double aside : {0.0, 0.2})
+		for (const double shift : {0.0, 0.005})
+		{
+			VaultBay bay = Sexpartite ();
+			bay.ridgeAside = aside;
+			bay.feet[1][1] -= shift;
+			bay.feet[4][1] += shift;
+			const std::vector<VaultPiece> pieces = BuildVault (bay);
+			ASSERT_EQ (pieces.size (), 5u + 6u + 6u + 6u + 1u);
+			for (const VaultPiece &p : pieces)
+				EXPECT_EQ (gc::Defect (Piece {"voute", p.solid.points, p.solid.triangles}), "") << aside << " " << shift;
+		}
+	VaultBay open = Sexpartite ();
+	open.sides[1].kind = VaultSideKind::Transverse;
+	EXPECT_NE (RefusalOf (open).find ("sens direct"), std::string::npos) << RefusalOf (open);
+	VaultBay dented = Sexpartite ();
+	dented.sides[0].to[1] = dented.sides[1].from[1] = dented.feet[1][1] = -2.3;
+	EXPECT_NE (RefusalOf (dented), "");
 }
 
 // Clef, naissance, formeret, ogive et clef du bas-cote : formules du README de l'architecture gothique, relevees sur le maillage.

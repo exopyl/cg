@@ -272,7 +272,16 @@ void DoWall (const TerminalCall &call, PieceOutput &out)
 				                                              wall.thickness, arch, offset));
 	};
 	straightBays ("cloches", "largeurCloche", "hauteurCloche", 0.0);
+	const std::size_t before = wall.bays.size ();
 	straightBays ("arcades", "largeurArcade", "hauteurArcade", GroupOffset (call, "ecartArcades", Given (call, "arcades")));
+	if (Given (call, "arcadesOuvertes") && Count (call, "arcadesOuvertes", 0, 1) == 1)
+	{
+		if (wall.bays.size () == before)
+			Refuse (call, "arcadesOuvertes donne sans arcades");
+		const auto first = wall.bays.begin () + static_cast<std::ptrdiff_t> (before);
+		wall.footBays.assign (first, wall.bays.end ());
+		wall.bays.erase (first, wall.bays.end ());
+	}
 	const bool round = Group (call, {"oculus", "rayonOculus"});
 	if (!round && Given (call, "nombreOculus"))
 		Refuse (call, "nombreOculus donne sans son oculus");
@@ -1509,6 +1518,170 @@ void DoCapital (const TerminalCall &call, PieceOutput &out)
 	Uniform (out, *LoftMesh (loft), matter, std::move (uv));
 }
 
+// Chapiteau cubique : coupes circulaires de l'astragale, sphere du dernier cercle, puis de dont elle arrondit les angles du bas.
+// Sphere et de ont le meme axe ; la sphere passe par les quatre angles du de, a la hauteur de son centre, et laisse sur chaque face un
+// ecusson demi-circulaire.
+void DoCushionCapital (const TerminalCall &call, PieceOutput &out)
+{
+	RequireIdentity (call);
+	const double x = Value (call, "x"), y = Value (call, "y"), half = Positive (call, "demiCote"), head = Value (call, "tete");
+	const std::vector<Point2> astragal = Points (call, "astragale");
+	const unsigned segments = static_cast<unsigned> (Segments (call)), side = segments / 4, levels = std::max (2u, segments / 8);
+	for (std::size_t i = 0; i < astragal.size (); ++i)
+		if (!(astragal[i][0] > 0.0) || (i > 0 && !(astragal[i - 1][1] < astragal[i][1])))
+			Refuse (call, "astragale : rayons > 0 et cotes croissantes attendus");
+	if (astragal.empty () || !(astragal.back ()[0] < half))
+		Refuse (call, "astragale vide, ou de plus etroit que lui");
+	const double foot = astragal.back ()[1], radius = half * std::sqrt (2.0), centre = foot + std::sqrt (radius * radius - astragal.back ()[0] * astragal.back ()[0]);
+	if (!(centre < head))
+		Refuse (call, "chapiteau trop bas pour son de");
+	const Matter matter = MatterArgument (call, 0);
+
+	std::vector<Point3> positions;
+	std::vector<std::array<unsigned, 3>> triangles;
+	romanesque::UvMap uv;
+	const auto add = [&] (double u, double v, double z) {
+		positions.push_back ({x + u, y + v, z});
+		return static_cast<unsigned> (positions.size () - 1);
+	};
+	const auto onSurface = [&] (romanesque::UvSurface surface) {
+		uv.surfaces.push_back (std::move (surface));
+		uv.ofFace.resize (triangles.size (), static_cast<unsigned> (uv.surfaces.size () - 1));
+	};
+	const auto band = [&] (const Point2 &p, const Point2 &q) {
+		const double dz = q[1] - p[1];
+		onSurface (romanesque::CylinderUv {x, std::max (p[0], q[0]), 1, q[1], std::hypot (q[0] - p[0], dz) / dz, y});
+	};
+
+	// Cercles de l'astragale, puis de la sphere, jusqu'a celui qui touche les faces du de, a la pointe des ecussons.
+	const double lowest = std::asin ((centre - foot) / radius), touch = kPi / 4.0;
+	std::vector<Point2> circles = astragal;
+	const unsigned below = std::max (1u, static_cast<unsigned> (std::ceil ((lowest - touch) / touch * levels)));
+	for (unsigned j = 1; j <= below; ++j)
+	{
+		const double latitude = lowest + (touch - lowest) * j / below;
+		circles.push_back ({j == below ? half : radius * std::cos (latitude), centre - (j == below ? half : radius * std::sin (latitude))});
+	}
+	std::vector<std::vector<unsigned>> rings;
+	for (const Point2 &c : circles)
+	{
+		std::vector<unsigned> &ring = rings.emplace_back ();
+		for (unsigned i = 0; i < segments; ++i)
+		{
+			const Point2 p = romanesque::ArchPoint (1.0, 0.0, static_cast<int> (i % (2 * side)), static_cast<int> (2 * side));
+			const double sign = i < 2 * side ? 1.0 : -1.0;
+			ring.push_back (add (sign * c[0] * p[0], sign * c[0] * p[1], c[1]));
+		}
+	}
+	for (unsigned i = 1; i + 1 < segments; ++i)
+		triangles.push_back ({rings[0][0], rings[0][i + 1], rings[0][i]});
+	onSurface (romanesque::PlaneUv {{0.0, 0.0, -1.0}});
+	for (std::size_t j = 0; j + 1 < rings.size (); ++j)
+	{
+		for (unsigned i = 0; i < segments; ++i)
+		{
+			const unsigned a = rings[j][i], b = rings[j][(i + 1) % segments], c = rings[j + 1][(i + 1) % segments], d = rings[j + 1][i];
+			triangles.insert (triangles.end (), {{a, b, c}, {a, c, d}});
+		}
+		band (circles[j], circles[j + 1]);
+	}
+
+	// Au-dessus, par angle du de, un arc de sphere entre deux faces, qui se reduit a cet angle a la hauteur du centre. Les coupes
+	// partagent l'ecusson en angles egaux, et les pas d'un arc suivent son ouverture. A la pointe, ou l'ecusson est tangent au cercle
+	// du dessous, un triangle n'a la pente de la sphere que si les deux montent du meme pas : d'ou une premiere coupe a un pas de cercle.
+	using Arc = std::vector<unsigned>;
+	std::array<std::vector<Arc>, 4> arcs;
+	std::vector<Point2> sections = {circles.back ()};
+	std::vector<Point2> spans = {{0.0, kPi / 2.0}};   // de chaque arc : angle de depart, ouverture
+	std::vector<double> reaches = {0.0};               // demi-largeur de l'ecusson
+	const unsigned cuts = levels + 1;
+	for (unsigned j = 1; j <= cuts; ++j)
+	{
+		const double phi = j == 1 ? kPi / 2.0 / side : kPi / 2.0 * (j - 1) / levels, below = j == cuts ? 0.0 : half * std::cos (phi);
+		reaches.push_back (j == cuts ? half : half * std::sin (phi));
+		const double start = std::atan2 (reaches.back (), half);
+		spans.push_back ({start, j == cuts ? 0.0 : kPi / 2.0 - 2.0 * start});
+		sections.push_back ({std::hypot (half, reaches.back ()), centre - below});
+	}
+	for (unsigned c = 0; c < 4; ++c)
+	{
+		const auto turned = [c] (double u, double v) {
+			return c == 0 ? Point2 {u, v} : c == 1 ? Point2 {-v, u} : c == 2 ? Point2 {-u, -v} : Point2 {v, -u};
+		};
+		Arc first;
+		for (unsigned i = 0; i <= side; ++i)
+			first.push_back (rings.back ()[(c * side + i) % segments]);
+		arcs[c].push_back (std::move (first));
+		for (unsigned j = 1; j <= cuts; ++j)
+		{
+			Arc arc;
+			const double r = sections[j][0], z = sections[j][1], reach = reaches[j], start = spans[j][0], span = spans[j][1];
+			const unsigned steps = std::max (1u, static_cast<unsigned> (side * span / (kPi / 2.0) + 0.5 + 1e-9));
+			for (unsigned i = 0; i <= steps; ++i)
+			{
+				const double angle = start + span * i / steps;
+				Point2 p = {r * std::cos (angle), r * std::sin (angle)};
+				if (i == 0)
+					p = {half, reach};
+				else if (i == steps)
+					p = {reach, half};
+				if (j == cuts)
+					p = {half, half};
+				const Point2 q = turned (p[0], p[1]);
+				arc.push_back (add (q[0], q[1], z));
+				if (j == cuts)
+					break;
+			}
+			arcs[c].push_back (std::move (arc));
+		}
+	}
+	for (unsigned j = 0; j < cuts; ++j)
+	{
+		for (unsigned c = 0; c < 4; ++c)
+		{
+			const Arc &low = arcs[c][j], &high = arcs[c][j + 1];
+			const std::size_t n = low.size () - 1, m = high.size () - 1;
+			const auto at = [] (const Point2 &span, std::size_t i, std::size_t steps) { return steps == 0 ? kPi / 4.0 : span[0] + span[1] * static_cast<double> (i) / static_cast<double> (steps); };
+			// Des deux diagonales possibles, la plus courte en angle ; a egalite, la premiere, a l'arrondi pres.
+			for (std::size_t i = 0, k = 0; i < n || k < m;)
+				if (k == m || (i < n && at (spans[j], i + 1, n) - at (spans[j + 1], k, m) <= at (spans[j + 1], k + 1, m) - at (spans[j], i, n) + 1e-9))
+				{
+					triangles.push_back ({low[i], low[i + 1], high[k]});
+					++i;
+				}
+				else
+				{
+					triangles.push_back ({low[i], high[k + 1], high[k]});
+					++k;
+				}
+		}
+		band (sections[j], sections[j + 1]);
+	}
+
+	// Faces : ecusson, puis de ; dessus.
+	std::array<unsigned, 4> top {};
+	for (unsigned c = 0; c < 4; ++c)
+		top[c] = add (c == 0 || c == 3 ? half : -half, c < 2 ? half : -half, head);
+	for (unsigned c = 0; c < 4; ++c)
+	{
+		// Face entre l'angle c - 1, a droite vue de dedans, et l'angle c.
+		const unsigned before = (c + 3) % 4;
+		const std::vector<Arc> &left = arcs[before], &right = arcs[c];
+		for (unsigned j = 0; j < cuts; ++j)
+		{
+			if (j > 0)
+				triangles.push_back ({left[j].back (), right[j].front (), right[j + 1].front ()});
+			triangles.push_back ({left[j].back (), right[j + 1].front (), left[j + 1].back ()});
+		}
+		const unsigned a = left[cuts].back (), b = right[cuts].front ();
+		triangles.insert (triangles.end (), {{a, b, top[c]}, {a, top[c], top[before]}});
+		onSurface (romanesque::PlaneUv {c == 0 ? Point3 {1.0, 0.0, 0.0} : c == 1 ? Point3 {0.0, 1.0, 0.0} : c == 2 ? Point3 {-1.0, 0.0, 0.0} : Point3 {0.0, -1.0, 0.0}});
+	}
+	triangles.insert (triangles.end (), {{top[0], top[1], top[2]}, {top[0], top[2], top[3]}});
+	onSurface (romanesque::PlaneUv {{0.0, 0.0, 1.0}});
+	Uniform (out, *classical::MakeTriangleMesh (positions, triangles), matter, std::move (uv));
+}
+
 void DoPyramid (const TerminalCall &call, PieceOutput &out)
 {
 	RequireIdentity (call);
@@ -1776,7 +1949,7 @@ LibraryDeclaration RomanLibrary ()
 	     Key ("fenetresHautes", "1", false), Key ("hauteurFenetreHaute", "m", false),
 	     Key ("cloches", "m", false, ArgumentForm::Polygon), Key ("largeurCloche", "m", false),
 	     Key ("hauteurCloche", "m", false), Key ("arcades", "m", false, ArgumentForm::Polygon), Key ("largeurArcade", "m", false),
-	     Key ("hauteurArcade", "m", false), Key ("ecartArcades", "m", false), Key ("oculus", "m", false, ArgumentForm::Polygon),
+	     Key ("hauteurArcade", "m", false), Key ("ecartArcades", "m", false), Key ("arcadesOuvertes", "1", false), Key ("oculus", "m", false, ArgumentForm::Polygon),
 	     Key ("rayonOculus", "m", false), Key ("nombreOculus", "1", false), Key ("largeurPortail", "m", false), Key ("hauteurPortail", "m", false),
 	     Key ("ressauts", "1", false), Key ("ressaut", "m", false), Key ("ecartPortail", "m", false), Key ("abside", "m", false),
 	     Key ("sousToit", "m", false), Key ("exterieur", "1", false),
@@ -1873,6 +2046,9 @@ LibraryDeclaration RomanLibrary ()
 	       {Key ("x", "m"), Key ("y", "m"), Key ("astragale", "m", true, ArgumentForm::Polygon), Key ("demiCote", "m"), Key ("de", "m"), Key ("tete", "m"),
 	        Key ("segments", "1")},
 	       DoCapital, 1);
+	stone ("cubique",
+	       {Key ("x", "m"), Key ("y", "m"), Key ("astragale", "m", true, ArgumentForm::Polygon), Key ("demiCote", "m"), Key ("tete", "m"), Key ("segments", "1")},
+	       DoCushionCapital, 1);
 	TerminalDeclaration box = Terminal (
 	    "boite", {Key ("x0", "m"), Key ("x1", "m"), Key ("y0", "m"), Key ("y1", "m"), Key ("z0", "m"), Key ("z1", "m")}, DoBox);
 	box.positional = {PositionalParameter (Genre::Str)};

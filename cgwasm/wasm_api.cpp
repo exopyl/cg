@@ -78,6 +78,7 @@
 #include <cgarchi/parameterized_gothic_church.h>        // ParameterizedGothicChurch (shapeError, regenerate)
 #include <cgarchi/parameterized_romanesque_basilica.h> // ParameterizedRomanesqueBasilica (shapeError)
 #include <cgarchi/parameterized_romanesque_church.h>   // ParameterizedRomanesqueChurch (shapeError)
+#include <cgarchi/parameterized_gothic_small_church.h>  // ParameterizedGothicSmallChurch (shapeError)
 #include <cgarchi/parameterized_romanesque_provence.h> // ParameterizedRomanesqueProvence (shapeError)
 #include <cgarchi/parameterized_romanesque_vaulted.h>  // ParameterizedRomanesqueVaulted (shapeError)
 #include <cgarchi/romanesque_materials.h>               // FlattenTexturedMatters (exportObj)
@@ -355,6 +356,8 @@ std::string shapeError(int id)
         return basilica->LastError();
     if (const auto* gothic = dynamic_cast<const cgarchi::ParameterizedGothicChurch*>(obj))
         return gothic->LastError();
+    if (const auto* small = dynamic_cast<const cgarchi::ParameterizedGothicSmallChurch*>(obj))
+        return small->LastError();
     if (const auto* vaulted = dynamic_cast<const cgarchi::ParameterizedRomanesqueVaulted*>(obj))
         return vaulted->LastError();
     if (const auto* provence = dynamic_cast<const cgarchi::ParameterizedRomanesqueProvence*>(obj))

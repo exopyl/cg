@@ -21,8 +21,8 @@ const VIEWS = {
 // Matieres (romanesque_materials.h) : nom du materiau -> libelle et emploi.
 const MATTERS = {
   pierre_taillee: "Pierre taillée : piles, arcs, nervures, remplages, culées, corniches",
-  moellon: "Moellon : murs, dehors",
-  enduit: "Enduit : murs et voûtains, dedans",
+  moellon: "Moellon : murs, dehors et dedans ; dessus des voûtes",
+  enduit: "Enduit : dessous des voûtains",
   ardoise: "Ardoise : toits",
   dallage: "Dallage : sol",
   bois: "Bois : charpente",

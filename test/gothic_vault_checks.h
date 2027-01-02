@@ -23,33 +23,56 @@ struct VaultRange
 {
 	std::size_t first = 0;
 	bool        apse = false;
+	std::size_t ribs = 7, webs = 4;   // 12 et 6 a l'abside, 11 et 6 a une travee sexpartite
 
-	std::size_t Ribs () const { return apse ? 12 : 7; }
-	std::size_t Webs () const { return apse ? 6 : 4; }
+	std::size_t Ribs () const { return ribs; }
+	std::size_t Webs () const { return webs; }
 	std::size_t Web (std::size_t i) const { return first + Ribs () + i; }
 	std::size_t Size () const { return Ribs () + 2 * Webs () + 1; }
 	// Voutain porte par un formeret.
-	bool AgainstWall (std::size_t web) const { return apse ? web < 5 : web % 2 == 0; }
+	bool AgainstWall (std::size_t web) const { return apse ? web < 5 : web % (webs / 2) != webs / 2 - 1; }
 };
-
-// Pas d'un rang de voutain, a toute finesse.
-inline std::size_t WebSteps (const Model &) { return 3; }
 
 inline std::vector<VaultRange> VaultsOf (const Model &m)
 {
+	std::vector<std::size_t> first = {0};
+	for (const Piece &p : m.pieces)
+		first.push_back (first.back () + p.f.size ());
 	std::vector<VaultRange> vaults;
 	for (std::size_t i = 0; i < m.pieces.size ();)
 	{
 		const bool apse = m.pieces[i].terminal == "gothique.voute_abside";
 		if (apse || m.pieces[i].terminal == "gothique.voute")
 		{
-			vaults.push_back ({i, apse});
+			// Les voutains sont les seules pieces de voute qui ont un enduit.
+			const auto plastered = [&] (std::size_t p) {
+				return std::any_of (m.facets.begin () + static_cast<std::ptrdiff_t> (first[p]), m.facets.begin () + static_cast<std::ptrdiff_t> (first[p + 1]),
+				                    [] (const Facet &f) { return f.matter == Matter::Plaster; });
+			};
+			std::size_t web = i, end = i;
+			while (!plastered (web))
+				++web;
+			for (end = web; plastered (end); ++end)
+				;
+			vaults.push_back ({i, apse, web - i, end - web});
 			i += vaults.back ().Size ();
 		}
 		else
 			++i;
 	}
 	return vaults;
+}
+
+// Pas d'un rang de voutain : sa premiere face a le point 0 et deux autres, dont l'un ouvre le rang suivant. Le premier voutain
+// d'une voute est contre un mur, et a trois colonnes de plus que de pas.
+inline std::size_t WebSteps (const Model &m)
+{
+	const VaultRange vault = VaultsOf (m).front ();
+	std::size_t columns = static_cast<std::size_t> (-1);
+	for (const auto corner : m.pieces[vault.Web (0)].f[0])
+		if (static_cast<std::size_t> (corner) > 1)
+			columns = std::min (columns, static_cast<std::size_t> (corner));
+	return columns - 3;
 }
 
 inline std::vector<std::size_t> FirstFacets (const Model &m)
@@ -213,6 +236,47 @@ inline Exposed LooseEnds (const Model &m)
 							Note (e, q);
 					}
 		}
+	return e;
+}
+
+// Pieds des nervures et lits du bas des sommiers : points, a 2 cm sous la naissance, hors du gros oeuvre, c'est-a-dire des pieces d'avant
+// les voutes : un tailloir, une pile ou un mur.
+inline Exposed FootGaps (const Model &m, double pitch)
+{
+	const std::vector<VaultRange> vaults = VaultsOf (m);
+	const std::vector<Facet> bearers = FacetsOf (m, 0, vaults.front ().first);
+	const UpRay inside (bearers);
+	Exposed e;
+	const auto bed = [&] (const std::vector<V3> &points, std::size_t from, std::size_t count, double up) {
+		V3 centre {};
+		for (std::size_t i = from; i < from + count; ++i)
+			for (std::size_t k = 0; k < 3; ++k)
+				centre[k] += points[i][k] / static_cast<double> (count);
+		for (std::size_t i = 0; i < count; ++i)
+		{
+			Facet f {{centre, points[from + i], points[from + (i + 1) % count]}, {}, 0.0, Matter::CutStone, {}};
+			for (V3 q : Before (f, pitch))
+			{
+				q[2] += up;
+				++e.tested;
+				if (inside.From (q).winding <= 0)
+					Note (e, q);
+			}
+		}
+	};
+	constexpr std::size_t n = cgarchi::gothic::kRibSection, kSpringerBeds = 5;
+	for (const VaultRange &v : vaults)
+	{
+		for (std::size_t r = v.first; r < v.first + v.Ribs (); ++r)
+		{
+			const std::vector<V3> &points = m.pieces[r].v;
+			bed (points, 0, n, 0.03);
+			if (points.back ()[2] < points.front ()[2] + 1e-3)   // une branche d'ogive n'a qu'un pied
+				bed (points, points.size () - n, n, 0.03);
+		}
+		for (std::size_t s = v.Web (v.Webs ()); s + 1 < v.first + v.Size (); ++s)
+			bed (m.pieces[s].v, 0, m.pieces[s].v.size () / kSpringerBeds, 0.01);
+	}
 	return e;
 }
 

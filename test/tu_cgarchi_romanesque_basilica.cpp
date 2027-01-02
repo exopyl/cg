@@ -11,6 +11,8 @@
 //   charpente : cotes, place des bois, dosserets sous les entraits ;
 //   decor de pierre : cotes, appui sur les murs, baies degagees, pieces omises ;
 //   vantaux et vitrages : cotes, tenue, passage ; ils n'ajoutent que leurs pieces ;
+//   colonnes : arcades ouvertes au pied du mur, chapiteau cubique, cotes des deux modeles regionaux, appui de chaque piece,
+//       jour des arcades ; pente propre des appentis, plafond, cadres ;
 //   catalogue et enveloppe.
 
 #include <gtest/gtest.h>
@@ -140,6 +142,16 @@ Refusal RefusalOf (const sg::GrammarParameters &params)
 	return RefusalOf ([&] { Derive (params); });
 }
 
+// Modeles de la page maker (maker/web/js/church_models.js) : Santi Apostoli de Florence, et Paulinzella.
+const sg::GrammarParameters kSantiApostoli = {{"largeur", "5.9"}, {"basCote", "2.9"}, {"travee", "3.45"}, {"travees", "7"}, {"epaisseur", "0.55"}, {"hauteur", "12.3"}, {"hauteurBasCote", "7.6"}, {"pente", "0.38"}, {"penteBasCote", "0.36"},
+	                                      {"supports", "colonnes"}, {"colonne", "0.6"}, {"hauteurChapiteau", "0.78"}, {"naissance", "5.2"}, {"pile", "0.6"}, {"surhaussement", "0.175"}, {"imposte", "0.17"},
+	                                      {"abside", "5.2"}, {"hauteurAbside", "6.5"}, {"fenetresAbside", "1"}, {"fenetre", "0.5"}, {"ebrasement", "1.45"}, {"elancement", "3.5"}, {"elancementBas", "3.2"},
+	                                      {"appuiHaut", "9.4"}, {"fenetresBasCote", "non"}, {"portail", "1.7"}, {"ressauts", "0"}, {"saillie", "0"}};
+const sg::GrammarParameters kPaulinzella = {{"largeur", "7.7"}, {"basCote", "4"}, {"travee", "4.5"}, {"travees", "8"}, {"epaisseur", "1.1"}, {"hauteur", "17.9"}, {"hauteurBasCote", "9.5"}, {"pente", "0.7"}, {"penteBasCote", "0.7"},
+	                                    {"plafond", "oui"}, {"supports", "colonnes"}, {"chapiteau", "cubique"}, {"colonne", "0.9"}, {"hauteurChapiteau", "1.1"}, {"naissance", "6.3"}, {"surhaussement", "0.15"},
+	                                    {"cadres", "oui"}, {"pile", "1"}, {"imposte", "0.1"}, {"abside", "6.3"}, {"hauteurAbside", "13.2"}, {"fenetre", "1.1"}, {"elancement", "2.64"}, {"elancementBas", "1.1"},
+	                                    {"ebrasement", "1.35"}, {"appuiHaut", "13.5"}, {"appuiBasCote", "6.95"}, {"portail", "2.8"}, {"ressauts", "3"}, {"saillie", "0"}};
+
 // Reglages eloignes des defauts : nef etroite ou large, pentes extremes, sans
 // saillies, bas-cotes larges, murs minces ou epais, deux ou douze travees.
 const std::vector<sg::GrammarParameters> kSettings = {
@@ -155,12 +167,18 @@ const std::vector<sg::GrammarParameters> kSettings = {
 	{{"corniche", "oui"}, {"bandeaux", "oui"}, {"saillie", "0"}, {"travees", "3"}, {"segments", "32"}, {"portail", "1.2"}, {"appuiBasCote", "3.6"}},
 	{{"corniche", "oui"}, {"bandeaux", "oui"}, {"saillie", "1"}, {"pente", "0.8"}, {"appuiHaut", "11.1"}, {"hauteur", "15"}, {"segments", "32"}},
 	{{"encadrements", "oui"}, {"chaines", "oui"}, {"saillie", "0"}},
+	kSantiApostoli,
+	kPaulinzella,
+	{{"fenetresBasCote", "non"}, {"corniche", "oui"}, {"bandeaux", "oui"}, {"encadrements", "oui"}, {"vitrages", "oui"}, {"segments", "32"}, {"travees", "3"}},
+	{{"supports", "colonnes"}, {"penteBasCote", "0.2"}, {"corniche", "oui"}, {"bandeaux", "oui"}, {"encadrements", "oui"}, {"chaines", "oui"}, {"cadres", "oui"}, {"saillie", "0"}},
+	{{"supports", "colonnes"}, {"chapiteau", "cubique"}, {"pile", "0.5"}, {"epaisseur", "1.4"}, {"hauteurChapiteau", "1.3"}, {"naissance", "4.1"}, {"penteBasCote", "0.7"}, {"appuiHaut", "11.4"}, {"hauteur", "17.2"}, {"corniche", "oui"}, {"bandeaux", "oui"}, {"segments", "32"}, {"travees", "3"}},
+	{{"dosseret", "0"}, {"cadres", "oui"}, {"plafond", "oui"}, {"appuiHaut", "10.5"}, {"hauteur", "17"}, {"penteBasCote", "0.3"}, {"travees", "3"}},
 };
 
 // Cotes de l'edifice, calculees des parametres.
 struct Dims
 {
-	double xInt, yInt, yExt, yAisle, yOuter, slope, wall, aisleWall, lean, dome, apseFoot, thickness;
+	double xInt, yInt, yExt, yAisle, yOuter, slope, aisleSlope, wall, aisleWall, lean, dome, apseFoot, thickness;
 
 	explicit Dims (const Model &m)
 	{
@@ -172,9 +190,10 @@ struct Dims
 		yAisle = yExt + v ("basCote");
 		yOuter = yAisle + thickness;
 		slope = v ("pente");
+		aisleSlope = v ("penteBasCote") > 0.0 ? v ("penteBasCote") : slope;
 		wall = v ("hauteur");
 		aisleWall = v ("hauteurBasCote");
-		lean = aisleWall + (yOuter - yExt) * slope;
+		lean = aisleWall + (yOuter - yExt) * aisleSlope;
 		dome = v ("abside") / 2.0;
 		apseFoot = v ("hauteurAbside");
 	}
@@ -182,7 +201,7 @@ struct Dims
 	// Dessous du toit de la nef, ou de l'appentis au-dela du nu de son mur.
 	double RoofAt (double y) const
 	{
-		return std::fabs (y) <= yExt + 1e-6 ? wall + (yExt - std::fabs (y)) * slope : lean - (std::fabs (y) - yExt) * slope;
+		return std::fabs (y) <= yExt + 1e-6 ? wall + (yExt - std::fabs (y)) * slope : lean - (std::fabs (y) - yExt) * aisleSlope;
 	}
 };
 
@@ -194,7 +213,7 @@ rc::Shell ShellOf (const Model &m)
 	s.thickness = d.thickness;
 	s.slope = d.slope;
 	s.nave = {0.0, d.RoofAt (0.0), d.yExt + 0.4, d.yInt, d.yExt, rc::TieTop (d.RoofAt (d.yInt), d.slope) - 0.25};
-	s.aisle = {{d.yExt, d.lean, d.yOuter + 0.4, d.yAisle, d.yOuter, rc::TieTop (d.RoofAt (d.yAisle), d.slope) - 0.25}};
+	s.aisle = {{d.yExt, d.lean, d.yOuter + 0.4, d.yAisle, d.yOuter, rc::TieTop (d.RoofAt (d.yAisle), d.aisleSlope) - 0.25, d.aisleSlope}};
 	s.walls = {{d.yInt, d.yExt}, {d.yAisle, d.yOuter}};
 	return s;
 }
@@ -209,6 +228,9 @@ const std::shared_ptr<const sg::GrammarTree> &Unconstrained ()
 	return tree;
 }
 
+// Bloc de pierre, ou tailloir d'une colonne.
+bool IsBlock (const Model &m, std::size_t piece) { return m.pieces[piece].terminal == "roman.boite" || (m.pieces[piece].terminal == rc::kCourse && m.matters[piece].front () == Matter::CutStone); }
+
 // Un tailloir, bloc dont le dessus est a `naissance`, a moins de 0,10 m d'un entrait, ou du
 // dessous des arbaletriers de bas-cote.
 bool TimberNearImpost (const Model &m)
@@ -217,13 +239,14 @@ bool TimberNearImpost (const Model &m)
 	const auto high = [] (const rc::Piece &p, int k) { return (*std::max_element (p.v.begin (), p.v.end (), [k] (const rc::V3 &a, const rc::V3 &b) { return a[k] < b[k]; }))[k]; };
 	const rc::Shell shell = ShellOf (m);
 	const rc::Slope &aisle = shell.aisle[0];
-	for (const rc::Piece &a : m.pieces)
+	for (std::size_t i = 0; i < m.pieces.size (); ++i)
 		for (const rc::Piece &b : m.pieces)
 		{
-			if (a.terminal != "roman.boite" || b.terminal != rc::kTimber || std::fabs (high (a, 2) - m.values.at ("naissance")) > 1e-4 || std::fabs (high (b, 2) - low (b, 2) - 0.25) > 1e-4)
+			const rc::Piece &a = m.pieces[i];
+			if (!IsBlock (m, i) || b.terminal != rc::kTimber || std::fabs (high (a, 2) - m.values.at ("naissance")) > 1e-4 || std::fabs (high (b, 2) - low (b, 2) - 0.25) > 1e-4)
 				continue;
 			const double outer = std::max (high (a, 1), -low (a, 1));
-			if (high (a, 2) + 0.0999 > rc::TieTop (aisle.top - shell.slope * (outer - aisle.start), shell.slope))
+			if (high (a, 2) + 0.0999 > rc::TieTop (aisle.top - aisle.pitch * (outer - aisle.start), aisle.pitch))
 				return true;
 			bool near = true;
 			for (int k = 0; k < 3; ++k)
@@ -312,7 +335,7 @@ StrutFaults StrutFaultsOf (const Model &m)
 		double start = d.yExt;
 		rc::Bounds impost;
 		for (std::size_t i = 0; i < m.pieces.size (); ++i)
-			if (m.pieces[i].terminal == "roman.boite" && boxes[i].Meets (boxes[tie], 3.0) && boxes[i].lo[2] > top && boxes[i].hi[2] < d.lean && boxes[i].hi[1] * side > 0.0 &&
+			if (IsBlock (m, i) && std::max (std::fabs (boxes[i].lo[1]), std::fabs (boxes[i].hi[1])) > d.yExt + 1e-4 && boxes[i].Meets (boxes[tie], 3.0) && boxes[i].lo[2] > top && boxes[i].hi[2] < d.lean && boxes[i].hi[1] * side > 0.0 &&
 			    boxes[i].lo[0] < x && boxes[i].hi[0] > x)
 			{
 				impost = boxes[i];
@@ -425,7 +448,7 @@ Rise RiseOf (const Model &m)
 	Rise rise;
 	for (std::size_t i = kSouthNave; i < m.pieces.size (); ++i)
 	{
-		const bool block = m.pieces[i].terminal == "roman.boite";
+		const bool block = IsBlock (m, i);
 		if (!block && i > kEast)
 			continue;
 		double &most = block ? rise.blocks : rise.walls;
@@ -433,6 +456,111 @@ Rise RiseOf (const Model &m)
 			most = std::max (most, v[2] - d.RoofAt (std::min (std::fabs (v[1]), d.yOuter + 0.4)));
 	}
 	return rise;
+}
+
+// Colonnes, retrouvees par leur fut : du sol au mur, chaque piece porte la suivante, centree sur l'axe de la file ; vide : aucun defaut.
+std::string ColumnFaults (const Model &m)
+{
+	const Dims d (m);
+	const double axis = (d.yInt + d.yExt) / 2.0, bays = m.values.at ("travees");
+	std::string faults;
+	std::size_t columns = 0;
+	std::vector<rc::Bounds> boxes;
+	for (const rc::Piece &p : m.pieces)
+		boxes.push_back (rc::BoundsOf (p));
+	for (std::size_t i = 0; i < m.pieces.size (); ++i)
+	{
+		const std::string &t = m.pieces[i].terminal;
+		if (t != rc::kCapital && t != "roman.cubique")
+			continue;
+		++columns;
+		const double x = (boxes[i].lo[0] + boxes[i].hi[0]) / 2.0, y = (boxes[i].lo[1] + boxes[i].hi[1]) / 2.0;
+		const auto say = [&] (const std::string &what) { faults += what + " en " + std::to_string (x) + " " + std::to_string (y) + " ; "; };
+		if (std::fabs (std::fabs (y) - axis) > 1e-4 || std::fabs (x / m.values.at ("travee") + bays / 2.0 - std::round (x / m.values.at ("travee") + bays / 2.0)) > 1e-4)
+			say ("hors de la file");
+		// Plinthe, base, fut, chapiteau, tailloir : les cinq pieces qui se suivent.
+		double top = 0.0;
+		for (std::size_t k = i - 3; k <= i + 1; ++k)
+		{
+			const rc::Bounds &b = boxes[k];
+			if (std::fabs ((b.lo[0] + b.hi[0]) / 2.0 - x) > 1e-4 || std::fabs ((b.lo[1] + b.hi[1]) / 2.0 - y) > 1e-4)
+				say ("piece " + std::to_string (k + 3 - i) + " desaxee");
+			if (b.lo[2] > top + 1e-5)
+				say ("piece " + std::to_string (k + 3 - i) + " au-dessus du vide");
+			top = b.hi[2];
+			// Chaque piece couvre celle qu'elle porte, ou en est couverte, jusqu'au tailloir, plus large que toutes au-dessus du fut.
+			if (k == i + 1 && !(b.hi[0] - b.lo[0] > boxes[i].hi[0] - boxes[i].lo[0]))
+				say ("tailloir plus etroit que le chapiteau");
+		}
+		if (std::fabs (top - m.values.at ("naissance")) > 1e-4)
+			say ("dessus du tailloir hors de la naissance");
+		const rc::Bounds &wall = boxes[y < 0.0 ? kSouthNave : kNorthNave], &slab = boxes[i + 1];
+		if (!(wall.lo[2] < top - 0.01 && wall.lo[2] > slab.lo[2]) || !(slab.lo[1] < wall.lo[1] - 0.009 && slab.hi[1] > wall.hi[1] + 0.009))
+			say ("mur hors du tailloir");
+	}
+	if (columns != 2 * static_cast<std::size_t> (bays - 1.0 + 0.5))
+		faults += std::to_string (columns) + " colonnes ; ";
+	return faults;
+}
+
+// Rayons nord-sud a travers chaque grande arcade, jusqu'a 0,3 m du mur de part et d'autre, qu'une piece arrete : du sol a la clef, entre les deux tailloirs
+// ou les deux dosserets, puis sous le cintre ; 1 cm des bords.
+std::size_t ArcadesStopped (const Model &m)
+{
+	const Dims d (m);
+	const auto v = [&] (const char *name) { return m.values.at (name); };
+	const bool columns = m.choices.at ("supports") == "colonnes";
+	const double half = (v ("travee") - v ("pile")) / 2.0, flat = v ("naissance") + v ("surhaussement");
+	const double slab = columns ? std::max (std::max (v ("pile"), d.thickness) / 2.0 + v ("imposte") - v ("pile") / 2.0, (m.choices.at ("chapiteau") == "cubique" ? 0.77 : 0.665) * v ("colonne") - v ("pile") / 2.0) : v ("imposte");
+	std::vector<const Facet *> near;
+	for (const Facet &f : m.facets)
+	{
+		const double y = std::min ({std::fabs (f.p[0][1]), std::fabs (f.p[1][1]), std::fabs (f.p[2][1])}), far = std::max ({std::fabs (f.p[0][1]), std::fabs (f.p[1][1]), std::fabs (f.p[2][1])});
+		if (far > d.yInt - 0.05 && y < d.yExt + 0.05 && f.terminal != rc::kTimber && std::fabs (f.n[1]) > 1e-3)
+			near.push_back (&f);
+	}
+	const auto hit = [&] (double x, double z, double side) {
+		for (const Facet *f : near)
+		{
+			if (f->p[0][1] * side < 0.0)
+				continue;
+			bool in = true;
+			const double turn = f->n[1] > 0.0 ? -1.0 : 1.0;   // sens du triangle vu du sud
+			for (int k = 0; k < 3 && in; ++k)
+			{
+				const rc::V3 &a = f->p[k], &b = f->p[(k + 1) % 3];
+				in = turn * ((b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0])) >= 0.0;
+			}
+			const double y = f->p[0][1] - (f->n[0] * (x - f->p[0][0]) + f->n[2] * (z - f->p[0][2])) / f->n[1];
+			if (in && std::fabs (y) > d.yInt - 0.3 && std::fabs (y) < d.yExt + 0.3)
+				return true;
+		}
+		return false;
+	};
+	std::size_t stopped = 0;
+	for (int k = 0; k < static_cast<int> (v ("travees") + 0.5); ++k)
+		for (const double side : {-1.0, 1.0})
+			for (int i = -6; i <= 6; ++i)
+				for (int j = 0; j <= 16; ++j)
+				{
+					const double x = (k + 0.5 - v ("travees") / 2.0) * v ("travee"), z = 0.01 + (flat + half - 0.02) * j / 16.0;
+					const double reach = z > flat ? std::sqrt (std::max (0.0, 0.95 * half * half - (z - flat) * (z - flat))) - 0.02 : z > v ("naissance") + 0.005 ? half - 0.01 : half - slab - 0.01;
+					stopped += reach > 0.0 && hit (x + reach * i / 6.0 + 1.7e-5, z + 1.3e-5, side) ? 1 : 0;
+				}
+	return stopped;
+}
+
+// Montants des cadres des grandes arcades : blocs saillants de 0,045 m sur le nu de la nef.
+std::size_t FramePosts (const Model &m)
+{
+	const Dims d (m);
+	std::size_t posts = 0;
+	for (const rc::Piece &p : m.pieces)
+	{
+		const rc::Bounds b = rc::BoundsOf (p);
+		posts += p.terminal == "roman.boite" && std::fabs (b.hi[1] - b.lo[1] - 0.065) < 1e-4 && std::fabs (std::min (std::fabs (b.lo[1]), std::fabs (b.hi[1])) - d.yInt + 0.045) < 1e-4 ? 1 : 0;
+	}
+	return posts;
 }
 
 std::string Tenths (int n) { return std::to_string (n / 10) + "." + std::to_string (n % 10); }
@@ -511,6 +639,255 @@ TEST (TEST_cgarchi_romanesque_basilica, the_new_wall_keys_name_their_refusals)
 	EXPECT_EQ (message (" sousToit = 5 m\n abside = 0 m\n"), "");
 	EXPECT_TRUE (has (message (" sousToit = 8.01 m\n"), "n'est pas sur un bord"));
 	EXPECT_TRUE (has (message (kArcades + " sousToit = 4 m\n"), "hors du mur"));   // coupe les arcades
+}
+
+// Arcades ouvertes au pied : le mur ne pose que sur les pleins entre elles.
+TEST (TEST_cgarchi_romanesque_basilica, a_wall_on_columns_is_open_at_its_foot)
+{
+	const std::string open = " arcades = polygone u [8.2, 1.8, 5] h [0, 0, 0] m\n largeurArcade = 2.6 m\n hauteurArcade = 3 m\n arcadesOuvertes = 1 1\n";
+	const double bay = 2.6 * 1.7 + 0.5 * 24 * 1.3 * 1.3 * std::sin (3.14159265358979323846 / 24), face = 80.0 - 3.0 * bay;
+	for (const std::string &keys : {open, open + " sousToit = 6 m\n"})
+	{
+		const Model m = Wall (keys);
+		ASSERT_EQ (m.pieces.size (), 1u);
+		EXPECT_EQ (rc::Defect (m.pieces[0]), "");
+		EXPECT_NEAR (rc::Volume (m.pieces[0]), 0.9 * face, 2e-5);
+		double foot = 0.0;
+		for (const Facet &f : m.facets)
+			if (f.n[2] < -0.999 && std::fabs (f.p[0][2]) < 1e-9)
+			{
+				foot += f.area;
+				EXPECT_EQ (f.matter, Matter::Rubble);
+			}
+		EXPECT_NEAR (foot, 0.9 * (10.0 - 3.0 * 2.6), 1e-5);
+	}
+	EXPECT_NEAR (OuterArea (Wall (open + " sousToit = 6 m\n"), Matter::Rubble), 20.0, 1e-4);
+
+	const auto message = [] (const std::string &keys) { return RefusalOf ([&] { Wall (keys); }).message; };
+	const auto has = [] (const std::string &text, const char *motif) { return text.find (motif) != std::string::npos; };
+	EXPECT_EQ (message (open), "");
+	EXPECT_TRUE (has (message (" arcadesOuvertes = 1 1\n"), "donne sans arcades"));
+	EXPECT_EQ (message (kArcades + " arcadesOuvertes = 0 1\n"), "");
+	EXPECT_TRUE (has (message (kArcades + " arcadesOuvertes = 1 1\n"), "seuil est hors du pied"));
+	EXPECT_TRUE (has (message (open + " largeurPortail = 0.3 m\n hauteurPortail = 2 m\n ressauts = 0 1\n ressaut = 0.2 m\n"), "portail et arcades au pied"));
+	EXPECT_TRUE (has (message (" arcades = polygone u [3, 5] h [0, 0] m\n largeurArcade = 2 m\n hauteurArcade = 3 m\n arcadesOuvertes = 1 1\n"), "trop resserre"));
+}
+
+// Sur la partie spherique d'un chapiteau, au-dessus de `foot` : plus grand angle entre deux faces voisines, et entre une face et la
+// normale de la sphere en son milieu, en degres.
+struct SphereFolds
+{
+	unsigned faces = 0;
+	double   fold = 0.0, normal = 0.0;
+};
+SphereFolds SphereFoldsOf (const Model &m, const rc::V3 &centre, double radius, double foot)
+{
+	const auto angle = [] (const rc::V3 &a, const rc::V3 &b) { return std::acos (std::clamp (rc::Dot (a, b) / std::sqrt (rc::Dot (a, a) * rc::Dot (b, b)), -1.0, 1.0)) * 180.0 / 3.14159265358979323846; };
+	SphereFolds folds;
+	std::map<std::array<std::array<long, 3>, 2>, rc::V3> edges;
+	for (const Facet &f : m.facets)
+	{
+		const bool on = std::all_of (f.p.begin (), f.p.end (), [&] (const rc::V3 &p) {
+			const rc::V3 d = rc::Sub (p, centre);
+			return p[2] > foot - 1e-5 && std::fabs (std::sqrt (rc::Dot (d, d)) - radius) < 1e-4;
+		});
+		if (!on || std::max ({std::fabs (f.n[0]), std::fabs (f.n[1]), std::fabs (f.n[2])}) > 1.0 - 1e-6)
+			continue;
+		++folds.faces;
+		rc::V3 out = {-centre[0], -centre[1], -centre[2]};
+		for (const rc::V3 &p : f.p)
+			for (int k = 0; k < 3; ++k)
+				out[k] += p[k] / 3.0;
+		folds.normal = std::max (folds.normal, angle (out, f.n));
+		for (int k = 0; k < 3; ++k)
+		{
+			std::array<std::array<long, 3>, 2> edge;
+			for (int end = 0; end < 2; ++end)
+				for (int axis = 0; axis < 3; ++axis)
+					edge[end][axis] = std::lround (f.p[(k + end) % 3][axis] * 2e4);
+			if (edge[1] < edge[0])
+				std::swap (edge[0], edge[1]);
+			if (const auto [at, added] = edges.emplace (edge, f.n); !added)
+				folds.fold = std::max (folds.fold, angle (at->second, f.n));
+		}
+	}
+	return folds;
+}
+
+// Chapiteau cubique : un de dont une sphere, qui passe par ses quatre angles, arrondit le dessous.
+TEST (TEST_cgarchi_romanesque_basilica, a_cushion_capital_is_a_cube_rounded_by_a_sphere)
+{
+	const auto capital = [] (const std::string &half, const std::string &head, int segments) {
+		return rc::ModelOf (sg::LoadRomanGrammar ("grammar essai/v2\nuses roman\naxiom A\nA --> roman.cubique(\"pierre_taillee\") {\n x = 3 m\n y = -2 m\n astragale = polygone u [0.42, 0.44, 0.4] h [1, 1.03, 1.1] m\n"
+		                                          " demiCote = " + half + " m\n tete = " + head + " m\n segments = " + std::to_string (segments) + " 1\n}\n", "essai"), {});
+	};
+	const double radius = 0.5 * std::sqrt (2.0), centre = 1.1 + std::sqrt (0.5 - 0.16);
+	for (const int segments : {32, 96, 200})
+	{
+		const Model m = capital ("0.5", "1.8", segments);
+		ASSERT_EQ (m.pieces.size (), 1u);
+		const rc::Piece &p = m.pieces[0];
+		EXPECT_EQ (rc::Defect (p), "") << segments;
+		std::size_t corners = 0;
+		double tip = 1e9, off = 0.0;
+		for (const rc::V3 &v : p.v)
+		{
+			const double u = std::fabs (v[0] - 3.0), w = std::fabs (v[1] + 2.0);
+			EXPECT_LT (std::max (u, w), 0.5 + 1e-6);
+			if (v[2] < 1.1 - 1e-6)
+				continue;
+			if (std::max (u, w) > 0.5 - 1e-6)
+				tip = std::min (tip, v[2]);
+			corners += std::min (u, w) > 0.5 - 1e-6 ? 1 : 0;
+			if (v[2] < 1.8 - 1e-6)
+				off = std::max (off, std::fabs (std::sqrt (u * u + w * w + (v[2] - centre) * (v[2] - centre)) - radius));
+		}
+		EXPECT_EQ (corners, 8u);
+		EXPECT_NEAR (tip, centre - 0.5, 1e-5);   // ecusson demi-circulaire
+		EXPECT_LT (off, 1e-5);
+		// Sur la sphere, deux faces voisines se suivent sans pli, bien sous les 22 degres du lissage de la page, et chacune a sa normale.
+		const SphereFolds folds = SphereFoldsOf (m, {3.0, -2.0, centre}, radius, 1.1);
+		EXPECT_GT (folds.faces, 4u * static_cast<unsigned> (segments));
+		EXPECT_LT (folds.fold, segments == 32 ? 15.0 : 6.5) << segments;
+		EXPECT_LT (folds.normal, 5.5) << segments;
+		// Faces planes verticales : quatre ecussons et leur de.
+		double flat = 0.0;
+		for (const Facet &f : m.facets)
+			flat += std::fabs (f.n[2]) < 1e-9 && std::max (std::fabs (f.n[0]), std::fabs (f.n[1])) > 1.0 - 1e-9 ? f.area : 0.0;
+		const double half = 0.5 * 3.14159265358979323846 * 0.25 + (1.8 - centre);
+		EXPECT_LT (flat, 4.0 * half + 1e-6);
+		EXPECT_GT (flat, 4.0 * half * (segments == 32 ? 0.965 : segments == 96 ? 0.994 : 0.997));
+	}
+	const auto message = [&] (const char *half, const char *head) { return RefusalOf ([&] { capital (half, head, 32); }).message; };
+	EXPECT_EQ (message ("0.5", "1.7"), "");
+	EXPECT_NE (message ("0.5", "1.68").find ("trop bas pour son de"), std::string::npos) << message ("0.5", "1.68");
+	EXPECT_NE (message ("0.4", "1.8").find ("plus etroit que lui"), std::string::npos);
+}
+
+// --- colonnes, plafond et cadres ---
+
+// Cotes des deux modeles regionaux, lues sur le maillage, et leurs sources : § 18.7 et suivant du README roman, ou planche.
+TEST (TEST_cgarchi_romanesque_basilica, the_regional_models_keep_the_measures_of_their_sources)
+{
+	struct Measure
+	{
+		const char *what;
+		double      seen, source, slack;
+	};
+	const auto measures = [] (const Model &m, bool florence) {
+		const std::vector<rc::Piece> turned = Of (m.pieces, rc::kTurned), slabs = Of (m.pieces, rc::kCourse), capitals = Of (m.pieces, florence ? rc::kCapital : "roman.cubique");
+		const Box nave = BoxOf (m.pieces[kSouthNave]), aisle = BoxOf (m.pieces[kSouthAisle]), shaft = BoxOf (turned.at (1)), base = BoxOf (turned.at (0)), capital = BoxOf (capitals.at (0)), slab = BoxOf (slabs.at (0));
+		const Box plinth = BoxOf (Of (m.pieces, "roman.boite").at (2));
+		// Intrados d'une arcade et jour d'une fenetre haute, au nu exterieur du mur sud.
+		const double bay = m.values.at ("travee");
+		const auto near = [&] (double z0, double z1) {
+			return BoxWhere (m.pieces[kSouthNave], [&] (const rc::V3 &v) { return Near (v[1], nave.lo[1]) && std::fabs (v[0] - (florence ? 0.0 : bay / 2.0)) < bay / 2.0 - 0.1 && v[2] > z0 && v[2] < z1; });
+		};
+		const Box arch = near (3.0, florence ? 7.5 : 9.0), window = near (florence ? 9.3 : 13.45, florence ? 11.5 : 17.0);
+		const Box lean = BoxOf (Of (m.pieces, "roman.prisme")[1]);
+		std::vector<Measure> all = {
+			{"vide de la nef", -2.0 * nave.hi[1], florence ? 5.9 : 7.7, 0.01},
+			{"vide du bas-cote", nave.lo[1] - aisle.hi[1], florence ? 2.9 : 4.0, 0.01},
+			{"largeur hors oeuvre", -2.0 * aisle.lo[1], florence ? 13.9 : 20.3, florence ? 0.02 : 0.25},
+			{"imposte des arcades", slab.hi[2], florence ? 5.2 : 6.3, 0.01},
+			{"clef des arcades", arch.hi[2], florence ? 6.8 : 8.2, 0.02},
+			{"largeur d'une arcade", arch.hi[0] - arch.lo[0], florence ? 2.85 : 3.46, 0.05},
+			{"fut au pied", shaft.hi[0] - shaft.lo[0], florence ? 0.6 : 0.9, 0.01},
+			{"hauteur du fut", shaft.hi[2] - shaft.lo[2], florence ? 4.1 : 4.5, 0.06},
+			{"chapiteau et tailloir", slab.hi[2] - capital.lo[2], florence ? 0.78 : 1.1, 0.01},
+			{"largeur du tailloir", slab.hi[0] - slab.lo[0], florence ? 0.94 : 1.3, 0.02},
+			{"largeur du chapiteau", capital.hi[0] - capital.lo[0], florence ? 0.79 : 1.07, 0.04},
+			{"plinthe et base", base.hi[2], florence ? 0.3 : 0.73, 0.02},
+			{"largeur de la plinthe", plinth.hi[0] - plinth.lo[0], florence ? 0.8 : 1.39, 0.02},
+			{"appui des fenetres hautes", window.lo[2], florence ? 9.4 : 13.5, 0.01},
+			{"sommet des fenetres hautes", window.hi[2], florence ? 11.15 : 16.4, 0.03},
+			{"egout du bas-cote, sur la tuile", lean.lo[2] + 0.2, florence ? 7.7 : 9.55, 0.15},
+			{"toit contre la nef", lean.hi[2], florence ? 9.0 : 13.4, 0.15},
+		};
+		if (!florence)
+		{
+			const Box ceiling = BoxOf (Of (m.pieces, "roman.prisme").back ());
+			all.push_back ({"plafond", ceiling.lo[2], 17.9, 0.18});
+		}
+		return all;
+	};
+	for (const bool florence : {true, false})
+	{
+		const Model m = ModelOf (florence ? kSantiApostoli : kPaulinzella);
+		for (const Measure &e : measures (m, florence))
+			EXPECT_NEAR (e.seen, e.source, e.slack) << (florence ? "Santi Apostoli, " : "Paulinzella, ") << e.what;
+		EXPECT_EQ (Of (m.pieces, florence ? rc::kCapital : "roman.cubique").size (), florence ? 12u : 14u);
+		EXPECT_EQ (FramePosts (m), florence ? 0u : 18u);
+	}
+	// Une arcade sans surhaussement manque la clef de la source.
+	sg::GrammarParameters round = kSantiApostoli;
+	round["surhaussement"] = "0";
+	std::size_t wrong = 0;
+	for (const Measure &e : measures (ModelOf (round), true))
+		wrong += std::fabs (e.seen - e.source) > e.slack ? 1 : 0;
+	EXPECT_EQ (wrong, 1u);
+}
+
+TEST (TEST_cgarchi_romanesque_basilica, every_column_stands_and_leaves_its_arcades_open)
+{
+	std::vector<sg::GrammarParameters> cases = {{{"supports", "colonnes"}}, {{"supports", "colonnes"}, {"chapiteau", "cubique"}, {"travees", "2"}}, {{"supports", "colonnes"}, {"imposte", "0.01"}, {"colonne", "0.5"}}};
+	for (const sg::GrammarParameters &params : kSettings)
+		cases.push_back (params);
+	std::size_t columned = 0;
+	for (const sg::GrammarParameters &params : cases)
+	{
+		const Model m = ModelOf (params);
+		EXPECT_EQ (ArcadesStopped (m), 0u) << Text (params);
+		if (m.choices.at ("supports") != "colonnes")
+			continue;
+		++columned;
+		EXPECT_EQ (ColumnFaults (m), "") << Text (params);
+		for (const rc::Piece &p : m.pieces)
+			EXPECT_EQ (rc::Defect (p), "") << p.terminal << " " << Text (params);
+		EXPECT_LT (rc::CoplanarOverlap (m.pieces), 1e-3) << Text (params);
+	}
+	EXPECT_EQ (columned, 7u);
+
+	// Les controles voient un fut raccourci, une colonne avancee, et une colonne poussee dans l'arcade.
+	const Model good = ModelOf ({{"supports", "colonnes"}});
+	std::vector<std::size_t> shafts;
+	for (std::size_t i = 0; i < good.pieces.size (); ++i)
+		if (good.pieces[i].terminal == rc::kCapital)
+			shafts.push_back (i - 1);
+	Model shortened = good, forward = good, pushed = good;
+	for (rc::V3 &v : shortened.pieces[shafts[0]].v)
+		v[2] -= v[2] > 2.0 ? 0.01 : 0.0;
+	EXPECT_NE (ColumnFaults (shortened).find ("au-dessus du vide"), std::string::npos);
+	for (std::size_t k = shafts[0] - 2; k <= shafts[0] + 2; ++k)
+		for (rc::V3 &v : forward.pieces[k].v)
+			v[1] += 0.02;
+	EXPECT_NE (ColumnFaults (forward).find ("hors de la file"), std::string::npos);
+	std::size_t first = 0;
+	for (std::size_t i = 0; i < shafts[0]; ++i)
+		first += pushed.pieces[i].f.size ();
+	for (std::size_t f = first; f < first + pushed.pieces[shafts[0]].f.size (); ++f)
+		for (rc::V3 &v : pushed.facets[f].p)
+			v[0] += 1.0;
+	EXPECT_GT (ArcadesStopped (pushed), 10u);
+}
+
+// Plafond : ses rives sont dans les murs, son dessus dans les entraits ; il cache la charpente vue du sol et laisse les fenetres libres.
+TEST (TEST_cgarchi_romanesque_basilica, the_flat_ceiling_hides_the_roof_framing)
+{
+	const Model m = ModelOf (kPaulinzella);
+	const Dims d (m);
+	const Box ceiling = BoxOf (Of (m.pieces, "roman.prisme").back ());
+	const double tie = rc::TieTop (d.RoofAt (d.yInt), d.slope) - 0.25;
+	EXPECT_NEAR (ceiling.lo[1], -d.yInt - 0.05, 1e-5);
+	EXPECT_NEAR (ceiling.hi[0], d.xInt + 0.05, 1e-5);
+	EXPECT_NEAR (ceiling.hi[2], tie + 0.01, 1e-4);
+	EXPECT_NEAR (ceiling.lo[2], tie - 0.04, 1e-4);
+	for (const rc::Piece &p : rc::Timbers (m.pieces))
+		if (const Box b = BoxOf (p); std::max (std::fabs (b.lo[1]), std::fabs (b.hi[1])) < d.yInt + 0.5)
+			EXPECT_GT (b.lo[2], ceiling.lo[2] + 0.03);
+	const rc::ClearBays clear = rc::LookThroughBays (m);
+	EXPECT_EQ (clear.stopped, 0u);
+	EXPECT_EQ (clear.bays, 1u + 4 * 8 + 4 + 3);
 }
 
 // --- geometrie ---
@@ -1165,7 +1542,8 @@ TEST (TEST_cgarchi_romanesque_basilica, the_dressings_are_measured_and_leave_eve
 				params["saillie"] = "0";   // chaines aux angles des bas-cotes
 			const Model m = ModelOf (params);
 			const rc::ClearBays clear = rc::LookThroughBays (m);
-			EXPECT_GE (clear.bays, 4u * static_cast<std::size_t> (m.values.at ("travees")) + 5) << Text (params);
+			const bool low = m.choices.at ("fenetresBasCote") == "oui";
+			EXPECT_GE (clear.bays, (low ? 4u : 2u) * static_cast<std::size_t> (m.values.at ("travees")) + (low ? 5 : 1)) << Text (params);
 			EXPECT_EQ (clear.stopped, 0u) << Text (params);
 			EXPECT_EQ (clear.portalStopped, 0u) << Text (params);
 			EXPECT_LT (clear.unframed, clear.bays) << Text (params);
@@ -1388,6 +1766,8 @@ TEST (TEST_cgarchi_romanesque_basilica, an_open_leaf_swings_clear_of_the_piers)
 		{pilasters, "equerre"},                                         // le dosseret, plus etroit que la pile, lui laisse la place
 		{with (pilasters, {{"travee", "2.1"}}), "omis"},                // plus pres, le dosseret seul l'arrete
 		{low, "equerre"},                                               // 0,6 m sous le toit
+		{with (kSantiApostoli, {{"marches", "0"}}), "rabattu"},
+		{with (kPaulinzella, {{"marches", "0"}}), "rabattu"},
 	};
 	for (const Case &c : cases)
 	{
@@ -1437,6 +1817,40 @@ TEST (TEST_cgarchi_romanesque_basilica, one_arcade_and_two_windows_per_bay)
 	}
 }
 
+// Sans fenetre aux bas-cotes : murs pleins sur tout le pourtour, le reste inchange ; aucune contrainte de ces fenetres ne joue plus.
+TEST (TEST_cgarchi_romanesque_basilica, the_aisle_windows_can_be_left_out)
+{
+	for (const sg::GrammarParameters &params : {sg::GrammarParameters {}, sg::GrammarParameters {{"corniche", "oui"}, {"encadrements", "oui"}, {"vitrages", "oui"}, {"travees", "3"}}, kPaulinzella})
+	{
+		sg::GrammarParameters without = params;
+		without["fenetresBasCote"] = "non";
+		const Model with = ModelOf (params), blind = ModelOf (without);
+		const std::size_t bays = static_cast<std::size_t> (with.values.at ("travees") + 0.5);
+		const std::vector<rc::Opening> all = rc::OpeningsOf (with), left = rc::OpeningsOf (blind);
+		EXPECT_EQ (all.size (), left.size () + 2 * bays + 4) << Text (params);
+		// Il ne reste que les fenetres hautes, celle de la facade et celles de l'abside.
+		const Dims d (blind);
+		for (const rc::Opening &o : left)
+			EXPECT_TRUE (std::fabs (o.foot[1]) < d.yExt + 1e-3) << o.foot[1] << " " << Text (params);
+		for (const rc::Piece &p : blind.pieces)
+			EXPECT_EQ (rc::Defect (p), "") << p.terminal << " " << Text (params);
+		EXPECT_EQ (rc::LookThroughBays (blind).stopped, 0u) << Text (params);
+		// Chaque mur de bas-cote est un prisme plein.
+		const double height = blind.values.at ("hauteurBasCote"), e = blind.values.at ("epaisseur");
+		EXPECT_NEAR (rc::Volume (blind.pieces[kSouthAisle]), 2.0 * d.xInt * e * (height + e * d.aisleSlope / 2.0), 1e-3) << Text (params);
+		EXPECT_LT (rc::Volume (with.pieces[kSouthAisle]), rc::Volume (blind.pieces[kSouthAisle]) - 1.0) << Text (params);
+		for (const std::size_t piece : {kSouthNave, kNorthNave, kApse})
+			EXPECT_TRUE (with.pieces[piece].v == blind.pieces[piece].v && with.pieces[piece].f == blind.pieces[piece].f) << piece << " " << Text (params);
+	}
+	EXPECT_EQ (RefusalOf ({{"basCote", "1.5"}}).subject, "fenetre");
+	for (const sg::GrammarParameters &params : {sg::GrammarParameters {{"basCote", "1.5"}}, sg::GrammarParameters {{"appuiBasCote", "0.5"}}, sg::GrammarParameters {{"appuiBasCote", "12"}}})
+	{
+		sg::GrammarParameters without = params;
+		without["fenetresBasCote"] = "non";
+		EXPECT_EQ (RefusalOf (without).message, "") << Text (params);
+	}
+}
+
 // Chaque parametre de la grammaire, deplace seul, change une cote ou un compte.
 TEST (TEST_cgarchi_romanesque_basilica, each_parameter_has_a_measured_effect)
 {
@@ -1454,8 +1868,20 @@ TEST (TEST_cgarchi_romanesque_basilica, each_parameter_has_a_measured_effect)
 		std::string name, value;
 		std::function<double (const Pieces &)> measure;
 		double before, after;
+		sg::GrammarParameters with {};   // ou le reglage a un effet
 	};
+	const auto turned = [&] (const Pieces &p, std::size_t i) { const Box b = BoxOf (Of (p, rc::kTurned).at (i)); return b.hi[0] - b.lo[0]; };
+	const sg::GrammarParameters columns = {{"supports", "colonnes"}};
 	const std::vector<Effect> effects = {
+		{"penteBasCote", "0.3", [&] (const Pieces &p) { return hi (Of (p, "roman.prisme")[1], 2); }, 8.64, 6.4 + 5.1 * 0.3 + 0.2},
+		{"supports", "colonnes", [&] (const Pieces &p) { return static_cast<double> (Of (p, rc::kCapital).size ()); }, 0, 8},
+		{"colonne", "0.7", [&] (const Pieces &p) { return turned (p, 1); }, 0.8, 0.7, columns},
+		{"chapiteau", "cubique", [&] (const Pieces &p) { return static_cast<double> (Of (p, "roman.cubique").size ()); }, 0, 8, columns},
+		{"hauteurChapiteau", "0.9", [&] (const Pieces &p) { return hi (Of (p, rc::kTurned).at (1), 2); }, 2.85, 2.95, columns},
+		{"surhaussement", "0.2", [&] (const Pieces &p) { return bay (p[kSouthNave], -5.4, -0.09, 8.0).hi[2]; }, 5.9, 6.1},
+		{"fenetresBasCote", "non", [&] (const Pieces &p) { return static_cast<double> (p[kSouthAisle].f.size () > 12); }, 1, 0},
+		{"cadres", "oui", blocks, 20, 20 + 2 * 7, {{"dosseret", "0"}}},
+		{"plafond", "oui", [&] (const Pieces &p) { return static_cast<double> (Of (p, "roman.prisme").size ()); }, 5, 6, {{"hauteur", "17"}}},
 		{"largeur", "10", [&] (const Pieces &p) { return lo (p[kNorthNave], 1); }, 4.5, 5.0},
 		{"basCote", "4.5", [&] (const Pieces &p) { return lo (p[kNorthAisle], 1); }, 9.6, 9.9},
 		{"travee", "5", [&] (const Pieces &p) { return hi (p[kSouthNave], 0); }, 13.0, 12.5},
@@ -1501,8 +1927,10 @@ TEST (TEST_cgarchi_romanesque_basilica, each_parameter_has_a_measured_effect)
 	std::set<std::string> seen;
 	for (const Effect &e : effects)
 	{
-		EXPECT_NEAR (e.measure (Derive ({})), e.before, 1e-5) << e.name << " avant";
-		EXPECT_NEAR (e.measure (Derive ({{e.name, e.value}})), e.after, 1e-5) << e.name << " = " << e.value;
+		sg::GrammarParameters changed = e.with;
+		changed[e.name] = e.value;
+		EXPECT_NEAR (e.measure (Derive (e.with)), e.before, 1e-5) << e.name << " avant";
+		EXPECT_NEAR (e.measure (Derive (changed)), e.after, 1e-5) << e.name << " = " << e.value;
 		seen.insert (e.name);
 	}
 	for (const auto &[name, value] : sg::Instantiate (sg::RomanesqueBasilicaGrammar (), {}).parameters)
@@ -1657,16 +2085,21 @@ TEST (TEST_cgarchi_romanesque_basilica, impossible_settings_are_refused_by_name)
 		{{{"dosseret", "0.0099"}}, "dosseret", "saillie des dosserets trop faible"},
 		{{{"imposte", "0.0099"}}, "imposte", "saillie des tailloirs trop faible"},
 		{{{"saillie", "0.0099"}}, "saillie", "saillie des contreforts trop faible"},
+		{{{"penteBasCote", "0.19"}}, "penteBasCote", "trop plat"},
 		{{{"travee", "2"}, {"pile", "1.1"}}, "pile", "trop larges pour la travee"},
 		{{{"pile", "0.5"}}, "pile", "trop etroite pour ses dosserets"},
 		{{{"naissance", "6.4"}}, "naissance", "plus hautes que l'appentis"},
 		{{{"pente", "1.2"}, {"dosseret", "0.5"}, {"imposte", "0.3"}, {"travee", "2.6"}, {"basCote", "1.5"}, {"naissance", "8.2"}}, "naissance", "tailloirs trop pres de l'appentis"},
+		{{{"supports", "colonnes"}, {"imposte", "0"}}, "imposte", "colonnes sans tailloir"},
+		{{{"supports", "colonnes"}, {"naissance", "2.5"}}, "naissance", "colonnes trop courtes"},
+		{{{"supports", "colonnes"}, {"colonne", "1.2"}, {"naissance", "5"}}, "colonne", "colonnes trop grosses"},
+		{{{"supports", "colonnes"}, {"chapiteau", "cubique"}, {"hauteurChapiteau", "0.8"}}, "hauteurChapiteau", "chapiteau cubique trop bas"},
 		{{{"appuiHaut", "8.8"}}, "appuiHaut", "prises dans l'appentis"},
 		{{{"naissance", "6.2"}, {"travee", "5.2"}, {"dosseret", "0"}, {"imposte", "0"}, {"appuiHaut", "8.9"}, {"ebrasement", "2.5"}, {"fenetre", "1.5"}}, "appuiHaut", "trop pres des arcades"},
 		{{{"hauteur", "11.7"}}, "hauteur", "mur de la nef trop bas"},
 		{{{"appuiBasCote", "3.8"}}, "hauteurBasCote", "mur de bas-cote trop bas"},
 		{{{"appuiBasCote", "0.5"}}, "appuiBasCote", "appui des fenetres des bas-cotes trop bas"},
-		{{{"travee", "2"}, {"pile", "0.7"}, {"fenetre", "1.1"}, {"elancement", "1"}, {"ebrasement", "1.7"}}, "fenetre", "trop large pour la travee (ebrasement compris)"},
+		{{{"travee", "2"}, {"pile", "0.7"}, {"fenetre", "1.1"}, {"elancement", "1"}, {"ebrasement", "1.7"}}, "fenetre", "trop large pour la travee, ebrasement compris"},
 		{{{"pile", "3"}, {"fenetre", "1.5"}, {"elancement", "1"}}, "fenetre", "entre deux dosserets"},
 		{{{"travee", "2"}, {"pile", "0.7"}, {"dosseret", "0"}, {"fenetre", "1.5"}, {"elancement", "1"}, {"ebrasement", "1"}}, "fenetre", "entre deux contreforts"},
 		{{{"basCote", "1.5"}}, "fenetre", "trop large pour le bas-cote"},
@@ -1679,6 +2112,7 @@ TEST (TEST_cgarchi_romanesque_basilica, impossible_settings_are_refused_by_name)
 		{{{"largeur", "4"}, {"abside", "3"}, {"fenetresAbside", "0"}, {"portail", "3.8"}, {"ressauts", "3"}, {"epaisseur", "0.8"}}, "portail", "trop large pour la facade"},
 		{{{"portail", "4"}, {"ebrasement", "2"}, {"ressauts", "3"}, {"hauteurBasCote", "6.3"}, {"pente", "0.2"}, {"naissance", "3"}, {"appuiHaut", "8.6"}, {"appuiBasCote", "3"}}, "portail", "trop haut sous la fenetre de facade"},
 		{{{"largeur", "4"}, {"basCote", "5"}, {"abside", "3"}, {"fenetresAbside", "0"}, {"fenetre", "2"}, {"elancement", "1"}, {"ebrasement", "2"}, {"saillie", "0"}, {"appuiHaut", "9.8"}, {"hauteurBasCote", "6.8"}}, "fenetre", "fenetre de facade plus large que la nef"},
+		{{{"plafond", "oui"}, {"appuiHaut", "10.3"}}, "plafond", "plus hauts que le plafond"},
 		{{{"travee", "2"}, {"travees", "10"}, {"pile", "0.7"}, {"dosseret", "0"}, {"imposte", "0"}, {"saillie", "0"}, {"pente", "0.2"}, {"epaisseur", "0.5"}, {"ressauts", "1"}, {"fenetre", "1.2"}, {"elancement", "1"}, {"ebrasement", "1.5"}, {"fenetresAbside", "0"}, {"naissance", "3"}, {"hauteur", "10.8"}}, "fenetre", "fenetre haute prise dans l'appui d'une ferme"},
 		{{{"travee", "2"}, {"travees", "10"}, {"pile", "0.7"}, {"dosseret", "0"}, {"imposte", "0"}, {"saillie", "0"}, {"pente", "0.2"}, {"epaisseur", "0.5"}, {"ressauts", "1"}, {"fenetre", "1.2"}, {"elancement", "1"}, {"ebrasement", "1.5"}, {"fenetresAbside", "0"}, {"naissance", "3"}, {"appuiBasCote", "4.7"}}, "fenetre", "fenetre de bas-cote prise dans l'appui d'une demi-ferme"},
 		{{{"naissance", "6"}}, "naissance", "tailloirs trop pres des entraits"},
@@ -1705,6 +2139,44 @@ TEST (TEST_cgarchi_romanesque_basilica, impossible_settings_are_refused_by_name)
 			EXPECT_EQ (RefusalOf (bare).message, "") << c.motif;
 			const Model free = ModelOf (Unconstrained (), OnLowNave (c.params));
 			EXPECT_TRUE (rc::NearBays (free, ShellOf (free), kRefusedReach, 0.02, 1) > 0 || TimberNearImpost (free)) << c.motif << " : refus sans bois pres d'une baie ni d'un tailloir";
+		}
+	}
+}
+
+// Le tailloir d'une colonne suit le plus large de la pile et du mur : chaque reglage que ces deux refus conseillent en sort.
+TEST (TEST_cgarchi_romanesque_basilica, the_advice_of_the_capital_refusals_leads_to_a_model)
+{
+	struct Advice
+	{
+		sg::GrammarParameters refused;
+		const char *subject;
+		std::vector<sg::GrammarParameters> cures;
+	};
+	sg::GrammarParameters wide = kPaulinzella;
+	wide["imposte"] = "0.2";
+	wide["pile"] = "0.5";
+	sg::GrammarParameters wall = kPaulinzella;
+	wall["imposte"] = "0.2";
+	wall["epaisseur"] = "0.9";
+	const sg::GrammarParameters stout = {{"supports", "colonnes"}, {"colonne", "1.2"}, {"naissance", "5"}, {"pile", "0.9"}};
+	const std::vector<Advice> cases = {
+		{wide, "hauteurChapiteau", {{{"hauteurChapiteau", "1.3"}}, {{"imposte", "0.1"}}, {{"epaisseur", "0.9"}}}},
+		{[&] { sg::GrammarParameters p = wall; p["pile"] = "1.3"; return p; } (), "hauteurChapiteau", {{{"pile", "0.9"}}}},
+		{stout, "colonne", {{{"colonne", "0.8"}}, {{"imposte", "0.3"}}, {{"pile", "1.4"}}, {{"epaisseur", "1.4"}}}},
+	};
+	for (const Advice &a : cases)
+	{
+		const Refusal r = RefusalOf (a.refused);
+		EXPECT_EQ (r.subject, a.subject) << r.message;
+		for (const sg::GrammarParameters &cure : a.cures)
+		{
+			sg::GrammarParameters params = a.refused;
+			for (const auto &[name, value] : cure)
+			{
+				params[name] = value;
+				EXPECT_NE (r.message.find (name), std::string::npos) << name << " tu par : " << r.message;
+			}
+			EXPECT_EQ (RefusalOf (params).message, "") << Text (params);
 		}
 	}
 }
@@ -1805,6 +2277,17 @@ std::vector<DomainCase> DomainCases ()
 		s.glazing = i % 9 < 7 ? 0 : 1;
 		s.ridgeTiles = i % 14 == 13 ? 1 : 0;
 		s.tympanum = i % 4 < 2 ? 0 : 1;
+		s.supports = i % 5 < 2 ? 1 : 0;
+		s.capital = i % 10 < 5 ? 0 : 1;
+		s.arcadeFrames = i % 3 == 0 ? 0 : 1;
+		if (i % 6 == 0)
+			s.pilasterProjection = 0.f;
+		s.flatCeiling = i % 7 == 0 ? 0 : 1;
+		s.aisleWindows = i % 13 < 2 ? 1 : 0;
+		if (i % 2 == 0)
+			s.aisleRoofSlope = s.roofSlope * (0.6f + 0.8f * unit ());
+		else if (!wide)
+			s.aisleRoofSlope = 0.f;
 		cgarchi::ClampRomanesqueBasilicaSettings (s);
 		cases.push_back ({s, "tirage " + std::to_string (i)});
 	}
@@ -1822,7 +2305,7 @@ class RomanesqueBasilicaDomain : public testing::TestWithParam<std::size_t>
 
 TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_constraint)
 {
-	std::size_t meshes = 0, refusals = 0, framed = 0, decorated = 0, framings = 0, timberRefusals = 0, open = 0, omitted = 0, glazed = 0, tiled = 0, braced = 0, unbraced = 0;
+	std::size_t blind = 0, columned = 0, cushions = 0, ceilings = 0, frames = 0, meshes = 0, refusals = 0, framed = 0, decorated = 0, framings = 0, timberRefusals = 0, open = 0, omitted = 0, glazed = 0, tiled = 0, braced = 0, unbraced = 0;
 	std::map<std::string, std::size_t> motifs;
 	const auto judge = [&] (const Basilica::Settings &s, const std::string &what) {
 		const sg::GrammarParameters params = cgarchi::RomanesqueBasilicaGrammarParameters (s);
@@ -1847,6 +2330,17 @@ TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_c
 			return;
 		}
 		++meshes;
+		if (s.supports == 1)
+		{
+			const std::string standing = ColumnFaults (full);
+			EXPECT_EQ (standing, "") << what << " " << Text (params);
+			++columned;
+			cushions += s.capital == 1 ? 1 : 0;
+		}
+		EXPECT_EQ (ArcadesStopped (full), 0u) << what << " " << Text (params);
+		blind += s.aisleWindows == 1 ? 1 : 0;
+		ceilings += s.flatCeiling == 0 ? 1 : 0;
+		frames += s.arcadeFrames == 0 && FramePosts (full) > 0 ? 1 : 0;
 		for (const rc::Piece &p : full.pieces)
 			EXPECT_EQ (rc::Defect (p, 1e-6), "") << p.terminal << "\n" << what << " " << Text (params);
 		EXPECT_LT (rc::CoplanarOverlap (full.pieces), 1e-2) << what << " " << Text (params);
@@ -1917,6 +2411,12 @@ TEST_P (RomanesqueBasilicaDomain, every_setting_gives_a_closed_mesh_or_a_named_c
 	for (const auto &[subject, count] : motifs)
 		std::printf ("  %s : %zu\n", subject.c_str (), count);
 	std::printf ("  vantaux ouverts %zu, omis %zu ; modeles vitres %zu ; avec faitieres %zu ; avec contrefiches %zu, sans place pour elles %zu\n", open, omitted, glazed, tiled, braced, unbraced);
+	std::printf ("  a colonnes %zu, dont %zu a chapiteau cubique ; plafonnes %zu ; avec cadres %zu ; sans fenetre aux bas-cotes %zu\n", columned, cushions, ceilings, frames, blind);
+	EXPECT_GT (ceilings, 0u);
+	EXPECT_GT (blind, 0u);
+	EXPECT_GT (columned, 5u);
+	EXPECT_GT (cushions, 0u);
+	EXPECT_GT (frames, 0u);
 	EXPECT_GT (tiled, 9u);
 	EXPECT_GT (braced, 9u);
 	EXPECT_GT (open, 5u);
@@ -1977,14 +2477,29 @@ TEST (TEST_cgarchi_romanesque_basilica, the_catalogue_entry_mirrors_the_grammar)
 TEST (TEST_cgarchi_romanesque_basilica, the_shape_applies_its_parameters_and_reports_refusals)
 {
 	Basilica basilica;
-	const std::vector<float> reference = basilica.GetMesh ()->GetVertices ();
+	// Reglages sans effet, ou refuses, aux defauts : juges sur une basilique a colonnes sous une nef plus haute, ou sans dosserets.
+	Basilica::Settings columns;
+	columns.supports = 1;
+	columns.naveWallHeight = 17.f;
+	columns.aisleRoofSlope = 0.3f;
+	Basilica withColumns;
+	withColumns.SetSettings (columns);
+	withColumns.Regenerate ();
+	ASSERT_EQ (withColumns.LastError (), "");
+	const std::set<std::string> ofColumns = {"Column diameter", "Capital", "Capital height", "Aisle roof slope", "Arcade frames", "Flat ceiling"};
 	const std::size_t count = basilica.GetParameters ().size ();
 	for (std::size_t i = 0; i < count; ++i)
 	{
 		Basilica changed;
+		const bool onColumns = ofColumns.count (changed.GetParameters ()[i].GetName ()) != 0;
+		if (onColumns)
+			changed.SetSettings (columns);
+		const std::vector<float> &reference = onColumns ? withColumns.GetMesh ()->GetVertices () : basilica.GetMesh ()->GetVertices ();
 		std::vector<Parameter> parameters = changed.GetParameters ();
 		Parameter &p = parameters[i];
-		if (p.GetType () == Parameter::FLOAT)
+		if (p.GetName () == "Arcade stilting")
+			p.SetFloat (0.1f);
+		else if (p.GetType () == Parameter::FLOAT)
 			p.SetFloat (p.GetFloat () * 0.99f);
 		else
 			p.SetInt (p.GetInt () == 0 ? 1 : p.GetInt () == 96 ? 64 : p.GetInt () - 1);
@@ -2000,6 +2515,14 @@ TEST (TEST_cgarchi_romanesque_basilica, the_shape_applies_its_parameters_and_rep
 	EXPECT_EQ (basilica.GetMesh ()->GetNFaces (), 0u);
 	EXPECT_EQ (basilica.PieceCount (), 0u);
 	EXPECT_EQ (basilica.LastError ().find ("contrainte (abside) : "), 0u) << basilica.LastError ();
+
+	// De meme, une pente d'appentis trop faible.
+	s = Basilica::Settings ();
+	s.aisleRoofSlope = 0.1f;
+	basilica.SetSettings (s);
+	basilica.Regenerate ();
+	EXPECT_EQ (basilica.LastError (), "");
+	EXPECT_EQ (basilica.GetSettings ().aisleRoofSlope, 0.2f);
 
 	// Une saillie non nulle est portee au minimum de la grammaire, jamais refusee.
 	s = Basilica::Settings ();

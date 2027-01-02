@@ -122,6 +122,7 @@ struct StraightWall
 	std::vector<ArchedBay>   bays;
 	std::vector<Oculus>      oculi;
 	std::optional<ArchedBay> door;        // baie qui touche le pied : entaille du contour
+	std::vector<ArchedBay>   footBays;    // de meme, sans `door` : arcades posees sur des colonnes ; ordre quelconque
 
 	// Lignes qui partagent un parement en deux roles : lignes brisees simples,
 	// chacune de deux extremites sur deux aretes differentes du contour (portail

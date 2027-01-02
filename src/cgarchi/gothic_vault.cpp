@@ -33,6 +33,7 @@ constexpr double kSpringerBehind = 0.04;  // m : puis se retire dans le voutain,
 constexpr double kSpringerTop = 0.12;     // m : au-dessus de son lit superieur
 constexpr double kSpringerMin = 0.04;     // m : un point du sommier reste devant son angle
 constexpr double kSunkGrip = 0.12;        // m : derriere un pied d'ogive pris dans un mur, demi-largeur comprise
+constexpr double kFlatTurn = 1e-3;        // sinus de l'angle de deux cotes : en dessous, le coin est plat ; et m, ecart de leurs rives
 constexpr double kSeatMargin = 0.01;      // m : du pied d'une nervure au bord du tailloir
 constexpr double kKeyGrip = 0.02;         // m : une branche s'arrete dans le cylindre de la clef
 constexpr double kKeyBelow = 0.05;        // m : saillie de la clef sous les ogives
@@ -243,8 +244,8 @@ struct Doming
 
 // Rangs de la premiere moitie, ligne de clef, rangs de la seconde ; colonnes de la rive a la diagonale. Un rang joint les points de meme
 // rang des deux nervures, de kInset en deca de chaque flanc. Contre un mur, ou il longe presque l'ogive, il va de flanc a flanc, puis en travers
-// des deux nervures, sur leur extrados : jusqu'a la rive d'un cote, de kInset de l'autre.
-VaultPiece WebOf (const HalfWeb &first, const HalfWeb &second, bool wall, double springing, const Doming &doming, double thickness, int steps)
+// des deux nervures, sur leur extrados : jusqu'a la rive d'un cote, de kInset de l'autre. `aside` : VaultBay::ridgeAside.
+VaultPiece WebOf (const HalfWeb &first, const HalfWeb &second, bool wall, double springing, const Doming &doming, double thickness, int steps, double aside)
 {
 	struct Row
 	{
@@ -257,7 +258,16 @@ VaultPiece WebOf (const HalfWeb &first, const HalfWeb &second, bool wall, double
 	const Point3 shoulder = KeyShoulder (first, second, 0.0);
 	const auto apart = [&] (const HalfWeb &half, std::size_t i) {
 		const HalfRib &rib = *half.diagonal.rib;
-		return Dot (Minus ({shoulder[0], shoulder[1]}, rib.foot), rib.dir) - rib.stations[i].s > kRidgeClear;
+		double clear = kRidgeClear;
+		if (aside > 0.0)
+		{
+			const Point3 apex = half.edge.rib->At (top, 0.0);
+			const Point2 line = Unit (Minus (Point2 {shoulder[0], shoulder[1]}, {apex[0], apex[1]}), "ligne de clef");
+			// Dans un voutain court, des rangs restent en deca de la garde.
+			const double room = Dot (Minus ({shoulder[0], shoulder[1]}, rib.foot), rib.dir) - rib.stations[kWebStart].s;
+			clear = std::max (clear, std::min (aside / std::max (std::fabs (Cross (line, rib.dir)), 0.05), 0.6 * room));
+		}
+		return Dot (Minus ({shoulder[0], shoulder[1]}, rib.foot), rib.dir) - rib.stations[i].s > clear;
 	};
 	for (std::size_t i = kWebStart; i < top; ++i)
 		if (apart (first, i))
@@ -267,6 +277,9 @@ VaultPiece WebOf (const HalfWeb &first, const HalfWeb &second, bool wall, double
 	for (std::size_t i = top; i-- > kWebStart;)
 		if (apart (second, i))
 			rows.push_back ({&second, i});
+
+	if (ridge == 0 || ridge + 1 == rows.size ())
+		Refuse ("voutain trop court pour un rang");
 
 	const std::size_t borders = wall ? 1 : 0, across = static_cast<std::size_t> (steps) + 2 * borders, columns = across + 1;
 	std::vector<double> parts (columns, 0.0);   // place d'une colonne d'un flanc a l'autre
@@ -306,9 +319,18 @@ VaultPiece WebOf (const HalfWeb &first, const HalfWeb &second, bool wall, double
 	piece.role = VaultRole::Web;
 	piece.solid.points = below;
 	// Normale au point (r, j), par ses voisins des colonnes `from` et `to`.
+	const auto between = [&] (std::size_t low, std::size_t high, std::size_t r, std::size_t j, std::size_t from, std::size_t to) {
+		return Unit (Cross (Minus (below[rank (high, j)], below[rank (low, j)]), Minus (below[rank (r, to)], below[rank (r, from)])));
+	};
+	// Avec `aside`, la normale de la ligne de clef est la bissectrice de ses deux pans, et `pitch` le cosinus de l'angle qu'elle fait avec eux.
+	double pitch = 1.0;
 	const auto normal = [&] (std::size_t r, std::size_t j, std::size_t from, std::size_t to) {
-		const Point3 along = Minus (below[rank (std::min (r + 1, rows.size () - 1), j)], below[rank (r == 0 ? 0 : r - 1, j)]);
-		return Unit (Cross (along, Minus (below[rank (r, to)], below[rank (r, from)])));
+		pitch = 1.0;
+		if (!(aside > 0.0) || r != ridge)
+			return between (r == 0 ? 0 : r - 1, std::min (r + 1, rows.size () - 1), r, j, from, to);
+		const Point3 before = between (r - 1, r, r, j, from, to), after = between (r, r + 1, r, j, from, to), crest = Unit (Plus (before, after, 1.0));
+		pitch = Dot (before, crest);
+		return crest;
 	};
 	for (std::size_t r = 0; r < rows.size (); ++r)
 		for (std::size_t j = 0; j < columns; ++j)
@@ -332,7 +354,7 @@ VaultPiece WebOf (const HalfWeb &first, const HalfWeb &second, bool wall, double
 				shift = face = normal (r, j, j == 0 ? 0 : j - 1, std::min (j + 1, across));
 			// Au bout de cette bande, moins epais : les deux voutains d'une ogive s'y croisent sans se confondre.
 			const double part = wall && j == across ? kEndPart : 1.0;
-			piece.solid.points.push_back (Plus (below[rank (r, j)], shift, part * std::min (most, thickness / std::max (Dot (face, shift), kEdgeSkew))));
+			piece.solid.points.push_back (Plus (below[rank (r, j)], shift, part * std::min (most, thickness / std::max (pitch * Dot (face, shift), kEdgeSkew))));
 		}
 
 	std::vector<std::array<unsigned, 3>> faces;
@@ -340,8 +362,14 @@ VaultPiece WebOf (const HalfWeb &first, const HalfWeb &second, bool wall, double
 		for (std::size_t j = 0; j < across; ++j)
 		{
 			const unsigned a = static_cast<unsigned> (rank (r, j)), b = static_cast<unsigned> (rank (r + 1, j)), c = b + 1, d = a + 1;
-			// Les deux moities sont coupees en miroir.
-			if (r < ridge)
+			// Cosinus du pli d'un quadrilatere gauche, coupe de p a q ; `s` et `t` sont ses deux autres coins.
+			const auto fold = [&] (unsigned p, unsigned q, unsigned s, unsigned t) {
+				const Point3 cut = Minus (below[q], below[p]);
+				return Dot (Unit (Cross (cut, Minus (below[s], below[p]))), Unit (Cross (Minus (below[t], below[p]), cut)));
+			};
+			// Les deux moities sont coupees en miroir ; avec `aside`, chaque quadrilatere l'est la ou son pli est le plus faible.
+			const bool mirrored = aside > 0.0 && (r < ridge ? fold (b, d, a, c) > fold (a, c, d, b) + 1e-3 : fold (a, c, d, b) > fold (b, d, a, c) + 1e-3);
+			if ((r < ridge) != mirrored)
 				faces.insert (faces.end (), {{a, b, c}, {a, c, d}});
 			else
 				faces.insert (faces.end (), {{a, b, d}, {b, c, d}});
@@ -525,8 +553,17 @@ double StartOf (double least, const Trace &diagonal, double half, const std::arr
 	Refuse ("nervures d'un coin confondues jusqu'a leur sommet");
 }
 
+// Deux cotes de mur sur une meme droite : un pied d'ogive au milieu d'un mur.
+bool OnOneWall (const VaultSide &previous, const VaultSide &side)
+{
+	const Point2 along = Unit (Minus (side.to, side.from), "cote"), before = Unit (Minus (previous.to, previous.from), "cote");
+	return previous.kind == VaultSideKind::Wall && side.kind == VaultSideKind::Wall && std::fabs (Cross (before, along)) <= kFlatTurn && Dot (before, along) > 0.0 &&
+	       std::fabs (Cross (along, Minus (previous.to, side.from))) <= kFlatTurn && Dot (along, Minus (side.from, previous.to)) >= 0.0;
+}
+
 struct Corner
 {
+	bool   flat = false;                  // OnOneWall ; `angle` est alors le pied de l'ogive, ramene sur la rive
 	Point2 angle {}, along {}, back {};   // rencontre des deux rives ; sens du cote qui part, puis de celui qui arrive, a rebours
 	double height = 0.0;                  // lit superieur du sommier
 	double start = 0.0;                   // depart des voutains
@@ -546,13 +583,16 @@ struct Spread
 // Un lit est ferme par les deux rives et par kSpringerSides droites de normales fixes, du cote qui part a celui qui arrive ; chacune
 // passe a kSpringerAhead du point le plus avance des nervures. Ses cotes gardent donc leur direction d'un lit a l'autre, sauf contre un
 // mur : le flanc y part de la rive a kSpringerAhead du formeret, et ne passe pas devant la fenetre.
+// A un coin plat, les deux rives sont une seule droite, et le lit a un point de moins.
+// `seated` : le lit du bas est ramene sur le tailloir.
 Solid SpringerOf (const Corner &corner, const HalfRib &starting, const Spread &startingSpread, const HalfRib &diagonal, const Spread &diagonalSpread, const HalfRib &ending,
-                  const Spread &endingSpread, double springing)
+                  const Spread &endingSpread, double springing, bool seated)
 {
-	const double start = corner.start, turn = Cross (corner.along, corner.back);
+	const double start = corner.start, turn = corner.flat ? 1.0 : Cross (corner.along, corner.back);
 	const auto halfway = [] (const Point2 &a, const Point2 &b) { return Unit ({a[0] + b[0], a[1] + b[1]}, "ogive"); };
 	const std::array<Point2, kSpringerSides> normals = {corner.along, halfway (corner.along, diagonal.dir), diagonal.dir, halfway (diagonal.dir, corner.back), corner.back};
-	const Point2 angle = Along (Along (corner.angle, corner.along, -corner.sunk[1]), corner.back, -corner.sunk[0]);
+	const Point2 angle = corner.flat ? Along (corner.angle, Left (corner.along), -std::max (corner.sunk[0], corner.sunk[1]))
+	                                 : Along (Along (corner.angle, corner.along, -corner.sunk[1]), corner.back, -corner.sunk[0]);
 	const auto ring = [&] (double z, double level, double behind) {
 		std::vector<Point2> reached;
 		const auto reach = [&] (const HalfRib &arc, const Spread &spread) {
@@ -580,7 +620,8 @@ Solid SpringerOf (const Corner &corner, const HalfRib &starting, const Spread &s
 				support = std::max (support, Dot (Minus (p, angle), normal));
 			lines.push_back ({normal, support + kSpringerAhead});
 		}
-		lines.push_back ({Left (corner.back), 0.0});
+		if (!corner.flat)
+			lines.push_back ({Left (corner.back), 0.0});
 		std::vector<Point3> points;
 		for (std::size_t i = 0; i < lines.size (); ++i)
 		{
@@ -601,7 +642,17 @@ Solid SpringerOf (const Corner &corner, const HalfRib &starting, const Spread &s
 		return points;
 	};
 	const double top = corner.height + kSpringerTop;
-	const std::vector<std::vector<Point3>> rings = {ring (-kSpringerGrip, 0.0, 0.0), ring (start / 2.0, start / 2.0, 0.0), ring (start, start, 0.0), ring (corner.height, corner.height, 0.0),
+	std::vector<Point3> foot = ring (-kSpringerGrip, 0.0, 0.0);
+	if (seated)
+	{
+		std::vector<Point2> section;
+		for (const Point3 &p : foot)
+			section.push_back ({p[0], p[1]});
+		corner.seat.Bring (section);
+		for (std::size_t i = 0; i < foot.size (); ++i)
+			foot[i] = {section[i][0], section[i][1], foot[i][2]};
+	}
+	const std::vector<std::vector<Point3>> rings = {foot, ring (start / 2.0, start / 2.0, 0.0), ring (start, start, 0.0), ring (corner.height, corner.height, 0.0),
 	                                                ring (top, top, kSpringerAhead + kSpringerBehind)};
 	return Loft (rings, static_cast<unsigned> (rings.front ().size () - 1));
 }
@@ -639,17 +690,22 @@ void Check (const VaultBay &bay)
 		Refuse ("nervure trop etroite pour porter deux voutains");
 	if (!(bay.keyRadius * std::cos (kPi / kKeySides) > bay.diagonal.width / 2.0 + kKeyGrip))
 		Refuse ("clef plus etroite que les ogives");
-	if (!std::isfinite (bay.springing) || !std::isfinite (bay.seat) || bay.seat < 0.0)
+	if (!std::isfinite (bay.springing) || !std::isfinite (bay.seat) || bay.seat < 0.0 || !std::isfinite (bay.ridgeAside) || bay.ridgeAside < 0.0)
 		Refuse ("cote non finie");
 	if (!(bay.raise + bay.rise < kTallest))
 		Refuse ("arc trop haut");
 	if (bay.seat > 0.0 && !(bay.seat > 2.0 * kSeatMargin))
 		Refuse ("tailloir trop etroit");
+	if (!bay.seats.empty () && bay.seats.size () != n)
+		Refuse ("un tailloir par coin attendu");
+	for (const double seat : bay.seats)
+		if (!std::isfinite (seat) || !(seat > 2.0 * kSeatMargin))
+			Refuse ("tailloir trop etroit");
 	for (std::size_t i = 0; i < n; ++i)
 	{
 		const VaultSide &side = bay.sides[i], &previous = bay.sides[(i + n - 1) % n];
 		const Point2 along = Unit (Minus (side.to, side.from), "cote"), before = Unit (Minus (previous.to, previous.from), "cote");
-		if (!(Cross (before, along) > 1e-3))
+		if (!(Cross (before, along) > kFlatTurn) && !OnOneWall (previous, side))
 			Refuse ("coins qui ne tournent pas dans le sens direct");
 		if (!(Cross (along, Minus (bay.key, side.from)) > bay.keyRadius))
 			Refuse ("clef hors de la travee");
@@ -677,7 +733,8 @@ std::vector<VaultPiece> BuildVault (const VaultBay &bay)
 		Corner &c = corners[i];
 		c.along = Unit (Minus (side.to, side.from), "cote");
 		c.back = Unit (Minus (previous.from, previous.to), "cote");
-		c.angle = Along (side.from, c.along, Cross (Minus (previous.to, side.from), c.back) / Cross (c.along, c.back));
+		c.flat = OnOneWall (previous, side);
+		c.angle = Along (side.from, c.along, c.flat ? Dot (Minus (bay.feet[i], side.from), c.along) : Cross (Minus (previous.to, side.from), c.back) / Cross (c.along, c.back));
 		// Le doubleau regle le lit superieur : deux travees voisines ont le meme.
 		for (const VaultSide *s : {&side, &previous})
 			if (s->kind != VaultSideKind::Wall)
@@ -695,7 +752,7 @@ std::vector<VaultPiece> BuildVault (const VaultBay &bay)
 		};
 		c.sunk = {sunk (side, Left (c.along)), sunk (previous, {c.back[1], -c.back[0]})};
 		const bool leaves = side.kind != VaultSideKind::Wall, arrives = previous.kind != VaultSideKind::Wall;
-		c.seat = {c.angle, leaves ? c.along : arrives ? c.back : Unit (Minus (bay.key, bay.feet[i]), "ogive"), leaves && arrives ? 0.0 : bay.seat};
+		c.seat = {c.angle, leaves ? c.along : arrives ? c.back : Unit (Minus (bay.key, bay.feet[i]), "ogive"), !bay.seats.empty () ? bay.seats[i] : leaves && arrives ? 0.0 : bay.seat};
 	}
 	const auto start = [&] (std::size_t corner) { return corners[corner].start; };
 
@@ -766,13 +823,13 @@ std::vector<VaultPiece> BuildVault (const VaultBay &bay)
 	for (std::size_t i = 0; i < n; ++i)
 	{
 		const auto [first, second] = panel (i);
-		pieces.push_back (WebOf (first, second, bay.sides[i].kind == VaultSideKind::Wall, bay.springing, doming, bay.thickness, bay.steps));
+		pieces.push_back (WebOf (first, second, bay.sides[i].kind == VaultSideKind::Wall, bay.springing, doming, bay.thickness, bay.steps, bay.ridgeAside));
 	}
 	for (std::size_t i = 0; i < n; ++i)
 	{
 		const std::size_t before = (i + n - 1) % n;
 		pieces.push_back ({VaultRole::Springer,
-		                   SpringerOf (corners[i], starting[i], {widthOf (bay.sides[i]), 0.0}, diagonals[i], {half, half}, ending[before], {0.0, widthOf (bay.sides[before])}, bay.springing), 0, {}});
+		                   SpringerOf (corners[i], starting[i], {widthOf (bay.sides[i]), 0.0}, diagonals[i], {half, half}, ending[before], {0.0, widthOf (bay.sides[before])}, bay.springing, !bay.seats.empty ()), 0, {}});
 	}
 	const double crown = bay.springing + bay.raise + bay.rise;
 	Solid key = KeyOf (bay.key, bay.keyRadius, crown - diagonals.front ().stations.back ().depth - kKeyBelow, crown + bay.thickness + kKeyAbove);

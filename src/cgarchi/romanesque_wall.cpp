@@ -589,36 +589,48 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 		RequireBay (bay, wall.thickness);
 	for (const Oculus &oculus : wall.oculi)
 		RequireOculus (oculus);
+	if (wall.door && !wall.footBays.empty ())
+		Refuse ("portail et arcades au pied du meme mur");
+	std::vector<ArchedBay> doors = wall.footBays;
 	if (wall.door)
+		doors.push_back (*wall.door);
+	std::sort (doors.begin (), doors.end (), [] (const ArchedBay &a, const ArchedBay &b) { return a.axis < b.axis; });
+	for (const ArchedBay &door : doors)
 	{
-		RequireBay (*wall.door, wall.thickness);
-		for (const BayStage &s : wall.door->stages)
+		RequireBay (door, wall.thickness);
+		for (const BayStage &s : door.stages)
 			if (s.sill != wall.outer[0][1] || s.sill != wall.inner[0][1])
-				Refuse ("seuil du portail hors du pied du mur");
+				Refuse (wall.door ? "seuil du portail hors du pied du mur" : "arcade ouverte dont le seuil est hors du pied du mur");
 	}
 
-	// Portail : lignes ouvertes de pied a pied, dans le sens du contour (jambage
+	// Baies au pied : lignes ouvertes de pied a pied, dans le sens du contour (jambage
 	// gauche, cintre de gauche a droite, jambage droit).
-	std::vector<Loop> doorLines;
-	if (wall.door)
-		for (const BayStage &s : wall.door->stages)
+	std::vector<std::vector<Loop>> doorLines;
+	for (const ArchedBay &door : doors)
+	{
+		std::vector<Loop> &lines = doorLines.emplace_back ();
+		for (const BayStage &s : door.stages)
 		{
-			const Loop c = Shifted (StageContour (*wall.door, s, false), wall.door->axis);
+			const Loop c = Shifted (StageContour (door, s, false), door.axis);
 			Loop line = {c[0]};
 			line.insert (line.end (), c.rbegin (), c.rend () - 2);
 			line.push_back (c[1]);
-			doorLines.push_back (std::move (line));
+			lines.push_back (std::move (line));
 		}
+	}
 
-	const auto faceLoop = [] (const Loop &contour, const Loop *door) {
+	const auto faceLoop = [&doorLines] (const Loop &contour, bool isOuter) {
 		Loop loop = {contour[0]};
-		if (door)
-			loop.insert (loop.end (), door->begin (), door->end ());
+		for (const std::vector<Loop> &lines : doorLines)
+		{
+			const Loop &line = isOuter ? lines.front () : lines.back ();
+			loop.insert (loop.end (), line.begin (), line.end ());
+		}
 		loop.insert (loop.end (), contour.begin () + 1, contour.end ());
 		return loop;
 	};
-	const Loop frontLoop = faceLoop (wall.outer, wall.door ? &doorLines.front () : nullptr);
-	const Loop backLoop = faceLoop (wall.inner, wall.door ? &doorLines.back () : nullptr);
+	const Loop frontLoop = faceLoop (wall.outer, true);
+	const Loop backLoop = faceLoop (wall.inner, false);
 	std::vector<Loop> frontHoles, backHoles;
 	for (const ArchedBay &bay : wall.bays)
 	{
@@ -700,8 +712,11 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 		cover (*inner.far, false, WallFace::InnerBeyond);
 
 	// Bords du contour, du sommet qui termine le pied au sommet 0.
-	const std::size_t doorSize = wall.door ? doorLines.front ().size () : 0;
-	const std::size_t footEnd = 1 + doorSize;
+	// Arete du pied qui precede chaque baie au pied, puis derniere arete du pied : son rang dans le contour.
+	std::vector<std::size_t> footEdges = {0};
+	for (const std::vector<Loop> &lines : doorLines)
+		footEdges.push_back (footEdges.back () + lines.front ().size ());
+	const std::size_t footEnd = 1 + footEdges.back ();
 	const auto side = [&] (std::size_t e) {
 		const std::size_t j = (e + 1) % front.size ();
 		const EdgePoint *onFront = outer.On (e), *onBack = inner.On (e);
@@ -714,33 +729,36 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 	};
 	for (std::size_t e = footEnd; e < front.size (); ++e)
 		side (e);
-	if (!wall.door)
+	if (doors.empty ())
 		side (0);
 	solid.Mark (WallFace::Edge);
-	if (!wall.door)
+	if (doors.empty ())
 		return solid.Take (faces, uv);
 
-	// Lignes du portail : les parements portent la premiere et la derniere.
-	std::vector<Indices> lines;
-	for (std::size_t s = 0; s < doorLines.size (); ++s)
+	// Lignes des baies au pied : les parements portent la premiere et la derniere.
+	std::vector<std::vector<Indices>> lines (doors.size ());
+	for (std::size_t d = 0; d < doors.size (); ++d)
 	{
-		if (s == 0 || s + 1 == doorLines.size ())
+		for (std::size_t s = 0; s < doorLines[d].size (); ++s)
 		{
-			const Indices &loop = s == 0 ? front : back;
-			lines.emplace_back (loop.begin () + 1, loop.begin () + static_cast<std::ptrdiff_t> (footEnd));
+			if (s == 0 || s + 1 == doorLines[d].size ())
+			{
+				const Indices &loop = s == 0 ? front : back;
+				lines[d].emplace_back (loop.begin () + 1 + static_cast<std::ptrdiff_t> (footEdges[d]), loop.begin () + 1 + static_cast<std::ptrdiff_t> (footEdges[d + 1]));
+			}
+			else
+				lines[d].push_back (addLoop (doorLines[d][s], doors[d].stages[s].depth));
 		}
-		else
-			lines.push_back (addLoop (doorLines[s], wall.door->stages[s].depth));
-	}
-	const std::vector<UvSurface> doorBands = bands (*wall.door);
-	for (std::size_t s = 0; s + 1 < lines.size (); ++s)
-	{
-		solid.Band (lines[s], lines[s + 1], false);
-		solid.Unfold (doorBands[s]);
+		const std::vector<UvSurface> doorBands = bands (doors[d]);
+		for (std::size_t s = 0; s + 1 < lines[d].size (); ++s)
+		{
+			solid.Band (lines[d][s], lines[d][s + 1], false);
+			solid.Unfold (doorBands[s]);
+		}
 	}
 	solid.Mark (WallFace::Bay);
 
-	// Pied du mur de part et d'autre du portail, dans le plan (u, w), sommets des
+	// Pied du mur de part et d'autre de chaque baie, dans le plan (u, w), sommets des
 	// lignes de partage compris.
 	Loop left = {{wall.outer[0][0], 0.0}}, right = {{wall.outer[1][0], 0.0}, {wall.inner[1][0], wall.thickness}};
 	Indices leftIds = {front[0]}, rightIds = {front[footEnd], back[footEnd]};
@@ -751,21 +769,40 @@ std::unique_ptr<Mesh> StraightWallMesh (const StraightWall &wall, const std::fun
 			ids.push_back (point->id);
 		}
 	};
+	// Jambage gauche de la baie d, du dehors au dedans ; jambage droit, du dedans au dehors.
+	const auto addLeftJamb = [&] (Loop &loop, Indices &ids, std::size_t d) {
+		for (std::size_t s = 0; s < lines[d].size (); ++s)
+		{
+			loop.push_back ({doorLines[d][s].front ()[0], doors[d].stages[s].depth});
+			ids.push_back (lines[d][s].front ());
+		}
+	};
+	const auto addRightJamb = [&] (Loop &loop, Indices &ids, std::size_t d) {
+		for (std::size_t s = lines[d].size (); s-- > 0;)
+		{
+			loop.push_back ({doorLines[d][s].back ()[0], doors[d].stages[s].depth});
+			ids.push_back (lines[d][s].back ());
+		}
+	};
 	addOnFoot (left, leftIds, outer.On (0), 0.0);
-	addOnFoot (right, rightIds, inner.On (doorSize), wall.thickness);
-	for (std::size_t s = 0; s < lines.size (); ++s)
-	{
-		const std::size_t r = lines.size () - 1 - s;
-		left.push_back ({doorLines[s].front ()[0], wall.door->stages[s].depth});
-		leftIds.push_back (lines[s].front ());
-		right.push_back ({doorLines[r].back ()[0], wall.door->stages[r].depth});
-		rightIds.push_back (lines[r].back ());
-	}
+	addLeftJamb (left, leftIds, 0);
 	addOnFoot (left, leftIds, inner.On (0), wall.thickness);
-	addOnFoot (right, rightIds, outer.On (doorSize), 0.0);
+	addOnFoot (right, rightIds, inner.On (footEdges.back ()), wall.thickness);
+	addRightJamb (right, rightIds, doors.size () - 1);
+	addOnFoot (right, rightIds, outer.On (footEdges.back ()), 0.0);
 	left.push_back ({wall.inner[0][0], wall.thickness});
 	leftIds.push_back (back[0]);
 	solid.Append (Triangulate ({left}, {leftIds}));
+	for (std::size_t d = 1; d < doors.size (); ++d)
+	{
+		Loop between;
+		Indices betweenIds;
+		addRightJamb (between, betweenIds, d - 1);
+		addOnFoot (between, betweenIds, outer.On (footEdges[d]), 0.0);
+		addLeftJamb (between, betweenIds, d);
+		addOnFoot (between, betweenIds, inner.On (footEdges[d]), wall.thickness);
+		solid.Append (Triangulate ({between}, {betweenIds}));
+	}
 	solid.Append (Triangulate ({right}, {rightIds}));
 	solid.Mark (WallFace::Edge);
 	solid.Unfold (PlaneUv {{0.0, 0.0, -1.0}});

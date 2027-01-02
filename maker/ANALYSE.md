@@ -398,9 +398,9 @@ générique et n'a pas été réécrit, seulement déplacé.
 | `js/viewer.js` | o3dv, capture du mesh three.js, remplacement de géométrie **en place** |
 | `js/panel.js` | panneau piloté par `getParams`/`setParam` |
 | `js/exporters.js` | OBJ / GLB / STL |
-| `js/print_export.js` | export pour impression 3D des pages église, basilique et église voûtée, relief des tuiles et des pierres, STL, GLB ou 3MF (binding `exportPrint`) ; fonctions pures contrôlées par `cgwasm/tools/check_print_page.mjs` |
-| `js/church_models.js` | modèles d'édifices des trois pages romanes, région, cotes et écarts ; fonctions communes avec `js/gothic_church.js` ; contrôlé par `cgwasm/tools/check_church_models.mjs` |
-| `js/model_list.js` | liste « Modèle » d'une page romane, sa région et ses écarts |
+| `js/print_export.js` | export pour impression 3D des pages d'églises, relief des tuiles et des pierres, STL, GLB ou 3MF (binding `exportPrint`) ; fonctions pures contrôlées par `cgwasm/tools/check_print_page.mjs` |
+| `js/church_models.js` | modèles d'édifices des pages romanes et de la petite église gothique, région, cotes et écarts ; fonctions communes avec `js/gothic_church.js` ; contrôlé par `cgwasm/tools/check_church_models.mjs` |
+| `js/model_list.js` | liste « Modèle » d'une page d'église, sa région et ses écarts |
 | `js/shell.js` | injecte le chrome du panneau, possède la forme courante, coalescing rAF |
 | `js/pages/*.js` | ~40 lignes par page : ses seuls contrôles propres |
 
@@ -439,26 +439,28 @@ leur défaut : leurs pages l'appliquent à l'ouverture (`INITIAL`). Les pages ro
 `Romanesque Vaulted Church` (`parameterized_romanesque_vaulted.h`, grammaire `romanesque-vaulted/v2` ;
 `src/cgarchi/docs/romanesque_vaulted_implementation.md` et `romanesque_vaulted_extensions.md`), servie par `vaulted.html`, qui pose des intertitres entre ses 45 réglages.
 Depuis le 2027-01-01, chaque église romane a sa région, nommée par sa page, et seuls les détails que les sources y attestent sont dans ses défauts
-(`src/cgarchi/docs/regional_churches_plan.md`) : Beauvaisis pour `church.html` (39 réglages) et `basilica.html` (36), Poitou pour `vaulted.html`. Le dallage
+(`src/cgarchi/docs/regional_churches_plan.md`) : Beauvaisis pour `church.html` (39 réglages) et `basilica.html` (45), Poitou pour `vaulted.html`. Le dallage
 n'est plus tout entier au sol : `cgwasm/tools/material_groups.mjs` l'admet sur les marches, dans la seule emprise du sanctuaire.
-Chaque page romane a une liste « Modèle » : l'église régionale, aux défauts de la grammaire, et des édifices d'une région nommée (`santi-apostoli`, Toscane ;
-`notre-dame-la-grande`, Poitou ; `saint-nazaire`, Languedoc ; aucun pour `church.html`, faute de relevé). Un modèle remet tous les réglages, sauf les travées (Provence exceptée),
+Chaque page romane a une liste « Modèle » : l'église régionale, aux défauts de la grammaire, et des édifices d'une région nommée (`santi-apostoli`, Toscane ; `paulinzella`, Allemagne ;
+`notre-dame-la-grande`, Poitou ; `saint-nazaire`, Languedoc ; aucun pour `church.html`, faute de relevé). Un modèle remet tous les réglages, sauf les travées (Provence et basilique exceptées, dont les sources les comptent),
 les vantaux, les vitrages, les cloches, la finesse et les matières ; il dit ses cotes déduites, ses réglages sans cote et ses écarts. `cgwasm/tools/check_church_models.mjs` confronte les
 tables au catalogue, aux grammaires et au plan, construit chaque modèle, et monte la liste sur une page simulée ; `cgwasm/tools/check_shared_rules.mjs` contrôle que les règles copiées d'une grammaire
-romane à l'autre restent identiques.
+d'église à l'autre, romane ou gothique, restent identiques.
 `Romanesque Provencal Church` (`parameterized_romanesque_provence.h`, grammaire `romanesque-provence/v2`, 25 réglages ;
 `src/cgarchi/docs/romanesque_provence_implementation.md`) est servie par `provence.html`, avec trois modèles, Saint-Gabriel,
-les Saintes-Maries et Montmajour. Ses refus sont dits en français, sous les noms du panneau (`js/refusals.js`, réutilisable par les autres pages
-romanes), et contrôlés contre la grammaire par `check_church_models.mjs`.
+les Saintes-Maries et Montmajour. Ses refus sont dits en français, sous les noms du panneau (`js/refusals.js`), comme ceux de `basilica.html`, et contrôlés contre la grammaire par `check_church_models.mjs`.
 
 `"gothic"` contient depuis le 2026-12-31 `Gothic Church` (`parameterized_gothic_church.h`, grammaire `gothic-church/v2` ;
 `src/cgarchi/docs/gothic_church_plan.md`), servie par `church_gothic.html`. Ses libellés français, ses cinq modèles, leur région et les
 motifs accentués, avec leur conseil, sont dans `js/gothic_church.js`, contrôlés contre le module par `cgwasm/tools/check_gothic_church_page.mjs`.
 Son groupe d'impression n'a pas de relief ; `exportPrint` rend ses écarts dans `notes`, que la page affiche.
+`Gothic Small Church` (`parameterized_gothic_small_church.h`, grammaire `gothic-small-church/v2`, 19 réglages ;
+`src/cgarchi/docs/gothic_small_church_implementation.md`) est servie par `church_small_gothic.html`, d'après Nesles-la-Vallée, son seul modèle. Région : Île-de-France.
+Modèle et refus passent par les mécanismes des pages romanes ; son groupe d'impression a le relief des tuiles, sans celui des pierres (`mountPrintExport`, `stones: false`).
 
-Pages servies par `index.html`, en trois groupes (églises romanes, églises gothiques, autres générateurs ; chaque carte d'église dit sa région) : **dix-sept** générateurs — formes paramétriques, fenêtre gothique,
-rosace gothique (`rose.html`, partage de la catégorie `"gothic"` : `js/gothic_catalog.js`), cinq ordres, temple grec (`temple.html`), tholos (`tholos.html`), église romane (`church.html`), basilique romane (`basilica.html`), église romane voûtée (`vaulted.html`), église provençale (`provence.html`), église gothique (`church_gothic.html`), micro architecture, image to puzzle, blocs pixelisés, extrusion SVG, texte 3D, et le
-graphe nodal (seul à charger son module dans un Web Worker). Quinze partagent `js/shell.js` ;
+Pages servies par `index.html`, en trois groupes (églises romanes, églises gothiques, autres générateurs ; chaque carte d'église dit sa région) : **dix-huit** générateurs — formes paramétriques, fenêtre gothique,
+rosace gothique (`rose.html`, partage de la catégorie `"gothic"` : `js/gothic_catalog.js`), cinq ordres, temple grec (`temple.html`), tholos (`tholos.html`), église romane (`church.html`), basilique romane (`basilica.html`), église romane voûtée (`vaulted.html`), église provençale (`provence.html`), église gothique (`church_gothic.html`), petite église gothique (`church_small_gothic.html`), micro architecture, image to puzzle, blocs pixelisés, extrusion SVG, texte 3D, et le
+graphe nodal (seul à charger son module dans un Web Worker). Seize partagent `js/shell.js` ;
 l'extrusion SVG est un gabarit (`js/template.js`).
 
 ### 15.4 Deep-link
@@ -473,6 +475,7 @@ Les query strings de capture automatisée sont conservées : `?shape=Torus` sur 
 `?modele=elance&Bays=5&Glazing=0` sur `church_gothic.html` (`modele` : `courant`, `elance`, `soissons`, `longpont` ou `braisne`, appliqué avant les paramètres),
 `?modele=saint-nazaire&Bays=7&Window%20pointedness=0.71&Materials=1` sur `vaulted.html` (de même),
 `?modele=montmajour&Facade=0&Materials=1` sur `provence.html` (`modele` : `defaut`, Saint-Gabriel, `saintes-maries` ou `montmajour`, appliqué avant les paramètres),
+`?modele=defaut&Bays=3&Glazing=0` sur `church_small_gothic.html` (de même),
 `?shape=Classical%20Column&Order=3` sur `orders.html` (un paramètre ENUM se donne par son indice :
 `Order` 0 à 4 = toscan, dorique, ionique, corinthien, composite). Les paramètres sont
 maintenant appliqués **avant** le premier rendu (`setShape(..., {deepLink:true})`), au lieu de

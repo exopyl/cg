@@ -18,7 +18,7 @@
 // (shape_grammar_roman.h) et `gothique` (shape_grammar_gothic.h) : `<id>` egal a
 // l'identifiant d'une grammaire embarquee (doric-temple/v2,
 // colonne-cinq-ordres/v2, rose-roue/v2, rose-zones/v2, tholos/v2,
-// romanesque-church/v2, romanesque-basilica/v2, romanesque-vaulted/v2, romanesque-provence/v2, gothic-church/v2) la choisit, sinon l'argument est le chemin d'un fichier. Les parametres absents
+// romanesque-church/v2, romanesque-basilica/v2, romanesque-vaulted/v2, romanesque-provence/v2, gothic-church/v2, gothic-small-church/v2) la choisit, sinon l'argument est le chemin d'un fichier. Les parametres absents
 // prennent leur valeur par defaut ; les grammaires de colonne et de rose
 // n'emettent de pieces qu'avec `--param sortie=maillage`. Une grammaire qui
 // declare `uses rose` est derivee avec un RoseDerivationContext, close par
@@ -43,7 +43,8 @@
 // un detail minimal imprime de `--min-detail` mm (0.2 par defaut) ; une grammaire qui n'a rien a couvrir est refusee
 // (code 1), comme le relief des pierres sur une piece de `gothique`. Sans ces options, le GLB est celui de la grammaire, a l'octet.
 // Pour gothic-church/v2, `--stl` et `--3mf` suivent DeriveGothicChurchForPrint (gothic_church_print.h) : chaque ecart avec les
-// reglages demandes est sous `print.notes`, et le GLB garde ces reglages.
+// reglages demandes est sous `print.notes`, et le GLB garde ces reglages. De meme pour gothic-small-church/v2, sans vitrages ni
+// charpente (DeriveGothicSmallChurchForPrint), et qui prend le relief des tuiles.
 //
 // `monument` ecrit en GLB millimetrique, a aretes vives, les parties completes
 // d'un document embarque (BuildMonumentMesh) : hephaistos, ares ou parthenon ;
@@ -123,6 +124,7 @@
 #include <cgarchi/parameterized_classical.h>
 #include <cgarchi/parameterized_classical_json.h>
 #include <cgarchi/gothic_church_print.h>
+#include <cgarchi/parameterized_gothic_small_church.h>
 #include <cgarchi/romanesque_print.h>
 #include <cgarchi/romanesque_stone_relief.h>
 #include <cgarchi/romanesque_tile_relief.h>
@@ -767,7 +769,8 @@ int CmdGrammar (const std::vector<std::string> &args)
 		      sg::LoadGrammar (sg::RomanesqueBasilicaGrammarText (), "embedded:grammar_romanesque_basilica.grammar", registry),
 		      sg::LoadGrammar (sg::RomanesqueVaultedGrammarText (), "embedded:grammar_romanesque_vaulted.grammar", registry),
 		      sg::LoadGrammar (sg::RomanesqueProvenceGrammarText (), "embedded:grammar_romanesque_provence.grammar", registry),
-		      sg::LoadGrammar (sg::GothicChurchGrammarText (), "embedded:grammar_gothic_church.grammar", registry)})
+		      sg::LoadGrammar (sg::GothicChurchGrammarText (), "embedded:grammar_gothic_church.grammar", registry),
+		      sg::LoadGrammar (sg::GothicSmallChurchGrammarText (), "embedded:grammar_gothic_small_church.grammar", registry)})
 			if (which == embedded->id)
 				tree = embedded;
 		if (!tree)
@@ -810,10 +813,17 @@ int CmdGrammar (const std::vector<std::string> &args)
 			ApplyGrammarMatters (instance, sink.Parts (), mesh);
 		cgarchi::ScaleToMillimeters (mesh);
 
-		// Piece imprimee de l'eglise gothique embarquee : ses reglages dependent de l'echelle (gothic_church_print.h). Le GLB garde ceux demandes.
+		// Piece imprimee d'une eglise gothique embarquee : elle a ses propres reglages (gothic_church_print.h, parameterized_gothic_small_church.h).
+		// Le GLB garde ceux demandes.
 		std::optional<cgarchi::RomanesqueDerivation> printed;
-		const bool planned = which == sg::GothicChurchGrammar ()->id && (!print.stl.empty () || !print.threeMf.empty ());
-		if (planned)
+		const bool small = which == sg::GothicSmallChurchGrammar ()->id;
+		const bool planned = (small || which == sg::GothicChurchGrammar ()->id) && (!print.stl.empty () || !print.threeMf.empty ());
+		if (planned && small)
+		{
+			printed = cgarchi::DeriveGothicSmallChurchForPrint (params, print.reliefs);
+			cgarchi::ScaleToMillimeters (*printed->mesh);
+		}
+		else if (planned)
 		{
 			cgarchi::PrintOptions bare = print.reliefs;
 			bare.relief = bare.stones = false;

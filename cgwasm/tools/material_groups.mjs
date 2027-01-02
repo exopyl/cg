@@ -79,11 +79,18 @@ export const GOTHIC_CHURCH = "Gothic Church";
 export const gothicMatters = ({ glazing = false, framing = true } = {}) =>
   ["dallage", "moellon", "pierre_taillee", "ardoise", "enduit", ...(glazing ? ["verre", "fer"] : []), ...(framing ? ["bois"] : [])];
 
+export const GOTHIC_SMALL_CHURCH = "Gothic Small Church";
+
+// Petite église gothique, dans l'ordre de première rencontre.
+export const smallChurchMatters = ({ glazing = false, framing = true, doors = true } = {}) =>
+  [...new Set(["dallage", "moellon", "pierre_taillee", "enduit", "tuile", ...(doors ? ["bois", "fer"] : []), ...(framing ? ["bois"] : []), ...(glazing ? ["verre", "fer"] : [])])];
+
 // Aux défauts de chaque forme.
 export const ROMAN_MATTERS = {
   [CHURCH]: romanMatters(CHURCH, { doors: true, glazing: true, bells: true }),
   [BASILICA]: romanMatters(BASILICA),
   [GOTHIC_CHURCH]: gothicMatters(),
+  [GOTHIC_SMALL_CHURCH]: smallChurchMatters(),
   [VAULTED]: romanMatters(VAULTED, { framing: false, doors: true, glazing: true }),
   [PROVENCE]: romanMatters(PROVENCE, { framing: false, doors: true }),
 };
@@ -299,6 +306,7 @@ function selfTest() {
     ["église, vantail", romanMatterFailures("", stack([0, 0.2, 9, 0.3], ["dallage", "bois", "tuile", "fer"])), 0],
     ["église, bois bas sans ferrure proche", romanMatterFailures("", stack([0, 0.2, 9, 3.3], ["dallage", "bois", "tuile", "fer"])), 1],
     ["matières de l'église gothique vitrée, sans charpente", gothicMatters({ glazing: true, framing: false }).slice(3).join() === "ardoise,enduit,verre,fer" ? [] : ["ordre"], 0],
+    ["matières de la petite église gothique, sans vantaux", smallChurchMatters({ glazing: true, doors: false }).slice(5).join() === "bois,verre,fer" ? [] : ["ordre"], 0],
     ["matières de l'église", ROMAN_MATTERS[CHURCH].slice(5).join() === "bois,fer,verre,bronze" ? [] : ["ordre"], 0],
     ["matières de la basilique, vitrages seuls, sans charpente", romanMatters(BASILICA, { framing: false, glazing: true }).slice(5).join() === "verre,fer" ? [] : ["ordre"], 0],
     ["matières de l'église voûtée", ROMAN_MATTERS[VAULTED].join() === "dallage,pierre_taillee,enduit,moellon,tuile,bois,fer,verre" ? [] : ["ordre"], 0],

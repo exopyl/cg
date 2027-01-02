@@ -24,26 +24,57 @@ using S = Basilica::Settings;
 constexpr float kMinProjection = 0.01f;   // m, `saillieMin` de la grammaire
 constexpr float S::*kProjections[] = {&S::pilasterProjection, &S::impostProjection, &S::buttressProjection};
 
-// Choix de `Materials` et valeurs de `materiaux`, dans le meme ordre.
-const std::vector<std::string> kMaterialChoices = {"Yes", "No", "Textured"};
-constexpr const char *kMaterialValues[] = {"oui", "non", "textures"};
-constexpr int kLastMaterial = 2;
+constexpr float kMinSlope = 0.2f;         // de la grammaire
 
-// De meme pour `Roof framing` et `charpente`.
-const std::vector<std::string> kFramingChoices = {"Yes", "No"};
-constexpr const char *kFramingValues[] = {"oui", "non"};
-constexpr int kLastFraming = 1;
+struct Choice
+{
+	const char *label;     // choix de la forme
+	const char *grammar;   // valeur de la grammaire
+};
+const std::vector<Choice> kYesNo = {{"Yes", "oui"}, {"No", "non"}};
+const std::vector<Choice> kSupports = {{"Piers", "piles"}, {"Columns", "colonnes"}};
+const std::vector<Choice> kCapitals = {{"Bell", "corbeille"}, {"Cushion", "cubique"}};
+const std::vector<Choice> kLeaves = {{"Open", "ouverts"}, {"Closed", "fermes"}, {"None", "non"}};
+const std::vector<Choice> kMaterials = {{"Yes", "oui"}, {"No", "non"}, {"Textured", "textures"}};
 
-// De meme pour `Door leaves` et `vantaux`.
-const std::vector<std::string> kLeafChoices = {"Open", "Closed", "None"};
-constexpr const char *kLeafValues[] = {"ouverts", "fermes", "non"};
-constexpr int kLastLeaf = 2;
+// Reglage a choix : nom du parametre de la forme, nom dans la grammaire, membre et choix.
+struct EnumSetting
+{
+	const char                *name;
+	const char                *grammar;
+	int S::*field;
+	const std::vector<Choice> &choices;
+};
+const std::vector<EnumSetting> kEnums = {
+	{"Supports", "supports", &S::supports, kSupports},
+	{"Capital", "chapiteau", &S::capital, kCapitals},
+	{"Arcade frames", "cadres", &S::arcadeFrames, kYesNo},
+	{"Aisle windows", "fenetresBasCote", &S::aisleWindows, kYesNo},
+	{"Roof framing", "charpente", &S::roofFraming, kYesNo},
+	{"Flat ceiling", "plafond", &S::flatCeiling, kYesNo},
+	{"Ridge tiles", "faitieres", &S::ridgeTiles, kYesNo},
+	{"Cornices", "corniche", &S::cornices, kYesNo},
+	{"String courses", "bandeaux", &S::stringCourses, kYesNo},
+	{"Opening surrounds", "encadrements", &S::openingSurrounds, kYesNo},
+	{"Quoins", "chaines", &S::quoins, kYesNo},
+	{"Tympanum", "tympan", &S::tympanum, kYesNo},
+	{"Door leaves", "vantaux", &S::doorLeaves, kLeaves},
+	{"Glazing", "vitrages", &S::glazing, kYesNo},
+	{"Materials", "materiaux", &S::materials, kMaterials},
+};
 
-// De meme pour `Ridge tiles` et `faitieres`, `Cornices` et `corniche`, `String courses` et `bandeaux`, `Opening surrounds` et
-// `encadrements`, `Quoins` et `chaines`, `Tympanum` et `tympan`, `Glazing` et `vitrages`.
-const std::vector<std::string> kDecorChoices = {"Yes", "No"};
-constexpr const char *kDecorValues[] = {"oui", "non"};
-constexpr int kLastDecor = 1;
+int ClampedChoice (const EnumSetting &e, int index)
+{
+	return std::clamp (index, 0, static_cast<int> (e.choices.size ()) - 1);
+}
+
+std::vector<std::string> Labels (const std::vector<Choice> &choices)
+{
+	std::vector<std::string> labels;
+	for (const Choice &c : choices)
+		labels.push_back (c.label);
+	return labels;
+}
 
 } // namespace
 
@@ -58,6 +89,10 @@ const std::vector<Basilica::FloatRange> &Basilica::FloatRanges ()
 		{"Nave wall height", "hauteur", &S::naveWallHeight, 6.f, 25.f},
 		{"Aisle wall height", "hauteurBasCote", &S::aisleWallHeight, 3.f, 14.f},
 		{"Roof slope", "pente", &S::roofSlope, 0.2f, 1.2f},
+		{"Aisle roof slope", "penteBasCote", &S::aisleRoofSlope, 0.f, 1.2f},
+		{"Column diameter", "colonne", &S::columnDiameter, 0.3f, 1.2f},
+		{"Capital height", "hauteurChapiteau", &S::capitalHeight, 0.3f, 2.f},
+		{"Arcade stilting", "surhaussement", &S::arcadeStilting, 0.f, 1.f},
 		{"Arcade springing", "naissance", &S::arcadeSpringing, 1.f, 10.f},
 		{"Pilaster projection", "dosseret", &S::pilasterProjection, 0.f, 0.5f},
 		{"Impost projection", "imposte", &S::impostProjection, 0.f, 0.3f},
@@ -100,18 +135,12 @@ void ClampRomanesqueBasilicaSettings (Basilica::Settings &s)
 	for (float S::*projection : kProjections)
 		if (s.*projection > 0.f)
 			s.*projection = std::max (s.*projection, kMinProjection);
+	if (s.aisleRoofSlope > 0.f)
+		s.aisleRoofSlope = std::max (s.aisleRoofSlope, kMinSlope);
 	for (const Basilica::IntRange &r : Basilica::IntRanges ())
 		s.*r.field = std::clamp (s.*r.field, r.min, r.max);
-	s.materials = std::clamp (s.materials, 0, kLastMaterial);
-	s.roofFraming = std::clamp (s.roofFraming, 0, kLastFraming);
-	s.ridgeTiles = std::clamp (s.ridgeTiles, 0, kLastDecor);
-	s.cornices = std::clamp (s.cornices, 0, kLastDecor);
-	s.stringCourses = std::clamp (s.stringCourses, 0, kLastDecor);
-	s.openingSurrounds = std::clamp (s.openingSurrounds, 0, kLastDecor);
-	s.quoins = std::clamp (s.quoins, 0, kLastDecor);
-	s.tympanum = std::clamp (s.tympanum, 0, kLastDecor);
-	s.doorLeaves = std::clamp (s.doorLeaves, 0, kLastLeaf);
-	s.glazing = std::clamp (s.glazing, 0, kLastDecor);
+	for (const EnumSetting &e : kEnums)
+		s.*e.field = ClampedChoice (e, s.*e.field);
 }
 
 shape_grammar::GrammarParameters RomanesqueBasilicaGrammarParameters (const Basilica::Settings &s)
@@ -121,16 +150,8 @@ shape_grammar::GrammarParameters RomanesqueBasilicaGrammarParameters (const Basi
 		params[r.grammar] = ShortestFloatText (s.*r.field);
 	for (const Basilica::IntRange &r : Basilica::IntRanges ())
 		params[r.grammar] = std::to_string (s.*r.field);
-	params["materiaux"] = kMaterialValues[std::clamp (s.materials, 0, kLastMaterial)];
-	params["charpente"] = kFramingValues[std::clamp (s.roofFraming, 0, kLastFraming)];
-	params["faitieres"] = kDecorValues[std::clamp (s.ridgeTiles, 0, kLastDecor)];
-	params["corniche"] = kDecorValues[std::clamp (s.cornices, 0, kLastDecor)];
-	params["bandeaux"] = kDecorValues[std::clamp (s.stringCourses, 0, kLastDecor)];
-	params["encadrements"] = kDecorValues[std::clamp (s.openingSurrounds, 0, kLastDecor)];
-	params["chaines"] = kDecorValues[std::clamp (s.quoins, 0, kLastDecor)];
-	params["tympan"] = kDecorValues[std::clamp (s.tympanum, 0, kLastDecor)];
-	params["vantaux"] = kLeafValues[std::clamp (s.doorLeaves, 0, kLastLeaf)];
-	params["vitrages"] = kDecorValues[std::clamp (s.glazing, 0, kLastDecor)];
+	for (const EnumSetting &e : kEnums)
+		params[e.grammar] = e.choices[static_cast<std::size_t> (ClampedChoice (e, s.*e.field))].grammar;
 	return params;
 }
 
@@ -154,25 +175,26 @@ std::vector<Parameter> Basilica::GetParameters ()
 				return Parameter::MakeInt (r.name, &(s.*r.field), r.min, r.max);
 		throw std::logic_error ("reglage entier inconnu");
 	};
+	const auto choice = [&] (const char *name) {
+		for (const EnumSetting &e : kEnums)
+			if (std::string (e.name) == name)
+				return Parameter::MakeEnum (e.name, &(s.*e.field), Labels (e.choices));
+		throw std::logic_error ("reglage a choix inconnu");
+	};
 	return {
 		real ("Nave width"), real ("Aisle width"), real ("Bay length"), integer ("Bays"),
-		real ("Wall thickness"), real ("Nave wall height"), real ("Aisle wall height"), real ("Roof slope"),
-		Parameter::MakeEnum ("Roof framing", &s.roofFraming, kFramingChoices),
-		Parameter::MakeEnum ("Ridge tiles", &s.ridgeTiles, kDecorChoices),
-		Parameter::MakeEnum ("Cornices", &s.cornices, kDecorChoices),
-		Parameter::MakeEnum ("String courses", &s.stringCourses, kDecorChoices),
-		Parameter::MakeEnum ("Opening surrounds", &s.openingSurrounds, kDecorChoices),
-		Parameter::MakeEnum ("Quoins", &s.quoins, kDecorChoices),
-		real ("Pier width"), real ("Arcade springing"), real ("Pilaster projection"), real ("Impost projection"),
+		real ("Wall thickness"), real ("Nave wall height"), real ("Aisle wall height"), real ("Roof slope"), real ("Aisle roof slope"),
+		choice ("Roof framing"), choice ("Flat ceiling"), choice ("Ridge tiles"),
+		choice ("Cornices"), choice ("String courses"), choice ("Opening surrounds"), choice ("Quoins"),
+		choice ("Supports"), real ("Pier width"), real ("Column diameter"), choice ("Capital"), real ("Capital height"),
+		real ("Arcade springing"), real ("Arcade stilting"), choice ("Arcade frames"), real ("Pilaster projection"), real ("Impost projection"),
 		real ("Apse diameter"), real ("Apse height"), integer ("Apse windows"), integer ("Sanctuary steps"),
-		real ("Window width"), real ("Window ratio"), real ("Lower window ratio"), real ("Clerestory sill"), real ("Aisle window sill"), real ("Window splay"),
+		choice ("Aisle windows"), real ("Window width"), real ("Window ratio"), real ("Lower window ratio"), real ("Clerestory sill"), real ("Aisle window sill"), real ("Window splay"),
 		real ("Portal width"), integer ("Portal orders"),
-		Parameter::MakeEnum ("Tympanum", &s.tympanum, kDecorChoices),
-		Parameter::MakeEnum ("Door leaves", &s.doorLeaves, kLeafChoices),
-		Parameter::MakeEnum ("Glazing", &s.glazing, kDecorChoices),
+		choice ("Tympanum"), choice ("Door leaves"), choice ("Glazing"),
 		real ("Buttress projection"),
 		integer ("Segments"),
-		Parameter::MakeEnum ("Materials", &s.materials, kMaterialChoices),
+		choice ("Materials"),
 	};
 }
 

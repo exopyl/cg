@@ -410,6 +410,20 @@ void DoHip (const TerminalCall &call, PieceOutput &out)
 	EmitFacets (out, points, triangles, MatterArgument (call, 0));
 }
 
+// Demi-tailloirs, un par pied d'ogive : serie dont chaque mot est `tailloir`.
+std::vector<double> Seats (const TerminalCall &call)
+{
+	if (!Given (call, "demiTables"))
+		return {};
+	if (Given (call, "demiTable"))
+		Refuse (call, "demiTable et demiTables a la fois");
+	const NamedValue &v = call.named.at ("demiTables");
+	for (const std::string &kind : v.kinds)
+		if (kind != "tailloir")
+			Refuse (call, "demiTables : mot \"" + kind + "\" inconnu (tailloir)");
+	return v.values;
+}
+
 // Cotes communes aux deux terminaux de voute.
 gothic::VaultBay VaultCommon (const TerminalCall &call)
 {
@@ -425,12 +439,23 @@ gothic::VaultBay VaultCommon (const TerminalCall &call)
 	bay.keyRadius = Positive (call, "rayonClef");
 	bay.embedment = Positive (call, "priseRive");
 	bay.seat = Given (call, "demiTable") ? Positive (call, "demiTable") : 0.0;
+	bay.seats = Seats (call);
+	bay.ridgeAside = Given (call, "gardeClef") ? Positive (call, "gardeClef") : 0.0;
 	bay.courses = Segments (call) / 4;
 	const double steps = Positive (call, "pas");
 	if (steps > kMaxSegments)
 		Refuse (call, "trop de pas");
 	bay.steps = static_cast<int> (steps);
 	return bay;
+}
+
+// Descente du sommet d'une rive sous la clef ; 0 en l'absence de la cle.
+double Drop (const TerminalCall &call, const char *key)
+{
+	const double v = Given (call, key) ? Value (call, key) : 0.0;
+	if (v < 0.0)
+		Refuse (call, std::string (key) + " negatif");
+	return v;
 }
 
 // Nervures, sommiers et clef de la premiere matiere, intrados des voutains de la deuxieme, leur dos de la troisieme.
@@ -461,12 +486,13 @@ void DoVault (const TerminalCall &call, PieceOutput &out)
 	if (keys.size () != 1 || edges.size () != 2 * n || rises.values.size () != n || rises.kinds.size () != n)
 		Refuse (call, "une clef, et pour chaque cote deux pieds de rive, une fleche et un genre attendus");
 	bay.key = keys.front ();
+	const double wallDrop = Drop (call, "retraitFormeret"), transverseDrop = Drop (call, "retraitDoubleau");
 	for (std::size_t i = 0; i < n; ++i)
 	{
 		const std::string &kind = rises.kinds[i];
 		if (kind != "formeret" && kind != "doubleau" && kind != "voisin")
 			Refuse (call, "genre de cote \"" + kind + "\" inconnu (formeret, doubleau, voisin)");
-		bay.sides.push_back ({edges[2 * i], edges[2 * i + 1], rises.values[i], bay.raise + bay.rise - rises.values[i],
+		bay.sides.push_back ({edges[2 * i], edges[2 * i + 1], rises.values[i], bay.raise + bay.rise - rises.values[i] - (kind == "formeret" ? wallDrop : transverseDrop),
 		                      kind == "formeret" ? gothic::VaultSideKind::Wall : kind == "doubleau" ? gothic::VaultSideKind::Transverse : gothic::VaultSideKind::Neighbour});
 	}
 	EmitVault (call, out, bay);
@@ -477,8 +503,8 @@ void DoApseVault (const TerminalCall &call, PieceOutput &out)
 	RequireIdentity (call);
 	gothic::VaultBay bay = VaultCommon (call);
 	const double centre = Value (call, "centre"), apothem = Positive (call, "rive"), foot = Positive (call, "pied"), line = Value (call, "ligne");
-	const double half = Positive (call, "portee") / 2.0, rise = Positive (call, "flecheFormeret"), raise = bay.raise + bay.rise - rise;
-	const double span = Positive (call, "porteeDoubleau") / 2.0;
+	const double half = Positive (call, "portee") / 2.0, rise = Positive (call, "flecheFormeret"), raise = bay.raise + bay.rise - rise - Drop (call, "retraitFormeret");
+	const double span = Positive (call, "porteeDoubleau") / 2.0, drop = Drop (call, "retraitDoubleau");
 	bay.key = {centre, 0.0};
 	for (int i = 0; i < 6; ++i)
 	{
@@ -491,7 +517,7 @@ void DoApseVault (const TerminalCall &call, PieceOutput &out)
 		const auto at = [&] (double u) { return Point2 {centre + apothem * c - u * s, apothem * s + u * c}; };
 		bay.sides.push_back ({at (-half), at (half), rise, raise, gothic::VaultSideKind::Wall});
 	}
-	bay.sides.push_back ({{line, span}, {line, -span}, bay.rise, bay.raise, gothic::VaultSideKind::Transverse});
+	bay.sides.push_back ({{line, span}, {line, -span}, bay.rise - drop, bay.raise, gothic::VaultSideKind::Transverse});
 	EmitVault (call, out, bay);
 }
 
@@ -685,7 +711,11 @@ LibraryDeclaration GothicLibrary ()
 		for (const char *key : {"naissance", "fleche", "largeurDoubleau", "hauteurDoubleau", "largeurOgive", "hauteurOgive", "bombement", "epaisseur", "rayonClef", "priseRive"})
 			own.push_back (Key (key, "m"));
 		own.push_back (Key ("relevement", "m", false));
+		own.push_back (Key ("retraitFormeret", "m", false));
+		own.push_back (Key ("retraitDoubleau", "m", false));
+		own.push_back (Key ("gardeClef", "m", false));
 		own.push_back (Key ("demiTable", "m", false));
+		own.push_back (Key ("demiTables", "m", false, ArgumentForm::Series));
 		own.push_back (Key ("pas", "1"));
 		own.push_back (Key ("segments", "1"));
 		return Terminal (name, 3, std::move (own), std::move (pieces));
@@ -727,14 +757,28 @@ LibraryDeclaration GothicLibrary ()
 	return l;
 }
 
+namespace
+{
+
+std::shared_ptr<const GrammarTree> Embedded (std::string_view text, const char *name)
+{
+	auto registry = std::make_shared<LibraryRegistry> ();
+	registry->Add (RomanLibrary ());
+	registry->Add (GothicLibrary ());
+	return LoadGrammar (text, name, registry);
+}
+
+} // namespace
+
 std::shared_ptr<const GrammarTree> GothicChurchGrammar ()
 {
-	static const std::shared_ptr<const GrammarTree> grammar = [] {
-		auto registry = std::make_shared<LibraryRegistry> ();
-		registry->Add (RomanLibrary ());
-		registry->Add (GothicLibrary ());
-		return LoadGrammar (GothicChurchGrammarText (), "embedded:grammar_gothic_church.grammar", registry);
-	}();
+	static const std::shared_ptr<const GrammarTree> grammar = Embedded (GothicChurchGrammarText (), "embedded:grammar_gothic_church.grammar");
+	return grammar;
+}
+
+std::shared_ptr<const GrammarTree> GothicSmallChurchGrammar ()
+{
+	static const std::shared_ptr<const GrammarTree> grammar = Embedded (GothicSmallChurchGrammarText (), "embedded:grammar_gothic_small_church.grammar");
 	return grammar;
 }
 

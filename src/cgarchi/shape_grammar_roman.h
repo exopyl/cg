@@ -37,7 +37,7 @@
 //                         [, fenetresHautes 1, hauteurFenetreHaute m]]
 //                      [, cloches polygone m, largeurCloche m, hauteurCloche m]
 //                      [, arcades polygone m, largeurArcade m, hauteurArcade m
-//                         [, ecartArcades m]]
+//                         [, ecartArcades m][, arcadesOuvertes 1]]
 //                      [, oculus polygone m, rayonOculus m[, nombreOculus 1]]
 //                      [, largeurPortail m, hauteurPortail m, ressauts 1,
 //                         ressaut m[, ecartPortail m]]
@@ -53,7 +53,8 @@
 //                         appui) par baie, droite pour les deux dernieres ; `nombreFenetres`, de 0 au nombre de points :
 //                         seuls les premiers sont perces (tous par defaut ; une
 //                         liste vide n'est pas du langage) ; `fenetresHautes`, de 0 au nombre de points : les premieres
-//                         fenetres, de hauteur `hauteurFenetreHaute`, les autres de `hauteurFenetre`. `oculus` : un point, (axe, centre),
+//                         fenetres, de hauteur `hauteurFenetreHaute`, les autres de `hauteurFenetre`. `arcadesOuvertes` : 0 (defaut), ou 1, arcades sans
+//                         seuil, ouvertes au pied du mur, ou est leur appui ; refuse avec un portail. `oculus` : un point, (axe, centre),
 //                         d'un jour rond et droit de rayon `rayonOculus` ; `nombreOculus` : 1 (defaut), ou 0, mur plein. Portail d'axe u = 0, au
 //                         pied du mur ; les cotes sont celles du passage.
 //                         Matieres : parement exterieur, tranches et pied en
@@ -186,6 +187,10 @@
 //                         chapiteau epannele d'axe (x, y) : cercles `astragale`, points (r, z) de bas en
 //                         haut ; corbeille developpable, donc sans pli, du dernier cercle a un carre, a la
 //                         cote `de` ; de carre jusqu'a `tete`.
+//   roman.cubique (matiere) { x m, y m, astragale polygone m, demiCote m, tete m, segments 1 }
+//                         chapiteau cubique d'axe (x, y) : cercles `astragale`, puis sphere du dernier cercle aux
+//                         quatre angles d'un de, qu'elle entame d'un ecusson demi-circulaire par face ; de carre
+//                         jusqu'a `tete`.
 //   roman.boite (matiere) { x0 m, x1 m, y0 m, y1 m, z0 m, z1 m }
 //   roman.pyramide { centre m, demiCote m, pied m, bandeau m, pente ratio }
 //                         toit carre plein : bandeau vertical, puis quatre pans ;

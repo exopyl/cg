@@ -295,6 +295,51 @@ export function gothicPrintFailures(Module, name) {
   return failures;
 }
 
+// Petite église gothique : tuiles en relief ou non, au 1/100 et au 1/200, relues ; vitrages et charpente retirés et annoncés ; pierres
+// refusées ; les exports ordinaires gardent le modèle affiché.
+export function smallChurchPrintFailures(Module, name) {
+  const failures = [], id = Module.createShape(name);
+  for (const [key, value] of [["Materials", 2], ["Glazing", 0], ["Bays", 2]]) if (!Module.setParam(id, key, value)) failures.push(`${name} : réglage absent, ${key}`);
+  const print = (format, relief, scale) => {
+    try { return Module.exportPrint(id, "piece", format, relief, scale, 0.2); } catch (e) { return { thrown: String(e), bytes: [], triangles: 0, extentMm: [] }; }
+  };
+  const before = ordinary(Module, id), named = (matters) => matters.map((m) => m.split(":")[0]).sort().join();
+  if (named(readGlb(before[1]).matters) !== "bois,dallage,enduit,fer,moellon,pierre_taillee,tuile,verre") failures.push(`${name} : matières affichées ${named(readGlb(before[1]).matters)}`);
+  const PRINTED = "bois,dallage,enduit,fer,moellon,pierre_taillee,tuile", NOTES = ["vitrages omis", "charpente omise"];   // bois et fer : les vantaux
+  const sizes = {};
+  for (const scale of [100, 200]) for (const relief of ["aucun", "tuiles"]) {
+    const label = `${name}, 1/${scale}, ${relief}`, stl = print("stl", relief, scale), glb = print("glb", relief, scale), packed = print("3mf", relief, scale);
+    const bad = [stl, glb, packed].map((r) => r.thrown ?? r.refused).filter((r) => r !== undefined);
+    if (bad.length) { failures.push(`${label} : ${bad.join(" ; ")}`); continue; }
+    failures.push(...stlFailures(`${label}, STL`, stl.bytes, stl.triangles, stl.extentMm));
+    failures.push(...threeMfFailures(`${label}, 3MF`, packed.bytes, packed, stl.bytes));
+    const read = readGlb(glb.bytes);
+    if (named(read.matters) !== PRINTED) failures.push(`${label}, GLB : matières ${named(read.matters)}`);
+    if (packed.matters.map((m) => m.name).sort().join() !== PRINTED) failures.push(`${label}, 3MF : matières ${packed.matters.map((m) => m.name)}`);
+    if (read.triangles !== stl.triangles || packed.triangles !== stl.triangles) failures.push(`${label} : ${stl.triangles}, ${read.triangles} et ${packed.triangles} triangles`);
+    if (read.extent.some((x, k) => !(Math.abs((x * 1000) / scale - stl.extentMm[k]) < 1e-2))) failures.push(`${label}, GLB : ${read.extent} m`);
+    for (const r of [stl, glb, packed]) if (r.notes?.join() !== NOTES.join()) failures.push(`${label} : écarts annoncés ${JSON.stringify(r.notes)}`);
+    sizes[`${relief}${scale}`] = stl;
+  }
+  if (!(sizes.tuiles100?.triangles > 1.5 * sizes.aucun100?.triangles)) failures.push(`${name} : tuiles sans effet, ${sizes.tuiles100?.triangles} triangles pour ${sizes.aucun100?.triangles}`);
+  if (sizes.aucun200?.extentMm.some((x, k) => !(Math.abs(2 * x - sizes.aucun100?.extentMm[k]) < 1e-2))) failures.push(`${name} : dimensions au 1/200`);
+  for (const relief of ["pierres", "tout"]) {
+    const r = print("stl", relief, 100);
+    if (!/^Relief des pierres : non pose sur les murs gothiques/.test(r.refused ?? "") || r.bytes.length !== 0) failures.push(`${name} : relief « ${relief} », reçu ${r.refused}`);
+  }
+  Module.setParam(id, "Glazing", 1);
+  Module.setParam(id, "Roof framing", 1);
+  if (print("stl", "aucun", 100).notes !== undefined) failures.push(`${name} : écart annoncé sans raison`);
+  Module.setParam(id, "Glazing", 0);
+  Module.setParam(id, "Roof framing", 0);
+  Module.meshData(id);
+  ordinary(Module, id).forEach((b, i) => { if (!same(b, before[i])) failures.push(`${name} : ${["OBJ", "GLB", "sommets", "faces"][i]} changé par l'export`); });
+  Module.setParam(id, "Vault crown", 10);
+  if (!/contrainte \(hauteur\)/.test(print("3mf", "aucun", 100).refused ?? "")) failures.push(`${name} : export d'un modèle refusé`);
+  Module.destroyShape(id);
+  return failures;
+}
+
 // STL en relief complet de la forme réglée par `settings` : même forme que sur la page, fermé, relief appliqué.
 export function printedVariantFailures(Module, name, settings) {
   if (typeof Module.exportPrint !== "function") return [`${name} : binding exportPrint absent du module`];

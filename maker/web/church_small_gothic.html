@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Petite église gothique — maker</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <aside class="panel" id="panel">
+    <div id="pageControls">
+      <section class="group">
+        <label class="lbl" for="model">Modèle</label>
+        <select id="model"></select>
+        <p id="modelRegion" aria-live="polite"></p>
+        <p class="hint-sm" id="modelNote"></p>
+      </section>
+      <section class="group">
+        <div class="btnrow" id="views">
+          <button data-view="west">Façade</button>
+          <button data-view="east">Chevet</button>
+          <button data-view="south">Côté sud</button>
+        </div>
+      </section>
+      <section class="group legend" id="legend" hidden></section>
+      <section class="group">
+        <p class="hint-sm">Petite église gothique d'Île-de-France, en mètres, d'après Nesles-la-Vallée, près de L'Isle-Adam
+          (vers 1175) : trois vaisseaux sans transept, des piles rondes toutes semblables, une voûte sexpartite par travée
+          double, un triforium à arcs jumelés devant un passage, une abside à cinq pans. Pas d'arc-boutant : des murs boutants,
+          cachés sous les toits des bas-côtés et percés d'un passage, retiennent la voûte. L'intérieur est construit.</p>
+        <p class="hint-sm">Laissés de côté : la tour, au sud du chœur ; l'escalier à vis de la façade, au nord du portail,
+          dont le contrefort est donc plus étroit ici, 1,03 m pour 1,6 ; la porte du sud ; les sculptures. L'abside n'a pas de fenêtre : le plan n'en montre pas, et aucune coupe ne le
+          confirme.</p>
+        <p class="hint-sm"><code>Nave width</code> : d'axe en axe des piles ; <code>Aisle width</code> : de l'axe des piles au
+          mur. <code>Bay length</code> : une travée double, sous une voûte. <code>Choir length</code> : la travée entre la nef et
+          l'abside.</p>
+        <p class="hint-sm"><code>Vault springing</code> et <code>Vault crown</code> : naissance de la voûte et dessous de ses
+          doubleaux, comptés du sol ; les clefs d'ogives sont plus hautes, de 0,3 m à Nesles. <code>Arcade springing</code> : dessus des
+          tailloirs des piles, d'où partent les grandes arcades et les voûtes des bas-côtés. Le triforium va de
+          <code>Triforium floor</code> à la naissance de la voûte ; <code>Triforium</code> à <code>None</code> : un mur plein.
+          Les fenêtres et l'appentis suivent ces niveaux.</p>
+        <p class="hint-sm"><code>Roof slope</code> : 0,58 pour 30°, d'après la travée dessinée par Viollet-le-Duc.
+          <code>Roof framing</code> : une ferme à chaque pile et au milieu de chaque travée. La tuile est une convention.
+          <code>Door leaves</code> : vantaux ouverts, fermés ou absents. <code>Glazing</code> : vitrages et barlotières.</p>
+        <p class="hint-sm"><code>Materials</code> : <code>Textured</code>, une image par matière, à
+          l'échelle réelle ; <code>Yes</code>, une couleur par matière ; <code>No</code>, le modèle est
+          uni et suit « Couleur du modèle ». L'export GLB embarque les images, l'OBJ écrit des
+          couleurs unies.</p>
+        <p class="hint-sm">Une combinaison impossible, comme une voûte trop basse pour sa largeur ou des arcades plus hautes que
+          le triforium, est refusée : le message en donne la raison et dit quel réglage changer.</p>
+      </section>
+    </div>
+  </aside>
+
+  <main id="viewer" class="viewer">
+    <div id="viewerHint" class="hint">Chargement du module…</div>
+  </main>
+
+  <script type="module" src="./js/pages/church_small_gothic.js"></script>
+</body>
+</html>

@@ -9,8 +9,10 @@ import { showLegend } from "../legend.js";
 import { mountPrintExport } from "../print_export.js";
 import { CHURCHES } from "../church_models.js";
 import { mountModelList } from "../model_list.js";
+import { refusalOf } from "../refusals.js";
 
 const CHURCH = CHURCHES.basilica;
+const frenchRefusal = refusalOf("basilica");
 
 // Materials : 0 couleurs unies, 1 modele uni, 2 textures.
 const TEXTURED = 2;
@@ -25,15 +27,30 @@ const VIEWS = {
 
 // Matieres (romanesque_materials.h) : nom du materiau -> libelle et emploi.
 const MATTERS = {
-  pierre_taillee: "Pierre taillée : piles, arcades, baies, portail et son tympan, contreforts, corniches, bandeaux, chaînes d'angle",
+  pierre_taillee: "Pierre taillée : piles ou colonnes, arcades et leurs cadres, baies, portail et son tympan, contreforts, corniches, bandeaux, chaînes d'angle",
   moellon: "Moellon : murs, dehors",
   enduit: "Enduit : murs et voûte, dedans",
   tuile: "Tuile : toits, faîtières",
   dallage: "Dallage : sol, marches du sanctuaire",
-  bois: "Bois : charpente, nef et bas-côtés, vantaux",
+  bois: "Bois : charpente, nef et bas-côtés, plafond, vantaux",
   verre: "Verre : fenêtres",
   fer: "Fer : pentures et gonds, barlotières",
 };
+
+// Intertitres du panneau : identifiant du premier reglage de chaque groupe.
+const GROUPS = [
+  ["Nave width", "Plan"],
+  ["Wall thickness", "Murs et toits"],
+  ["Roof framing", "Charpente et plafond"],
+  ["Cornices", "Décor de pierre"],
+  ["Supports", "Piles ou colonnes"],
+  ["Arcade springing", "Grandes arcades"],
+  ["Apse diameter", "Abside"],
+  ["Aisle windows", "Fenêtres"],
+  ["Portal width", "Portail"],
+  ["Glazing", "Finitions"],
+  ["Segments", "Rendu"],
+];
 
 runPage(async () => {
   const ctx = await createShell({
@@ -41,6 +58,8 @@ runPage(async () => {
     subtitle: "basilique charpentée · trois vaisseaux, abside semi-circulaire",
     view: VIEWS.west,
     creaseAngle: 22,
+    labels: Object.fromEntries(GROUPS.map(([id, section]) => [id, { section }])),
+    frenchRefusal,
   });
 
   // La grammaire refuse certaines combinaisons de reglages : le maillage est alors
@@ -49,11 +68,11 @@ runPage(async () => {
     if (id < 0) return;
     showLegend(MATTERS, materials);
     const error = ctx.Module.shapeError(id);
-    if (error) ctx.banner.report(`Erreur : ${error}`);
+    if (error) ctx.banner.report(`Réglages refusés : ${frenchRefusal(error)}`);
     else ctx.banner.clear();
   });
 
-  mountPrintExport(ctx);
+  mountPrintExport(ctx, { frenchRefusal });
 
   for (const button of document.querySelectorAll("#views button"))
     button.addEventListener("click", () => {
@@ -69,6 +88,6 @@ runPage(async () => {
   // La page s'ouvre sur le modele texture ; la query string l'emporte.
   ctx.Module.setParam(id, "Materials", TEXTURED);
   mountModelList(ctx, id, CHURCH);
-  // Deep-link : ?modele=santi-apostoli&Bays=7&Nave%20width=10&Materials=1 (un ENUM se donne par son indice).
+  // Deep-link : ?modele=paulinzella&Bays=6&Materials=1 (un ENUM se donne par son indice).
   ctx.setShape(id, CHURCH.shape, { deepLink: true });
 });

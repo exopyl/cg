@@ -29,18 +29,21 @@
           fenêtres hautes, deux bas-côtés sous appentis, une abside voûtée en cul-de-four,
           relevée de deux marches. L'intérieur est construit,
           charpente comprise.</p>
-        <p class="hint-sm">Choisir un modèle règle toutes les dimensions et le décor ; les travées, les
+        <p class="hint-sm">Choisir un modèle règle toutes les dimensions, le nombre de travées et le décor ; les
           vantaux, les vitrages, la finesse et les matières restent.</p>
         <p class="hint-sm"><code>Roof framing</code> : fermes de la nef et demi-fermes des
           bas-côtés, à contrefiche, au droit des piles, pannes et chevrons ; <code>No</code>, rien sous les
-          tuiles. <code>Ridge tiles</code> : tuiles faîtières sur la nef ; <code>No</code>, arête vive.</p>
+          tuiles. <code>Flat ceiling</code> : plafond de bois sous les entraits de la nef, comme en Allemagne.
+          <code>Aisle roof slope</code> : pente des toits des bas-côtés ; 0, celle de la nef.
+          <code>Ridge tiles</code> : tuiles faîtières sur la nef ; <code>No</code>, arête vive.</p>
         <p class="hint-sm"><code>Cornices</code> : corniches à modillons sous l'égout de la nef, des
           bas-côtés et de l'abside ; <code>String courses</code> : bandeaux de pierre à l'appui des
           fenêtres ; <code>Opening surrounds</code> : jambages et arc à claveaux de pierre taillée
           autour des fenêtres ; <code>Quoins</code> : chaînes de pierre aux angles de la nef et, avec
           <code>Buttress projection</code> à 0, des bas-côtés. À <code>No</code> par défaut : murs nus.
           Sous une corniche, les fenêtres des bas-côtés n'ont d'encadrement que si
-          <code>Aisle window sill</code> les laisse assez bas.</p>
+          <code>Aisle window sill</code> les laisse assez bas. <code>Aisle windows</code> à <code>No</code> : ni
+          fenêtre ni bandeau aux bas-côtés, façade et chevet compris.</p>
         <p class="hint-sm"><code>Door leaves</code> : deux vantaux de bois au portail, à pentures
           de fer, ouverts (<code>Open</code>) contre le mur intérieur, ou d'équerre si une pile ou un bois
           les arrête, et omis s'ils n'ont pas la place de pivoter, ou fermés (<code>Closed</code>) ;
@@ -48,7 +51,13 @@
           <code>Tympanum</code> : linteau et tympan sous le cintre du portail, omis s'il restait
           moins de 1,9 m de passage. Absents par défaut.</p>
         <p class="hint-sm">La nef compte <code>Bays</code> travées de
-          <code>Bay length</code> ; <code>Pier width</code> est la largeur des piles.
+          <code>Bay length</code> ; <code>Pier width</code> est la largeur des piles, ou du mur entre deux arcades.
+          <code>Supports</code> : piles (<code>Piers</code>) ou colonnes (<code>Columns</code>), de diamètre
+          <code>Column diameter</code>, à chapiteau <code>Capital</code> en corbeille (<code>Bell</code>) ou
+          cubique (<code>Cushion</code>) ; leur tailloir, toujours présent, déborde de
+          <code>Impost projection</code>, et <code>Pilaster projection</code> est sans effet.
+          <code>Arcade stilting</code> : part droite des arcades sous leur cintre ; <code>Arcade frames</code> :
+          cadres de pierre autour d'elles, vers la nef, omis avec des dosserets ou faute de place.
           <code>Pilaster projection</code>, <code>Impost projection</code> et
           <code>Buttress projection</code> à 0 : ni dosserets, ni tailloirs, ni
           contreforts. <code>Sanctuary steps</code> : marches qui montent à l'abside, de 0,16 m
@@ -65,7 +74,7 @@
           couleurs unies.</p>
         <p class="hint-sm">Une combinaison impossible, comme des arcades plus hautes que
           l'appentis ou une abside plus large que la nef, est refusée : le message en
-          donne la raison.</p>
+          donne la raison, et le réglage à changer.</p>
       </section>
     </div>
   </aside>

@@ -1,5 +1,5 @@
 // ===========================================================================
-//  Liste « Modele » d'une page romane : #model, #modelRegion et #modelNote, tables de church_models.js.
+//  Liste « Modele » d'une page d'eglise : #model, #modelRegion et #modelNote, tables de church_models.js.
 // ===========================================================================
 
 import { askedModel, CUSTOM, modelNote, modelOf, modelValues } from "./church_models.js";

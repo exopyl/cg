@@ -6,8 +6,9 @@
 //
 // Longueurs en metres, Z vertical, calcul en double. Une travee est un polygone de n coins, dans
 // le sens direct vu d'en haut : une branche d'ogive va de chaque coin a la clef, un arc de rive
-// ferme chaque cote. Quatre coins : nef et bas-cotes ; six : abside. Les longueurs des arcs sont
-// celles de leur extrados.
+// ferme chaque cote. Quatre coins : nef et bas-cotes ; six : abside, ou travee double d'une nef,
+// dont deux coins sont plats : l'ogive y part du milieu d'un mur, ses deux voisins sont des cotes
+// de mur, et leurs rives sont sur une meme droite. Les longueurs des arcs sont celles de leur extrados.
 //
 // Pieces, chacune fermee et orientee vers l'exterieur, qui entrent les unes dans les autres :
 //   nervures   doubleaux et formerets (deux demi-arcs), branches d'ogive (un seul), section rectangulaire,
@@ -26,7 +27,7 @@
 // Registre des conventions (GE-n) : src/cgarchi/docs/gothic_church_plan.md.
 //
 // Refus (std::invalid_argument) : cote non finie ou nulle, arc impossible (gothic_arc.h),
-// polygone non convexe ou indirect, clef hors du polygone, comptes de rangs ou de pas trop petits ou trop
+// polygone non convexe ou indirect, coin plat ailleurs qu'au milieu d'un mur, clef hors du polygone, comptes de rangs ou de pas trop petits ou trop
 // grands, arc de plus de 100 m, arc trop petit pour sa nervure ou pour son sommier, nervure plus haute que
 // le rayon de son arc, tailloir trop etroit, clef plus etroite que les ogives, voutain ou nervure trop mince
 // pour entrer l'un dans l'autre,
@@ -78,6 +79,8 @@ struct VaultBay
 	double                     keyRadius = 0.0;
 	double                     embedment = 0.0;   // des rives, derriere le nu des murs
 	double                     seat = 0.0;        // demi-largeur du tailloir, ou les pieds des nervures sont ramenes ; 0 : libre
+	std::vector<double>        seats;             // la meme, un par coin, sous les nervures et sous le sommier ; vide : `seat`, sous les nervures seules
+	double                     ridgeAside = 0.0;  // du dernier rang a la ligne de clef, en travers ; 0 : 0,2 m le long de l'ogive seulement
 	int                        courses = 0;       // un demi-arc a courses + 1 parties, dont deux dans le sommier
 	int                        steps = 0;         // pas d'un rang, de la rive a la diagonale
 };

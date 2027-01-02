@@ -1,6 +1,6 @@
 // ===========================================================================
-//  Groupe « Export pour impression 3D » des edifices : eglise, basilique et
-//  eglise voutee romanes, eglise gothique.
+//  Groupe « Export pour impression 3D » des edifices : eglises romanes et
+//  gothiques.
 // ===========================================================================
 //  Le module derive la forme une seconde fois, tuiles et pierres en geometrie (binding
 //  exportPrint) : le maillage affiche n'est pas touche. Le calcul bloque la page ;
@@ -95,10 +95,11 @@ const ROMAN_HELP = `
 // Monte le groupe sous les exports ordinaires. Ne monte rien si le module ne porte pas le binding.
 //
 //   reliefs       : faux pour une forme sans relief de tuiles ni de pierres ; ni cases, ni detail minimal
+//   stones        : faux pour une forme dont les murs refusent le relief des pierres ; pas de case
 //   help          : texte sous les boutons
 //   frenchNote    : ecart annonce par l'export (`notes`) -> phrase affichee
 //   frenchRefusal : motif de refus d'une grammaire -> phrase affichee
-export function mountPrintExport(ctx, { reliefs = true, help = ROMAN_HELP, frenchNote = (note) => note, frenchRefusal = (motif) => motif } = {}) {
+export function mountPrintExport(ctx, { reliefs = true, stones: dressing = true, help = ROMAN_HELP, frenchNote = (note) => note, frenchRefusal = (motif) => motif } = {}) {
   if (typeof ctx.Module.exportPrint !== "function") return;
 
   const group = document.createElement("section");
@@ -126,6 +127,11 @@ export function mountPrintExport(ctx, { reliefs = true, help = ROMAN_HELP, frenc
   if (!reliefs) {
     for (const box of [tiles, stones]) box.checked = false;
     for (const input of [tiles, stones, detail]) input.closest(".ctrlrow").remove();
+  }
+
+  if (reliefs && !dressing) {
+    stones.checked = false;
+    stones.closest(".ctrlrow").remove();
   }
 
   const show = (text, isError = false, changes = []) => {

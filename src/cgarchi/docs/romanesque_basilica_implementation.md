@@ -24,6 +24,7 @@ abside voûtée en cul-de-four, des dosserets et des tailloirs, une charpente ap
   domaine des réglages, le résultat est un maillage fermé ou un tel refus.
 - Chaque face porte une matière, une couleur unie (§ 6) ; `materiaux = textures` y ajoute coordonnées de texture et images ;
   `materiaux = non` rend le modèle uni.
+- Files de colonnes, appentis de pente propre, plafond et cadres des arcades : options, absentes aux défauts, pour les basiliques d'autres régions (Toscane, Allemagne).
 - Hors du lot : trois absides, clochers, tribune, transept, sculpture, cartes de relief.
 
 ## 2. Repère, pièces
@@ -132,6 +133,14 @@ Numérotation propre à la basilique ; les règles communes à l'église gardent
 
 | N° | Convention |
 |---|---|
+| RB-40 | Supports : piles, celles du Beauvaisis, ou colonnes, celles de Santi Apostoli (R § 18.8) et de Paulinzella (R § 18.7). Le mur de nef est alors ouvert au pied et pose sur les tailloirs, de 0,4 fois la hauteur de ceux-ci ; `pile` est la largeur du mur entre deux arcades. Ni dosseret ni contrefort intérieur |
+| RB-41 | Base : plinthe carrée, deux tores et une scotie, rapportés au diamètre. À corbeille, plinthe de 1,33 ⌀ × 0,15 ⌀, base de 0,35 ⌀, **mesurées** à Santi Apostoli (0,8 × 0,09 et 0,3 m en tout) ; cubique, 1,54 ⌀ × 0,28 ⌀ et 0,53 ⌀, mesurées à Paulinzella. Fût aminci à 0,9 ⌀ : mesuré entre 0,83 et 0,87 à Santi Apostoli, 0,92 à Paulinzella |
+| RB-42 | Chapiteau et tailloir tiennent dans `hauteurChapiteau` ; part du tailloir : 0,13 à corbeille, 0,25 cubique. Tailloir carré, du plus grand de la pile et du mur, débordant de `imposte`, chanfreiné sur sa moitié basse : il suit donc aussi `epaisseur`, ce que disent les refus C28 et C29. Corbeille lisse, sans feuillage |
+| RB-43 | Chapiteau cubique, `roman.cubique` : intersection d'un dé et d'une sphère qui passe par les quatre angles de sa face basse ; quatre écussons demi-circulaires, non divisés. Forme [T] : R § 18.7 ; tracé : géométrie. Coupes en angles égaux de l'écusson, et une de plus à un pas de cercle de sa pointe : plis de 5,7° au plus à 96 segments et de 14,7° à 32 [M], sous les 22° du lissage de la page |
+| RB-44 | Bouts d'une file : demi-pile plate et son tailloir, pris dans les murs de bout. Le plan de Santi Apostoli (pl. 66) montre des demi-colonnes |
+| RB-45 | `penteBasCote` : pente des appentis, 0 pour celle de la nef. Solin, charpente, tuiles et contraintes la suivent |
+| RB-46 | Plafond de planches de 0,05 m sous les entraits de la nef, rives prises dans les murs. R § 18.7 dit « haut du mur (plafond) » ; son épaisseur et l'absence de caissons ou de peinture sont des conventions |
+| RB-47 | Cadres des arcades : montants d'un tiers de `pile` au-dessus de chaque support, bandeau de 0,3 m à 0,8 m de la clef, d'un bout à l'autre ; saillie de 0,05 m vers la nef, sans mouluration. La planche 57 en montre à Paulinzella (mesuré : montants de 0,33 m, bandeau de 9,0 à 9,3 m) ; R ne les cite qu'à Saint-Godehard, Maulbronn et Seckau. Omis avec des dosserets, ou si le bandeau touche les fenêtres hautes |
 | RB-9 | Cinq travées ; une fenêtre haute et une fenêtre basse dans l'axe de chaque arcade |
 | RB-10 | Pente unique de 0,4 (RM-2), choix de l'utilisateur ; FB donne 0,87 pour la nef et 0,69 pour l'appentis |
 | RB-11 | Fenêtres hautes : appui à 10,9 m, lu sur FB, jour de 3,2 largeurs. « Les appuis les moins relevés » (R l. 1723 [T]) ; Choisy II, p. 191, fig. 3 B, les pose presque au ras de l'appentis. Ici restent 2,26 m de mur nu, du dessus de la tuile à l'appui : l'appentis, de pente 0,4 (RB-10), monte moins haut que le sien. **Lectures divergentes** du mur de nef : 16,5 m dans R (l. 1930 [F]), environ 15 m dans FB et à la relecture de la figure ; 16,5 est gardé. L'élancement est déduit de la place sous l'égout ; la hauteur d'abside de 6 m n'a pas de source régionale |
@@ -153,6 +162,7 @@ Numérotation propre à la basilique ; les règles communes à l'église gardent
 | RB-31 | Une taille d'encadrement par étage sur les murs latéraux, sous leur corniche, une par étage sur les murs de bout, où C7 et C8 lui laissent toujours sa place sous les rampants ; celle des bas-côtés aux murs de bout tient compte du portail et du toit de l'abside. Avec `corniche = oui` et `elancementBas = 2.4`, les fenêtres latérales des bas-côtés n'ont pas la place d'un encadrement, leur cintre étant à 0,07 m des modillons ; aux défauts, elles l'ont. Chaînes aux quatre angles de la nef, au-dessus du solin ; à l'ouest, à 0,05 m d'un portail qui monte plus haut que lui, C18 leur laissant au moins 0,25 m ; à l'est, à 0,05 m du toit de l'abside ; et, si `saillie = 0`, à ceux des bas-côtés |
 | RB-34 | Place des vantaux ouverts, celle de RM-58, dont la course évite aussi, à 0,05 m près, le dosseret de la première pile et son tailloir, s'il n'est pas au-dessus du vantail : rabattus contre la façade si toute la course est libre ; d'équerre si elle ne l'est que jusque-là ; omis sinon |
 | RB-39 | Marches de 0,16 m sur 0,32 m de giron, de 0 à 3, d'un bord à l'autre de l'arc triomphal : la première est à 0,05 m dans l'arc, et le sol recule d'un giron par marche ; si le mur est trop mince, le sol commence à 0,10 m de son nu extérieur et les marches avancent dans la nef. Sol de l'abside d'un seul tenant, à leur hauteur. Dallage ; pièces prises de 0,05 m dans les murs et de 0,07 m dans la dalle |
+| RB-48 | `fenetresBasCote = non` : ni fenêtre ni bandeau aux murs des bas-côtés, façade et mur est compris ; la fenêtre haute de la façade et celles de l'abside restent. Présentes au Beauvaisis ; absentes à Santi Apostoli, dont le plan (pl. 66) n'en montre à aucun mur et la coupe (pl. 72) aucune au fond des bas-côtés |
 
 ## 5. Contraintes
 
@@ -188,7 +198,15 @@ Notations : `e` épaisseur, `p` pente, `jeu` = 0,1, `o = travee − pile`, `yExt
 
 | C24 | `hauteurAbside − 0,16 × marches ≥ 1,9`, si `marches > 0` | `marches` |
 | C25 | appui des fenêtres de l'abside − `g ≥ 0,16 × marches + 2 jeu`, si `marches > 0` et fenêtres | `marches` |
+| C26 | `imposte > 0`, sur colonnes | `imposte` |
+| C27 | fût d'au moins 2 diamètres | `naissance` |
+| C28 | astragale dans le dé du chapiteau | `colonne` |
+| C29 | chapiteau cubique : astragale et sphère sous le tailloir | `hauteurChapiteau` |
+| C30 | `max (sommet des fenêtres hautes, clef de l'arc triomphal) + jeu ≤` dessous du plafond, s'il y en a un | `plafond` |
+| — | `penteBasCote` : 0, ou au moins 0,2 | lui-même |
 
+C8, C9, C12, C13 et C21 ne valent que si `fenetresBasCote = oui`.
+Sur colonnes, C1 compte le tailloir et la plinthe, C19 le débord du tailloir sur le mur, C13 et C18 la saillie des impostes de bout. C4, C19 à C23 suivent la pente de l'appentis.
 C20 à C23 ne valent que si `charpente = oui`. L'arc triomphal et la fenêtre de façade sont tenus loin des bois par C7, C8, C15.
 C19 manquait à l'étude : sans elle, un tailloir saillant sous un appentis raide en traverse la couverture. Le pignon au-dessus de la
 fenêtre de façade et de l'arc du portail, contrôlé dans l'église, est tenu ici par C7 et C18.
@@ -227,6 +245,8 @@ La pile est ce qui reste du mur : ses joues sont en pierre taillée, ses deux nu
   l'autre ; elle ajoute 2 sommets et 4 faces, sans changer le volume. Elle est refusée avec `abside` > 0, qui partage déjà ce
   parement.
 
+- `arcadesOuvertes` : 1, les arcades descendent jusqu'au pied du mur, qui n'a plus de matière entre elles ; seuil nul exigé, portail exclu.
+
 Toutes sont facultatives. Les GLB de l'église, trois clochers avec et sans matériaux, sont identiques à l'octet avant et
 après leur ajout [M, sha256, `cgarchi-cli` Release].
 
@@ -246,6 +266,14 @@ Celles de l'église : `romanesque_church_implementation.md`, § 5.3, étirements
 | Nave wall height | `hauteur` | 6 à 25 m | 16,5 |
 | Aisle wall height | `hauteurBasCote` | 3 à 14 m | 6,4 |
 | Roof slope | `pente` | 0,2 à 1,2 | 0,4 |
+| Aisle roof slope | `penteBasCote` | 0 : celle de la nef, ou 0,2 à 1,2 | 0 |
+| Supports | `supports` | `piles`, `colonnes` | `piles` |
+| Column diameter | `colonne` | 0,3 à 1,2 m | 0,8 |
+| Capital | `chapiteau` | `corbeille`, `cubique` | `corbeille` |
+| Capital height | `hauteurChapiteau` | 0,3 à 2 m, tailloir compris | 1 |
+| Arcade stilting | `surhaussement` | 0 à 1 m, de l'imposte au cintre | 0 |
+| Arcade frames | `cadres` | `oui`, `non` ; sans dosseret seulement | `non` |
+| Flat ceiling | `plafond` | `oui`, `non` | `non` |
 | Pier width | `pile` | 0,5 à 3 m | 1,1 |
 | Arcade springing | `naissance` | 1 à 10 m | 3,85 |
 | Pilaster projection | `dosseret` | 0 : aucun, ou 0,01 à 0,5 m | 0,15 |
@@ -253,6 +281,7 @@ Celles de l'église : `romanesque_church_implementation.md`, § 5.3, étirements
 | Apse diameter | `abside` | 2 à 12 m | 7 |
 | Apse height | `hauteurAbside` | 1,5 à 14 m | 6 |
 | Apse windows | `fenetresAbside` | 0 à 3 | 3 |
+| Aisle windows | `fenetresBasCote` | `oui`, `non` | `oui` |
 | Window width | `fenetre` | 0,15 à 2 m | 0,9 |
 | Window ratio | `elancement` | 1 à 4 ; fenêtres hautes et façade | 3,2 |
 | Lower window ratio | `elancementBas` | 1 à 4 ; bas-côtés, murs de bout, abside | 2 |
@@ -283,15 +312,15 @@ puis `hauteur`. Aux défauts, `appuiHaut` peut descendre à 8,86 m et la pente m
 
 ## 8. Contrôles
 
-`test/tu_cgarchi_romanesque_basilica.cpp` (37 tests, dont le balayage en 8 parties), `cgarchi-cli/tests/check_romanesque_basilica_commands.py`
-(28 contrôles, hors CI), `test/tu_cgarchi_romanesque_uv.cpp` (avec l'église), `cgwasm/tools/check_module.mjs` (matières et refus de la forme dans `maker.wasm`, CI). Contrôles
+`test/tu_cgarchi_romanesque_basilica.cpp` (44 tests, dont le balayage en 8 parties), `cgarchi-cli/tests/check_romanesque_basilica_commands.py`
+(36 contrôles, hors CI), `test/tu_cgarchi_romanesque_uv.cpp` (avec l'église), `cgwasm/tools/check_module.mjs` (matières et refus de la forme dans `maker.wasm`, CI). Contrôles
 communs avec l'église : `test/romanesque_mesh_checks.h`, `test/romanesque_matter_checks.h`.
 
 - Mur à arcades : volume et aires de parement analytiques, avec et sans `sousToit` ; mêmes baies que `cloches` ; clés
   incomplètes ou impossibles refusées.
 - Fermeture de chaque pièce, aucune superposition coplanaire, symétrie nord-sud des sommets et des matières, rien au-dessus du
   dessous des toits ; douze jeux de réglages.
-- Cotes par défaut, une arcade ouverte jusqu'au sol et deux fenêtres par travée et par côté, effet de chacun des 36 réglages.
+- Cotes par défaut, une arcade ouverte jusqu'au sol et deux fenêtres par travée et par côté, effet de chacun des 45 réglages.
 - Matières vues, par un rayon vertical depuis des points espacés de 0,3 m au plus : pas de moellon dans la nef, les bas-côtés
   ni l'abside, pas d'enduit dehors ni sous le ciel ; limites entre enduit et moellon toujours cachées. Ces contrôles sont vus en
   échec sur un parement mal rangé et sur un modèle privé d'un appentis.
@@ -311,9 +340,14 @@ communs avec l'église : `test/romanesque_mesh_checks.h`, `test/romanesque_matte
 - Sanctuaire : hauteur et giron de chaque marche lus dans l'axe, sol continu d'un mur à l'autre par plus de 1 000 points, pour 0 à 3 marches et deux finesses ; sans ces pièces, l'édifice est identique.
 - Linteau et tympan : contrôles de l'église, douze réglages, pour les trois états des vantaux ; vu en échec sur un tympan monté de 0,1 m.
 - Avec `hauteur=13 appuiHaut=9.1 elancementBas=2.4 marches=0 tympan=non`, GLB identique à l'octet à celui d'avant ces réglages, sans et avec tout le décor [M].
-- Un refus par contrainte (31), sujet et motif compris ; limites exactes de C1, C7, C8 et C14, cotes au dixième.
-- Balayage, en 8 parties indépendantes : bornes de chaque réglage, puis 1 500 tirages à graine fixe ; 460 maillages, dont 366 avec charpente, 447 avec décor et 383 avec des encadrements,
-  tous fermés, 1 092 refus, tous des contraintes de la grammaire [M].
+- Un refus par contrainte (37), sujet et motif compris ; limites exactes de C1, C7, C8 et C14, cotes au dixième.
+- Balayage, en 8 parties indépendantes : bornes de chaque réglage, puis 1 500 tirages à graine fixe ; 419 maillages, dont 323 avec charpente, 409 avec décor, 344 avec des encadrements, 76 à colonnes (27 à chapiteau cubique), 43 plafonnés, 70 avec des cadres et 62 sans fenêtre aux bas-côtés,
+  tous fermés, 1 141 refus, tous des contraintes de la grammaire [M].
+- Colonnes : cotes des deux modèles régionaux lues sur le maillage et bornées à quelques centimètres de leur source ; chaque pièce d'une colonne porte la suivante, dans l'axe de la file ; rayons à travers chaque arcade ; aucune superposition coplanaire ; balayage compris. Vu en échec sur un fût raccourci de 1 cm, une colonne avancée de 2 cm, une colonne poussée dans l'arcade, une arcade sans surhaussement.
+- Chapiteau cubique : fermé, points de la sphère à 10⁻⁵ m, écussons demi-circulaires, angle entre faces voisines et écart de normale à la sphère, trois finesses ; vu en échec sur un découpage en hauteurs, plié à 65,8°. Mur ouvert au pied : volume et aires analytiques, clés impossibles refusées.
+- Sans fenêtres basses : murs pleins, volume analytique, reste inchangé. Chaque réglage que conseillent C28 et C29 mène à un modèle admis.
+- Plafond : place, rives, bois cachés au-dessus, baies libres.
+- Aux défauts, GLB identique à l'octet à celui d'avant ces réglages [M].
 
 Aucun nombre de faces n'est figé dans les tests.
 
@@ -322,7 +356,8 @@ Aucun nombre de faces n'est figé dans les tests.
 - Charpente : mêmes limites que l'église, épaisseur des murs comprise ; tailloir réglé plus haut que les entraits : il reste contre la pile, sans dosseret sous lui. Demi-fermes : ce que la figure de Choisy montre encore et que le modèle n'a pas est en RB-35.
 - Tuiles faîtières : mêmes limites que l'église.
 - Pile sans chanfrein ; demi-piles des bouts sans dosseret, alors que FB montre une pile de bout cruciforme.
-- Une seule largeur de fenêtre, une seule épaisseur de mur, une seule pente.
+- Une seule largeur de fenêtre, une seule épaisseur de mur.
+- Colonnes : bouts des files en demi-piles plates ; corbeille sans feuillage ; écussons non divisés ; pas d'alternance de piles et de colonnes.
 - Le mur nu entre arcades et fenêtres hautes, environ 6 m aux défauts, ne porte ni tribune ni bandeau : le décor est extérieur.
 - Décor : mêmes limites que l'église ; bandeau du mur est interrompu à 0,14 m de l'abside aux défauts, sans raccord avec le sien (RB-29) ; rien sur le pignon est au-dessus. Encadrements dehors seulement ; portail et arcades nus.
 - Vantaux et vitrages : mêmes limites que l'église. Aucune porte secondaire. Fenêtres hautes vitrées comme les basses (RB-33).
@@ -333,15 +368,14 @@ Aucun nombre de faces n'est figé dans les tests.
 
 ## 10. À reporter dans debt_cgarchi.md
 
-- conventions RB-9 à RB-22, RB-25, RB-26, RB-28, RB-29, RB-31, RB-34 et RB-39 sans source, RB-35 en partie, et RB-6, RB-7 lues sur une seule gravure : à confronter à un relevé de la Basse-Œuvre ;
+- conventions RB-9 à RB-22, RB-25, RB-26, RB-28, RB-29, RB-31, RB-34, RB-39 et RB-40 à RB-48 sans source, en tout ou en partie, RB-35 en partie, et RB-6, RB-7 lues sur une seule gravure : à confronter à un relevé de la Basse-Œuvre ;
 - une centaine de lignes (estimation) de `let` et de `require` communes aux deux grammaires, faute d'inclusion dans le langage ;
 - enveloppes `ParameterizedRomanesqueChurch` et `ParameterizedRomanesqueBasilica` : bornage, écriture des paramètres et
   capture des refus écrits deux fois ;
 - demi-fermes sans corbeaux sous les entraits (RB-35) ; pile sans chanfrein ; un seul modèle de fenêtre (§ 9) ;
 - `check_romanesque_basilica_commands.py` n'est lancé par aucun job de la CI, comme les autres `check_*.py` ;
 - tolérance de normale de 3 × 10⁻³ appliquée à toutes les faces, alors que 15 facettes sur 5 576 la demandent ;
-- refus affiché dans les pages de l'église et de la basilique : nom interne du réglage et chemin de la grammaire, à
-  remplacer par le libellé du curseur ;
+- refus affiché dans la page de l'église : nom interne du réglage et chemin de la grammaire, à remplacer par le libellé du curseur, comme à la basilique (`refusals.js`) ;
 - suites prévues, B5 à B7 de l'étude : trois absides, clochers, fausse tribune.
 
 ## 11. Journal
@@ -376,3 +410,4 @@ Prédictions de l'étude (§ 6.3) :
 - **2026-12-29** — Contrefiches des demi-fermes et tuiles faîtières, présentes par défaut (RB-35, RB-36 ; journal de l'église).
 - **2026-12-30** — Verre translucide (RM-68 ; journal de l'église).
 - **2027-01-01** — Lot R1a, basilique du Beauvaisis : mur de nef à 16,5 m, fenêtres hautes à 10,9 m et de rapport 3,2, fenêtres basses de rapport 2,0, sanctuaire relevé de deux marches, tympan en option. Journal dans `regional_churches_plan.md`.
+- **2027-01-01** — Lot R4 : colonnes, chapiteau cubique, pente propre des appentis, surhaussement, cadres, plafond, fenêtres des bas-côtés en option (RB-40 à RB-48, C26 à C30) ; modèles de Santi Apostoli et de Paulinzella. Journal dans `regional_churches_plan.md`.

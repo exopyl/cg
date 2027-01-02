@@ -1,4 +1,4 @@
-// Contrôle des modèles des pages romanes (maker/web/js/church_models.js) contre le catalogue, les grammaires, le plan et le module.
+// Contrôle des modèles des pages romanes et de la petite église gothique (maker/web/js/church_models.js) contre le catalogue, les grammaires, le plan et le module.
 //
 // Usage : node cgwasm/tools/check_church_models.mjs <répertoire de maker.js>
 //
@@ -36,17 +36,19 @@ const Module = await new Promise((resolve, reject) => {
 
 const text = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
 const plan = text("src/cgarchi/docs/regional_churches_plan.md"), home = text("maker/web/index.html");
-const PAGES = { church: "Rurale", basilica: "Basilique", vaulted: "Voûtée", provence: "Provençale" };   // page -> son nom dans le tableau du plan
+const PAGES = { church: "Rurale", basilica: "Basilique", vaulted: "Voûtée", provence: "Provençale", church_small_gothic: "Petite gothique" };   // page -> son nom dans le tableau du plan
+// Page -> nom de ses fichiers, grammar_<nom>.grammar et parameterized_<nom>.cpp.
+const fileOf = (page) => (page === "church_small_gothic" ? "gothic_small_church" : `romanesque_${page}`);
 // Réglages gardés attendus de chaque page, et une valeur de chacun autre que son défaut ; null : l'autre des deux choix.
 const KEPT = { Bays: 3, "Door leaves": 1, Glazing: null, Bells: 1, Segments: 64, Materials: 1 };
 const FINISHES = ["Door leaves", "Glazing", "Segments", "Materials"];
-const FREE = { church: ["Bays", "Bells", ...FINISHES], basilica: ["Bays", ...FINISHES], vaulted: ["Bays", "Bells", ...FINISHES], provence: FINISHES };
+const FREE = { church: ["Bays", "Bells", ...FINISHES], basilica: FINISHES, vaulted: ["Bays", "Bells", ...FINISHES], provence: FINISHES, church_small_gothic: FINISHES };
 const close = (a, b) => Math.abs(a - b) < 1e-5;
 
 // Réglages de la grammaire : nom -> domaine et défaut.
 function grammarParams(page) {
   const number = String.raw`-?[\d.]+?`, found = {};
-  for (const [, name, domain, value] of text(`src/cgarchi/data/grammar_romanesque_${page}.grammar`).matchAll(/^param (\w+) (.*?) = (\S+)/gm)) {
+  for (const [, name, domain, value] of text(`src/cgarchi/data/grammar_${fileOf(page)}.grammar`).matchAll(/^param (\w+) (.*?) = (\S+)/gm)) {
     const range = new RegExp(`^(int|real) (${number})\\.\\.(${number})(?: m)?$`).exec(domain), choices = /^enum \{ (.*) \}$/.exec(domain);
     found[name] = range ? { int: range[1] === "int", min: Number(range[2]), max: Number(range[3]), value: Number(value) } : { choices: choices[1].split(", "), value };
   }
@@ -55,7 +57,7 @@ function grammarParams(page) {
 
 // Identifiant du catalogue -> nom de la grammaire, et choix -> nom de la grammaire, lus dans la forme C++.
 function grammarNames(page) {
-  const source = text(`src/cgarchi/parameterized_romanesque_${page}.cpp`);
+  const source = text(`src/cgarchi/parameterized_${fileOf(page)}.cpp`);
   const lists = Object.fromEntries([...source.matchAll(/^const std::vector<Choice> (k\w+) = \{(.*)\};/gm)]
     .map(([, list, body]) => [list, Object.fromEntries([...body.matchAll(/\{"([^"]+)", "(\w+)"\}/g)].map((m) => [m[1], m[2]]))]));
   return Object.fromEntries([...source.matchAll(/^\t+\{"([^"]+)", "(\w+)", &S::\w+, (k\w+)?/gm)].map(([, id, name, list]) => [id, { name, choices: lists[list] }]));
@@ -74,12 +76,13 @@ function tableFailures(page, church, defaults, params, names) {
     if (name === CUSTOM) add(name, "nom réservé");
     if (name === "defaut" && !model.origin) continue;
     if (!model.origin || !model.gaps) add(name, "origine ou écarts absents");
-    if (model.ridge?.length !== 2) add(name, "faîte absent");
+    if (![1, 2].includes(model.ridge?.length)) add(name, "faîte absent");
     const rest = defaults.map((p) => p.id).filter((id) => !church.free.includes(id) && !(id in ownValues(model))).sort().join(", ");
     if (name !== "defaut" && first.origin && (model.borrowed ?? []).toSorted().join(", ") !== rest) add(name, `réglages repris autres que ceux sans cote, ${rest}`);
     if (model.borrowed && !first.origin) add(name, "réglages repris d'un modèle qui n'est pas un édifice");
     for (const [id, [, from] = []] of Object.entries(model.sourced ?? {})) {
       if (!from) add(name, `${id} sans ce qui donne sa cote`);
+      else if (/\[(?![MDC]\] \S)|.\[/.test(from)) add(name, `${id} : marque inconnue ou mal placée, ${from}`);
       if (id in (model.adapted ?? {})) add(name, `${id} à la fois coté et sans cote`);
     }
     for (const [id, value] of Object.entries(ownValues(model))) {
@@ -114,22 +117,46 @@ function planFailures(page, church, names, document) {
   return failures;
 }
 
+// Note d'un modèle : chaque réglage marqué (mesuré, déduit, par convention) y est nommé, et un faîte sans cote y est dit.
+function noteFailures(page, church, noteOf = (c, name) => modelNote(c, name, name)) {
+  const failures = [];
+  for (const [name, model] of Object.entries(church.models)) {
+    const note = noteOf(church, name);
+    if (note.region !== `Région : ${model.region}`) failures.push(`${page}, ${name} : texte sans région`);
+    if (note.text.includes("undefined") || /\s: [.,]/.test(note.text)) failures.push(`${page}, ${name} : texte incomplet, ${note.text}`);
+    for (const [id, [, from]] of Object.entries(model.sourced ?? {}))
+      if (from.startsWith("[") && !note.text.includes(`(${id})`)) failures.push(`${page}, ${name} : ${id} absent de la note`);
+    if (model.ridge?.length === 1 && !note.text.includes("sans cote")) failures.push(`${page}, ${name} : faîte sans cote non dit`);
+  }
+  return failures;
+}
+
 const set = (id, values) => { for (const [key, value] of Object.entries(values)) if (!Module.setParam(id, key, value)) throw new Error(`réglage refusé, ${key}`); };
 const read = (id) => JSON.parse(Module.getParams(id));
 const meshOf = (id) => { const m = Module.meshData(id); return Buffer.concat([m.positions, m.indices].map((a) => Buffer.from(a.slice().buffer))); };
 
-const topOf = (id) => { const { positions } = Module.meshData(id); let top = -Infinity; for (let i = 2; i < positions.length; i += 3) top = Math.max(top, positions[i]); return top; };
+const TILE = /tuile|lauze/;
+// Faîte : point le plus haut de la couverture, et non du pignon qui la dépasse ; sans tuile, du modèle entier.
+const ridgeOf = (id) => {
+  const { positions, indices, groups, materials } = Module.meshDataCreased(id, 22), roof = groups.filter((g) => TILE.test(materials[g.material].name));
+  let top = -Infinity;
+  for (const { start, count } of roof.length ? roof : [{ start: 0, count: indices.length }])
+    for (let i = start; i < start + count; ++i) top = Math.max(top, positions[3 * indices[i] + 2]);
+  return top;
+};
 
 // Réglages gardés par une page, comparés à ceux qu'attend le contrôle.
 const freeFailures = (page, free) => [...FREE[page].filter((id) => !free.includes(id)).map((id) => `${page}, réglages gardés : ${id} manque`),
   ...free.filter((id) => !FREE[page].includes(id)).map((id) => `${page}, réglages gardés : ${id} en trop`)];
 
-// Page et script d'une église romane : la liste y est, et le script la monte avec la table de la page.
+// Page et script d'une église : la liste y est, et le script la monte avec la table de la page.
 function pageFailures(page, html, script) {
   const failures = [];
   if (!html.includes('<select id="model"></select>') || !html.includes('id="modelRegion"') || !html.includes('id="modelNote"')) failures.push(`${page}.html : liste de modèles absente`);
   if (!new RegExp(`^const CHURCH = CHURCHES\\.${page};`, "m").test(script) || !/^\s*mountModelList\(ctx, id, CHURCH\);/m.test(script))
     failures.push(`${page}.js : liste de modèles non montée`);
+  if (page in REFUSALS && (!script.includes(`refusalOf("${page}")`) || !script.includes("frenchRefusal(error)") || !/mountPrintExport\(ctx, \{ frenchRefusal[ ,]/.test(script)))
+    failures.push(`${page}.js : refus non traduits`);
   return failures;
 }
 
@@ -167,8 +194,8 @@ function buildFailures(page, church, built = {}) {
     set(id, values);
     built[name] = Module.meshData(id).nf;
     if (built[name] === 0 || Module.shapeError(id)) { add(name, `refusé, ${Module.shapeError(id)}`); continue; }
-    const top = topOf(id) - (church.above ?? 0);
-    if (model.ridge && Math.abs(top - model.ridge[0]) > 0.06) add(name, `sommet à ${top.toFixed(2)} m, faîte annoncé à ${model.ridge[0]}`);
+    const top = ridgeOf(id);
+    if (model.ridge && Math.abs(top - model.ridge[0]) > 0.06) add(name, `faîte à ${top.toFixed(2)} m, annoncé à ${model.ridge[0]}`);
     const stl = Module.exportPrint(id, "x", "stl", "aucun", 100, 0.2);
     failures.push(...(stl.refused ? [`${page}, ${name} : STL refusé, ${stl.refused}`] : stlFailures(`${page}, ${name}`, stl.bytes, stl.triangles, stl.extentMm)));
     if (modelOf(church, read(id), defaults) !== name) add(name, `reconnu comme ${modelOf(church, read(id), defaults)}`);
@@ -215,9 +242,9 @@ function homeFailures(html, pages) {
 }
 
 // Textes des refus d'une page : les contraintes de sa grammaire, aux accents et aux noms des réglages près. `names` : grammarNames.
-const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/’/g, "'");
+const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/’/g, "'").replace(/œ/g, "oe");
 function refusalFailures(page, { motives, settings }, names) {
-  const failures = [], grammar = text(`src/cgarchi/data/grammar_romanesque_${page}.grammar`);
+  const failures = [], grammar = text(`src/cgarchi/data/grammar_${fileOf(page)}.grammar`);
   const required = [...grammar.matchAll(/^require .* "([^"]+)"$/gm)].map((m) => m[1]);
   for (const motive of required) if (!motives.some((m) => plain(m) === motive)) failures.push(`${page}, refus sans texte français, ${motive}`);
   for (const motive of motives) if (!required.includes(plain(motive))) failures.push(`${page}, texte français sans contrainte, ${motive}`);
@@ -246,7 +273,8 @@ const vaulted = (change) => { const copy = structuredClone(CHURCHES.vaulted); ch
 const basilica = (change) => { const copy = structuredClone(CHURCHES.basilica); change(copy.models["santi-apostoli"], copy); return copy; };
 const judge = (church, page = "vaulted") => tableFailures(page, church, context[page].defaults, context[page].params, context[page].names);
 const provence = (change) => { const copy = structuredClone(CHURCHES.provence); change(copy.models.montmajour, copy); return copy; };
-const refusals = (change) => { const copy = structuredClone(REFUSALS.provence); change(copy); return refusalFailures("provence", copy, context.provence.names); };
+const small = (change) => { const copy = structuredClone(CHURCHES.church_small_gothic); change(copy.models.defaut, copy); return copy; };
+const refusals = (change, page = "provence") => { const copy = structuredClone(REFUSALS[page]); change(copy); return refusalFailures(page, copy, context[page].names); };
 const planOf = (change) => planFailures("vaulted", vaulted(change), context.vaulted.names, plan);
 const htmlOf = (page) => text(`maker/web/${page}.html`), scriptOf = (page) => text(`maker/web/js/pages/${page}.js`);
 const openStl = () => {
@@ -274,19 +302,30 @@ const NEGATIVE = [
   ...Object.keys(KEPT).map((id) => [`${id} non gardé`, new RegExp(`${id} manque`), () => freeFailures("vaulted", FREE.vaulted.filter((f) => f !== id))]),
   ["réglage gardé en trop", /Nave width en trop/, () => freeFailures("vaulted", [...FREE.vaulted, "Nave width"])],
   ["travées gardées en Provence", /provence, réglages gardés : Bays en trop/, () => freeFailures("provence", ["Bays", ...FINISHES])],
+  ["travées gardées à la basilique", /basilica, réglages gardés : Bays en trop/, () => freeFailures("basilica", ["Bays", ...FINISHES])],
+  ["marque inconnue", /Nave width : marque inconnue ou mal placée, \[X\]/, () => judge(basilica((m) => { m.sourced["Nave width"][1] = "[X] plan"; }), "basilica")],
+  ["marque mal placée", /Nave width : marque inconnue ou mal placée, plan \[M\]/, () => judge(basilica((m) => { m.sourced["Nave width"][1] = "plan [M]"; }), "basilica")],
+  ["cote mesurée tue par la note", /santi-apostoli : Pier width absent de la note/, () => noteFailures("basilica", CHURCHES.basilica, (church, name) => ({ ...modelNote(church, name, name), text: modelNote(church, name, name).text.replaceAll("(Pier width)", "") }))],
+  ["faîte sans cote tu", /paulinzella : faîte sans cote non dit/, () => noteFailures("basilica", CHURCHES.basilica, (church, name) => ({ ...modelNote(church, name, name), text: modelNote(church, name, name).text.replace(", sans cote", "") }))],
+  ["refus de la basilique sans texte", /basilica, refus sans texte français, colonnes trop courtes/, () => refusals((r) => { r.motives = r.motives.filter((m) => !m.startsWith("colonnes trop courtes")); }, "basilica")],
+  ["refus de la basilique au choix mal nommé", /piles nommé Columns/, () => refusals((r) => { r.settings.piles = "Columns"; }, "basilica")],
+  ["page sans refus en français", /basilica\.js : refus non traduits/, () => pageFailures("basilica", htmlOf("basilica"), scriptOf("basilica").replace('refusalOf("basilica")', 'refusalOf("provence")'))],
   ["cote du premier modèle autre que le défaut", /premier modèle, sans valeur propre/, () => judge(provence((m, c) => { c.models.defaut.sourced["Nave width"][0] = 6; }), "provence")],
   ["cote du premier modèle, sans origine", /premier modèle, sans valeur propre/, () => judge(provence((m, c) => { c.models.defaut.origin = ""; }), "provence")],
   ["écarts du premier modèle tus", /provence, defaut : origine ou écarts absents/, () => judge(provence((m, c) => { c.models.defaut.gaps = ""; }), "provence")],
   ["réglage repris tu", /montmajour : réglages repris autres que ceux sans cote/, () => judge(provence((m) => { m.borrowed.pop(); }), "provence")],
   ["cote dite reprise", /montmajour : réglages repris autres que ceux sans cote/, () => judge(provence((m) => { m.borrowed.push("Nave width"); }), "provence")],
   ["abside de Montmajour non déduite", /montmajour : valeurs autres que celles du plan/, () => planFailures("provence", provence((m) => { m.sourced["Apse diameter"][0] = 4.7; }), context.provence.names, plan)],
-  ["pignon oublié dans le faîte", /montmajour : sommet à 17\.90 m, faîte annoncé à 17\.5/, () => buildFailures("provence", provence((m, c) => { c.above = 0; }))],
+  ["pignon pris pour le faîte", /montmajour : faîte à 17\.5\d? m, annoncé à 17\.9/, () => buildFailures("provence", provence((m) => { m.ridge[0] = 17.9; }))],
   ["carte de Provence absente", /provence : carte absente/, () => homeFailures(home.replace("provence.html", "provence2.html"), regions)],
+  ["petite église gothique, cote autre que le défaut", /premier modèle, sans valeur propre/, () => judge(small((m) => { m.sourced["Choir length"][0] = 6.3; }), "church_small_gothic")],
+  ["petite église gothique, faîte faux", /church_small_gothic, defaut : faîte à 14\.80 m, annoncé à 14\.98/, () => buildFailures("church_small_gothic", small((m) => { m.ridge[0] = 14.98; }))],
+  ["petite église gothique, refus sans texte", /refus sans texte français, triforium trop bas/, () => refusals((r) => { r.motives = r.motives.filter((m) => !m.startsWith("triforium trop bas")); }, "church_small_gothic")],
   ["refus sans texte", /refus sans texte français, voute plus basse/, () => refusals((r) => { r.motives = r.motives.filter((m) => !m.startsWith("voûte plus basse")); })],
   ["refus au sens changé", /texte français sans contrainte, voûte plus haute/, () => refusals((r) => { r.motives = r.motives.map((m) => m.replace("voûte plus basse", "voûte plus haute")); })],
   ["refus au réglage mal nommé", /clef nommé Ridge height/, () => refusals((r) => { r.settings.clef = "Ridge height"; })],
   ["refus au réglage non nommé", /clef non traduit/, () => refusals((r) => { delete r.settings.clef; })],
-  ["faîte faux", /sommet à 13\.9\d m, faîte annoncé à 13\.6/, () => buildFailures("basilica", basilica((m) => { m.ridge[0] = 13.6; }))],
+  ["faîte faux", /santi-apostoli : faîte à 13\.9\d m, annoncé à 13\.6/, () => buildFailures("basilica", basilica((m) => { m.ridge[0] = 13.6; }))],
   ["liste non montée", /vaulted\.js : liste de modèles non montée/, () => pageFailures("vaulted", htmlOf("vaulted"), scriptOf("vaulted").replace(/^(\s*)mountModelList\(/m, "$1// mountModelList("))],
   ["liste montée avec la table d'une autre page", /vaulted\.js : liste de modèles non montée/, () => pageFailures("vaulted", htmlOf("vaulted"), scriptOf("vaulted").replace("CHURCHES.vaulted", "CHURCHES.basilica"))],
   ["adresse non lue", /adresse « \?modele=saint-nazaire/, () => askedFailures("vaulted", CHURCHES.vaulted, () => null)],
@@ -295,10 +334,10 @@ const NEGATIVE = [
     mountModelList({ ...ctx, Module: { ...ctx.Module, getParams: Module.getParams, setParam() {} } }, id, church);
   })],
   ["modèle absent du plan", /absent du plan/, () => planFailures("vaulted", vaulted((m, c) => { c.models.neuf = m; }), context.vaulted.names, plan)],
-  ["modèle refusé", /refusé, contrainte \(appuiHaut|refusé, contrainte \(hauteur\)/, () => buildFailures("basilica", basilica((m) => { delete m.adapted["Clerestory sill"]; }))],
-  ["valeur sans cote, non nécessaire", /Aisle window sill sans cote, admis à son défaut/, () => buildFailures("basilica", basilica((m) => { m.adapted["Aisle window sill"] = 4; }))],
-  ["valeur sans cote, loin du défaut", /Clerestory sill sans cote, admis à 8\.6/, () => buildFailures("basilica", basilica((m) => { m.adapted["Clerestory sill"] = 8.5; }))],
-  ["deux modèles confondus", /copie : reconnu comme santi-apostoli/, () => buildFailures("basilica", basilica((m, c) => { c.models.copie = { ...m, adapted: {} , sourced: { ...m.sourced, "Apse diameter": [5.3, "x"], "Clerestory sill": [8.9, "x"] } }; }))],
+  ["modèle refusé", /refusé, contrainte \(appuiHaut|refusé, contrainte \(hauteur\)/, () => buildFailures("basilica", basilica((m) => { m.sourced["Clerestory sill"][0] = 8.9; }))],
+  ["valeur sans cote, non nécessaire", /Aisle window sill sans cote, admis à son défaut/, () => buildFailures("basilica", basilica((m) => { m.adapted = { "Aisle window sill": 4 }; }))],
+  ["valeur sans cote, loin du défaut", /Aisle window sill sans cote, admis à 4\.9/, () => buildFailures("vaulted", vaulted((m) => { m.adapted["Aisle window sill"] = 4.8; }))],
+  ["deux modèles confondus", /copie : reconnu comme santi-apostoli/, () => buildFailures("basilica", basilica((m, c) => { c.models.copie = { ...m }; }))],
   ["maillage ouvert", /arêtes ouvertes/, openStl],
   ["carte sans région", /basilica : carte sans région/, () => homeFailures(home.replace(/(basilica\.html">.*?)<p class="region">.*?<\/p>/s, "$1"), regions)],
   ["région fausse", /vaulted : carte absente des groupes d'églises, ou région/, () => homeFailures(home.replace("Région : Poitou", "Région : Anjou"), regions)],
@@ -319,13 +358,9 @@ for (const [page, church] of Object.entries(CHURCHES)) {
     compared++;
     if (!p || !g || (g.choices ? choices?.[p.choices[p.value]] !== g.value : !close(p.value, g.value))) failures.push(`${page} : défaut de ${id} autre que celui de la grammaire`);
   }
-  if (compared < 20) failures.push(`${page} : ${compared} défauts comparés seulement`);
+  if (compared < 19) failures.push(`${page} : ${compared} défauts comparés seulement`);
   failures.push(...pageFailures(page, htmlOf(page), scriptOf(page)), ...askedFailures(page, church, askedModel), ...mountFailures(page, church, mountModelList));
-  for (const [name, model] of Object.entries(church.models)) {
-    const note = modelNote(church, name, name);
-    if (note.region !== `Région : ${model.region}`) failures.push(`${page}, ${name} : texte sans région`);
-    if (note.text.includes("undefined") || /\s: [.,]/.test(note.text)) failures.push(`${page}, ${name} : texte incomplet, ${note.text}`);
-  }
+  failures.push(...noteFailures(page, church));
   if (!modelNote(church, CUSTOM, "defaut").text.startsWith("Réglages modifiés")) failures.push(`${page} : texte du modèle personnalisé`);
   counts.push(...Object.entries(built).map(([name, faces]) => `${page}/${name} ${faces}`));
 }

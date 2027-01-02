@@ -36,14 +36,16 @@ DLL qu'importe cgmesh (OpenNURBS, lib3mf, OCCT) sont copiées à côté.
 
 Impression 3D, avec `grammar` : `--stl <chemin.stl>` écrit, en plus du GLB ou sans lui, un STL binaire en millimètres
 à l'échelle 1/`--print-scale` (100 par défaut), `--3mf <chemin.3mf>` la même pièce avec une couleur par matière et un objet par
-matière principale (l'enduit, seulement peint, n'en a pas ; pièces closes seulement : le temple dorique est refusé) ; `--print-relief` donne aux quatre grammaires romanes la géométrie de leurs
+matière principale (l'enduit, seulement peint, n'en a pas ; pièces closes seulement : le temple dorique est refusé) ; `--print-relief` donne aux grammaires romanes la géométrie de leurs
 tuiles (`tuiles`), de leurs moellons et pierres de taille (`pierres`) ou des deux (`tout`), pour un détail imprimé d'au moins
-`--min-detail` mm (0,2 par défaut) ; il est refusé pour l'église gothique, dont le STL et le 3MF sont sans vitrages ni charpente, à voûtains et toit de la nef épaissis à 0,8 mm imprimés, dans la limite de 0,20 m ; chaque écart est sous `print.notes`, et le GLB garde les réglages demandés. Options, cotes et limites :
+`--min-detail` mm (0,2 par défaut) ; il est refusé pour `gothic-church/v2`, dont le STL et le 3MF sont sans vitrages ni charpente, à voûtains et toit de la nef épaissis à 0,8 mm imprimés, dans la limite de 0,20 m ; chaque écart est sous `print.notes`, et le GLB garde les réglages demandés. Options, cotes et limites :
 `src/cgarchi/docs/romanesque_print_relief.md`.
 
 Autre grammaire embarquée de `grammar` : `romanesque-vaulted/v2`, église à trois nefs voûtées, avec les mêmes matières et le
 même `materiaux` que `romanesque-basilica/v2`. `romanesque-provence/v2` : église de Provence à nef unique, de même ; verre avec
 `--param vitrages=oui`, façade nue avec `--param facade=nue`.
+`gothic-small-church/v2` : petite église gothique d'Île-de-France, d'après Nesles-la-Vallée ; mur plein au lieu du triforium avec
+`--param triforium=non`. Sa pièce imprimée accepte `--print-relief tuiles`, refuse `pierres` et `tout`, et perd ses vitrages et sa charpente.
 
 Vues de `grammar` : `none` (défaut) laisse à la grammaire les matières de son
 propre paramètre `materiaux`, s'il y en a un ; `element` donne un matériau par
@@ -54,7 +56,7 @@ classe rencontrée, nommé par sa clé, et une primitive du GLB par matériau :
 | `doric-temple/v2` | celles de la vue `element` de `monument` : neuf sont rencontrées avec la cella, six avec `--param cella=aucune` |
 | `colonne-cinq-ordres/v2` | `element:corps-tourne` (tout le profil tourné, piédestal et entablement compris), `element:volutes` (ionique), `element:acanthe` (corinthien, avec `--param ornements=leger\|lourd\|sculpte`) ; ces deux dernières si les données de l'auteur les ont (Vignole, par défaut) et sans `--param volutes=0` |
 | `rose-roue/v2`, `rose-zones/v2` | `element:pierre`, la seule pièce |
-| `tholos/v2`, `romanesque-church/v2`, `romanesque-basilica/v2`, `romanesque-vaulted/v2`, `romanesque-provence/v2`, `gothic-church/v2` | aucune : refus, code 2 |
+| `tholos/v2`, `romanesque-church/v2`, `romanesque-basilica/v2`, `romanesque-vaulted/v2`, `romanesque-provence/v2`, `gothic-church/v2`, `gothic-small-church/v2` | aucune : refus, code 2 |
 
 Une grammaire de fichier est jugée pièce par pièce, sur son terminal et son
 étiquette : une pièce sans classe est refusée (code 2) et nommée, sans écrire de

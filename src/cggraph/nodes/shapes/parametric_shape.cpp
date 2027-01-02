@@ -197,6 +197,16 @@ const std::vector<ShapeNote> &ShapeNotes ()
 		  "union ; 109 332 faces par defaut, 208 948 a neuf travees et 64 segments. "
 		  "Glazing : vitrages et barlotieres, a No par defaut. Lancets : une fenetre "
 		  "trop etroite en garde moins, ou aucune" },
+		{ "shape.gothic.small_church", "Petite eglise gothique",
+		  SHAPE_CAVEAT_COMMON " Derivee de la grammaire embarquee "
+		  "gothic-small-church/v2, en metres, d'apres Nesles-la-Vallee en Ile-de-France : nef a "
+		  "piles rondes et voutes sexpartites, triforium a passage, deux bas-cotes sous appentis, "
+		  "murs boutants caches sous ces appentis, abside a cinq pans ; ni transept, ni "
+		  "arc-boutant, ni tour. Le produit des bornes admet des combinaisons que la grammaire "
+		  "refuse (voute sous le plein cintre, grandes arcades plus hautes que le sol du "
+		  "triforium, appentis trop plat) : la generation rend alors un maillage VIDE (LastError), "
+		  "pas une exception. Pieces fermees qui se touchent ou se penetrent, sans union. "
+		  "Triforium = None : mur plein. Glazing : vitrages et barlotieres, a No par defaut" },
 		{ "shape.classical.column", "Colonne classique (Vignole)",
 		  SHAPE_CAVEAT_COMMON " Les donnees des cinq ordres sont embarquees ; une "
 		  "generation en echec rend un maillage VIDE (LastError), pas une "

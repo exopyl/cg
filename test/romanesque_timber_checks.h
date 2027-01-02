@@ -27,6 +27,7 @@ struct Slope
 	double start, top, eaves;
 	double wallInner, wallOuter;
 	double foot;   // dessous des entraits : aucun bois plus bas entre les murs
+	double pitch = 0.0;   // pente du versant ; 0 : celle de Shell
 };
 
 struct Shell
@@ -57,7 +58,7 @@ inline TimberFaults FaultsOf (const Model &m, const Shell &shell)
 	std::partition_copy (m.facets.begin (), m.facets.end (), std::back_inserter (timbers), std::back_inserter (others),
 	                     [] (const Facet &f) { return f.terminal == kTimber; });
 	const UpRay ray (others);
-	const double secant = std::sqrt (1.0 + shell.slope * shell.slope), slack = 2e-3;   // PointsBefore est a 1 mm de la face
+	const double slack = 2e-3;   // PointsBefore est a 1 mm de la face
 	TimberFaults faults;
 	for (const Facet &f : timbers)
 		for (const V3 &q : PointsBefore (f))
@@ -66,7 +67,7 @@ inline TimberFaults FaultsOf (const Model &m, const Shell &shell)
 			const double x = std::fabs (q[0]), y = std::fabs (q[1]);
 			const bool isAisle = !shell.aisle.empty () && q[2] < shell.aisle[0].top + 0.2;
 			const Slope &s = isAisle ? shell.aisle[0] : shell.nave;
-			const double under = s.top - shell.slope * (y - s.start);
+			const double pitch = s.pitch > 0.0 ? s.pitch : shell.slope, secant = std::sqrt (1.0 + pitch * pitch), under = s.top - pitch * (y - s.start);
 			faults.above += q[2] > under + 0.03 * secant + slack ? 1 : 0;
 			faults.low += y < s.wallInner && q[2] < s.foot - slack ? 1 : 0;
 			const bool tail = y > s.wallOuter;

@@ -4,15 +4,15 @@
 # Langage .grammar (src/cgarchi/docs/temple_grammar_language.md), bibliotheque
 # `roman` (shape_grammar_roman.h). Registre des conventions et sources :
 # src/cgarchi/docs/romanesque_basilica_implementation.md, par. 4 (RB-n) ;
-# contraintes numerotees C-n au par. 5.
+# contraintes numerotees C-n au par. 5. Files de colonnes, appentis de pente propre, plafond et cadres : RB-40 a RB-47.
 #
 # Repere : +X a l'est (chevet), +Y au nord, Z vertical, sol a z = 0, centre de
 # la nef dans oeuvre a l'origine, longueurs en metres.
 #
 # Ordre des pieces : sol, murs de nef (sud, nord), murs de bas-cote (sud, nord),
-# facade, mur est, abside (mur, couronnement), dosserets et tailloirs, contreforts,
+# facade, mur est, abside (mur, couronnement), dosserets et tailloirs ou colonnes, cadres des arcades, contreforts,
 # toit de la nef, appentis et solins (sud, nord), charpente (nef, bas-cote sud,
-# bas-cote nord), decor de pierre (corniches, bandeaux, encadrements des fenetres,
+# bas-cote nord), plafond, decor de pierre (corniches, bandeaux, encadrements des fenetres,
 # chaines d'angle), tuiles faitieres, vantaux, vitrages, linteau et tympan du portail, sanctuaire (marches, d'ouest en est, puis sol).
 
 grammar romanesque-basilica/v2
@@ -27,12 +27,20 @@ param epaisseur real 0.5..2 m = 0.9 "epaisseur de tous les murs, donc des piles"
 param hauteur real 6..25 m = 16.5 "hauteur des murs de la nef au nu exterieur, sous le toit"
 param hauteurBasCote real 3..14 m = 6.4 "hauteur des murs de bas-cote au nu exterieur, sous l'appentis"
 param pente real 0.2..1.2 = 0.4 "pente des toits, hauteur sur longueur (0,32 a 0,49 : tuiles, 18 a 26 degres)"
+param penteBasCote real 0..1.2 = 0 "pente des appentis, au moins 0,2 ; 0 : celle des toits"
+param supports enum { piles, colonnes } = piles "supports des grandes arcades ; colonnes : rondes, sous un tailloir carre, sans dosseret"
+param colonne real 0.3..1.2 m = 0.8 "diametre des colonnes au pied du fut"
+param chapiteau enum { corbeille, cubique } = corbeille "chapiteau des colonnes : corbeille evasee, sans feuillage, ou de a angles arrondis"
+param hauteurChapiteau real 0.3..2 m = 1 "hauteur du chapiteau des colonnes, tailloir compris"
 param naissance real 1..10 m = 3.85 "naissance des grandes arcades, dessus des tailloirs"
+param surhaussement real 0..1 m = 0 "part droite des grandes arcades, entre le tailloir et le cintre"
+param cadres enum { oui, non } = non "cadres autour des grandes arcades, vers la nef : montants et bandeau ; omis faute de place"
 param dosseret real 0..0.5 m = 0.15 "saillie des dosserets des piles, au moins 0,01 m ; 0 : aucun"
 param imposte real 0..0.3 m = 0.08 "saillie des tailloirs, au moins 0,01 m ; 0 : aucun"
 param abside real 2..12 m = 7 "diametre de l'abside dans oeuvre"
 param hauteurAbside real 1.5..14 m = 6 "naissance du cul-de-four"
 param fenetresAbside int 0..3 = 3 "fenetres de l'abside"
+param fenetresBasCote enum { oui, non } = oui "fenetres des bas-cotes, a leurs deux bouts comprises ; l'abside garde les siennes"
 param fenetre real 0.15..2 m = 0.9 "largeur du jour des fenetres"
 param elancement real 1..4 = 3.2 "hauteur du jour des fenetres hautes et de celle de la facade, en largeurs"
 param elancementBas real 1..4 = 2 "hauteur du jour des fenetres des bas-cotes et de l'abside, en largeurs"
@@ -45,6 +53,7 @@ param tympan enum { oui, non } = non "linteau et tympan sous le cintre du portai
 param marches int 0..3 = 2 "marches du sanctuaire, sous l'arc triomphal ; 0 : sol de plain-pied"
 param saillie real 0..1 m = 0.3 "saillie des contreforts, au moins 0,01 m ; 0 : aucun"
 param charpente enum { oui, non } = oui "charpente de la nef et des bas-cotes : fermes, pannes et chevrons ; non : rien sous la tuile"
+param plafond enum { oui, non } = non "plafond de bois sous les entraits de la nef"
 param faitieres enum { oui, non } = oui "tuiles faitieres sur la nef"
 param corniche enum { oui, non } = non "corniches a modillons sous l'egout de la nef, des bas-cotes et de l'abside"
 param bandeaux enum { oui, non } = non "bandeaux de pierre a l'appui des fenetres"
@@ -86,6 +95,7 @@ let yExt = yInt + epaisseur
 let yBInt = yExt + basCote
 let yBExt = yBInt + epaisseur
 let yAxeBasCote = yExt + basCote / 2
+let axeBout(k) = if k == 1 then -yAxeBasCote else yAxeBasCote
 let xInt = travees * travee / 2
 let xExt = xInt + epaisseur
 let axe(k) = (k + 0.5 - travees / 2) * travee     # milieu de la travee k
@@ -93,8 +103,9 @@ let axePile(k) = (k - travees / 2) * travee
 
 # Coupe.
 let ouverture = travee - pile
-let clef = naissance + ouverture / 2
-let zAppui = hauteurBasCote + (yBExt - yExt) * pente   # dessous de l'appentis au nu du mur de nef
+let clef = naissance + surhaussement + ouverture / 2
+let penteBas = if penteBasCote > 0 then penteBasCote else pente
+let zAppui = hauteurBasCote + (yBExt - yExt) * penteBas   # dessous de l'appentis au nu du mur de nef
 let zFaite = hauteur + yExt * pente                    # dessous du toit de la nef au faite
 
 # Fenetres : le contour s'elargit de `elargissement` vers l'interieur.
@@ -103,29 +114,61 @@ let hFenetreHaute = elancement * fenetre
 let hFenetreBasse = elancementBas * fenetre
 let elargissement = demiJour * (ebrasement - 1)
 let demiEbrase = demiJour + elargissement
+let avecFenetresBas = fenetresBasCote == "oui"
+let nFenetresBout = if avecFenetresBas then 2 else 0
 
-require dosseret == 0 or dosseret >= saillieMin - arrondi : dosseret "saillie des dosserets trop faible (0, ou au moins 0,01 m)"
-require imposte == 0 or imposte >= saillieMin - arrondi : imposte "saillie des tailloirs trop faible (0, ou au moins 0,01 m)"
-require saillie == 0 or saillie >= saillieMin - arrondi : saillie "saillie des contreforts trop faible (0, ou au moins 0,01 m)"
+require dosseret == 0 or dosseret >= saillieMin - arrondi : dosseret "saillie des dosserets trop faible : la porter a 0,01 m au moins, ou les supprimer (dosseret = 0)"
+require imposte == 0 or imposte >= saillieMin - arrondi : imposte "saillie des tailloirs trop faible : la porter a 0,01 m au moins, ou les supprimer (imposte = 0)"
+require saillie == 0 or saillie >= saillieMin - arrondi : saillie "saillie des contreforts trop faible : la porter a 0,01 m au moins, ou les supprimer (saillie = 0)"
+require penteBasCote == 0 or penteBasCote >= 0.2 - arrondi : penteBasCote "toit des bas-cotes trop plat : lui donner 0,2 de pente au moins, ou celle de la nef (penteBasCote = 0)"
+
+# Colonnes (RB-40 a RB-44) : plinthe carree, base, fut demaigri, chapiteau et tailloir, d'axe au milieu du mur. Les cotes suivent le
+# diametre `colonne` et `hauteurChapiteau`. Le mur de la nef commence dans les tailloirs, a `dansTailloir` sous leur dessus.
+let surColonnes = supports == "colonnes"
+let cubique = chapiteau == "cubique"
+let saillieDosseret = if surColonnes then 0 else dosseret
+let demiTailloir = max(pile, epaisseur) / 2 + imposte
+let hTailloirColonne = (if cubique then 0.25 else 0.13) * hauteurChapiteau
+let dansTailloir = 0.4 * hTailloirColonne
+let demiBloc = (if cubique then 0.8 else 0.84) * demiTailloir     # du de, ou du haut de la corbeille
+let rPied = colonne / 2
+let rTete = 0.9 * rPied
+let hAstragale = 0.08 * hauteurChapiteau
+let hPlinthe = (if cubique then 0.28 else 0.15) * colonne
+let hBaseColonne = (if cubique then 0.53 else 0.35) * colonne
+let demiPlinthe = (if cubique then 0.77 else 0.665) * colonne
+let zTailloir = naissance - hTailloirColonne
+let zChapiteau = naissance - hauteurChapiteau
+let zFut = hPlinthe + hBaseColonne
+let yFile = yInt + epaisseur / 2
+# Haut de la sphere d'un chapiteau cubique, au-dessus de l'astragale : elle passe par les quatre angles du de.
+let hSphere = sqrt(max(0, 2 * demiBloc * demiBloc - rTete * rTete))
+let saillieBout = if surColonnes then imposte else 0          # impostes des bouts d'une file
 
 # Grandes arcades : C1, C2, C4, puis C19, tailloir et dosseret sous l'appentis. C3,
 # tailloir au-dessus du sol, tient au domaine de `naissance`.
-let saillieBasCote = dosseret + imposte
-require ouverture - 2 * imposte >= 0.8 - arrondi : pile "piles trop larges pour la travee (tailloirs compris)"
-require dosseret == 0 or pile / 2 - retraitDosseret >= jeu - arrondi : pile "pile trop etroite pour ses dosserets"
-require clef + jeu <= zAppui + arrondi : naissance "grandes arcades plus hautes que l'appentis"
-require saillieBasCote == 0 or naissance + sousEgout + jeu <= zAppui - saillieBasCote * pente + arrondi : naissance "tailloirs trop pres de l'appentis"
+let saillieBasCote = if surColonnes then demiTailloir - epaisseur / 2 else dosseret + imposte
+require (if surColonnes then travee - 2 * max(demiTailloir, demiPlinthe) else ouverture - 2 * imposte) >= 0.8 - arrondi : pile "piles ou colonnes trop larges pour la travee, tailloirs et bases compris : les reduire (pile, colonne, imposte) ou allonger la travee (travee)"
+require saillieDosseret == 0 or pile / 2 - retraitDosseret >= jeu - arrondi : pile "pile trop etroite pour ses dosserets : l'elargir (pile) ou les supprimer (dosseret = 0)"
+require clef + jeu <= zAppui + arrondi : naissance "grandes arcades plus hautes que l'appentis : les baisser (naissance, surhaussement) ou monter les murs des bas-cotes (hauteurBasCote)"
+require saillieBasCote == 0 or naissance + sousEgout + jeu <= zAppui - saillieBasCote * penteBas + arrondi : naissance "tailloirs trop pres de l'appentis : baisser les arcades (naissance) ou monter les murs des bas-cotes (hauteurBasCote)"
+
+# Colonnes : C26 a C29.
+require not surColonnes or imposte > 0 : imposte "colonnes sans tailloir : donner une saillie aux tailloirs (imposte), ou revenir aux piles (supports = piles)"
+require not surColonnes or zChapiteau - zFut >= 2 * colonne - arrondi : naissance "colonnes trop courtes : monter les arcades (naissance), amincir les colonnes (colonne) ou baisser le chapiteau (hauteurChapiteau)"
+require not surColonnes or 1.1 * rTete + 0.02 <= demiBloc + arrondi : colonne "colonnes trop grosses pour leur tailloir : les amincir (colonne), ou elargir le tailloir (imposte), le mur entre les arcades (pile) ou l'epaisseur des murs (epaisseur)"
+require not surColonnes or not cubique or hAstragale + hSphere + 0.02 <= hauteurChapiteau - hTailloirColonne + arrondi : hauteurChapiteau "chapiteau cubique trop bas pour son tailloir : le monter (hauteurChapiteau), ou reduire le tailloir, qui deborde (imposte) du plus large du mur entre les arcades (pile) et de l'epaisseur des murs (epaisseur)"
 
 # Fenetres : C5 a C13.
-require appuiHaut >= zAppui + hautSolin + jeu - arrondi : appuiHaut "fenetres hautes prises dans l'appentis"
-require appuiHaut - elargissement >= clef + 2 * jeu - arrondi : appuiHaut "fenetres hautes trop pres des arcades"
-require appuiHaut + hFenetreHaute + elargissement + 2 * jeu <= hauteur + arrondi : hauteur "mur de la nef trop bas pour ses fenetres"
-require appuiBasCote + hFenetreBasse + elargissement + 2 * jeu <= hauteurBasCote + arrondi : hauteurBasCote "mur de bas-cote trop bas pour ses fenetres"
-require appuiBasCote - elargissement >= 2 * jeu - arrondi : appuiBasCote "appui des fenetres des bas-cotes trop bas"
-require 2 * demiEbrase + 2 * jeu <= travee + arrondi : fenetre "fenetre trop large pour la travee (ebrasement compris)"
-require dosseret == 0 or demiEbrase + jeu <= travee / 2 - (pile / 2 - retraitDosseret) + arrondi : fenetre "fenetre trop large entre deux dosserets"
-require saillie == 0 or fenetre + largeurContrefort + 2 * jeu <= travee + arrondi : fenetre "fenetre trop large pour la travee entre deux contreforts"
-require demiEbrase + jeu <= basCote / 2 + arrondi : fenetre "fenetre trop large pour le bas-cote"
+require appuiHaut >= zAppui + hautSolin + jeu - arrondi : appuiHaut "fenetres hautes prises dans l'appentis : monter leur appui (appuiHaut) ou baisser les murs des bas-cotes (hauteurBasCote)"
+require appuiHaut - elargissement >= clef + 2 * jeu - arrondi : appuiHaut "fenetres hautes trop pres des arcades : monter leur appui (appuiHaut) ou baisser les arcades (naissance, surhaussement)"
+require appuiHaut + hFenetreHaute + elargissement + 2 * jeu <= hauteur + arrondi : hauteur "mur de la nef trop bas pour ses fenetres : le monter (hauteur), ou les baisser (appuiHaut) ou les raccourcir (elancement)"
+require not avecFenetresBas or appuiBasCote + hFenetreBasse + elargissement + 2 * jeu <= hauteurBasCote + arrondi : hauteurBasCote "mur de bas-cote trop bas pour ses fenetres : le monter (hauteurBasCote), ou les baisser (appuiBasCote) ou les raccourcir (elancementBas)"
+require not avecFenetresBas or appuiBasCote - elargissement >= 2 * jeu - arrondi : appuiBasCote "appui des fenetres des bas-cotes trop bas : le monter (appuiBasCote)"
+require 2 * demiEbrase + 2 * jeu <= travee + arrondi : fenetre "fenetre trop large pour la travee, ebrasement compris : la reduire (fenetre, ebrasement) ou allonger la travee (travee)"
+require saillieDosseret == 0 or demiEbrase + jeu <= travee / 2 - (pile / 2 - retraitDosseret) + arrondi : fenetre "fenetre trop large entre deux dosserets : la reduire (fenetre, ebrasement) ou les supprimer (dosseret = 0)"
+require saillie == 0 or not avecFenetresBas or fenetre + largeurContrefort + 2 * jeu <= travee + arrondi : fenetre "fenetre trop large pour la travee entre deux contreforts : la reduire (fenetre) ou les supprimer (saillie = 0)"
+require not avecFenetresBas or demiEbrase + jeu <= basCote / 2 - saillieBout + arrondi : fenetre "fenetre trop large pour le bas-cote : la reduire (fenetre, ebrasement) ou elargir le bas-cote (basCote)"
 
 # Abside : cul-de-four de rayon rAbside, naissance hauteurAbside ; arc triomphal
 # concentrique, en retrait d'un pied-droit. Sommet du toit : 0,3 m au moins
@@ -140,10 +183,10 @@ let zAppuiAbside = hauteurAbside - 0.3 - elargissement - hFenetreBasse
 # Sinus du demi-pas des fenetres de l'abside : pas de 90, 60 ou 45 degres.
 let sinDemiPas = if fenetresAbside == 1 then 0.7071 else if fenetresAbside == 2 then 0.5 else 0.3826
 
-require rAbsideExt + debordAbside <= yExt + arrondi : abside "abside plus large que la nef (toit du chevet compris)"
-require zAbside + jeu <= zFaite + arrondi : hauteurAbside "abside plus haute que le pignon est"
-require fenetresAbside == 0 or demiEbrase + jeu <= rAbside * sinDemiPas + arrondi : fenetre "fenetres trop larges pour l'abside"
-require fenetresAbside == 0 or zAppuiAbside - elargissement >= 2 * jeu - arrondi : fenetre "fenetre trop haute pour l'abside"
+require rAbsideExt + debordAbside <= yExt + arrondi : abside "abside plus large que la nef, toit du chevet compris : la reduire (abside) ou elargir la nef (largeur)"
+require zAbside + jeu <= zFaite + arrondi : hauteurAbside "abside plus haute que le pignon est : la baisser (hauteurAbside) ou monter la nef (hauteur)"
+require fenetresAbside == 0 or demiEbrase + jeu <= rAbside * sinDemiPas + arrondi : fenetre "fenetres trop larges pour l'abside : les reduire (fenetre, ebrasement), en oter (fenetresAbside) ou elargir l'abside (abside)"
+require fenetresAbside == 0 or zAppuiAbside - elargissement >= 2 * jeu - arrondi : fenetre "fenetre trop haute pour l'abside : la raccourcir (elancementBas) ou monter l'abside (hauteurAbside)"
 
 # Facade, C18 : portail haut de deux largeurs, ressauts concentriques vers le
 # dehors ; fenetre dans l'axe, a l'appui des fenetres hautes.
@@ -151,11 +194,11 @@ let hPortail = 2 * portail
 let demiPortailExt = portail / 2 + ressauts * ressaut
 let zPortailExt = hPortail + ressauts * ressaut
 
-require ressauts * ressaut + jeu <= epaisseur + arrondi : ressauts "ressauts du portail plus profonds que le mur"
-require portail / 2 + jeu <= yInt + arrondi : portail "portail plus large que la nef"
-require demiPortailExt + 3 * jeu <= yExt + arrondi : portail "portail trop large pour la facade"
-require zPortailExt + jeu <= appuiHaut - elargissement + arrondi : portail "portail trop haut sous la fenetre de facade"
-require demiEbrase + jeu <= yInt + arrondi : fenetre "fenetre de facade plus large que la nef"
+require ressauts * ressaut + jeu <= epaisseur + arrondi : ressauts "ressauts du portail plus profonds que le mur : en oter (ressauts) ou epaissir les murs (epaisseur)"
+require portail / 2 + jeu <= yInt - saillieBout + arrondi : portail "portail plus large que la nef : le reduire (portail) ou elargir la nef (largeur)"
+require demiPortailExt + 3 * jeu <= yExt + arrondi : portail "portail trop large pour la facade : le reduire (portail) ou oter des ressauts (ressauts)"
+require zPortailExt + jeu <= appuiHaut - elargissement + arrondi : portail "portail trop haut sous la fenetre de facade : le reduire (portail) ou monter la fenetre (appuiHaut)"
+require demiEbrase + jeu <= yInt + arrondi : fenetre "fenetre de facade plus large que la nef : la reduire (fenetre, ebrasement) ou elargir la nef (largeur)"
 
 # Charpente (RM-27 a RM-33, RB-23 a RB-26). Une ferme par separation de travees : entrait, deux
 # arbaletriers, poincon, entrait retrousse ; pannes posees sur les arbaletriers et
@@ -190,6 +233,12 @@ let sousPente(y, d) = -pente * y - d * secante
 # Point de profondeur d, a la distance t du sommet le long de la pente.
 let yPente(t, d) = (t - pente * d) / secante
 let hPente(t, d) = -(pente * t + d) / secante
+# Les memes pour un versant de pente p, nef ou appentis.
+let secanteDe(p) = sqrt(1 + p * p)
+let sousPenteDe(p, y, d) = -p * y - d * secanteDe(p)
+let yPenteDe(p, t, d) = (t - p * d) / secanteDe(p)
+let hPenteDe(p, t, d) = -(p * t + d) / secanteDe(p)
+let secanteBas = secanteDe(penteBas)
 let nChevrons = max(1, round(travees * travee / pasChevrons))
 
 # Nef : versants comptes de l'axe et de zFaite.
@@ -201,15 +250,23 @@ let yRetrousse(z) = (zFaite - (dArbaletrier - tenon) * secante - z) / pente
 
 # Bas-cotes : comptes du nu du mur de nef et de zAppui. Demi-ferme au droit de chaque
 # pile, entrait et arbaletrier pris dans les deux murs ; muraillere sous la tete des chevrons.
-let zEntraitBas = zAppui + sousPente(basCote, dArbaletrier)
+let zEntraitBas = zAppui + sousPenteDe(penteBas, basCote, dArbaletrier)
 let nPannesBas = if basCote >= 3 then 2 else 1
 let saillieMuraillere = 0.15
 let hMuraillere = 0.12                                       # au moins, du cote du vide
-let piedMuraillere = sousPente(saillieMuraillere, dChevron) - hMuraillere
+let piedMuraillere = sousPenteDe(penteBas, saillieMuraillere, dChevron) - hMuraillere
 let priseChevron = 0.04                                      # des chevrons dans le mur de nef
 
 # Milieu, le long de la pente, de la panne k sur n d'un versant de portee l.
 let tPanne(l, k, n) = secante * l * k / (n + 1) + pente * (dChevron + cotePanne / 2)
+let tPanneBas(k) = secanteBas * basCote * k / (nPannesBas + 1) + penteBas * (dChevron + cotePanne / 2)
+
+# Plafond (RB-46) : planches sous les entraits, dont elles cachent le dessous ; rives dans les murs. C30.
+let avecPlafond = plafond == "oui"
+let epPlafond = 0.05
+let prisePlafond = 0.01                                      # dans les entraits
+let zPlafond = zEntrait - hEntrait + prisePlafond - epPlafond   # dessous
+require not avecPlafond or max(appuiHaut + hFenetreHaute + elargissement, hauteurAbside + rArc) + jeu <= zPlafond + arrondi : plafond "fenetres hautes ou arc de l'abside plus hauts que le plafond : monter la nef (hauteur), baisser les fenetres (appuiHaut) ou l'abside (hauteurAbside), ou supprimer le plafond (plafond = non)"
 
 # Baies et bois encastres : fermes et fenetres, tailloirs et arcades. Les fenetres de
 # facade restent sous les pannes par C7 et C8 ; l'arc triomphal, a plus de 0,18 m d'elles
@@ -221,13 +278,15 @@ let norme(a, b) = sqrt(a * a + b * b)
 let rayonFenetre(p) = demiEbrase - elargissement * p / ((1 - tableau) * epaisseur)
 let sousArbaletrier(zc, zh, p) = rayonFenetre(p) + jeu <= norme(travee / 2 - demiArbaletrier, max(0, zh - pente * p - zc)) + arrondi
 let horsFerme(zc, zh) = demiEbrase + jeu <= norme(travee / 2 - demiEntrait, max(0, zh - hEntrait - zc)) + arrondi and sousArbaletrier(zc, zh, 0) and sousArbaletrier(zc, zh, encastrementArbaletrier / 3) and sousArbaletrier(zc, zh, encastrementArbaletrier * 2 / 3) and sousArbaletrier(zc, zh, encastrementArbaletrier)
+let sousArbaletrierBas(zc, p) = rayonFenetre(p) + jeu <= norme(travee / 2 - demiArbaletrier, max(0, zEntraitBas - penteBas * p - zc)) + arrondi
+let horsDemiFerme(zc) = demiEbrase + jeu <= norme(travee / 2 - demiEntrait, max(0, zEntraitBas - hEntrait - zc)) + arrondi and sousArbaletrierBas(zc, 0) and sousArbaletrierBas(zc, encastrementArbaletrier / 3) and sousArbaletrierBas(zc, encastrementArbaletrier * 2 / 3) and sousArbaletrierBas(zc, encastrementArbaletrier)
 
-require not avecCharpente or horsFerme(appuiHaut + hFenetreHaute - demiJour, zEntrait) : fenetre "fenetre haute prise dans l'appui d'une ferme"
-require not avecCharpente or horsFerme(appuiBasCote + hFenetreBasse - demiJour, zEntraitBas) : fenetre "fenetre de bas-cote prise dans l'appui d'une demi-ferme"
-# Le tailloir est sous les entraits, ou entre eux et les arbaletriers.
-let tailloirEntreBois = naissance - hTailloir >= zEntraitBas + jeu - arrondi and naissance + jeu <= zAppui + sousPente(saillieBasCote, dArbaletrier) + arrondi
-require not avecCharpente or imposte == 0 or naissance + jeu <= zEntraitBas - hEntrait + arrondi or tailloirEntreBois : naissance "tailloirs trop pres des entraits des bas-cotes"
-require not avecCharpente or clef + jeu <= zAppui + piedMuraillere + arrondi : naissance "grandes arcades prises dans la muraillere des bas-cotes"
+require not avecCharpente or horsFerme(appuiHaut + hFenetreHaute - demiJour, zEntrait) : fenetre "fenetre haute prise dans l'appui d'une ferme : la reduire (fenetre, ebrasement) ou la baisser (appuiHaut), ou supprimer la charpente (charpente = non)"
+require not avecCharpente or not avecFenetresBas or horsDemiFerme(appuiBasCote + hFenetreBasse - demiJour) : fenetre "fenetre de bas-cote prise dans l'appui d'une demi-ferme : la reduire (fenetre, ebrasement) ou la baisser (appuiBasCote), ou supprimer la charpente (charpente = non)"
+# Le tailloir est sous les entraits, ou entre eux et les arbaletriers ; celui d'une colonne, toujours dessous.
+let tailloirEntreBois = not surColonnes and naissance - hTailloir >= zEntraitBas + jeu - arrondi and naissance + jeu <= zAppui + sousPenteDe(penteBas, saillieBasCote, dArbaletrier) + arrondi
+require not avecCharpente or imposte == 0 or naissance + jeu <= zEntraitBas - hEntrait + arrondi or tailloirEntreBois : naissance "tailloirs trop pres des entraits des bas-cotes : baisser les arcades (naissance), monter les murs des bas-cotes (hauteurBasCote) ou supprimer la charpente (charpente = non)"
+require not avecCharpente or clef + jeu <= zAppui + piedMuraillere + arrondi : naissance "grandes arcades prises dans la muraillere des bas-cotes : les baisser (naissance, surhaussement) ou supprimer la charpente (charpente = non)"
 
 # Contrefiche (RB-35) : du dessus de l'entrait, au ras du mur de nef, a l'arbaletrier, au tiers de la portee ; sa face
 # haute joint ces deux points. Distances comptees du nu du mur et du dessus de l'entrait. Un tailloir entre les bois l'en ecarte.
@@ -235,18 +294,18 @@ let demiContrefiche = 0.09
 let hContrefiche = 0.16
 let yPiedContrefiche = if imposte > 0 and tailloirEntreBois then saillieBasCote + jeu else 0
 let courseContrefiche = max(basCote / 3, yPiedContrefiche + 0.2) - yPiedContrefiche
-let monteeContrefiche = (basCote - yPiedContrefiche - courseContrefiche) * pente
+let monteeContrefiche = (basCote - yPiedContrefiche - courseContrefiche) * penteBas
 let lContrefiche = norme(courseContrefiche, monteeContrefiche)
 # Point de la face a la distance e sous la face haute, a la fraction t de sa longueur : au bas, `tenon` dans l'entrait ;
 # en haut, `tenon` dans l'arbaletrier.
 let yContrefiche(e, t) = yPiedContrefiche + e * monteeContrefiche / lContrefiche + t * courseContrefiche
 let zContrefiche(e, t) = t * monteeContrefiche - e * courseContrefiche / lContrefiche
 let tPied(e) = (e * courseContrefiche / lContrefiche - tenon) / monteeContrefiche
-let tHaut(e) = ((basCote - yPiedContrefiche - e * monteeContrefiche / lContrefiche) * pente + tenon * secante + e * courseContrefiche / lContrefiche) / (monteeContrefiche + courseContrefiche * pente)
+let tHaut(e) = ((basCote - yPiedContrefiche - e * monteeContrefiche / lContrefiche) * penteBas + tenon * secanteBas + e * courseContrefiche / lContrefiche) / (monteeContrefiche + courseContrefiche * penteBas)
 
 # Dosserets : sous les entraits, qu'ils portent ; sans charpente, sous les toits.
 let zDosseretNef = if avecCharpente then zEntrait - hEntrait else hauteur - sousEgout
-let zDosseretBas = if avecCharpente then zEntraitBas - hEntrait else zAppui - dosseret * pente - sousEgout
+let zDosseretBas = if avecCharpente then zEntraitBas - hEntrait else zAppui - dosseret * penteBas - sousEgout
 
 # Partage de deux parements, vus en partie dehors et en partie dedans : les lignes
 # passent la ou une autre piece les cache. Mur de nef : a mi-epaisseur de
@@ -255,6 +314,13 @@ let zDosseretBas = if avecCharpente then zEntraitBas - hEntrait else zAppui - do
 let zPartage = if avecMateriaux then zAppui + tuile / 2 else 0
 let anneauAbside = if avecMateriaux then piedDroit + 0.1 else 0
 
+# Cadres des grandes arcades (RB-47) : montants du tailloir au bandeau, bandeau d'un bout a l'autre de la nef.
+let sousCadre = clef + 0.8
+let hCadre = 0.3
+let saillieCadre = 0.05
+let demiMontant = pile / 6
+let avecCadres = cadres == "oui" and saillieDosseret == 0 and sousCadre + hCadre + jeu <= appuiHaut - elargissement + arrondi
+
 # Decor de pierre (RM-35 a RM-40, RB-27 a RB-29). Une piece qui rencontrerait une baie, un toit
 # ou une autre piece est omise.
 let avecCorniche = corniche == "oui"
@@ -262,6 +328,8 @@ let avecBandeaux = bandeaux == "oui"
 let sousTuile = if avecCharpente then dChevron * secante else 0   # la tablette touche les chevrons, sinon la tuile
 let saillieTablette = 0.31          # en deca du bout des chevrons
 let epTablette = max(0.2, (avantToit - saillieTablette) * pente + 0.1 - sousTuile)
+let sousTuileBas = if avecCharpente then dChevron * secanteBas else 0
+let epTabletteBas = max(0.2, (avantToit - saillieTablette) * penteBas + 0.1 - sousTuileBas)
 let hModillon = 0.32
 let demiModillon = 0.075
 let saillieModillon = 0.27
@@ -278,15 +346,16 @@ let aboutAnneau = 0.005             # des bouts d'une moulure de l'abside dans l
 let valeurAbsolue(v) = max(v, -v)
 # Modillon sous une tablette de dessous zt, a la distance d de l'axe d'une fenetre d'appui za, haute de h :
 # ecart au jour, cintre compris.
+# Sans fenetre, l'appui est donne loin sous le sol.
 let horsBaie(d, zt, za, h) = demiJour + jeuDecor <= norme(max(0, d - demiModillon), max(0, zt - hModillon - (za + h - demiJour)))
 
 # Gouttereaux : dessous de la tablette ; les contreforts montent jusqu'a elle.
 let dessousTablette(zMur) = zMur - sousTuile - saillieTablette * pente - epTablette
 let zTabletteNef = dessousTablette(hauteur)
-let zTabletteBas = dessousTablette(hauteurBasCote)
+let zTabletteBas = hauteurBasCote - sousTuileBas - saillieTablette * penteBas - epTabletteBas
 let cornicheNef = avecCorniche and appuiHaut + hFenetreHaute + jeuDecor <= zTabletteNef
-let cornicheBasCote = avecCorniche and appuiBasCote + hFenetreBasse + jeuDecor <= zTabletteBas
-let zContrefort = if cornicheBasCote then zTabletteBas else hauteurBasCote - saillie * pente - sousEgout
+let cornicheBasCote = avecCorniche and (not avecFenetresBas or appuiBasCote + hFenetreBasse + jeuDecor <= zTabletteBas)
+let zContrefort = if cornicheBasCote then zTabletteBas else hauteurBasCote - saillie * penteBas - sousEgout
 # Parement libre de la travee k, entre deux appuis de largeur l ou jusqu'aux angles.
 let largeurAppui = if saillie > 0 then largeurContrefort else 0
 let debutTravee(k, l) = if k == 0 then -xExt + l else axePile(k) + l / 2
@@ -310,7 +379,7 @@ let ecartFenetre(a) = rAbsideExt * 3.14159265 / 180 * valeurAbsolue(a + 90 - ran
 # mur est jusqu'a l'abside. Il contourne les contreforts assez hauts, passe au-dessus des tetes
 # assez basses, et sinon s'arrete contre les joues.
 let basBandeau = appuiBasCote - hBandeau
-let bandeauBasCote = avecBandeaux and appuiBasCote + jeuDecor <= (if cornicheBasCote then zTabletteBas - hModillon else hauteurBasCote - sousTuile - saillieBandeau * pente)
+let bandeauBasCote = avecBandeaux and avecFenetresBas and appuiBasCote + jeuDecor <= (if cornicheBasCote then zTabletteBas - hModillon else hauteurBasCote - sousTuileBas - saillieBandeau * penteBas)
 let contourne = saillie > 0 and appuiBasCote + jeuDecor <= zContrefort
 let passeAuDessus = saillie == 0 or zContrefort + jeuDecor <= basBandeau
 let yAngle = if contourne then yBExt + saillie else yBExt
@@ -367,7 +436,7 @@ let moitie(l) = (l - joint) / 2
 # bout, ou les contraintes C7 et C8 laissent toujours sa place sous les rampants. Fenetres hautes : entre deux
 # fenetres, et a mi-chemin de l'angle.
 let sousCornicheNef = (if cornicheNef then zTabletteNef - hModillon else hauteur - sousTuile - saillieTaille * pente) - jeuDecor
-let sousCornicheBas = (if cornicheBasCote then zTabletteBas - hModillon else hauteurBasCote - sousTuile - saillieTaille * pente) - jeuDecor
+let sousCornicheBas = (if cornicheBasCote then zTabletteBas - hModillon else hauteurBasCote - sousTuileBas - saillieTaille * penteBas) - jeuDecor
 let versAngle = moitie(epaisseur + travee / 2 - demiJour)
 let lateralNef = min(moitie(travee - fenetre), versAngle)
 let hArcNef = hArc(fenetre, lateralNef, sousCornicheNef - appuiHaut - hFenetreHaute)
@@ -453,7 +522,9 @@ let sousPanne(k, y) = if y <= yPente(tPanne(yInt, k, 2) - cotePanne / 2, dPanne)
 let sousToit(y) = if avecCharpente then min(zFaite + sousPente(y, dChevron), min(sousPanne(1, y), sousPanne(2, y))) else zFaite + sousPente(y, 0)
 # Premiere pile libre : coin de son dosseret, puis de son tailloir s'il n'est pas au-dessus du vantail, comptes du parement interieur et de l'axe.
 let horsCoin(x, y, droit) = norme(max(0, x - xGond), max(0, y - yGond)) >= rayonVantail - arrondi or droit and y >= droitVantail - arrondi
-let horsPile(droit) = (dosseret == 0 or horsCoin(travee - pile / 2 + retraitDosseret, yInt - dosseret, droit)) and (imposte == 0 or hautVantail <= naissance - hTailloir + arrondi or horsCoin(travee - pile / 2 - imposte, yInt - saillieBasCote, droit))
+# Premiere colonne : coin de sa plinthe, puis de son tailloir ; imposte du bout de la file, contre le mur de facade.
+let horsColonne(droit) = horsCoin(travee - demiPlinthe, yFile - demiPlinthe, droit) and (hautVantail <= zTailloir + arrondi or horsCoin(travee - demiTailloir, yFile - demiTailloir, droit) and (if droit then droitVantail else rabattuVantail) <= yInt - saillieBout + arrondi)
+let horsPile(droit) = (saillieDosseret == 0 or horsCoin(travee - pile / 2 + retraitDosseret, yInt - dosseret, droit)) and (surColonnes or imposte == 0 or hautVantail <= naissance - hTailloir + arrondi or horsCoin(travee - pile / 2 - imposte, yInt - saillieBasCote, droit)) and (not surColonnes or horsColonne(droit))
 let sousEntrait = not avecCharpente or hautVantail <= zEntrait - hEntrait + arrondi or xGond + rayonVantail <= travee - demiEntrait + arrondi
 let placeRabattu = rabattuVantail <= yInt + arrondi and hautVantail <= sousToit(rabattuVantail) + arrondi and sousEntrait and horsPile(1 == 0)
 let placeDroit = hautVantail <= sousToit(droitVantail) + arrondi and sousEntrait and horsPile(1 == 1)
@@ -511,11 +582,13 @@ Basilique --> {
     Facade
     Chevet
     Piles
+    Cadres
     Contreforts
     ToitNef
     ToitSud
     ToitNord
     Charpente
+    Plafond
     Corniche
     Bandeaux
     Encadrements
@@ -541,7 +614,25 @@ Sol --> roman.sol {
 
 # Mur de la nef, entre la facade et le mur est : grandes arcades jusqu'au sol, leur
 # seuil et le pied du mur pris dans la dalle, et fenetres hautes. Les piles sont ce
-# qui reste du mur entre deux arcades.
+# qui reste du mur entre deux arcades. Sur des colonnes, le mur et ses arcades commencent dans les tailloirs.
+MurNef(cote: str, y: num) : surColonnes --> roman.mur(cote, "enduit") {
+    contour = polygone u [-xInt, xInt, xInt, -xInt] h [naissance - dansTailloir, naissance - dansTailloir, hauteur, hauteur] m
+    contourInterieur = polygone u [-xInt, xInt, xInt, -xInt] h [naissance - dansTailloir, naissance - dansTailloir, hauteur + epaisseur * pente, hauteur + epaisseur * pente] m
+    position = y m
+    epaisseur = epaisseur m
+    segments = segments 1
+    fenetres = polygone u [each k in 0 .. travees - 1 : axe(k)] h [each k in 0 .. travees - 1 : appuiHaut] m
+    largeurFenetre = fenetre m
+    hauteurFenetre = hFenetreHaute m
+    ebrasement = ebrasement ratio
+    tableau = tableau ratio
+    arcades = polygone u [each k in 0 .. travees - 1 : axe(k)] h [each k in 0 .. travees - 1 : naissance - dansTailloir] m
+    largeurArcade = ouverture m
+    hauteurArcade = clef - naissance + dansTailloir m
+    arcadesOuvertes = 1 1
+    sousToit = zPartage m
+}
+
 MurNef(cote: str, y: num) --> roman.mur(cote, "enduit") {
     contour = polygone u [-xInt, xInt, xInt, -xInt] h [-ancrage, -ancrage, hauteur, hauteur] m
     contourInterieur = polygone u [-xInt, xInt, xInt, -xInt] h [-ancrage, -ancrage, hauteur + epaisseur * pente, hauteur + epaisseur * pente] m
@@ -559,9 +650,17 @@ MurNef(cote: str, y: num) --> roman.mur(cote, "enduit") {
     sousToit = zPartage m
 }
 
+MurBasCote(cote: str, y: num) : not avecFenetresBas --> roman.mur(cote, "enduit") {
+    contour = polygone u [-xInt, xInt, xInt, -xInt] h [0, 0, hauteurBasCote, hauteurBasCote] m
+    contourInterieur = polygone u [-xInt, xInt, xInt, -xInt] h [0, 0, hauteurBasCote + epaisseur * penteBas, hauteurBasCote + epaisseur * penteBas] m
+    position = y m
+    epaisseur = epaisseur m
+    segments = segments 1
+}
+
 MurBasCote(cote: str, y: num) --> roman.mur(cote, "enduit") {
     contour = polygone u [-xInt, xInt, xInt, -xInt] h [0, 0, hauteurBasCote, hauteurBasCote] m
-    contourInterieur = polygone u [-xInt, xInt, xInt, -xInt] h [0, 0, hauteurBasCote + epaisseur * pente, hauteurBasCote + epaisseur * pente] m
+    contourInterieur = polygone u [-xInt, xInt, xInt, -xInt] h [0, 0, hauteurBasCote + epaisseur * penteBas, hauteurBasCote + epaisseur * penteBas] m
     position = y m
     epaisseur = epaisseur m
     segments = segments 1
@@ -578,7 +677,7 @@ Facade --> roman.mur("ouest", "enduit") {
     position = -xExt m
     epaisseur = epaisseur m
     segments = segments 1
-    fenetres = polygone u [0, -yAxeBasCote, yAxeBasCote] h [appuiHaut, appuiBasCote, appuiBasCote] m
+    fenetres = polygone u [0, each k in 1 .. nFenetresBout : axeBout(k)] h [appuiHaut, each k in 1 .. nFenetresBout : appuiBasCote] m
     largeurFenetre = fenetre m
     hauteurFenetre = hFenetreBasse m
     fenetresHautes = 1 1
@@ -593,22 +692,7 @@ Facade --> roman.mur("ouest", "enduit") {
 
 # Mur est, ouvert de l'arc triomphal ; abside appuyee a son parement.
 Chevet --> {
-    roman.mur("est", "enduit") {
-        contour = polygone u [-yBExt, yBExt, yBExt, yExt, yExt, 0, -yExt, -yExt, -yBExt] h [0, 0, hauteurBasCote, zAppui, hauteur, zFaite, hauteur, zAppui, hauteurBasCote] m
-        position = xExt m
-        epaisseur = epaisseur m
-        segments = segments 1
-        fenetres = polygone u [-yAxeBasCote, yAxeBasCote] h [appuiBasCote, appuiBasCote] m
-        largeurFenetre = fenetre m
-        hauteurFenetre = hFenetreBasse m
-        ebrasement = ebrasement ratio
-        tableau = tableau ratio
-        largeurPortail = 2 * rArc m
-        hauteurPortail = hauteurAbside + rArc m
-        ressauts = 0 1
-        ressaut = ressaut m
-        abside = anneauAbside m
-    }
+    MurEst
     roman.abside {
         rayon = rAbside m
         epaisseur = epaisseur m
@@ -636,6 +720,98 @@ Chevet --> {
     }
 }
 
+MurEst : not avecFenetresBas --> roman.mur("est", "enduit") {
+    contour = polygone u [-yBExt, yBExt, yBExt, yExt, yExt, 0, -yExt, -yExt, -yBExt] h [0, 0, hauteurBasCote, zAppui, hauteur, zFaite, hauteur, zAppui, hauteurBasCote] m
+    position = xExt m
+    epaisseur = epaisseur m
+    segments = segments 1
+    largeurPortail = 2 * rArc m
+    hauteurPortail = hauteurAbside + rArc m
+    ressauts = 0 1
+    ressaut = ressaut m
+    abside = anneauAbside m
+}
+
+MurEst --> roman.mur("est", "enduit") {
+    contour = polygone u [-yBExt, yBExt, yBExt, yExt, yExt, 0, -yExt, -yExt, -yBExt] h [0, 0, hauteurBasCote, zAppui, hauteur, zFaite, hauteur, zAppui, hauteurBasCote] m
+    position = xExt m
+    epaisseur = epaisseur m
+    segments = segments 1
+    fenetres = polygone u [-yAxeBasCote, yAxeBasCote] h [appuiBasCote, appuiBasCote] m
+    largeurFenetre = fenetre m
+    hauteurFenetre = hFenetreBasse m
+    ebrasement = ebrasement ratio
+    tableau = tableau ratio
+    largeurPortail = 2 * rArc m
+    hauteurPortail = hauteurAbside + rArc m
+    ressauts = 0 1
+    ressaut = ressaut m
+    abside = anneauAbside m
+}
+
+# Files de colonnes : bout ouest, colonnes, bout est ; au sud, puis au nord.
+Piles : surColonnes --> File(-yFile) File(yFile)
+
+File(y: num) --> {
+    BoutDeFile(-xInt - ancrage, -xInt + pile / 2, -xInt - ancrage / 2, -xInt + pile / 2 + imposte, y)
+    for k in 1 .. travees - 1 : Colonne(axePile(k), y)
+    BoutDeFile(xInt - pile / 2, xInt + ancrage, xInt - pile / 2 - imposte, xInt + ancrage / 2, y)
+}
+
+# Demi-pile au nu du mur, de xa a xb, et son imposte, de xc a xd, a la hauteur des tailloirs.
+BoutDeFile(xa: num, xb: num, xc: num, xd: num, y: num) --> {
+    Bloc((xa + xb) / 2, (xb - xa) / 2, y - epaisseur / 2, y + epaisseur / 2, -ancrage, zTailloir + hTailloirColonne / 2)
+    Bloc((xc + xd) / 2, (xd - xc) / 2, y - epaisseur / 2 - imposte, y + epaisseur / 2 + imposte, zTailloir, naissance)
+}
+
+# Colonne d'axe (x, y) : plinthe, base (tore, scotie, tore), fut, chapiteau, tailloir.
+Colonne(x: num, y: num) --> {
+    Bloc(x, demiPlinthe, y - demiPlinthe, y + demiPlinthe, -ancrage, hPlinthe)
+    roman.tournee("pierre_taillee") {
+        section = polygone u [0, each k in 0 .. 6 : profilBase(k), 0] h [hPlinthe, each k in 0 .. 6 : hPlinthe + niveauBase(k) * hBaseColonne, zFut] m
+        x = x m
+        y = y m
+        segments = segments 1
+    }
+    roman.tournee("pierre_taillee") {
+        section = polygone u [0, rPied, rTete, 0] h [zFut, zFut, zChapiteau, zChapiteau] m
+        x = x m
+        y = y m
+        segments = segments 1
+    }
+    Chapiteau(x, y)
+    roman.assise("pierre_taillee") {
+        dessous = polygone u [x - demiBloc - 0.01, x + demiBloc + 0.01, x + demiBloc + 0.01, x - demiBloc - 0.01] h [y - demiBloc - 0.01, y - demiBloc - 0.01, y + demiBloc + 0.01, y + demiBloc + 0.01] m
+        dessus = polygone u [x - demiTailloir, x + demiTailloir, x + demiTailloir, x - demiTailloir] h [y - demiTailloir, y - demiTailloir, y + demiTailloir, y + demiTailloir] m
+        pied = zTailloir m
+        arete = zTailloir + hTailloirColonne / 2 m
+        tete = naissance m
+    }
+}
+
+# Profil de la base, du bas en haut : rayon, et hauteur en fraction de la sienne.
+let profilBase(k) = if k == 0 or k == 2 then 1.45 * rPied else if k == 1 then 1.5 * rPied else if k == 3 or k == 4 then 1.14 * rPied else if k == 5 then 1.22 * rPied else 1.12 * rPied
+let niveauBase(k) = if k == 0 then 0 else if k == 1 then 0.2 else if k == 2 then 0.4 else if k == 3 then 0.5 else if k == 4 then 0.68 else if k == 5 then 0.84 else 1
+
+Chapiteau(x: num, y: num) : cubique --> roman.cubique("pierre_taillee") {
+    x = x m
+    y = y m
+    astragale = polygone u [1.01 * rTete, 1.1 * rTete, 1.1 * rTete, rTete] h [zChapiteau, zChapiteau + 0.25 * hAstragale, zChapiteau + 0.7 * hAstragale, zChapiteau + hAstragale] m
+    demiCote = demiBloc m
+    tete = zTailloir + 0.01 m
+    segments = segments 1
+}
+
+Chapiteau(x: num, y: num) --> roman.chapiteau("pierre_taillee") {
+    x = x m
+    y = y m
+    astragale = polygone u [1.01 * rTete, 1.1 * rTete, 1.1 * rTete, rTete] h [zChapiteau, zChapiteau + 0.25 * hAstragale, zChapiteau + 0.7 * hAstragale, zChapiteau + hAstragale] m
+    demiCote = demiBloc m
+    de = zTailloir - 0.5 * hAstragale m
+    tete = zTailloir + 0.01 m
+    segments = segments 1
+}
+
 # Piles libres, d'ouest en est, file sud puis file nord. Les demi-piles des bouts
 # n'ont ni dosseret ni tailloir.
 Piles --> {
@@ -656,7 +832,7 @@ PileNord(x: num) --> {
     Tailloir(x, yInt - saillieBasCote, yExt + saillieBasCote)
 }
 
-Dosseret(x: num, ya: num, yb: num, z: num) : dosseret > 0 --> Bloc(x, pile / 2 - retraitDosseret, ya, yb, -ancrage, z)
+Dosseret(x: num, ya: num, yb: num, z: num) : saillieDosseret > 0 --> Bloc(x, pile / 2 - retraitDosseret, ya, yb, -ancrage, z)
 
 Tailloir(x: num, ya: num, yb: num) : imposte > 0 --> Bloc(x, pile / 2 + imposte, ya, yb, naissance - hTailloir, naissance)
 
@@ -668,6 +844,18 @@ Bloc(x: num, d: num, ya: num, yb: num, za: num, zb: num) --> roman.boite("pierre
     z0 = za m
     z1 = zb m
 }
+
+# Cadres, au nu des murs de la nef. Un montant entre dans le tailloir et dans le bandeau, dont il ne partage pas le nu.
+Cadres : avecCadres --> CadresDe(-1) CadresDe(1)
+
+CadresDe(c: num) --> {
+    MontantDeCadre(-xInt + (demiMontant - 0.02) / 2, (demiMontant + 0.02) / 2, c)
+    for k in 1 .. travees - 1 : MontantDeCadre(axePile(k), demiMontant, c)
+    MontantDeCadre(xInt - (demiMontant - 0.02) / 2, (demiMontant + 0.02) / 2, c)
+    Bloc(0, xInt + 0.03, min(c * (yInt + 0.03), c * (yInt - saillieCadre)), max(c * (yInt + 0.03), c * (yInt - saillieCadre)), sousCadre, sousCadre + hCadre)
+}
+
+MontantDeCadre(x: num, d: num, c: num) --> Bloc(x, d, min(c * (yInt + 0.02), c * (yInt - saillieCadre + 0.005)), max(c * (yInt + 0.02), c * (yInt - saillieCadre + 0.005)), naissance - 0.01, sousCadre + 0.01)
 
 # Contreforts plats des bas-cotes, au droit des piles et aux quatre angles.
 Contreforts : saillie > 0 --> {
@@ -705,16 +893,16 @@ Faitiere(x: num, l: num, zf: num) --> roman.faitiere {
 
 # Appentis, en contact plan avec le mur de nef, et son solin, qui y penetre.
 let yEgout = yBExt + avantToit
-let zEgout = hauteurBasCote - avantToit * pente
+let zEgout = hauteurBasCote - avantToit * penteBas
 
 ToitSud --> {
     Pan("tuile", -yEgout, -yExt, zEgout, zAppui, tuile, xExt + rive)
-    Pan("pierre_taillee", -yExt - saillieSolin, -yExt + prise, zAppui + basSolin - saillieSolin * pente, zAppui + basSolin + prise * pente, hautSolin - basSolin, xExt - prise)
+    Pan("pierre_taillee", -yExt - saillieSolin, -yExt + prise, zAppui + basSolin - saillieSolin * penteBas, zAppui + basSolin + prise * penteBas, hautSolin - basSolin, xExt - prise)
 }
 
 ToitNord --> {
     Pan("tuile", yExt, yEgout, zAppui, zEgout, tuile, xExt + rive)
-    Pan("pierre_taillee", yExt - prise, yExt + saillieSolin, zAppui + basSolin + prise * pente, zAppui + basSolin - saillieSolin * pente, hautSolin - basSolin, xExt - prise)
+    Pan("pierre_taillee", yExt - prise, yExt + saillieSolin, zAppui + basSolin + prise * penteBas, zAppui + basSolin - saillieSolin * penteBas, hautSolin - basSolin, xExt - prise)
 }
 
 # Bande inclinee de (ya, za) a (yb, zb), dessous, d'epaisseur verticale t, de -x a x.
@@ -726,7 +914,7 @@ Pan(matiere: str, ya: num, yb: num, za: num, zb: num, t: num, x: num) --> roman.
 
 # Charpente : nef (fermes d'ouest en est, faitage, pannes, chevrons), puis bas-cote sud
 # et bas-cote nord (demi-fermes, muraillere, pannes, chevrons). c : versant, -1 au sud, 1
-# au nord ; (y0, z0) : sommet du dessous de sa tuile ; distances et portees depuis y0.
+# au nord ; p : sa pente ; (y0, z0) : sommet du dessous de sa tuile ; distances et portees depuis y0.
 Charpente : avecCharpente --> {
     CharpenteNef
     CharpenteBasCote(-1)
@@ -743,8 +931,8 @@ CharpenteNef --> {
 CharpenteBasCote(c: num) --> {
     for k in 1 .. travees - 1 : DemiFerme(axePile(k), c)
     Muraillere(c)
-    for k in 1 .. nPannesBas : Panne(c, yExt, zAppui, tPanne(basCote, k, nPannesBas))
-    for i in 0 .. nChevrons - 1 : Chevron(-xInt + (i + 0.5) * 2 * xInt / nChevrons, c, yExt, zAppui, -priseChevron, yEgout - yExt - retraitChevron)
+    for k in 1 .. nPannesBas : Panne(c, penteBas, yExt, zAppui, tPanneBas(k))
+    for i in 0 .. nChevrons - 1 : Chevron(-xInt + (i + 0.5) * 2 * xInt / nChevrons, c, penteBas, yExt, zAppui, -priseChevron, yEgout - yExt - retraitChevron)
 }
 
 # Entrait, encastre dans les deux murs, dessus a zh.
@@ -757,8 +945,8 @@ Entrait(x: num, ya: num, yb: num, zh: num) --> roman.bois {
 
 Ferme(x: num) --> {
     Entrait(x, -yInt - encastrement, yInt + encastrement, zEntrait)
-    Arbaletrier(x, -1, 0, zFaite, 0, yInt + encastrementArbaletrier)
-    Arbaletrier(x, 1, 0, zFaite, 0, yInt + encastrementArbaletrier)
+    Arbaletrier(x, -1, pente, 0, zFaite, 0, yInt + encastrementArbaletrier)
+    Arbaletrier(x, 1, pente, 0, zFaite, 0, yInt + encastrementArbaletrier)
     Poincon(x)
     Retrousse(x)
     for k in 1 .. 2 : PaireChantignoles(x, k)
@@ -766,12 +954,12 @@ Ferme(x: num) --> {
 
 DemiFerme(x: num, c: num) --> {
     Entrait(x, c * (yExt - encastrement), c * (yBInt + encastrement), zEntraitBas)
-    Arbaletrier(x, c, yExt, zAppui, -encastrementArbaletrier, basCote + encastrementArbaletrier)
+    Arbaletrier(x, c, penteBas, yExt, zAppui, -encastrementArbaletrier, basCote + encastrementArbaletrier)
     Contrefiche(x, c)
-    for k in 1 .. nPannesBas : Chantignole(x, c, yExt, zAppui, tPanne(basCote, k, nPannesBas) + cotePanne / 2)
+    for k in 1 .. nPannesBas : Chantignole(x, c, penteBas, yExt, zAppui, tPanneBas(k) + cotePanne / 2)
 }
 
-Contrefiche(x: num, c: num) : basCote * pente >= hLibreMin - arrondi --> roman.bois {
+Contrefiche(x: num, c: num) : basCote * penteBas >= hLibreMin - arrondi --> roman.bois {
     section = polygone u [c * (yExt + yContrefiche(hContrefiche, tPied(hContrefiche))), c * (yExt + yContrefiche(hContrefiche, tHaut(hContrefiche))), c * (yExt + yContrefiche(0, tHaut(0))), c * (yExt + yContrefiche(0, tPied(0)))] h [zEntraitBas + zContrefiche(hContrefiche, tPied(hContrefiche)), zEntraitBas + zContrefiche(hContrefiche, tHaut(hContrefiche)), zEntraitBas + zContrefiche(0, tHaut(0)), zEntraitBas + zContrefiche(0, tPied(0))] m
     debut = x - demiContrefiche m
     fin = x + demiContrefiche m
@@ -779,11 +967,11 @@ Contrefiche(x: num, c: num) : basCote * pente >= hLibreMin - arrondi --> roman.b
 }
 
 # De la distance ya a la distance yb.
-Arbaletrier(x: num, c: num, y0: num, z0: num, ya: num, yb: num) --> roman.bois {
-    section = polygone u [c * (y0 + ya), c * (y0 + yb), c * (y0 + yb), c * (y0 + ya)] h [z0 + sousPente(ya, dArbaletrier), z0 + sousPente(yb, dArbaletrier), z0 + sousPente(yb, dPanne), z0 + sousPente(ya, dPanne)] m
+Arbaletrier(x: num, c: num, p: num, y0: num, z0: num, ya: num, yb: num) --> roman.bois {
+    section = polygone u [c * (y0 + ya), c * (y0 + yb), c * (y0 + yb), c * (y0 + ya)] h [z0 + sousPenteDe(p, ya, dArbaletrier), z0 + sousPenteDe(p, yb, dArbaletrier), z0 + sousPenteDe(p, yb, dPanne), z0 + sousPenteDe(p, ya, dPanne)] m
     debut = x - demiArbaletrier m
     fin = x + demiArbaletrier m
-    fil = polygone u [c] h [-pente] ratio
+    fil = polygone u [c] h [-p] ratio
 }
 
 Poincon(x: num) --> roman.bois {
@@ -800,14 +988,14 @@ Retrousse(x: num) : hLibre >= hLibreMin --> roman.bois {
     fil = polygone u [1] h [0] ratio
 }
 
-PaireChantignoles(x: num, k: num) --> Chantignole(x, -1, 0, zFaite, tPanne(yInt, k, 2) + cotePanne / 2) Chantignole(x, 1, 0, zFaite, tPanne(yInt, k, 2) + cotePanne / 2)
+PaireChantignoles(x: num, k: num) --> Chantignole(x, -1, pente, 0, zFaite, tPanne(yInt, k, 2) + cotePanne / 2) Chantignole(x, 1, pente, 0, zFaite, tPanne(yInt, k, 2) + cotePanne / 2)
 
 # Cale sur l'arbaletrier, contre la face basse d'une panne, a la distance t le long de la pente.
-Chantignole(x: num, c: num, y0: num, z0: num, t: num) --> roman.bois {
-    section = polygone u [c * (y0 + yPente(t, dPanne + tenon)), c * (y0 + yPente(t + 0.18, dPanne + tenon)), c * (y0 + yPente(t + 0.06, dPanne - 0.14)), c * (y0 + yPente(t, dPanne - 0.14))] h [z0 + hPente(t, dPanne + tenon), z0 + hPente(t + 0.18, dPanne + tenon), z0 + hPente(t + 0.06, dPanne - 0.14), z0 + hPente(t, dPanne - 0.14)] m
+Chantignole(x: num, c: num, p: num, y0: num, z0: num, t: num) --> roman.bois {
+    section = polygone u [c * (y0 + yPenteDe(p, t, dPanne + tenon)), c * (y0 + yPenteDe(p, t + 0.18, dPanne + tenon)), c * (y0 + yPenteDe(p, t + 0.06, dPanne - 0.14)), c * (y0 + yPenteDe(p, t, dPanne - 0.14))] h [z0 + hPenteDe(p, t, dPanne + tenon), z0 + hPenteDe(p, t + 0.18, dPanne + tenon), z0 + hPenteDe(p, t + 0.06, dPanne - 0.14), z0 + hPenteDe(p, t, dPanne - 0.14)] m
     debut = x - demiChantignole m
     fin = x + demiChantignole m
-    fil = polygone u [c] h [-pente] ratio
+    fil = polygone u [c] h [-p] ratio
 }
 
 # Faitage d'aplomb ; ses aretes hautes entrent dans les chevrons.
@@ -817,30 +1005,36 @@ Faitage --> roman.bois {
     fin = xInt + encastrement m
 }
 
-PairePannes(k: num) --> Panne(-1, 0, zFaite, tPanne(yInt, k, 2)) Panne(1, 0, zFaite, tPanne(yInt, k, 2))
+PairePannes(k: num) --> Panne(-1, pente, 0, zFaite, tPanne(yInt, k, 2)) Panne(1, pente, 0, zFaite, tPanne(yInt, k, 2))
 
 # Panne carree, basculee selon la pente, milieu a la distance t le long de la pente.
-Panne(c: num, y0: num, z0: num, t: num) --> roman.bois {
-    section = polygone u [c * (y0 + yPente(t - cotePanne / 2, dPanne)), c * (y0 + yPente(t + cotePanne / 2, dPanne)), c * (y0 + yPente(t + cotePanne / 2, dChevron)), c * (y0 + yPente(t - cotePanne / 2, dChevron))] h [z0 + hPente(t - cotePanne / 2, dPanne), z0 + hPente(t + cotePanne / 2, dPanne), z0 + hPente(t + cotePanne / 2, dChevron), z0 + hPente(t - cotePanne / 2, dChevron)] m
+Panne(c: num, p: num, y0: num, z0: num, t: num) --> roman.bois {
+    section = polygone u [c * (y0 + yPenteDe(p, t - cotePanne / 2, dPanne)), c * (y0 + yPenteDe(p, t + cotePanne / 2, dPanne)), c * (y0 + yPenteDe(p, t + cotePanne / 2, dChevron)), c * (y0 + yPenteDe(p, t - cotePanne / 2, dChevron))] h [z0 + hPenteDe(p, t - cotePanne / 2, dPanne), z0 + hPenteDe(p, t + cotePanne / 2, dPanne), z0 + hPenteDe(p, t + cotePanne / 2, dChevron), z0 + hPenteDe(p, t - cotePanne / 2, dChevron)] m
     debut = -xInt - encastrement m
     fin = xInt + encastrement m
 }
 
 # Piece horizontale prise dans le mur de nef, dessus delarde sous les chevrons.
 Muraillere(c: num) --> roman.bois {
-    section = polygone u [c * (yExt - prise), c * (yExt + saillieMuraillere), c * (yExt + saillieMuraillere), c * (yExt - prise)] h [zAppui + piedMuraillere, zAppui + piedMuraillere, zAppui + sousPente(saillieMuraillere, dChevron), zAppui + sousPente(-prise, dChevron)] m
+    section = polygone u [c * (yExt - prise), c * (yExt + saillieMuraillere), c * (yExt + saillieMuraillere), c * (yExt - prise)] h [zAppui + piedMuraillere, zAppui + piedMuraillere, zAppui + sousPenteDe(penteBas, saillieMuraillere, dChevron), zAppui + sousPenteDe(penteBas, -prise, dChevron)] m
     debut = -xInt - encastrement m
     fin = xInt + encastrement m
 }
 
-PaireChevrons(x: num) --> Chevron(x, -1, 0, zFaite, 0, yExt + avantToit - retraitChevron) Chevron(x, 1, 0, zFaite, 0, yExt + avantToit - retraitChevron)
+PaireChevrons(x: num) --> Chevron(x, -1, pente, 0, zFaite, 0, yExt + avantToit - retraitChevron) Chevron(x, 1, pente, 0, zFaite, 0, yExt + avantToit - retraitChevron)
 
 # De la distance ya a la distance yb, d'un seul tenant, dessus dans la tuile.
-Chevron(x: num, c: num, y0: num, z0: num, ya: num, yb: num) --> roman.bois {
-    section = polygone u [c * (y0 + ya), c * (y0 + yb), c * (y0 + yb), c * (y0 + ya)] h [z0 + sousPente(ya, dChevron), z0 + sousPente(yb, dChevron), z0 + sousPente(yb, -dansTuile), z0 + sousPente(ya, -dansTuile)] m
+Chevron(x: num, c: num, p: num, y0: num, z0: num, ya: num, yb: num) --> roman.bois {
+    section = polygone u [c * (y0 + ya), c * (y0 + yb), c * (y0 + yb), c * (y0 + ya)] h [z0 + sousPenteDe(p, ya, dChevron), z0 + sousPenteDe(p, yb, dChevron), z0 + sousPenteDe(p, yb, -dansTuile), z0 + sousPenteDe(p, ya, -dansTuile)] m
     debut = x - demiChevron m
     fin = x + demiChevron m
-    fil = polygone u [c] h [-pente] ratio
+    fil = polygone u [c] h [-p] ratio
+}
+
+Plafond : avecPlafond --> roman.prisme("bois") {
+    section = polygone u [-yInt - prise, yInt + prise, yInt + prise, -yInt - prise] h [zPlafond, zPlafond, zPlafond + epPlafond, zPlafond + epPlafond] m
+    debut = -xInt - prise m
+    fin = xInt + prise m
 }
 
 # Corniches : tablette en surplomb sur un rang de modillons, sous l'egout.
@@ -853,18 +1047,18 @@ Corniche : avecCorniche --> {
 }
 
 CornicheNef(cote: str, y: num) : cornicheNef --> {
-    Tablette(cote, y, zTabletteNef)
+    Tablette(cote, y, zTabletteNef, epTablette, pente)
     for k in 0 .. travees - 1 : ModillonsTravee(cote, y, k, 0, zTabletteNef, appuiHaut, hFenetreHaute)
 }
 
 CornicheBasCote(cote: str, y: num) : cornicheBasCote --> {
-    Tablette(cote, y, zTabletteBas)
-    for k in 0 .. travees - 1 : ModillonsTravee(cote, y, k, largeurAppui, zTabletteBas, appuiBasCote, hFenetreBasse)
+    Tablette(cote, y, zTabletteBas, epTabletteBas, penteBas)
+    for k in 0 .. travees - 1 : ModillonsTravee(cote, y, k, largeurAppui, zTabletteBas, if avecFenetresBas then appuiBasCote else -hauteurBasCote - hFenetreBasse, hFenetreBasse)
 }
 
-Tablette(cote: str, y: num, zt: num) --> roman.moulure(cote, "pierre_taillee") {
+Tablette(cote: str, y: num, zt: num, e: num, p: num) --> roman.moulure(cote, "pierre_taillee") {
     position = y m
-    section = polygone u [0, saillieTablette, saillieTablette, 0] h [zt, zt, zt + epTablette, zt + epTablette + saillieTablette * pente] m
+    section = polygone u [0, saillieTablette, saillieTablette, 0] h [zt, zt, zt + e, zt + e + saillieTablette * p] m
     debut = -xExt m
     fin = xExt m
 }
@@ -995,14 +1189,14 @@ FenetreHaute(face: str, position: num, u: num) --> Encadrement(face, position, u
 
 EncadrementFacade : encadre(hArcFacade) --> Encadrement("ouest", -xExt, 0, appuiHaut, fenetre, hFenetreHaute, hArcFacade, queueLongue(fenetre, lateralFacade))
 
-EncadrementsBas : encadre(hArcBas) --> {
+EncadrementsBas : avecFenetresBas and encadre(hArcBas) --> {
     for k in 0 .. travees - 1 : FenetreBasse("sud", -yBExt, axe(k))
     for k in 0 .. travees - 1 : FenetreBasse("nord", yBExt, axe(k))
 }
 
 FenetreBasse(face: str, position: num, u: num) --> Encadrement(face, position, u, appuiBasCote, fenetre, hFenetreBasse, hArcBas, queueLongue(fenetre, lateralBas))
 
-EncadrementsBouts : encadre(hArcBout) --> {
+EncadrementsBouts : avecFenetresBas and encadre(hArcBout) --> {
     FenetreDeBout("ouest", -xExt, -yAxeBasCote)
     FenetreDeBout("ouest", -xExt, yAxeBasCote)
     FenetreDeBout("est", xExt, -yAxeBasCote)
@@ -1203,11 +1397,15 @@ Vitrages : avecVitrages --> {
     for k in 0 .. travees - 1 : Vitrage("sud", -yExt, axe(k), appuiHaut, hFenetreHaute)
     for k in 0 .. travees - 1 : Vitrage("nord", yExt, axe(k), appuiHaut, hFenetreHaute)
     Vitrage("ouest", -xExt, 0, appuiHaut, hFenetreHaute)
+    VitragesBasCotes
+    VitragesAbside
+}
+
+VitragesBasCotes : avecFenetresBas --> {
     for k in 0 .. travees - 1 : Vitrage("sud", -yBExt, axe(k), appuiBasCote, hFenetreBasse)
     for k in 0 .. travees - 1 : Vitrage("nord", yBExt, axe(k), appuiBasCote, hFenetreBasse)
     VitragesDeBout("ouest", -xExt)
     VitragesDeBout("est", xExt)
-    VitragesAbside
 }
 
 VitragesDeBout(face: str, position: num) --> Vitrage(face, position, -yAxeBasCote, appuiBasCote, hFenetreBasse) Vitrage(face, position, yAxeBasCote, appuiBasCote, hFenetreBasse)
